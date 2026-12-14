@@ -117,7 +117,7 @@ describe('the three answers', () => {
 
   it('shows the hidden item as caught, with the lower number in place of the repaired one', async () => {
     const markup = html(await reach('film', 'hidden'));
-    expect(markup).toContain('We made Jira&#x27;s answers one item short. 4,640. Caught.');
+    expect(markup).toContain('We made Jira&#x27;s answers one item short. 4,640. <strong class="mark caught">Caught.</strong>');
     expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,640</p>');
     expect(markup).toContain('>Put it back</button>');
   });

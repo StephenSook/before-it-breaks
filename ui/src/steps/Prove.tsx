@@ -105,7 +105,17 @@ export function Prove({ state, flow, site }: StepProps) {
   let result = null;
   let next = null;
   if (hidden) {
-    result = <p className="say">{hidden.caught ? PROVE.caught(hidden.short) : PROVE.notCaught}</p>;
+    if (hidden.caught) {
+      const message = PROVE.caught(hidden.short);
+      const boundary = message.lastIndexOf(' ') + 1;
+      result = (
+        <p className="say">
+          {message.slice(0, boundary)}<strong className="mark caught">{message.slice(boundary)}</strong>
+        </p>
+      );
+    } else {
+      result = <p className="say">{PROVE.notCaught}</p>;
+    }
     next = (
       <Act main onPress={flow.putBack}>
         {PROVE.putBack}
