@@ -1,33 +1,82 @@
-/**
- * The engine: one WebAssembly module, written in Rust. Text goes in and text comes out.
- * This file uses nothing from Node, so a Forge function, a web page and a test can all use it.
- */
+import type { Catalogue, Level, Need, Pins, RepairOutcome, RunRecord, ScanReport, SourceFile, Verdict, Walk } from '@bib/contracts';
+import { catalogue as defaults } from '@bib/catalogue';
+
 export interface Engine {
   version(): string;
+  scan(files: SourceFile[], catalogue?: Catalogue): ScanReport;
+  offer(files: SourceFile[], callId: string, catalogue?: Catalogue): Level[];
+  repair(files: SourceFile[], callId: string, level?: Level, catalogue?: Catalogue): RepairOutcome;
+  swapOnly(files: SourceFile[], callId: string): SourceFile[];
+  toJs(files: SourceFile[]): SourceFile[];
+  verdict(pins: Pins, needs: Need[], runs: RunRecord[], walk?: Walk | null): Verdict;
+  canonical(tagged: string): { ok: true; text: string } | { ok: false; why: string };
 }
 
-interface Exports {
+type Operation = Exclude<keyof Engine, 'version'>;
+type Exports = Record<Operation, (start: number, length: number) => bigint> & {
   memory: WebAssembly.Memory;
+  bib_alloc(length: number): number;
   bib_free(start: number, length: number): void;
   version(): bigint;
-}
+};
 
-/** Starts the engine from the bytes of `bib.wasm`. */
-export function openEngine(wasm: Uint8Array<ArrayBuffer>): Engine {
-  const rust = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports as unknown as Exports;
-  const utf8 = new TextDecoder('utf-8', { fatal: true });
+/** Keep the raw text available for byte comparisons with the native engine. */
+export function openTransport(wasm: Uint8Array<ArrayBuffer>) {
+  const module = new WebAssembly.Module(wasm);
+  const imports: WebAssembly.Imports = Object.create(null);
+  for (const { module: space, name, kind } of WebAssembly.Module.imports(module)) {
+    if (kind !== 'function') throw new Error('Unexpected import ' + name);
+    const links = imports[space] ??= Object.create(null);
+    links[name] = () => { throw new Error('Unexpected host call ' + space + '.' + name); };
+  }
+  const start = () => new WebAssembly.Instance(module, imports).exports as unknown as Exports;
+  let current: Exports | undefined = start();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
 
-  /** An answer is one number: where the text starts (high 32 bits) and how long it is (low 32 bits). */
-  const read = (answer: bigint): string => {
-    const where = BigInt.asUintN(64, answer);
-    const start = Number(where >> 32n);
-    const length = Number(where & 0xffff_ffffn);
+  return (op: keyof Engine, request?: unknown): string => {
+    const rust = current ??= start();
     try {
-      return utf8.decode(new Uint8Array(rust.memory.buffer, start, length));
-    } finally {
-      rust.bib_free(start, length);
+      let answer: bigint;
+      if (op === 'version') {
+        answer = rust.version();
+      } else {
+        const bytes = encoder.encode(JSON.stringify(request));
+        const length = bytes.length;
+        const ptr = rust.bib_alloc(length);
+        new Uint8Array(rust.memory.buffer, ptr, length).set(bytes);
+        answer = rust[op](ptr, length);
+        rust.bib_free(ptr, length);
+      }
+      // Growth during a call can replace the buffer. Always take a fresh view.
+      const address = Number(BigInt.asUintN(64, answer) >> 32n);
+      const size = Number(answer & 0xffff_ffffn);
+      const text = decoder.decode(new Uint8Array(rust.memory.buffer, address, size));
+      rust.bib_free(address, size);
+      return text;
+    } catch (error) {
+      // A panic can leave the allocator unusable. Never call back into it, even to free memory.
+      current = undefined;
+      throw error;
     }
   };
+}
 
-  return { version: () => read(rust.version()) };
+export function openEngine(wasm: Uint8Array<ArrayBuffer>): Engine {
+  const send = openTransport(wasm);
+  function call<K extends Operation>(op: K, request: object): ReturnType<Engine[K]> {
+    const answer = JSON.parse(send(op, request));
+    if (answer.error) throw new Error(answer.error);
+    return answer;
+  }
+  return {
+    version: () => send('version'),
+    scan: (files, catalogue = defaults) => call('scan', { files, catalogue }),
+    offer: (files, callId, catalogue = defaults) => call('offer', { files, callId, catalogue }),
+    repair: (files, callId, level, catalogue = defaults) => call('repair', { files, callId, level, catalogue }),
+    swapOnly: (files, callId) => call('swapOnly', { files, callId }),
+    toJs: (files) => call('toJs', { files }),
+    verdict: (pins, needs, runs, walk) => call('verdict', { pins, needs, runs, walk }),
+    canonical: (tagged) => call('canonical', { tagged }),
+  };
 }

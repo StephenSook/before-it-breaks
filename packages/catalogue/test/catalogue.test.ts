@@ -18,10 +18,10 @@ const boardCalls = [
   ['board/{boardId}/issue', boardCount, '22:27:10'],
   ['board/{boardId}/backlog', 'GET /rest/software/1.0/board/{boardId}/backlog/approximate-count', '22:27:27'],
   ['board/{boardId}/epic/{epicId}/issue', boardCount + '?jql=parent = {epicId}', '22:45:58'],
-  ['board/{boardId}/epic/none/issue', boardCount + '?jql=parent = null', '22:46:03'],
+  ['board/{boardId}/epic/none/issue', undefined, '22:46:03'],
   ['board/{boardId}/sprint/{sprintId}/issue', boardCount + '?jql=sprint = {sprintId}', '22:39:37'],
   ['epic/{epicIdOrKey}/issue', searchCount + ' (jql: parent = {epicIdOrKey})', '22:41:52'],
-  ['epic/none/issue', searchCount + ' (jql: parent = null)', '22:41:56'],
+  ['epic/none/issue', undefined, '22:41:56'],
   ['sprint/{sprintId}/issue', searchCount + ' (jql: sprint = {sprintId})', '22:42:13'],
 ] as const;
 
@@ -43,11 +43,12 @@ describe('retiring calls', () => {
       path,
       replacement: { method: 'GET', path: '/rest/software/1.0/' + suffix },
       lost: ['total', 'startAt'],
-      countCall,
       status: 'retiring',
       datesDisagree: true,
       planFor: '2027-01-30',
     });
+    if (countCall === undefined) expect(call).not.toHaveProperty('countCall');
+    else expect(call?.countCall).toBe(countCall);
     expect(call?.dates).toEqual([
       {
         source: 'changelog', date: '2026-11-01', words: 'these endpoints will be removed after November 1, 2026',
