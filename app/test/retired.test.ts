@@ -70,18 +70,22 @@ const json = (status: number, body: string) => () => ({ status, headers: {}, bod
 
 describe('a whole check when the old call gives nothing', () => {
   it.each([
-    ['410', json(410, '{"errorMessages":["The requested API has been removed."],"errors":{}}'), 'old-call-gone'],
-    ['404 like a wrong address', json(404, '{"errorMessages":["No endpoint GET /rest/agile/1.0/board/1/backlog."]}'), 'read-failed'],
-    ['404 with a web page', json(404, '<!doctype html><title>Page not found</title>'), 'read-failed'],
-    ['401 with nothing in it', json(401, ''), 'read-failed'],
-    ['403', json(403, '{"errorMessages":["You cannot open this resource."]}'), 'read-failed'],
-    ['no answer in time', () => new Promise<never>(() => {}), 'read-missing'],
-  ] as const)('%s: NOT PROVEN, with the repaired answer and our own count beside it', async (_, answer, reason) => {
+    ['410', json(410, '{"errorMessages":["The requested API has been removed."],"errors":{}}'), 'old-call-gone', 'switched-off'],
+    ['404 like a wrong address', json(404, '{"errorMessages":["No endpoint GET /rest/agile/1.0/board/1/backlog."]}'), 'read-failed', 'no-longer-answers'],
+    ['404 with a web page', json(404, '<!doctype html><title>Page not found</title>'), 'read-failed', 'no-longer-answers'],
+    ['401 with nothing in it', json(401, ''), 'read-failed', 'no-longer-answers'],
+    ['403', json(403, '{"errorMessages":["You cannot open this resource."]}'), 'read-failed', 'unknown'],
+    ['no answer in time', () => new Promise<never>(() => {}), 'read-missing', 'unknown'],
+  ] as const)('%s: NOT PROVEN, with the repaired answer and our own count beside it', async (_, answer, reason, says) => {
     const tools = { ...bench(rust), limits: { wallMs: 6_000 } };
     oldCall(tools, answer);
     const done = await prove(tools, { files: sample, args: ['1'] });
     expect(told(done)).toEqual(['NOT PROVEN', reason]);
     expect(done.swap.result).toBe('NOT PROVEN');
+    expect(done.ended.oldCall.says).toBe(says);
+    const off = /^This site answered 410 at \d\d:\d\d UTC on .+\. Atlassian has switched this call off here\.$/;
+    expect([off.test(done.verdict.say), done.verdict.say === 'This old call no longer answers.']).toEqual([says === 'switched-off', says === 'no-longer-answers']);
+    expect(/switched|no longer/.test(done.verdict.say)).toBe(says !== 'unknown');
     expect([done.steps.old?.shown, done.steps.swap?.shown, done.steps.new?.shown, done.counted]).toEqual([null, null, 4641, 4641]);
     // The test that must fail still runs, and shows one less.
     expect(done.steps.new?.controls?.map(({ shown }) => shown)).toEqual([4641, 4640]);
@@ -93,6 +97,15 @@ describe('a whole check when the old call gives nothing', () => {
     const done = await prove(tools, { files: sample, args: ['1'] });
     expect(told(done)).toEqual(['SAME', 'same']);
     expect(done.steps.old?.run.startedAt).toMatch(/^2027-02-03/);
+    expect(done.ended.oldCall).toEqual({ says: 'answers' });
+  });
+
+  it('a board that this person can not open says nothing about the call, whatever the old call answers', async () => {
+    const tools = bench(rust, { boards: [{ id: 1, name: 'Board one', items: 4641 }] });
+    tools.jira.before = ({ path }) => (path.includes('/board/1/') ? { status: 404, headers: {}, body: '{"errorMessages":["The requested board cannot be viewed."]}' } : undefined);
+    const done = await prove(tools, { files: sample, args: ['1'] });
+    expect([...told(done), done.ended.oldCall.says]).toEqual(['NOT PROVEN', 'read-failed', 'unknown']);
+    expect(done.verdict.say).not.toMatch(/switched|no longer/);
   });
 
   it('shows no number for an answer that never had one', async () => {

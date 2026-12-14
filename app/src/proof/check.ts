@@ -10,6 +10,7 @@ import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe
 import type { ProofEngine } from './engine.ts';
 import { argsSha256, filesSha256, hashParts, sha256 } from './hash.ts';
 import { applyPatch } from './patch.ts';
+import { oldCallIn, sayOldCall, type OldCall } from './retired.ts';
 import { hideAndRead, readOnce, type ReadInput } from './run.ts';
 import { shownOf, totalAt } from './shown.ts';
 import { sizeOf } from './size.ts';
@@ -368,27 +369,38 @@ export interface Finished {
   verdict: Verdict;
   swap: Verdict;
   receipt?: string;
+  /** What these answers showed about the old call on this site. */
+  oldCall: OldCall;
 }
+
+/** The same verdict with the sentence that the old call's own answers allow. Nothing but the sentence changes. */
+const told = (verdict: Verdict, oldCall: OldCall): Verdict => {
+  const say = verdict.result === 'NOT PROVEN' ? sayOldCall(oldCall) : null;
+  return say === null ? verdict : { ...verdict, say };
+};
 
 export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<Finished> {
   const { store, engine } = tools;
   const { proof, salt } = await openProof(tools, person, proofId);
   const [kept, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
-  if (ended) return { verdict: ended.verdict, swap: ended.swap, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }) };
-  const found = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
+  const known = tools.catalogue.entries.find(({ id }) => id === proof.facts.call.entryId);
+  const oldCall = oldCallIn(Object.values(runsOf(kept)), known?.status ?? 'unknown');
+  if (ended) return { verdict: ended.verdict, swap: ended.swap, oldCall, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }) };
+  const judged = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
+  const found = { verdict: told(judged.verdict, oldCall), swap: told(judged.swap, oldCall) };
   // The one place where a receipt is made: after the verdict, before anything is saved or given back.
   const receipt = await receiptFor(tools, {
     pins: { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET },
     verdict: found.verdict,
     app: proof.app,
-    callEnds: tools.catalogue.entries.find(({ id }) => id === proof.facts.call.entryId)?.planFor ?? null,
+    callEnds: known?.planFor ?? null,
     siteHash: hashParts(['site', salt, person.site]),
     accountHash: hashParts(['account', salt, person.site, person.account]),
     reads: Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run])),
     shown: { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null },
     madeAt: tools.clock(),
   });
-  const result: Finished = { ...found, ...(receipt === undefined ? {} : { receipt }) };
+  const result: Finished = { ...found, oldCall, ...(receipt === undefined ? {} : { receipt }) };
   await store.saveEnd(proofId, result);
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
   await store.saveMoved(question(proof), moved);

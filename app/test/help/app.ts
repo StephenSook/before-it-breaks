@@ -5,7 +5,7 @@ import type { CallFacts, EntryPoint, Level, RepairOutcome, SourceFile, Verdict, 
 import { catalogue } from '../../../packages/catalogue/src/index.ts';
 import { withoutTypes } from '../../../packages/sandbox/test/jira.ts';
 import { shapes, type GoldenShape } from '../../../tests/reference/golden-files.ts';
-import { finishProof, runStep, startProof, walkStep, type Person, type Stepped, type Tools } from '../../src/proof/check.ts';
+import { finishProof, runStep, startProof, walkStep, type Finished, type Person, type Stepped, type Tools } from '../../src/proof/check.ts';
 import { nextStep, type Step } from '../../src/proof/choose.ts';
 import { Plain } from '../../src/plain.ts';
 import type { ProofEngine } from '../../src/proof/engine.ts';
@@ -179,6 +179,7 @@ export interface Walked {
   counted: number | null;
   verdict: Verdict;
   swap: Verdict;
+  ended: Finished;
 }
 
 export interface Options {
@@ -210,7 +211,10 @@ export async function carryOn(tools: Tools, proofId: string, { person = ANNA, be
     const step = nextStep(reads, noCount || (await tools.store.openWalk(proofId)) !== undefined, proof!.pins);
     order.push(step);
     await before?.(step, proofId);
-    if (step === 'finish') return { proofId, order, steps, counted, ...(await finishProof(tools, person, { proofId })) };
+    if (step === 'finish') {
+      const ended = await finishProof(tools, person, { proofId });
+      return { proofId, order, steps, counted, ...ended, ended };
+    }
     if (step === 'walk') {
       try {
         counted = (await walkStep(tools, person, { proofId })).items;
