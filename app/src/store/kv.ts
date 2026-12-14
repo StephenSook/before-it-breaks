@@ -1,0 +1,41 @@
+// The one small part of Forge storage that we use, and a twin in memory with the same limits for tests.
+
+export interface Kv {
+  /** The value, or undefined. Forge can still give a value for a while after its time is up, so the caller checks the time. */
+  get(key: string): Promise<unknown>;
+  /** With `once`, a key that is there already stays as it is and the answer is false. */
+  set(key: string, value: unknown, options: { ttlMs: number; once?: boolean }): Promise<boolean>;
+  delete(key: string): Promise<void>;
+}
+
+/** What Forge storage takes: https://developer.atlassian.com/platform/forge/limits-kvs-ce/ */
+export const MAX_VALUE_BYTES = 240 * 1024;
+export const MAX_KEY = 500;
+const KEY = /^(?!\s+$)[a-zA-Z0-9:._\s-#]+$/;
+
+export function memoryKv(): Kv & { readonly keys: () => string[]; readonly dump: () => string } {
+  const values = new Map<string, string>();
+  const checked = (key: string): string => {
+    if (!KEY.test(key) || key.length > MAX_KEY) throw new Error(`Storage does not take this key: ${key}`);
+    return key;
+  };
+  return {
+    async get(key) {
+      const text = values.get(checked(key));
+      return text === undefined ? undefined : (JSON.parse(text) as unknown);
+    },
+    async set(key, value, { ttlMs, once = false }) {
+      if (!(ttlMs > 0)) throw new Error('A value needs a time to live.');
+      const text = JSON.stringify(value);
+      if (Buffer.byteLength(text) > MAX_VALUE_BYTES) throw new Error(`Storage does not take ${Buffer.byteLength(text)} bytes in one value.`);
+      if (once && values.has(checked(key))) return false;
+      values.set(checked(key), text);
+      return true;
+    },
+    async delete(key) {
+      values.delete(checked(key));
+    },
+    keys: () => [...values.keys()],
+    dump: () => JSON.stringify([...values]),
+  };
+}
