@@ -579,9 +579,10 @@ export class Flow {
      * One step of the proof. `stop` ends the proof here: no reply in 30 seconds, Jira asking for access, or the person
      * moved on. A step that fails is left out and the proof goes on, so the verdict can say what was missing.
      */
-    /** The sentence that came with the last step that failed, when one came. */
+    /** The sentence that came with the step that was asked last, when that step failed and sent one. */
     let said: string | undefined;
     const step = async <T>(asking: Proof['asking'], start: () => Promise<T>): Promise<{ value: T } | 'failed' | 'stop'> => {
+      said = undefined;
       this.setProof({ asking, since: this.timers.now(), slow: false });
       const slow = this.timers.set(() => live() && this.state.proof?.asking === asking && this.setProof({ slow: true }), SLOW_MS);
       const answer = await ask(start, this.timers);

@@ -86,6 +86,24 @@ describe('a sentence that our backend sends with a failure', () => {
     expect(html(bare)).not.toContain('PRETEND_FAULT');
   });
 
+  it('ends a check with the sentence that the last step sent, and not with one from a read before it', async () => {
+    const run = await reach('film', 'pick');
+    const calls = (run.flow as unknown as { calls: { runStep: (input: { which: string }) => Promise<unknown>; finishProof: () => Promise<unknown> } }).calls;
+    const read = calls.runStep;
+    calls.runStep = (input) => (input.which === 'old3' ? Promise.reject(new Error('This read comes later in the check.')) : read(input));
+    calls.finishProof = () => Promise.reject(new Error('Many checks start here right now. Try again in a minute.'));
+    await run.flow.prove();
+    expect(run.flow.state.stop).toEqual({ kind: 'failed', say: 'Many checks start here right now. Try again in a minute.' });
+    // With no sentence at the end, the page says its own line about a check that did not finish.
+    const bare = await reach('film', 'pick');
+    const other = (bare.flow as unknown as { calls: { runStep: (input: { which: string }) => Promise<unknown>; finishProof: () => Promise<unknown> } }).calls;
+    const again = other.runStep;
+    other.runStep = (input) => (input.which === 'old3' ? Promise.reject(new Error('This read comes later in the check.')) : again(input));
+    other.finishProof = () => Promise.reject(new Error('E_FAILED'));
+    await bare.flow.prove();
+    expect([bare.flow.state.stop, bare.flow.state.proof?.notFinished]).toEqual([null, true]);
+  });
+
   it('is drawn calmly where the test of a hidden item can not be shown again, with the main action still there', async () => {
     const run = await reach('tests-used-up', 'verdict');
     expect(html(run)).toContain('>Test it: hide one item</button>');
