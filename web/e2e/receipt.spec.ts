@@ -1,4 +1,4 @@
-import { test, expect, picture, fit, ready } from '../tests/site.ts';
+import { test, expect, picture, fit, ready, capture } from '../tests/site.ts';
 import type { Check } from '../../packages/contracts/src/index.ts';
 
 for (const mode of ['online', 'worker']) {
@@ -50,6 +50,7 @@ for (const mode of ['online', 'worker']) {
     await page.reload();
     await expect(body).toContainText('No public keys');
     await expect(word).toHaveCount(0);
+    if (mode === 'worker') await capture(page, 'no-keys');
     await page.goto(prefix + good.slice(0, -1));
     await expect(body).toContainText('broken or cut short');
     await page.goto(prefix + good);
@@ -59,8 +60,28 @@ for (const mode of ['online', 'worker']) {
     await expect(body).toContainText('WebAssembly');
     await expect(word).toHaveCount(0);
     await expect(body).not.toContainText('SAME');
+    if (mode === 'worker') await capture(page, 'no-wasm');
   });
 }
+
+test('one short entrance when motion is allowed', async ({ page, site }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    const times: number[] = [];
+    Reflect.set(window, 'durations', times);
+    document.addEventListener('animationend', e => times.push(e.elapsedTime));
+  });
+  await page.goto(site.prefix + site.signed({}));
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  const times = () => page.evaluate(() => Reflect.get(window, 'durations') as number[]);
+  await expect.poll(times).toHaveLength(1);
+  const [duration] = await times();
+  expect(duration).toBeGreaterThan(0);
+  expect(duration).toBeLessThan(0.6);
+  await page.getByRole('button').click();
+  await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
+  expect(await page.evaluate(() => document.querySelector('#result')!.getAnimations({ subtree: true }).length)).toBe(0);
+});
 
 test('edit one count with the keyboard, then restore it in place', async ({ page, site }) => {
   const link = site.prefix + site.signed({});
@@ -96,15 +117,18 @@ test('missing counts, zero and the largest count', async ({ page, site }) => {
   const shown = { old: null, new: null, counted: null };
   await page.goto(site.prefix + site.signed({ shown: { ...shown, counted: 0 }, result: 'NOT PROVEN', reason: 'read-failed' }));
   await expect(page.locator('figure strong').last()).toHaveText('0');
+  await capture(page, 'zero');
   await page.getByRole('button').click();
   await expect(page.locator('figure[data-edited]')).toContainText('1');
   await page.goto(site.prefix + site.signed({ shown }));
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');
   await expect(page.getByRole('button')).toHaveCount(0);
+  await capture(page, 'missing');
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(site.prefix + site.signed({ shown: { old: 16777214, new: 16777214, counted: null } }));
   await expect(page.locator('figure strong').first()).toHaveText('16,777,214');
   await fit(page);
+  await capture(page, 'largest');
 });
 
 test('show each outcome at phone and desktop widths', async ({ page, site }) => {
@@ -112,7 +136,7 @@ test('show each outcome at phone and desktop widths', async ({ page, site }) => 
     ['different', site.signed({ result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 4641, new: 50, counted: 4641 } }), 'DIFFERENT ANSWER'],
     ['partial', site.signed({ result: 'NOT PROVEN', reason: 'read-failed', shown: { old: 4641, new: null, counted: null } }), 'NOT PROVEN'],
     ['call', site.signed({ scope: 'call', cautions: ['asked-as-you-not-as-the-app', 'count-is-approximate', 'call-only'] }), 'SAME ANSWER'],
-    site.cases[1], site.cases[2], site.cases[4], ['broken', '!', 'NOT PROVEN'],
+    site.cases[1], site.cases[2], site.cases[3], site.cases[4], ['broken', '!', 'NOT PROVEN'],
   ] as const;
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });

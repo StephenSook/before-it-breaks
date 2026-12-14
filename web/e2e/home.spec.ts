@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, picture, fit, ready, read } from '../tests/site.ts';
+import { test, expect, picture, fit, ready, read, capture } from '../tests/site.ts';
 import type { Page } from '@playwright/test';
 import type { RepairOutcome, ScanReport } from '@bib/contracts';
 import { catalogue } from '@bib/catalogue';
@@ -57,16 +57,34 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
   await page.getByRole('button', { name: 'Copied' }).click();
   await expect(page.getByRole('textbox', { name: 'Patch to copy' })).toHaveValue(repair.diff);
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    await fit(page);
-    await picture(page, 'manual-copy');
-  }
+  await capture(page, 'manual-copy');
   expect(site.log.some(r => r.url === '/engine.bin')).toBe(true);
   await context.setOffline(true);
   await page.reload();
   await page.getByRole('button', { name: 'Show me on a sample app' }).click();
   await expect(patch).toBeVisible();
+});
+
+test('show the size during download and recover from a cut off file', async ({ page, site }) => {
+  let finish!: (data: Buffer) => void;
+  site.files.set('/engine.bin', new Promise(resolve => { finish = resolve; }));
+  await page.goto(site.origin);
+  const sampleButton = page.getByRole('button', { name: 'Show me on a sample app' });
+  await sampleButton.click();
+  const loading = page.getByRole('status');
+  await expect(loading).toBeVisible();
+  for (const file of ['engine.bin', 'scan.js']) {
+    await expect(loading).toContainText(read(file).length.toLocaleString('en-US'));
+  }
+  await capture(page, 'loading');
+  finish(read('engine.bin').subarray(0, 24));
+  await expect(page.getByRole('heading')).toHaveText('Could not check');
+  await expect(page.getByText('Copy patch')).toHaveCount(0);
+  await capture(page, 'download-error');
+  site.files.delete('/engine.bin');
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await sampleButton.click();
+  await expect(page.getByText('Copy patch')).toBeVisible();
 });
 
 test('select the call to repair with the keyboard', async ({ page, site }) => {
@@ -111,11 +129,7 @@ test('pasted code stays here, including on the first scan and refusals', async (
     await paste(page, text);
     await expect(page.locator('body')).toContainText(why);
     await expect(copy).toHaveCount(0);
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: 844 });
-      await fit(page);
-      await picture(page, name);
-    }
+    await capture(page, name);
   }
   expect(site.log.slice(before).filter(r => r.url !== '/favicon.ico')).toEqual([]);
   expect(JSON.stringify(site.log)).not.toContain(privateText);

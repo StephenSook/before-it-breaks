@@ -26,7 +26,7 @@ async function serve() {
     assert.ok(headers['Content-Security-Policy'].split(';').map((s: string) => s.trim()).includes(rule), rule);
   }
   const data = samples();
-  const files = new Map<string, Buffer>([['/keys.json', Buffer.from(JSON.stringify(data.keys))]]);
+  const files = new Map<string, Buffer | Promise<Buffer>>([['/keys.json', Buffer.from(JSON.stringify(data.keys))]]);
   const log: { url: string, method: string, headers: string[], body: string }[] = [];
   const server = createServer(async (req, res) => {
     const url = req.url ?? '';
@@ -37,7 +37,7 @@ async function serve() {
     const type = types[file.split('.').pop()];
     try {
       assert.ok(type && /^\/[\w.-]+$/.test(file));
-      const body = files.get(url) ?? read(file.slice(1));
+      const body = await (files.get(url) ?? read(file.slice(1)));
       res.writeHead(200, { ...headers, 'Content-Type': type }).end(body);
     } catch {
       res.writeHead(url === '/favicon.ico' ? 204 : 404).end();
@@ -81,6 +81,14 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
 
 export async function ready(page: Page) {
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true);
+}
+
+export async function capture(page: Page, state: string) {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    await picture(page, state);
+  }
 }
 
 export async function picture(page: Page, state: string) {
