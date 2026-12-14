@@ -55,7 +55,6 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const { defineProperty, hasOwn, keys, entries, create } = Object;
   const text = String;
   const later = Promise;
-  const { isArray: isList } = Array;
   const slice = (value: string, length: number): string => (value.length > length ? apply(cut, value, [0, length]) + '...' : value);
   const cut = String.prototype.slice as (...args: unknown[]) => string;
   const small = String.prototype.toLowerCase as (...args: unknown[]) => string;
@@ -412,23 +411,43 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     __proto__: null, accept: 1, 'accept-encoding': 1, 'cache-control': 1, connection: 1, 'content-length': 1, 'content-type': 1, pragma: 1,
     'user-agent': 1, 'x-atlassian-token': 1,
   };
-  // From here to the question itself we use only what was taken at the start, and count places instead of asking a list to
-  // walk itself. Code that has changed `includes` or the list iterator can't make us miss a header or an option.
+  // Only three shapes, each walked by us. Anything else could say one thing to us and mean another, so it is refused. From
+  // here to the question itself we use only what was taken at the start. Code that has changed `includes` or the list
+  // iterator can't make us miss a header or an option.
   const iterator: typeof Symbol.iterator = Symbol.iterator;
+  const { getPrototypeOf, ownKeys } = Reflect;
+  const { prototype: objectProto } = Object;
+  const { prototype: listProto } = Array;
+  const { prototype: mapProto } = Map;
+  const eachOf = mapProto.forEach as (...args: unknown[]) => void;
   const checkHeader = (name: unknown, value: unknown): void => {
     const lower = apply(small, text(name), []) as string;
     if (value !== undefined && !(lower in plainHeaders)) refuse('missing-part', `the header ${lower}`);
   };
+  const strange = (): never => refuse('missing-part', 'headers that are not a plain object, a Map or a list of pairs');
+  /** A real list, with no way of its own to walk. */
+  const isPlainList = (value: unknown): value is unknown[] =>
+    typeof value === 'object' && value !== null && hands.kind(value) === 'Array' && getPrototypeOf(value) === listProto && !hasOwn(value, iterator);
   const checkHeaders = (headers: unknown): void => {
     if (headers === undefined || headers === null) return;
-    const walk: unknown = (headers as { [Symbol.iterator]?: unknown })[iterator];
-    if (typeof walk === 'function' && !isList(headers)) {
-      const steps = apply(walk as () => unknown, headers, []) as Iterator<[unknown, unknown]>;
-      for (let step = steps.next(); !step.done; step = steps.next()) checkHeader(step.value[0], step.value[1]);
-      return;
+    if (typeof headers !== 'object') return strange();
+    const kind = hands.kind(headers);
+    if (kind === 'Map' && getPrototypeOf(headers) === mapProto && ownKeys(headers).length === 0) {
+      apply(eachOf, headers, [(value: unknown, name: unknown) => checkHeader(name, value)]);
+    } else if (isPlainList(headers)) {
+      for (let i = 0; i < headers.length; i++) {
+        const pair = headers[i];
+        if (!isPlainList(pair)) return strange();
+        // A list can hold a getter, so each place is read once.
+        const name = pair[0];
+        checkHeader(name, pair[1]);
+      }
+    } else if (kind === 'Object' && (getPrototypeOf(headers) === objectProto || getPrototypeOf(headers) === null) && !hasOwn(headers, iterator)) {
+      const names = keys(headers);
+      for (let i = 0; i < names.length; i++) checkHeader(names[i], (headers as Record<string, unknown>)[names[i] as string]);
+    } else {
+      strange();
     }
-    const pairs = (isList(headers) ? headers : entries(headers as object)) as [unknown, unknown][];
-    for (let i = 0; i < pairs.length; i++) checkHeader((pairs[i] as [unknown, unknown])[0], (pairs[i] as [unknown, unknown])[1]);
   };
   type Waiting = { resolve: (answer: Answer) => void; reject: (error: unknown) => void };
   const waiting = create(null) as Record<number, Waiting>;

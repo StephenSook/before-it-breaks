@@ -147,7 +147,7 @@ describe('a refusal is written down no matter what', () => {
     ['Jira, with a verb that is a symbol', `await ${JIRA}.requestJira(${HERE}, { method: Symbol('a') })`, 'missing-part'],
     ['Jira, with a getter for the body that throws', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', get body() { throw new Error('mine'); } })`, 'missing-part'],
     ['Jira, with headers that throw', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', headers: ${angry} })`, 'missing-part'],
-    ['Jira, with a list of headers that throws half way', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', headers: (function* () { yield ['accept', 'a']; throw new Error('mine'); })() })`, 'missing-part'],
+    ['Jira, with a list of headers that throws half way', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', headers: Object.defineProperty([['accept', 'a'], 0], 1, { get() { throw new Error('mine'); } }) })`, 'missing-part'],
     ['Jira, with a Proxy for the options', `await ${JIRA}.requestJira(${HERE}, ${angry})`, 'missing-part'],
     ['Jira, with a revoked Proxy for the options', `await ${JIRA}.requestJira(${HERE}, ${revoked})`, 'missing-part'],
     ['Jira, with an error of our own kind thrown by the code', `await ${JIRA}.requestJira(${HERE}, { get method() { try { Buffer; } catch (e) { throw new e.constructor('mine'); } } })`, 'missing-part'],

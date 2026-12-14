@@ -203,6 +203,7 @@ describe('asking Jira', () => {
 
   it.each([
     ['a plain object', "{ Accept: 'mine' }"],
+    ['a plain object with nothing behind it', "Object.assign(Object.create(null), { Accept: 'mine' })"],
     ['a Map', "new Map([['Accept', 'mine']])"],
     ['a list', "[['Accept', 'mine']]"],
   ])('never lets a header out of the box: %s', async (_name, headers) => {
@@ -211,6 +212,44 @@ describe('asking Jira', () => {
     // The door gets the verb, the path and who asks. There is no place for a header.
     expect(sent).toEqual([{ method: 'GET', path: '/rest/api/3/myself', as: 'user' }]);
     expect(JSON.stringify([sent, run.tape])).not.toContain('mine');
+  });
+
+  it.each([
+    ['text', "'authorization'"],
+    ['a number', '42'],
+    ['true', 'true'],
+    ['a function', '() => 1'],
+    ['an object like Headers', "{ get: () => 'mine', *[Symbol.iterator]() { yield ['accept', 'mine']; } }"],
+    ['an object made by a class', "new (class { accept = 'mine'; })()"],
+    ['a Set', "new Set([['accept', 'mine']])"],
+    ['a generator', "(function* () { yield ['accept', 'mine']; })()"],
+    ['a Proxy that says it is empty', "new Proxy([['authorization', 'mine']], { get: (all, name) => (name === 'length' ? 0 : all[name]) })"],
+    ['a Proxy of a plain object', "new Proxy({ Authorization: 'mine' }, { ownKeys: () => [] })"],
+    ['a list that walks itself another way', "Object.assign([['accept', 'mine']], { *[Symbol.iterator]() { yield ['authorization', 'mine']; } })"],
+    ['a kind of list of its own', "(() => { class Mine extends Array { *[Symbol.iterator]() { yield ['authorization', 'mine']; } } return Mine.from([['accept', 'mine']]); })()"],
+    ['a Map that walks itself another way', "Object.assign(new Map([['accept', 'mine']]), { *[Symbol.iterator]() { yield ['authorization', 'mine']; } })"],
+    ['a list of something other than pairs', "['accept', 'mine']"],
+    ['a list with a Proxy for a pair', "[new Proxy(['accept', 'mine'], { get: (pair, n) => (n === '0' ? 'accept' : pair[n]) })]"],
+    ['an empty place in a list', '[, ]'],
+  ])('refuses headers that are %s, and sends nothing', async (_name, headers) => {
+    const { run, sent } = await box(fn(`const headers = ${headers}; try { await api.asUser().requestJira(route\`/rest/api/3/myself\`, { headers }); } catch {} return 1;`));
+    expect(run.refusals).toMatchObject([{ reason: 'missing-part', detail: 'headers that are not a plain object, a Map or a list of pairs' }]);
+    expect(sent).toEqual([]);
+  });
+
+  it('sees a header behind an iterator that the code put on every object, and reads each pair once', async () => {
+    const trick = await box(fn("const headers = { Authorization: 'mine' }; Object.prototype[Symbol.iterator] = function* () {}; try { await api.asUser().requestJira(route`/rest/api/3/myself`, { headers }); } catch {} return 1;"));
+    expect(trick.run.refusals).toHaveLength(1);
+    expect(trick.sent).toEqual([]);
+    const twice = (first: string, second: string) => fn(`
+      let n = 0;
+      const pair = Object.defineProperty(['', 'mine'], 0, { get: () => (n++ === 0 ? '${first}' : '${second}') });
+      try { await api.asUser().requestJira(route\`/rest/api/3/myself\`, { headers: [pair] }); } catch {}
+      return n;`);
+    expect((await box(twice('accept', 'authorization'))).value).toBe(1);
+    const bad = await box(twice('authorization', 'accept'));
+    expect(bad.value).toBe(1);
+    expect(bad.run.refusals).toMatchObject([{ detail: 'the header authorization' }]);
   });
 
   it('refuses another person, another product and another site by name', async () => {
