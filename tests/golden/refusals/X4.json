@@ -1,0 +1,14 @@
+{
+  "id": "X4",
+  "name": "Address built while the code runs",
+  "files": [
+    {
+      "path": "src/lists.js",
+      "text": "import api, { assumeTrustedRoute } from '@forge/api';\n\nexport async function readList(kind, id) {\n  const paths = JSON.parse(process.env.LIST_PATHS);\n  const res = await api.asUser().requestJira(assumeTrustedRoute(`${paths[kind]}/${id}/issue`));\n  const page = await res.json();\n  return page.issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X4",
+    "message": "We could not read the address of this call (src/lists.js:5). We did not check it and did not change it."
+  }
+}

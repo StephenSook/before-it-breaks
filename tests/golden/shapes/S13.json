@@ -1,0 +1,104 @@
+{
+  "id": "S13",
+  "name": "Function that calls itself for the next page",
+  "recipe": "A4",
+  "family": "board-issues",
+  "files": [
+    {
+      "path": "src/sprint-ids.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function sprintIds(sprintId) {\n  const load = async (startAt) => {\n    const res = await api.asApp().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue?startAt=${startAt}&maxResults=100&fields=summary`);\n    const page = await res.json();\n    const ids = page.issues.map((issue) => issue.id);\n    const read = startAt + ids.length;\n    return read < page.total ? ids.concat(await load(read)) : ids;\n  };\n  return load(0);\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/sprint-ids.js",
+    "line": 5,
+    "call": {
+      "method": "GET",
+      "family": "board-issues",
+      "path": "/rest/agile/1.0/sprint/{sprintId}/issue",
+      "entryId": "GET /rest/agile/1.0/sprint/{sprintId}/issue",
+      "which": "8"
+    },
+    "caller": "requestJira",
+    "as": "app",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "moves-in-loop"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 100
+      },
+      "jql": {
+        "kind": "none"
+      },
+      "fields": {
+        "kind": "fixed",
+        "names": [
+          "summary"
+        ]
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "loop-end-only",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "id"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "recursion",
+      "stops": [
+        "total"
+      ]
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/sprint-ids.js",
+    "fn": "sprintIds",
+    "exported": true,
+    "params": [
+      {
+        "name": "sprintId",
+        "kind": "sprint"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "two-pages",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/sprint-ids.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function sprintIds(sprintId) {\n  const load = async (startAt) => {\n    const res = await api.asApp().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?startAt=${startAt}&maxResults=100&fields=summary`);\n    const page = await res.json();\n    const ids = page.issues.map((issue) => issue.id);\n    const read = startAt + ids.length;\n    return read < page.total ? ids.concat(await load(read)) : ids;\n  };\n  return load(0);\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/sprint-ids.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function sprintIds(sprintId) {\n  const load = async (nextPageToken) => {\n    const res = await api.asApp().requestJira(nextPageToken\n      ? route`/rest/software/1.0/sprint/${sprintId}/issue?nextPageToken=${nextPageToken}&maxResults=100&fields=summary`\n      : route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=100&fields=summary`);\n    const page = await res.json();\n    const ids = page.issues.map((issue) => issue.id);\n    return !page.isLast && page.nextPageToken ? ids.concat(await load(page.nextPageToken)) : ids;\n  };\n  return load();\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    1
+  ],
+  "mock": {
+    "dataset": "sprint-231",
+    "pageSize": 50
+  }
+}
