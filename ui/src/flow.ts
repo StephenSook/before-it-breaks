@@ -148,9 +148,16 @@ export function hiddenOf(fresh: StepResult, controls: StepResult[]): Hidden {
 
 const appNameOf = (source: ScanSource): string => {
   if (source.kind === 'sample') return 'sample app';
-  if (source.kind === 'repo') return (source.url.replace(/\/+$/, '').split('/').at(-1) ?? 'app').slice(0, 24);
-  return (source.files[0]?.path.split('/')[0] ?? 'app').slice(0, 24);
+  if (source.kind === 'repo') return source.url.replace(/\/+$/, '').split('/').at(-1) ?? 'app';
+  return source.files[0]?.path.split('/')[0] ?? 'app';
 };
+
+/** Only the receipt has a 24-character limit. Never split a joined emoji or accented letter. */
+function receiptName(name: string): string {
+  if (name.length <= 24) return name;
+  const boundary = new Intl.Segmenter().segment(name).containing(24);
+  return name.slice(0, boundary?.index ?? 24) || 'app';
+}
 
 export class Flow {
   state: State = START;
@@ -307,7 +314,8 @@ export class Flow {
       if (repair.kind === 'refused') return this.say(repair.message);
     }
     const patched = repair;
-    const started = await this.call('board', () => this.calls.startProof({ scanId: scan.scanId, callId, args: input.args, level, app: this.state.appName }), this.prove);
+    const app = receiptName(this.state.appName);
+    const started = await this.call('board', () => this.calls.startProof({ scanId: scan.scanId, callId, args: input.args, level, app }), this.prove);
     if (!started) return;
     if ('refused' in started) {
       this.again = null;

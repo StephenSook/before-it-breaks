@@ -207,6 +207,29 @@ describe('a person who has not allowed the app yet', () => {
 });
 
 describe('states before the proof', () => {
+  it('keeps the whole name on screen and sends only complete characters on the short receipt', async () => {
+    let receiptName = '';
+    const run = start('film', (calls) => ({
+      ...calls,
+      startProof(input) {
+        receiptName = input.app;
+        return calls.startProof(input);
+      },
+    }));
+    const repo = 'year-end-backlog-migration-tool';
+    await run.flow.scan({ kind: 'repo', url: 'https://github.com/example/' + repo, ref: 'main' });
+    expect(run.flow.state.appName).toBe(repo);
+    run.flow.startAgain();
+    const prefix = 'x'.repeat(23);
+    const folder = prefix + '🗂️資料';
+    await run.flow.scan({ kind: 'files', files: [{ path: folder + '/main.ts', text: '' }] });
+    expect(run.flow.state.appName).toBe(folder);
+    await run.flow.toPick();
+    await run.flow.prove();
+    expect(receiptName).toBe(prefix);
+    expect(run.flow.state.appName).toBe(folder);
+  });
+
   it.each(['empty-site', 'one-page', 'too-big'] as const)('%s stops with its own reason', async (none) => {
     const run = start(none);
     await run.flow.scan({ kind: 'sample' });
