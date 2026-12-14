@@ -1,5 +1,6 @@
 //! Static analysis and local source edits for Jira apps.
 mod calls;
+mod entry;
 mod needs;
 mod parse;
 mod types;

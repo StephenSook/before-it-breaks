@@ -268,6 +268,8 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             unread,
         };
         needs::analyze(p, c, query, &mut facts);
+        let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == "recursion");
+        report.entries.insert(facts.id.clone(), entry);
         report.calls.push(facts);
     }
 }

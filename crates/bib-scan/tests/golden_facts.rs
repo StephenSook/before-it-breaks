@@ -58,3 +58,29 @@ async function list(board) {
     };
     assert!(!scan(&[deep], &catalogue()).calls[0].unread.is_empty());
 }
+
+#[test]
+fn entry_points() {
+    for i in 1..=14 {
+        let (files, row) = fixture(&format!("S{i:02}"));
+        let r = scan(&files, &catalogue());
+        assert_eq!(
+            serde_json::to_value(&r.entries[&r.calls[0].id]).unwrap(),
+            row["entry"],
+            "S{i}"
+        );
+    }
+    let f=SourceFile{path:"a.ts".into(),text:"export function outer(){const inner=(rapidViewId:string, sprint:number, epicKey:string, size:number, label:string) => requestJira('/rest/api/3/search');}".into()};
+    let report = scan(&[f], &catalogue());
+    let entry = &report.entries[&report.calls[0].id];
+    assert_eq!(entry.r#fn, "inner");
+    assert!(!entry.exported);
+    assert_eq!(
+        entry
+            .params
+            .iter()
+            .map(|p| p.kind.as_str())
+            .collect::<Vec<_>>(),
+        ["board", "sprint", "epic", "number", "text"]
+    );
+}
