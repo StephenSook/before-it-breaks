@@ -1,7 +1,11 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { CHECKER_URL } from '@bib/contracts';
-import { startScan } from '../src/deliver/page.ts';
+import { kvs } from '@forge/kvs';
+import { page, startScan } from '../src/deliver/page.ts';
+import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
+import * as live from '../src/resolvers/live.ts';
+import { forgeKv } from '../src/store/forge.ts';
 import { openPull, previewPull, pullState } from '../src/deliver/pull.ts';
 import { proposeWork } from '../src/deliver/work-item.ts';
 import { sha256 } from '../src/proof/hash.ts';
@@ -311,8 +315,49 @@ it('shares the final sample place across two independent Forge stores', async ()
   // An interrupted writer's unpaired branch must not block the last place forever.
   if (first.pulls.length < 20) {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
-    first.tools.later(120_000);
     expect(await openPull(first.env, press(await previewPull(first.env, first.input)))).toHaveProperty('number', 20);
   }
   expect(first.pulls).toHaveLength(20);
+});
+
+it('takes only a proof id from the agent and leaves approval to the owner on the page', async () => {
+  const { tools, input, writes, pulls } = await setup();
+  const context = { accountId: ANNA.account, installContext: ANNA.site };
+  vi.spyOn(live, 'personOf').mockImplementation(({ accountId }) => accountId === ANNA.account ? ANNA : BEN);
+  vi.spyOn(live, 'liveTools').mockReturnValue(tools);
+  vi.spyOn(forgeKv, 'get').mockImplementation(tools.kv.get);
+  vi.spyOn(forgeKv, 'set').mockImplementation(tools.kv.set);
+  vi.spyOn(forgeKv, 'delete').mockImplementation(tools.kv.delete);
+  vi.spyOn(kvs, 'query').mockImplementation(() => ({
+    where: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(),
+    async getMany() { return { results: tools.kv.keys().filter(k => k.startsWith('work:pending:')).map(key => ({ key })) }; },
+  }) as unknown as ReturnType<typeof kvs.query>);
+  const invoke = (functionKey: string, payload: object, accountId = ANNA.account) =>
+    page({ call: { functionKey, payload }, context: {} } as Parameters<typeof page>[0],
+      { principal: { accountId }, installContext: ANNA.site } as Parameters<typeof page>[1]);
+  const ask = (extra = {}) => ({ items_json: JSON.stringify({ pull: input.proofId, ...extra }) });
+  for (const extra of [{ approved: true }, { head: 'main' }, { patch: 'code' }]) {
+    expect(await agent(ask(extra), context)).toHaveProperty('known', false);
+  }
+  expect(await agent(ask(), { ...context, accountId: BEN.account })).toHaveProperty('known', false);
+  expect(await invoke('pendingWork', {})).toEqual([]);
+  expect(await getProof({ proof_id: input.proofId }, context)).toMatchObject({ proposePull: { tool: 'propose-work', ...ask() } });
+  const proposal = await agent(ask(), context);
+  expect(proposal).toMatchObject({ known: true, requestId: expect.any(String), say: expect.stringMatching(/pull request/i) });
+  expect(proposal).not.toHaveProperty('proposalId');
+  const requestId = proposal.requestId;
+  expect(await invoke('pendingWork', {}, BEN.account)).toEqual([]);
+  expect(await invoke('pendingWork', {})).toMatchObject([{ requestId, pull: input }]);
+  await expect(invoke('reviewWork', { requestId, index: 0, projectId })).rejects.toThrow();
+  expect(await invoke('previewPull', { ...input, requestId, callId: 'other' })).toHaveProperty('refused');
+  expect(fetch).not.toHaveBeenCalled();
+  const approval = press(await invoke('previewPull', { ...input, requestId }) as Preview);
+  expect(await invoke('openPull', { ...approval, proposalId: requestId })).toHaveProperty('refused');
+  expect(writes).toEqual([]);
+  expect(await invoke('openPull', approval)).toHaveProperty('number', 1);
+  expect(await invoke('pullState', { proofId: input.proofId })).toHaveProperty('state', 'open');
+  expect(await invoke('pendingWork', {})).toEqual([]);
+  pulls[0]!.state = 'closed';
+  expect(await invoke('previewPull', { ...input, requestId })).toHaveProperty('refused');
+  expect(pulls).toHaveLength(1);
 });

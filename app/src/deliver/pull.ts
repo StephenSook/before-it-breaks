@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { wantsAccess } from '../jira/ask.ts';
+import { pendingPull } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf } from '../proof/check.ts';
 import { hashParts } from '../proof/hash.ts';
@@ -27,12 +28,16 @@ const seal = (env: Delivery, salt: string, proposalId: string, draft: Omit<Draft
 export async function previewPull(env: Delivery, raw: unknown): Promise<Preview> {
   let patch: Patch | undefined;
   try {
-    const value = just(raw, ['scanId', 'callId', 'proofId', 'level']);
+    const value = just(raw, ['scanId', 'callId', 'proofId', 'level', 'requestId']);
+    const { requestId } = value;
+    if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId))) throw expired();
     const input = {
       scanId: scanIdIn(value), callId: callIdIn(value), proofId: proofIdIn(value),
       ...(value.level !== undefined ? { level: levelIn(value) } : {}),
+      ...(requestId ? { requestId } : {}),
     };
     const salt = await env.tools.store.salt();
+    if (requestId && !await pendingPull(env, salt, input)) throw expired();
     const change = await checkedPatch(env, salt, input);
     patch = change.patch;
     const dest = await destination(env, change);
@@ -82,6 +87,11 @@ export async function openPull(env: Delivery, raw: unknown): ReturnType<PullCall
       let attempt = found?.prior;
       if (!attempt) {
         if (await head(git, branch)) throw new Plain('That branch already exists. Open a new preview.');
+        if (input.requestId) {
+          if (!await pendingPull(env, salt, input)) throw expired();
+          if (!await put(env.kv, 'work:decision:' + input.requestId + ':0', { action: 'approve', at: now },
+            { now, ttlMs: PROOF_MS, once: true })) throw expired();
+        }
         if (!await put(env.kv, 'pull:used:' + proposalId, true, { now, ttlMs: PROOF_MS, once: true })) throw expired();
         const commit = await stage(ready, change.title);
         attempt = { target, commit, patchSha256, at: now, proposalId, proofId: input.proofId, owner: draft.owner };
