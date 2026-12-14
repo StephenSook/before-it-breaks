@@ -16,11 +16,13 @@ Every Jira read and write is made as the signed-in person. The app can never see
 | `read:issue-details:jira` | Reads the work items that those board, sprint and epic calls give back |
 | `read:jql:jira` | Lets the sprint and epic calls use a search filter |
 | `read:project:jira` | Goes with the list of boards, which names the project of each board |
-| `read:workflow:jira` | Reads the list of workflows, to compare the retiring call with the new one. It changes nothing |
+| `read:workflow:jira` | Reads the list of workflows through the new call. It changes nothing |
 | `read:jira-work` | Searches and counts work items, reads one work item, and lists projects |
 | `read:jira-user` | Reads who is signed in, so that a result belongs to one person |
 | `write:jira-work` | Makes or updates a work item, and only after you press the button. Also adds and removes practice items, when you ask for them |
 | `storage:app` | Keeps your scans for 24 hours, and your results and receipts, in the app's own storage inside Atlassian |
+
+We tried these on a real Jira site on 14 December 2026. Every call the app plans to make was let in, with one exception: the retiring workflow search (`GET /rest/api/3/workflow/search`) answered 401, "scope does not match". It wants nine more permissions, and we don't ask for them.
 
 ## Outside addresses
 

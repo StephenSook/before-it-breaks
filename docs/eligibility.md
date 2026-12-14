@@ -1,9 +1,9 @@
 # Runs on Atlassian
 
-Read with `forge eligibility -e development` on 14 December 2026, for version 2.0.0 of the app:
+Read with `forge eligibility -e development` on 14 December 2026, for version 4.0.0 of the app:
 
 ```
-The version of your app [2.0.0] that's deployed to [development] is not eligible for the Runs on Atlassian program.
+The version of your app [4.0.0] that's deployed to [development] is not eligible for the Runs on Atlassian program.
  - App is egressing data
 ```
 
