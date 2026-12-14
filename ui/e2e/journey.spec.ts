@@ -71,7 +71,12 @@ test('the whole path of a person\'s own app with the keyboard only', async ({ pa
   await tabTo(page, 'Hand it over');
   await tabTo(page, 'Make a Jira work item');
   await tabTo(page, 'Approve');
-  await expect(page.locator('.answer')).toContainText('Made DEMO-4642. Saved as approved. You close it after a new check.');
+  // The end of the story: the key of the new item, what Jira confirmed, and what happens next.
+  await expect(page.locator('h1')).toHaveText('Made');
+  await expect(page.locator('h1')).toBeFocused();
+  await expect(page.locator('.made-key')).toHaveText('DEMO-4642');
+  await expect(page.locator('.made-says')).toContainText('Saved as approved.');
+  await expect(page.locator('.made-says')).toContainText('Close it after a new check.');
 });
 
 test('each result is read out once, in order', async ({ page }) => {
