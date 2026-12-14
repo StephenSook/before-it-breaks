@@ -5,7 +5,7 @@ import { Flow, labelsOf, offersCalls, readsOf, typedInputs } from '../../ui/src/
 import { PLAY, why } from '../../ui/src/words.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, rust, sample } from './help/app.ts';
-import { authenticationError } from './help/jira.ts';
+import { authenticationError, pretendJira } from './help/jira.ts';
 import { pretendSpaces, type PretendSpace } from './help/spaces.ts';
 
 // The real page's own journey, without a browser, on our real page calls. Only Jira and storage are pretend.
@@ -21,6 +21,47 @@ function open({ files = sample, spaces }: { files?: typeof sample; spaces?: Pret
   const invoke = async (name: string, input: unknown) => JSON.parse(JSON.stringify(await (calls[name as keyof Calls] as (person: () => typeof ANNA, input: unknown) => Promise<unknown>)(() => ANNA, JSON.parse(JSON.stringify(input)))));
   return { tools, shops, flow: new Flow(bridgeCalls(invoke), { project: null, entries: catalogue.entries }) };
 }
+
+function twoQuestions() {
+  const { tools, flow } = open();
+  const noEpic = pretendJira({ items: 1086 });
+  tools.ask = async (request) => {
+    const url = new URL(request.path, 'https://example.invalid');
+    if (url.pathname.endsWith('/issue/approximate-count') && url.searchParams.get('jql') === 'parent = null') return { status: 200, headers: {}, body: '{"count":24}' };
+    if (url.pathname.includes('/board/1/epic/none/')) return noEpic.ask(request);
+    return tools.jira.ask(request);
+  };
+  return { tools, flow, noEpic };
+}
+
+it('offers just the working repair for each sample question in the finder', async () => {
+  const { flow, tools, noEpic } = twoQuestions();
+  await flow.scan({ kind: 'sample' });
+  expect(flow.state.stage).toBe('find');
+  expect(tools.jira.log).toHaveLength(0);
+  expect(noEpic.log).toHaveLength(0);
+  const calls = flow.state.scan!.report.calls;
+  flow.choose(calls.find(({ call }) => call.which === '4')!.id);
+  await flow.toPick();
+  expect(flow.state.level).toBe('fallback');
+  expect(flow.state.input?.items).toBe(1086);
+  expect(flow.state.options?.cheap).toMatchObject({ kind: 'refused', message: expect.stringContaining('parent = null') });
+  flow.setLevel('cheap');
+  expect(flow.state.level).toBe('fallback');
+  await flow.prove();
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  await flow.hideOne();
+  expect(flow.state.proof?.hidden).toMatchObject({ tests: [{ what: 'item', shown: 1085, caught: true }] });
+  await flow.plant('parent-null');
+  expect(flow.state.proof?.verdict?.result).toBe('DIFFERENT');
+  expect(flow.state.proof?.reads.new?.shown).toBe(24);
+  flow.choose(calls[0]!.id);
+  await flow.toPick();
+  expect(flow.state.level).toBe('cheap');
+  expect(flow.state.options?.fallback.kind).toBe('refused');
+  flow.setLevel('fallback');
+  expect(flow.state.level).toBe('cheap');
+});
 
 it('finds, picks the board, proves, and hides one item again', async () => {
   const { tools, flow } = open();

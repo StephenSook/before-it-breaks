@@ -125,6 +125,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     'lost-row': (one) => /\[0\]/.test(one.verdict.firstDifference?.path ?? '') && one.reads.some(({ run, shown }) => run.which === 'new' && shown !== null),
     'page-length': (one) => one.verdict.firstDifference?.path === 'total' && /^\d+$/.test(one.verdict.firstDifference.new),
     'other-board': (one) => one.verdict.reason === 'wrong-question',
+    'parent-null': () => false, // No golden row has the no-epic question.
   };
   let walked = 0;
   let pulled = false;

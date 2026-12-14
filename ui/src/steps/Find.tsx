@@ -183,18 +183,25 @@ function Found({ state, flow, site }: StepProps) {
       {report.calls.length > 1 ? (
         <fieldset className="frame calls">
           <legend className="sr">{FIND.pick}</legend>
-          {report.calls.map((call) => (
-            <label key={call.id} className="call">
-              <input type="radio" name="call" checked={call.id === state.callId} onChange={() => flow.choose(call.id)} />
-              <Yours>
-                {call.file}:{call.line}
-              </Yours>
-              <code>
-                {call.call.method} {call.call.path}
-              </code>
-              <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>
-            </label>
-          ))}
+          {report.calls.map((call) => {
+            const sample = state.sample && (call.file === 'src/no-epic.js' || call.file === 'src/backlog.js');
+            return (
+              <label key={call.id} className="call">
+                <input type="radio" name="call" checked={call.id === state.callId} onChange={() => flow.choose(call.id)} />
+                <Yours>
+                  {call.file}:{call.line}
+                </Yours>
+                {sample ? (
+                  <strong>{call.call.which === '4' ? FIND.noEpic : FIND.backlog}</strong>
+                ) : (
+                  <code>
+                    {call.call.method} {call.call.path}
+                  </code>
+                )}
+                <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>
+              </label>
+            );
+          })}
         </fieldset>
       ) : null}
       {grouped.map(([why, calls]) => (

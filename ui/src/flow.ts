@@ -295,6 +295,8 @@ export function offersCalls(state: State): boolean {
   return !(params.length === 1 && ['board', 'sprint', 'jql'].includes(params[0]?.kind ?? ''));
 }
 
+export const faultsOf = (state: State): Plant[] => callOf(state)?.call.which === '4' ? ['parent-null'] : ['lost-row', 'page-length', 'other-board'];
+
 /** True when the choice between the fast count and counting every item means something for this call. */
 export const countsTotal = (call: CallFacts | undefined): boolean => call?.reads.total === 'number';
 
@@ -540,7 +542,7 @@ export class Flow {
    * the backend refuses that too.
    */
   plant = async (planted: Plant): Promise<void> => {
-    if (this.state.sample) await this.check({ scope: 'code', play410: false, planted });
+    if (this.state.sample && faultsOf(this.state).includes(planted)) await this.check({ scope: 'code', play410: false, planted });
   };
 
   /** Plays the day when the old call is gone. Jira is asked nothing, and every screen says so until the person starts over. */
@@ -657,7 +659,7 @@ export class Flow {
     this.say(`${PROVE.swap}: ${shownAs(swap)}.`);
     const fresh = await read('new');
     if (fresh === 'stop') return;
-    this.say(`${PROVE.fixed}: ${shownAs(fresh)}.`);
+    this.say(`${planted === 'parent-null' ? PLANT.filter : PROVE.fixed}: ${shownAs(fresh)}.`);
     if ((await read('old2')) === 'stop') return;
 
     if (counts) {
