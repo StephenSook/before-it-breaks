@@ -16,10 +16,10 @@ Every Jira read and write is made as the signed-in person. The app can never see
 | `read:issue-details:jira` | Reads the work items that those board, sprint and epic calls give back |
 | `read:jql:jira` | Lets the sprint and epic calls use a search filter |
 | `read:project:jira` | Goes with the list of boards, which names the project of each board |
-| `read:jira-work` | Searches and counts work items, reads one work item, and lists projects |
+| `read:jira-work` | Searches and counts work items, reads one work item, lists projects, and reads your saved filters |
 | `read:jira-user` | Reads who is signed in, so that a result belongs to one person |
 | `write:jira-work` | Makes or updates a work item, and only after you press the button. Also adds and removes practice items, when you ask for them |
-| `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. The files of a scan can be used for 24 hours and are gone within 3 days. A short summary of your latest scan, without any code, stays for 90 days, like your results. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares |
+| `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. The files of a scan can be used for 24 hours and are gone within 3 days. A short summary of your latest scan, without any code, stays for 90 days, like your results. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares. A count of a saved filter that you asked for stays for 90 days |
 
 We tried these on a real Jira site on 14 December 2026. Every call the app plans to make was let in.
 
@@ -31,6 +31,17 @@ The `next-breaks` tool reads only the app's storage and catalogue. It reads no J
 Each basic question in Rovo uses [10 Rovo credits](https://support.atlassian.com/rovo/docs/rovo-usage-limits/) from your site's allowance.
 
 Jira sends the full receipt link to the app to make a card. The app checks the signature locally and does not log the link.
+
+## Your saved filters
+
+The app reads the saved filters that you can see, to find the ones that a change at Atlassian reaches.
+It reads at most 1,000 filters, and it says how many it did not read.
+The search text of a filter is looked at and dropped. It is never saved, logged or sent to your browser.
+
+When you press "Count now", the app asks Jira how many work items a filter finds, and keeps that count for 90 days.
+Only your account on this Jira site can see it. We keep the number, the time and a scrambled form of the search text.
+Nobody can turn that form back into the text. It only tells us whether the search is still the same.
+We keep no search text and no filter name.
 
 ## Outside addresses
 
