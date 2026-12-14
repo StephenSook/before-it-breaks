@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { CallFacts, EntryPoint, Level, Need, Pins, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
 import { Plain } from '../plain.ts';
 import type { Origin } from '../proof/retired.ts';
+import type { MovedResult } from '../proof/moved.ts';
 import type { Cost } from '../proof/budget.ts';
 import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
@@ -92,6 +93,7 @@ export interface Ended {
   verdict: Verdict;
   swap: Verdict;
   receipt?: string;
+  moved?: MovedResult;
   /** True when our own count was held against the numbers on screen. Only then may a stranger see them. */
   held: boolean;
   at: number;
@@ -102,6 +104,8 @@ export const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'o
 export type Reads = Partial<Record<ReadName, RunRecord>>;
 /** A read and the one number that a person saw for it. The number stays when the answer is gone. */
 export interface Kept {
+  /** The first page of a moved call. A salted hash lets us compare the IDs without keeping them. */
+  page?: { ids: string; last: boolean };
   run: RunRecord;
   shown: number | null;
   /**
@@ -244,7 +248,13 @@ export function makeStore(kv: Kv, now: () => number) {
       const salt = asked || read.controls?.some(({ run }) => hasPaths(run)) ? await this.salt() : '';
       const lasting = (one: Kept): Kept => ({ ...withoutTexts(one), run: withoutPaths(withoutTexts(one).run, salt) });
       const controls = read.controls?.map(lasting);
-      const first = await put(kv, keys.read(id, name), { ...lasting(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }), ...(read.clear === undefined ? {} : { clear: read.clear }) }, keep(PROOF_MS, true));
+      const first = await put(kv, keys.read(id, name), {
+        ...lasting(read),
+        ...(read.page && { page: read.page }),
+        ...(controls ? { controls } : {}),
+        ...(read.sunset === undefined ? {} : { sunset: read.sunset }),
+        ...(read.clear === undefined ? {} : { clear: read.clear }),
+      }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined || asked) {
         const squeezed = squeeze({ answerText, error, ...(asked ? { failures, wantedWrites, refusals } : {}) } as Texts);
@@ -304,13 +314,13 @@ export function makeStore(kv: Kv, now: () => number) {
     },
 
     /** Keeps the result and deletes every answer. The first difference holds text from Jira, so it is not kept. */
-    async saveEnd(id: string, { verdict, swap, receipt, held }: Omit<Ended, 'at'>): Promise<boolean> {
+    async saveEnd(id: string, { verdict, swap, receipt, held, moved }: Omit<Ended, 'at'>): Promise<boolean> {
       const bare = (one: Verdict): Verdict => {
         const kept = { ...one };
         delete kept.firstDifference;
         return kept;
       };
-      const won = await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
+      const won = await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), ...(moved && { moved }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
       if (!won) return false;
       await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.askedTexts(id)), drop(kv, keys.counting(id))]);
       return true;

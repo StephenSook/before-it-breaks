@@ -24,18 +24,44 @@ struct Flow<'s, 'a> {
     work: Vec<(NodeId, Value, bool)>,
     seen: HashSet<SymbolId>,
     returns: HashMap<NodeId, NodeId>,
+    hazard: Hazard,
 }
 
-pub(super) fn trace(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) {
-    walk(p, root, f, Value::Response, false);
+// A returned body or an interface can imply reads for repair purposes.
+// Only an actual access on the tracked JSON binding is evidence here.
+#[derive(Default)]
+struct Hazard {
+    total: Vec<NodeId>,
+    named_length: Vec<NodeId>,
+    token: bool,
+    overwritten: bool,
 }
 
-pub(super) fn consumer(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) {
-    walk(p, root, f, Value::Body, true);
+// "issueCount" also names how many items the code processed on this page.
+pub(crate) fn all_items(name: &str) -> bool {
+    matches!(
+        name,
+        "total" | "count" | "totalIssues" | "found" | "totalCount" | "totalResults" | "totalFound"
+    )
 }
 
-fn walk(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts, value: Value, helper: bool) {
+pub(crate) fn trace(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) -> Vec<NodeId> {
+    walk(p, root, f, Value::Response, false)
+}
+
+pub(super) fn consumer(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) -> Vec<NodeId> {
+    walk(p, root, f, Value::Body, true)
+}
+
+fn walk(
+    p: &Parsed<'_>,
+    root: NodeId,
+    f: &mut CallFacts,
+    value: Value,
+    helper: bool,
+) -> Vec<NodeId> {
     let mut walker = Flow {
+        hazard: Hazard::default(),
         p,
         f,
         work: vec![(root, value, helper)],
@@ -51,6 +77,14 @@ fn walk(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts, value: Value, helper: b
         }
         walker.step(id, value, helper);
     }
+    let mut h = walker.hazard;
+    if h.overwritten {
+        return vec![];
+    }
+    if !h.token {
+        h.total.extend(h.named_length);
+    }
+    h.total
 }
 
 impl<'a> Flow<'_, 'a> {
@@ -129,7 +163,23 @@ impl<'a> Flow<'_, 'a> {
             Value::Body => match key {
                 "issues" => Some(Value::Issues),
                 "values" if self.f.call.family == Family::WorkflowSearch => Some(Value::Issues),
-                "total" => Some(Value::Total),
+                "total" => {
+                    if self.f.already_moved.is_some() {
+                        let nodes = self.p.sem.nodes();
+                        let member = nodes.parent_id(id);
+                        if matches!(nodes.parent_kind(member), AstKind::AssignmentExpression(a) if a.left.span() == nodes.kind(member).span())
+                        {
+                            self.hazard.overwritten = true;
+                            return None;
+                        }
+                        self.hazard.total.push(member);
+                    }
+                    Some(Value::Total)
+                }
+                "nextPageToken" if self.f.already_moved.is_some() => {
+                    self.hazard.token = true;
+                    None
+                }
                 "startAt" => {
                     self.f.reads.start_at = true;
                     None
@@ -188,6 +238,9 @@ impl<'a> Flow<'_, 'a> {
                 {
                     if self.p.sem.scoping().symbol_is_mutated(s) {
                         self.unknown(i.node_id.get());
+                        if self.f.already_moved.is_some() {
+                            return;
+                        }
                     }
                     let mut used = false;
                     for reference in self
@@ -436,6 +489,22 @@ impl<'a> Flow<'_, 'a> {
                 self.total(how);
             }
             _ if v == Value::Length => {
+                if matches!(
+                    kind,
+                    AstKind::ReturnStatement(_) | AstKind::ArrowFunctionExpression(_)
+                ) && let AstKind::IdentifierReference(i) = nodes.kind(id)
+                    && all_items(i.name.as_str())
+                {
+                    self.hazard.named_length.push(id);
+                }
+                if let AstKind::ObjectProperty(k) = kind
+                    && k.value.span() == span
+                    && k.key
+                        .static_name()
+                        .is_some_and(|s| all_items(s.as_str().unwrap_or_default()))
+                {
+                    self.hazard.named_length.push(id);
+                }
                 if self.f.r#loop.kind != LoopKind::None
                     && let AstKind::BinaryExpression(b) = kind
                 {

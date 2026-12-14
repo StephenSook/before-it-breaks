@@ -13,7 +13,14 @@ export interface PublicEntry extends Entry {
   notesOnly: boolean;
   missing: string[];
 }
-export const catalogue = { builtAt: core.builtAt, entries: core.entries as PublicEntry[], quiet: quietNotices };
+// Our checks for a missing total have no retirement date. Keep them out of the notice list.
+export function movedEntries(entries: readonly Entry[]) {
+  return entries.flatMap(({ family, replacement, countCall, id }) =>
+    replacement && (family === 'board-issues' || family === 'search')
+      ? [{ kind: 'moved' as const, id: replacement.method + ' ' + replacement.path, ...replacement, family, countCall, replaces: id }]
+      : []);
+}
+export const catalogue = { builtAt: core.builtAt, entries: core.entries as PublicEntry[], quiet: quietNotices, moved: movedEntries(core.entries as PublicEntry[]) };
 
 // Prefer a literal child (such as /child/comment) over /child/{type}.
 const routes = catalogue.entries.map((entry) => ({ entry, parts: entry.path.split('/') }))

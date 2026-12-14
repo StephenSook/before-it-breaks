@@ -519,9 +519,7 @@ pub(crate) fn collect(
                 e.method == verb
                     && belongs_to(product, &e.path)
                     && (matches_path(&e.path, path)
-                        || (product != "fetch"
-                            && offset
-                            && e.family.is_some()
+                        || (matches!(e.family, Some(Family::BoardIssues | Family::Search))
                             && e.replacement
                                 .as_ref()
                                 .is_some_and(|r| r.method == verb && matches_path(&r.path, path))))
@@ -556,8 +554,13 @@ pub(crate) fn collect(
             }
             continue;
         };
+        // Derive our moved catalogue from the same ten replacements as the page.
+        let moved = !matches_path(&entry.path, path);
+        if moved {
+            report.uses_moved = Some(true);
+        }
         let Some(family) = entry.family.filter(|_| {
-            product != "fetch"
+            (product != "fetch" || moved)
                 && entry.status != EntryStatus::Unknown
                 && matches!(verb.as_str(), "GET" | "POST")
         }) else {
@@ -583,6 +586,7 @@ pub(crate) fn collect(
             id: id(p, c),
             file: p.file.path.clone(),
             line: p.line(c.span.start) as u64,
+            already_moved: moved.then_some(true),
             call: CallFactsCall {
                 method: if verb == "POST" {
                     Method::Post
@@ -641,7 +645,22 @@ pub(crate) fn collect(
                 connect_sign_in: connect,
             },
         };
-        needs::analyze(p, c, query, &mut facts, json);
+        let missing = needs::analyze(p, c, query, &mut facts, json);
+        if moved {
+            if missing {
+                let replacement = entry.replacement.as_ref().expect("matched replacement");
+                facts.call.entry_id = format!("{} {}", replacement.method, replacement.path);
+                if product == "fetch" {
+                    facts.caller = Caller::Fetch;
+                }
+            } else if offset && product != "fetch" {
+                // The existing offset-loop repair has a different cause.
+                facts.already_moved = None;
+            } else {
+                report.other_atlassian_calls += 1;
+                continue;
+            }
+        }
         let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == LoopKind::Recursion);
         report.entries.insert(facts.id.clone(), entry);
         report.calls.push(facts);

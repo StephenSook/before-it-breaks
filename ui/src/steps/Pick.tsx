@@ -6,7 +6,7 @@ import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { CallsOnly, callsNeed } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
-import { DETAILS, NEXT, PICK, PRACTICE, PROVE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
+import { DETAILS, MOVED, NEXT, PICK, PRACTICE, PROVE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
 
 /** Before anything is asked: which repair, which board, and what it will cost. Or why we did not change the call. */
 export function Pick({ state, flow, site }: StepProps) {
@@ -71,7 +71,7 @@ export function Pick({ state, flow, site }: StepProps) {
 
   const cheap = state.options?.cheap;
   const fallback = state.options?.fallback;
-  const choice = countsTotal(call) && cheap?.kind === 'patched' && cheap.level === 'cheap' && fallback?.kind === 'patched' && fallback.level === 'fallback';
+  const choice = !call?.alreadyMoved && countsTotal(call) && cheap?.kind === 'patched' && cheap.level === 'cheap' && fallback?.kind === 'patched' && fallback.level === 'fallback';
   const uses = state.scan?.report.otherUses ?? [];
   const [lead, label, size] = board(state.input.label, state.input.items, state.input.pointsEstimate);
   const entry = call ? entryOf(site.entries, call) : undefined;
@@ -79,7 +79,7 @@ export function Pick({ state, flow, site }: StepProps) {
     <Screen
       place="pick:ready"
       status={where}
-      ask={choice ? PICK.ask : PICK.askPlain}
+      ask={call?.alreadyMoved ? MOVED.ask : choice ? PICK.ask : PICK.askPlain}
       actions={
         <Act main onPress={() => void flow.prove()}>
           {PICK.go}
@@ -95,7 +95,7 @@ export function Pick({ state, flow, site }: StepProps) {
             </Fact>
           ) : null}
           {call ? (
-            <Fact name={DETAILS.oldAddress}>
+            <Fact name={call.alreadyMoved ? DETAILS.newAddress : DETAILS.oldAddress}>
               <code>
                 {call.call.method} {call.call.path}
               </code>
@@ -126,13 +126,13 @@ export function Pick({ state, flow, site }: StepProps) {
           </label>
         </fieldset>
       ) : null}
-      <p>
+      {call?.alreadyMoved && !state.input.args.length ? <p>{PICK.asYou}</p> : <p>
         {lead}{' '}
         <strong>
           <Yours>{label}</Yours>
         </strong>
         : {size}
-      </p>
+      </p>}
       {/* The board we will ask, a square for each item. None is lit, because nothing has been asked yet. */}
       {state.input.items > 0 ? (
         <div className="frame plot plot-ahead">

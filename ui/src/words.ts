@@ -177,6 +177,16 @@ export function schedule(facts: { count: number; date: string; passed: boolean }
   return `${calls} ${plural(facts.count, 'stops', 'stop')} working on ${day(facts.date)}.`;
 }
 
+export const MOVED = {
+  title: 'Already moved, and the total is gone',
+  ask: 'Check the total on your Jira?',
+  waiting: 'Counting the items on your Jira.',
+  says: (app: number, counted: number) => `Your app says ${number(app)}. We counted ${number(counted)}.`,
+  repaired: (total: number) => `Repaired: ${number(total)}.`,
+  agrees: 'Your count agrees.',
+  differs: 'Your count differs.',
+} as const;
+
 export const FIND = {
   reading: 'Reading the app.',
   /** Under the picture of the files while they are read. Only a number that the page really holds. */

@@ -57,6 +57,27 @@ async function toVerdict(play: Case | CaseName): Promise<{ flow: Flow; said: str
   return { ...run, state: run.flow.state };
 }
 
+it('runs only the two versions of moved code and the independent ID count', async () => {
+  const steps: string[] = [];
+  const { flow } = start('film', (inner) => ({
+    ...inner,
+    runStep: (input) => (steps.push(input.which), inner.runStep(input)),
+    walkStep: (input) => (steps.push('walk'), inner.walkStep(input)),
+    finishProof: async (input) => ({
+      ...await inner.finishProof(input),
+      moved: { result: 'differs', app: 50, counted: 4641, repaired: 4641 },
+    }),
+  }));
+  await flow.scan({ kind: 'sample' });
+  flow.state.scan = structuredClone(flow.state.scan);
+  flow.state.scan!.report.calls[0]!.alreadyMoved = true;
+  await flow.toPick();
+  await flow.prove();
+  expect(steps).toEqual(['old', 'new', 'walk', 'walk', 'walk']);
+  expect(flow.state.proof?.moved?.result).toBe('differs');
+  expect(flow.state.proof?.receipt).toBeNull();
+});
+
 describe('the whole journey on the sample app', () => {
   it('reads in the order the person sees, counts for itself, and ends with the verdict and a receipt', async () => {
     const asked: string[] = [];

@@ -8,6 +8,7 @@ mod a5;
 mod a7;
 mod a8;
 mod a9;
+mod moved;
 mod paging;
 mod w1;
 
@@ -31,6 +32,12 @@ pub(super) fn build(
     let mut result = files.to_vec();
     let file = result.iter_mut().find(|x| x.path == f.file)?;
     let (text, recipe) = parse::with_file(file, |p| {
+        if f.already_moved.is_some() {
+            if level != Level::Cheap || entry.count_call.is_none() || !f.unread.is_empty() {
+                return None;
+            }
+            return Some((moved::rewrite(p, f)?, RecipeId::A2));
+        }
         if f.unread.is_empty()
             && let Some((text, id)) = plan(p, f, level, entry)
         {

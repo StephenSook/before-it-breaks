@@ -14,6 +14,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { catalogue } from '@bib/catalogue';
 import { loadEngine } from '@bib/engine';
+import { movedCounts } from './lib/moved-counts.mjs';
 import { unpack } from '../app/src/input/archive.ts';
 import { InputError } from '../app/src/input/errors.ts';
 import { FileList, manifestFolders, selectApp } from '../app/src/input/folder.ts';
@@ -103,6 +104,7 @@ if (!list) {
 
 const count = {
   repositories: 0, notRead: {}, apps: 0, copies: 0, notReadApps: 0,
+  appsUsingNewCall: 0, appsWithMissingTotal: 0, missingTotalPlaces: 0,
   appsThatUseOne: 0, appsPastTheDay: 0, appsWithADayToCome: 0, appsWithNoDayOnly: 0, appsThatStop: 0, appsWithSearch: 0, appsWithHiddenAddress: 0,
   calls: 0, callsThatStop: 0, callsWithRepair: 0, callsThatStopWithRepair: 0, byCall: {},
 };
@@ -121,7 +123,9 @@ function readApp(repo, loaded, folder) {
 
   const report = engine.scan(app.files);
   count.apps++;
-  const found = [...report.calls, ...report.reportOnly].map(call => ({ id: call.id, entry: call.entryId ?? call.call.entryId, file: call.file, line: call.line }));
+  const { moved, retiring } = movedCounts(count, report);
+  for (const { file, line, call } of moved) places.push({ repo, file, line, entry: call.entryId, alreadyMoved: true });
+  const found = retiring.map(call => ({ id: call.id, entry: call.entryId ?? call.call.entryId, file: call.file, line: call.line }));
   let stops = false;
   for (const { id, entry, file, line } of found) {
     const ends = dates.get(entry) === STOPS;
@@ -167,7 +171,8 @@ async function worker() {
     }
   }
 }
-await Promise.all([worker(), worker(), worker()]);
+await worker();
+if (!count.apps || count.appsWithMissingTotal > count.appsUsingNewCall) throw new Error('The app count is incomplete.');
 
 if (values.places) writeFileSync(values.places, JSON.stringify(places, null, 1));
 
@@ -189,6 +194,9 @@ const result = {
     appsWithADayToCome: 'Apps with at least one call whose last day is still to come.',
     appsWithNoDayOnly: 'Apps whose only hits are calls that Atlassian marks as old without naming a day.',
     appsThatStop: 'Apps with at least one call that stops on the day in "stops".',
+    appsUsingNewCall: 'Apps where the finder read a new search, board, sprint or epic call.',
+    appsWithMissingTotal: 'Of those apps, how many read a missing total or give one page as the whole count.',
+    missingTotalPlaces: 'Calls with that pattern. Reading the code does not tell us how many answers were wrong.',
   },
   stops: STOPS, ...count, searches: list.asked,
 };

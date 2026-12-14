@@ -35,6 +35,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     let mut sorted: Vec<_> = files.iter().collect();
     sorted.sort_by_key(|f| (&f.path, &f.text));
     let mut report = ScanReport {
+        uses_moved: None,
         files_found: files.len() as u64,
         files_read: 0,
         skipped: vec![],
@@ -145,7 +146,15 @@ pub fn repair(
     if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {
         return stop;
     }
-    let Some(entry) = catalogue.entries.iter().find(|e| e.id == f.call.entry_id) else {
+    let Some(entry) = catalogue.entries.iter().find(|e| {
+        if f.already_moved.is_some() {
+            e.replacement
+                .as_ref()
+                .is_some_and(|r| format!("{} {}", r.method, r.path) == f.call.entry_id)
+        } else {
+            e.id == f.call.entry_id
+        }
+    }) else {
         return refuse::unsupported();
     };
     let Some((new, recipe)) = recipes::build(files, f, level, entry) else {
