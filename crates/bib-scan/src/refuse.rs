@@ -22,28 +22,6 @@ pub(crate) fn unsupported() -> RepairOutcome {
     )
 }
 
-fn resolves(from: &str, spec: &str, target: &str) -> bool {
-    if !spec.starts_with('.') {
-        return false;
-    }
-    let mut parts: Vec<_> = from.split('/').collect();
-    parts.pop();
-    for part in spec.split('/') {
-        match part {
-            "." => {}
-            ".." => {
-                parts.pop();
-            }
-            _ => parts.push(part),
-        }
-    }
-    let path = parts.join("/");
-    path == target
-        || target.rsplit_once('.').is_some_and(|(stem, _)| {
-            stem == path || stem == format!("{path}/index") || path == format!("{stem}.js")
-        })
-}
-
 fn callers(files: &[SourceFile], entry: &EntryPoint) -> String {
     let mut locations = Vec::new();
     for file in files {
@@ -58,7 +36,7 @@ fn callers(files: &[SourceFile], entry: &EntryPoint) -> String {
                 };
                 let matches=match p.decl(i){
                     Some(AstKind::ImportSpecifier(s)) if s.imported.name().as_str()==entry.r#fn=>
-                      nodes.ancestor_kinds(s.node_id.get()).any(|a|matches!(a,AstKind::ImportDeclaration(d) if resolves(&file.path,d.source.value.as_str().unwrap_or_default(),&entry.file))),
+                      nodes.ancestor_kinds(s.node_id.get()).any(|a|matches!(a,AstKind::ImportDeclaration(d) if to_js::resolve(files,&file.path,d.source.value.as_str().unwrap_or_default()).is_some_and(|(_,path)|path==entry.file))),
                     _=>file.path==entry.file && i.name.as_str()==entry.r#fn
                 };
                 if matches {

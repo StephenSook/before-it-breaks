@@ -7,7 +7,9 @@ mod needs;
 mod parse;
 mod recipes;
 mod refuse;
+mod to_js;
 mod types;
+pub use to_js::to_js;
 
 use sha2::{Digest, Sha256};
 pub use types::*;
