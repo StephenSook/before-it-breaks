@@ -131,57 +131,76 @@ pub fn canonical(tagged: &str) -> Result<String, NotComparable> {
     Ok(parse(tagged)?.to_string())
 }
 
-fn property(path: &str, name: &str) -> String {
+enum Step<'a> {
+    Index(usize),
+    Key(&'a str),
+}
+
+fn property(path: &mut String, name: &str) {
     let simple = !name.is_empty()
         && name.bytes().enumerate().all(|(i, b)| {
             b.is_ascii_alphabetic() || b == b'_' || b == b'$' || (i > 0 && b.is_ascii_digit())
         });
-    if !simple {
-        format!("{path}[{}]", Value::String(name.to_owned()))
-    } else if path.is_empty() {
-        name.to_owned()
+    if simple {
+        if !path.is_empty() {
+            path.push('.');
+        }
+        path.push_str(name);
     } else {
-        format!("{path}.{name}")
+        path.push_str(&format!("[{}]", Value::String(name.to_owned())));
     }
 }
 
-fn change(path: &str, a: Option<&Value>, b: Option<&Value>) -> FirstDifference {
+fn change(steps: &[Step<'_>], a: Option<&Value>, b: Option<&Value>) -> FirstDifference {
+    let mut path = String::new();
+    if steps.is_empty() {
+        path.push('$');
+    }
+    for step in steps {
+        match step {
+            Step::Index(i) => path.push_str(&format!("[{i}]")),
+            Step::Key(name) => property(&mut path, name),
+        }
+    }
     // A key that does not exist differs even from a key explicitly set to undefined.
     let show = |v: Option<&Value>| v.map_or_else(|| "absent".into(), ToString::to_string);
     FirstDifference {
-        path: if path.is_empty() { "$" } else { path }.into(),
+        path,
         old: show(a),
         new: show(b),
     }
 }
 
-fn difference(a: &Value, b: &Value, path: &str) -> Option<FirstDifference> {
+// Borrow the names while walking. Only a mismatch needs a printable path.
+fn difference<'a>(
+    a: &'a Value,
+    b: &'a Value,
+    steps: &mut Vec<Step<'a>>,
+) -> Option<FirstDifference> {
     let tag = a[0].as_str()?;
     if a[0] != b[0] || !matches!(tag, "a" | "o") {
-        return (a != b).then(|| change(path, Some(a), Some(b)));
+        return (a != b).then(|| change(steps, Some(a), Some(b)));
     }
     let (left, right) = (a[1].as_array()?, b[1].as_array()?);
     for i in 0..left.len().max(right.len()) {
         let (x, y) = (left.get(i), right.get(i));
-        let diff = if tag == "a" {
-            let next = format!("{path}[{i}]");
-            match (x, y) {
-                (Some(x), Some(y)) => difference(x, y, &next),
-                _ => Some(change(&next, x, y)),
-            }
+        let (step, x, y) = if tag == "a" {
+            (Step::Index(i), x, y)
         } else {
             // The first unmatched name in sorted order is a deletion or insertion.
             let old = x.and_then(|pair| pair[0].as_str());
             let new = y.and_then(|pair| pair[0].as_str());
             let key = old.into_iter().chain(new).min()?;
-            let next = property(path, key);
             let old_value = x.filter(|_| old == Some(key)).map(|p| &p[1]);
             let new_value = y.filter(|_| new == Some(key)).map(|p| &p[1]);
-            match (old_value, new_value) {
-                (Some(x), Some(y)) => difference(x, y, &next),
-                _ => Some(change(&next, old_value, new_value)),
-            }
+            (Step::Key(key), old_value, new_value)
         };
+        steps.push(step);
+        let diff = match (x, y) {
+            (Some(x), Some(y)) => difference(x, y, steps),
+            _ => Some(change(steps, x, y)),
+        };
+        steps.pop();
         if diff.is_some() {
             return diff;
         }
@@ -191,5 +210,5 @@ fn difference(a: &Value, b: &Value, path: &str) -> Option<FirstDifference> {
 
 /// Invalid answers have no comparable path. Call canonical before deciding equality.
 pub fn first_difference(a: &str, b: &str) -> Option<FirstDifference> {
-    difference(&parse(a).ok()?, &parse(b).ok()?, "")
+    difference(&parse(a).ok()?, &parse(b).ok()?, &mut Vec::new())
 }

@@ -148,6 +148,26 @@ fn excessive_nesting_is_refused_even_on_a_small_stack() {
 }
 
 #[test]
+fn a_long_name_is_not_copied_for_each_matching_item() {
+    use std::time::{Duration, Instant};
+
+    let name = "a".repeat(1_000_000);
+    let prefix = r#"["z"],"#.repeat(165_000);
+    let answer = |tag| format!(r#"["o",[["{name}",["a",[{prefix}["{tag}"]]]]]]"#);
+    let (old, new) = (answer("z"), answer("u"));
+    let start = Instant::now();
+    let diff = first_difference(&old, &new).expect("the last item differs");
+    let elapsed = start.elapsed();
+    assert_eq!(diff.path, format!("{name}[165000]"));
+    assert_eq!(diff.old, r#"["z"]"#);
+    assert_eq!(diff.new, r#"["u"]"#);
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "comparison took {elapsed:?}"
+    );
+}
+
+#[test]
 fn reports_the_first_changed_value_and_the_real_path() {
     let old = r#"["o",[["issues",["a",[["z"],["u"],["b",true],["o",[["key",["s","A"]]]]]]]]]"#;
     let new = old.replace("\"A\"", "\"B\"");
