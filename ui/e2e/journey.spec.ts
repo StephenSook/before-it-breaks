@@ -114,6 +114,29 @@ test('the three answers, the verdict and the next step fit the tightest frame wi
   }
 });
 
+test('a repair that we broke on purpose fits the laptop frames with its label, its verdict and the lost row', async ({ page }) => {
+  await open(page, 'film');
+  await press(page, 'Show me on a sample app');
+  await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
+  await press(page, 'Details');
+  await press(page, 'Lose one row');
+  await expect(page.locator('.where')).toHaveText('First item: DEMO-1 is missing');
+  // The new check opens as a new screen: Details are shut and the board is in sight.
+  await expect(page.locator('.more')).toHaveCount(0);
+  for (const size of [...SIZES.slice(0, 3), { name: '960x749', width: 960, height: 749 }]) {
+    await page.setViewportSize(size);
+    for (const part of ['.label', '[data-which="old"]', '[data-which="new"]', '.verdict .mark', '.difference', '.act-main']) {
+      await expect(page.locator(part).first(), `${part} at ${size.name}`).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => document.getElementById('root')!.scrollHeight - document.getElementById('root')!.clientHeight), `no scroll at ${size.name}`).toBe(0);
+  }
+  // The band is a band: light, across the whole width, with dark letters.
+  const band = await page.locator('.label').evaluate((node) => ({ width: node.getBoundingClientRect().width, all: document.getElementById('root')!.clientWidth, back: getComputedStyle(node).backgroundColor, ink: getComputedStyle(node).color }));
+  expect(band.width).toBe(band.all);
+  expect(band.back).toBe('rgb(245, 236, 232)');
+  expect(band.ink).toBe('rgb(0, 0, 0)');
+});
+
 test('the main action stays in sight when the answer is longer than the frame', async ({ page }) => {
   await toFind(page, 'many-calls');
   for (const size of SIZES) {

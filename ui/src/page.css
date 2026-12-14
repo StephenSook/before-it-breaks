@@ -10,6 +10,8 @@ body {
 /* Jira never makes our frame taller, so the page scrolls itself. */
 #root {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
@@ -95,10 +97,28 @@ pre {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+  flex: 1 0 auto;
+  width: 100%;
   max-width: var(--page-width);
-  min-height: 100%;
   margin-inline: auto;
   padding: var(--gap) var(--gutter) 0;
+}
+
+/*
+ * What kind of check this is, when it is not a plain live check of the person's own code. A light band above every
+ * screen of that check, in sight also when the page is scrolled. The screen below it takes the room that is left.
+ */
+.label {
+  position: sticky;
+  top: 0;
+  z-index: var(--depth-control);
+  flex: none;
+  padding: var(--space-1) var(--gutter);
+  background: var(--ink);
+  color: var(--page);
+  font-family: var(--font-data);
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
 }
 
 .mast {
@@ -995,6 +1015,11 @@ label.call {
   text-wrap: balance;
 }
 
+/* The name of the lost row is a work item's key. It stays in one piece. */
+.difference[data-lost='true'] bdi {
+  white-space: nowrap;
+}
+
 .difference dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1015,11 +1040,6 @@ label.call {
 
 @container page (width > 48rem) {
   .say:has(.caught) {
-/* The name of the lost row is a work item's key. It stays in one piece. */
-.difference[data-lost='true'] bdi {
-  white-space: nowrap;
-}
-
     display: flex;
     align-items: center;
     gap: var(--space-7);
