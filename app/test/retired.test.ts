@@ -3,7 +3,7 @@ import type { RunRecord } from '@bib/contracts';
 import { oldCallIn, PLAYED_ITEMS, playedArgs, sayOldCall, timeOf } from '../src/proof/retired.ts';
 import { finishProof, startProof } from '../src/proof/check.ts';
 import { ANNA, BEN, bench, carryOn, engineFor, madeFrom, prove, rust, sample, saveApp, shape, type Bench } from './help/app.ts';
-import { good, told } from './help/small.ts';
+import { app, COUNT, good, OLD, told } from './help/small.ts';
 
 // What we may say about a retiring call, and when. The answers decide. The date never does.
 
@@ -107,6 +107,21 @@ describe('a whole check when the old call gives nothing', () => {
     const done = await prove(tools, { files: sample, args: ['1'] });
     expect([...told(done), done.ended.oldCall.says]).toEqual(['NOT PROVEN', 'read-failed', 'unknown']);
     expect(done.verdict.say).not.toMatch(/switched|no longer/);
+  });
+
+  it('code that gives up on the old call and makes up its answer proves nothing', async () => {
+    // Jira never answers the old call. The code stops waiting and gives back what the new code will say.
+    const guess = 'const later = new Promise((done) => setTimeout(() => done({ total: 4641, issues: [] }), 300));';
+    const made = app(`${guess} const page = await Promise.race([ask(${OLD}), later]); return { total: page.total };`, `const { count } = await ask(${COUNT}); return { total: count };`, { mustCatch: { cheap: ['count'] }, needs: ['not-empty'] });
+    const tools = { ...bench(engineFor(made)), limits: { wallMs: 4_000 } };
+    oldCall(tools, () => new Promise<never>(() => {}));
+    const done = await prove(tools, { files: made.files, args: ['1'] });
+    expect(done.verdict.result).toBe('NOT PROVEN');
+    expect([done.steps.old?.run.state, done.steps.old?.run.usedOld, done.steps.old?.run.targetsSha256]).toEqual(['cut', false, []]);
+    expect([done.steps.new?.shown, done.counted]).toEqual([4641, 4641]);
+    // With an answer from the old call the same code is fine, so nothing else is wrong with it.
+    const fine = bench(engineFor(made));
+    expect(told(await prove(fine, { files: made.files, args: ['1'] }))).toEqual(['SAME', 'same']);
   });
 
   it('shows no number for an answer that never had one', async () => {
