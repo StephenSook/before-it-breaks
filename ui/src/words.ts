@@ -15,6 +15,13 @@ export function day(isoDay: string): string {
   return `${date} ${name} ${year}`;
 }
 
+/** The same day without its year, as long as it lies in the year of `now`: `13 December`. */
+export function dayNear(isoDay: string, now: number): string {
+  const whole = day(isoDay);
+  const year = ` ${new Date(now).getUTCFullYear()}`;
+  return whole.endsWith(year) ? whole.slice(0, -year.length) : whole;
+}
+
 /** `2026-12-14T15:00:09.000Z` becomes `15:00 UTC`. */
 export function clock(iso: string): string {
   const at = new Date(iso);
@@ -406,11 +413,19 @@ export const DETAILS = {
 } as const;
 
 /**
- * The daily read of Atlassian's own pages. It never says that nothing changed: it says what we read, and when.
+ * The daily read of Atlassian's own lists. It answers the question first, and never counts a list as read that was not.
  */
 export const WATCH = {
   go: 'What changed at Atlassian',
   ask: 'What changed at Atlassian?',
+  /** The answer when no change waits, before the day since which that is so. Without a day it stands alone. */
+  nothing: 'Nothing new since',
+  nothingPlain: 'Nothing new.',
+  /** How many of the lists were read on the newest day, before that day. `all` is said only when some were not. */
+  lists: (read: number, all: number): string => `${number(read)} of Atlassian's${read === all ? '' : ` ${number(all)}`} lists, read`,
+  today: 'today',
+  /** After the name of a list that was not read with the others, before the day of its last read. */
+  lastReadOn: ', last read',
   /** Read out before the day that is struck through, and before the day that stands now. */
   was: 'Was',
   now: 'Now',
@@ -418,12 +433,24 @@ export const WATCH = {
   noDate: 'No date',
   saw: 'We saw it',
   seen: 'Seen',
-  sources: 'Pages we read',
+  sources: 'Lists we read',
   lastRead: 'Last read',
   failed: 'Not read on',
-  old: 'This page was not read for two days.',
+  old: 'This list was not read for two days.',
   back: OPEN.back,
 } as const;
+
+/** Atlassian's lists by the names a person knows. A list that is not here keeps the name it came with. */
+export const LISTS: Record<string, string> = {
+  'jira-platform-v3': 'Jira',
+  'jira-software': 'Jira Software',
+  jsm: 'Service Management',
+  'jsm-ops': 'Service Management Operations',
+  'confluence-v1': 'Confluence (old)',
+  'confluence-v2': 'Confluence (new)',
+  bitbucket: 'Bitbucket',
+  feed: 'Changelog',
+};
 
 /** Refusals come from the engine with their fixed sentence. The page adds only where to go next. */
 export const REFUSED_NEXT: Record<RefusalId, Next> = {

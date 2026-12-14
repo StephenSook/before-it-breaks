@@ -20,6 +20,9 @@ const withClock = (reach: Reach, ms: number): Reach => async (page) => {
   await page.clock.fastForward(ms);
 };
 
+/** The day of the stills of the daily read, so that "today" is the same day whenever they are taken. */
+const NOW = '&now=2026-12-14T15:00:00Z';
+
 /** Every state in the plan, by the name of its still. */
 const STATES: Record<string, Reach> = {
   'open': (page) => open(page, 'film'),
@@ -29,10 +32,12 @@ const STATES: Record<string, Reach> = {
     await expect(page.getByRole('button', { name: 'What changed at Atlassian' })).toBeVisible();
   },
   'watch': async (page) => {
-    await open(page, 'watch');
+    await open(page, 'watch', NOW);
     await press(page, 'What changed at Atlassian');
     await expect(page.locator('.shift')).toHaveCount(3);
-    await expect(page.locator('.pages tbody tr')).toHaveCount(4);
+    // The answer is the changes themselves. The list that was not read is named under them.
+    await expect(page.locator('.none-new')).toHaveCount(0);
+    await expect(page.locator('.unread')).toHaveText('Service Management, last read 11 December.');
     // The link is the whole address, and the button holds its word on one line.
     await page.locator('.shift .link').first().click();
     expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://developer.atlassian.com/cloud/jira/software/changelog/']);
@@ -46,14 +51,14 @@ const STATES: Record<string, Reach> = {
     await page.setViewportSize(SIZES[0]);
   },
   'watch-many': async (page) => {
-    await open(page, 'watch-many');
+    await open(page, 'watch-many', NOW);
     await press(page, 'What changed at Atlassian');
     await expect(page.locator('.shift')).toHaveCount(4);
-    await expect(page.locator('.answer > .quiet')).toHaveText('+5');
-    await expect(page.locator('.pages tbody tr')).toHaveCount(8);
+    await expect(page.locator('.answer > .quiet').first()).toHaveText('+5');
+    await expect(page.locator('.lists i')).toHaveCount(8);
   },
   'watch-one-seen': async (page) => {
-    await open(page, 'watch');
+    await open(page, 'watch', NOW);
     await press(page, 'What changed at Atlassian');
     await page.getByRole('button', { name: 'Seen' }).first().click();
     await expect(page.getByRole('button', { name: 'Seen' })).toHaveCount(1);
@@ -61,11 +66,37 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('.shift[data-status="seen"]')).toHaveCount(2);
   },
   'watch-nothing-new': async (page) => {
-    await open(page, 'watch-nothing-new');
+    await open(page, 'watch-nothing-new', NOW);
     await press(page, 'What changed at Atlassian');
     await expect(page.locator('.shift')).toHaveCount(0);
-    await expect(page.locator('main')).not.toContainText(/no change|nothing/i);
-    await expect(page.locator('.pages[data-alone="true"] tbody tr')).toHaveCount(4);
+    // The answer first, then how many lists we read. The one that was not read is named, and is not counted as read.
+    await expect(page.locator('.none-new')).toHaveText('Nothing new since 13 December.');
+    await expect(page.locator('.lists-read')).toHaveText("3 of Atlassian's 4 lists, read today.");
+    await expect(page.locator('.lists [data-read="false"]')).toHaveCount(1);
+    await expect(page.locator('.unread')).toHaveText('Service Management, last read 11 December.');
+    await expect(page.locator('table')).toHaveCount(0);
+  },
+  'watch-all-read': async (page) => {
+    await open(page, 'watch-all-read', NOW);
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.none-new')).toHaveText('Nothing new since 13 December.');
+    await expect(page.locator('.lists-read')).toHaveText("8 of Atlassian's lists, read today.");
+    await expect(page.locator('.unread')).toHaveCount(0);
+    // The answer takes two lines at most, and its day is never cut in two.
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      const lines = await page.locator('.none-new').evaluate((line) => Math.round(line.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(line).lineHeight)));
+      expect(lines, `lines at ${size.name}`).toBeLessThanOrEqual(2);
+      expect(await page.locator('.none-new bdi').evaluate((day) => day.getClientRects().length), `the day at ${size.name}`).toBe(1);
+    }
+    await page.setViewportSize(SIZES[0]);
+  },
+  'watch-details': async (page) => {
+    await open(page, 'watch-all-read', NOW);
+    await press(page, 'What changed at Atlassian');
+    await press(page, 'Details');
+    await expect(page.locator('.pages tbody tr')).toHaveCount(8);
+    await expect(page.locator('.pages tbody th')).toHaveText(['Jira', 'Jira Software', 'Service Management', 'Service Management Operations', 'Confluence (old)', 'Confluence (new)', 'Bitbucket', 'Changelog']);
     await expect(page.locator('.pages tbody tr').first()).toContainText('14 December 2026, 04:10 UTC');
     // In a narrow window the head of the table is gone, so each time says what it is.
     await page.setViewportSize(SIZES[3]);

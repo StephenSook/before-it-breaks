@@ -89,7 +89,7 @@ pre {
  * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
  * another face first and then jumps. The buttons and the small text are there at once.
  */
-#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art b, .made-key) {
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art b, .made-key, .none-new) {
   visibility: hidden;
 }
 
@@ -2096,34 +2096,86 @@ label.call {
   background: var(--ink-quiet);
 }
 
-/* The pages we read, each with the time of its last read. With no change to show, this is the whole answer. */
+/*
+ * The answer when no change waits: since when nothing is new. It is light, because it is good news, and set the way
+ * a verdict is. Under it a quiet line counts the lists we read, with one square for each of them.
+ */
+.answer > .none-new {
+  max-width: none;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--size-dispute);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+  word-spacing: var(--word-gap);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* A day is never cut in two. */
+.none-new bdi,
+.unread bdi:last-child {
+  white-space: nowrap;
+}
+
+@container page (max-width: 48rem) {
+  .answer > .none-new {
+    font-size: var(--size-dispute-narrow);
+  }
+}
+
+.lists-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.lists {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.lists i {
+  width: var(--pin);
+  height: var(--pin);
+  background: var(--ink);
+}
+
+/* A list that was not read with the others: a hollow red square, and a line of its own that names it. */
+.lists [data-read='false'] {
+  border: var(--edge-strong) solid var(--go);
+  background: none;
+}
+
+.unread {
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--edge-mark) dashed var(--go);
+  color: var(--stop);
+}
+
+/* Every list with the time of its last read. It stands in Details. */
 .pages {
-  --rail: var(--line-faint);
-  display: table;
   width: 100%;
   max-width: var(--measure-wide);
-  padding: 0;
   border-collapse: collapse;
-  color: var(--ink-quiet);
-  font-size: var(--size-label);
   text-align: start;
 }
 
-.pages[data-alone='true'] {
-  --rail: var(--ink);
-  color: var(--ink);
-  font-size: var(--size-lead);
+.more .pages {
+  table-layout: auto;
 }
 
-.pages :is(th, td) {
-  padding: var(--space-2) var(--gap);
+.pages :is(th, td),
+.more .pages td {
+  padding: var(--space-2) var(--gap) var(--space-2) 0;
   text-align: start;
   vertical-align: top;
 }
 
 .pages thead th {
   color: var(--ink-quiet);
-  font-size: var(--size-label);
   font-weight: var(--weight-text);
 }
 
@@ -2337,7 +2389,8 @@ label.call {
   }
 
   .verdict .mark,
-  .made-key {
+  .made-key,
+  .none-new {
     animation: reveal var(--time-state) var(--ease-in);
   }
 

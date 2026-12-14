@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
 import { Act, Screen } from '../src/parts.tsx';
 import { loadSquare } from '../src/square.ts';
+import { Lists } from '../src/steps/Watch.tsx';
 import { FIND, NEVER, TEST, WHY, countWords, number } from '../src/words.ts';
 import { everyState, reach, type Reached } from './states.ts';
 
@@ -1219,7 +1220,7 @@ describe('the space a work item goes to', () => {
 });
 
 describe('what changed at Atlassian', () => {
-  const read = async (play: 'watch' | 'watch-nothing-new' | 'watch-many' | 'film'): Promise<Reached> => {
+  const read = async (play: 'watch' | 'watch-nothing-new' | 'watch-all-read' | 'watch-many' | 'film'): Promise<Reached> => {
     const run = await reach(play, 'open');
     await run.flow.peekWatch();
     return run;
@@ -1288,27 +1289,65 @@ describe('what changed at Atlassian', () => {
     expect(after).toContain('<bdi>+4</bdi>');
   });
 
-  it('shows each page with the time it was last read, and marks one that was not read lately', async () => {
-    const run = await read('watch');
-    run.flow.go('watch');
-    const markup = html(run);
-    expect(markup).toContain('<table class="frame pages" data-alone="false"><thead><tr><th scope="col">Pages we read</th><th scope="col">Last read</th><th scope="col">Not read on</th></tr></thead>');
-    expect(markup).toContain('<tr data-stale="false"><th scope="row"><bdi>jira-software</bdi></th><td data-label="Last read"><bdi>14 December 2026, 04:10 UTC</bdi></td><td><bdi></bdi></td></tr>');
-    expect(markup).toContain('<tr data-stale="true" title="This page was not read for two days."><th scope="row"><bdi>jsm</bdi></th><td data-label="Last read"><bdi>11 December 2026, 04:10 UTC</bdi></td><td data-label="Not read on"><bdi>14 December 2026</bdi></td></tr>');
-  });
-
-  it('never says that nothing changed: with no change to show, the pages and their times are the whole answer', async () => {
-    const run = await read('watch-nothing-new');
+  it('answers first: since when nothing is new, then how many lists we read and when', async () => {
+    const run = await read('watch-all-read');
     run.flow.go('watch');
     const markup = html(run);
     expect(markup).not.toContain('class="shifts"');
-    expect(markup.replace(/<[^>]+>/g, ' ')).not.toMatch(/no change|nothing|not changed|up to date/i);
-    expect(markup).toContain('<table class="frame pages" data-alone="true">');
-    expect(markup.match(/<tr data-stale=/g)).toHaveLength(4);
-    expect(markup.match(/<td data-label="Last read"><bdi>1[14] December 2026, 04:1[01] UTC<\/bdi><\/td>/g)).toHaveLength(4);
-    // The same screen with changes on it does draw them, so the check above looks at the right place.
+    expect(markup).toContain('<p class="none-new">Nothing new since <bdi>13 December</bdi>.</p>');
+    // One square for each list, and the line that counts them.
+    expect(markup).toContain(`<p class="quiet lists-read"><span class="lists" aria-hidden="true">${'<i data-read="true"></i>'.repeat(8)}</span>8 of Atlassian&#x27;s lists, read today.</p>`);
+    // The table of the lists is in Details, which is closed.
+    expect(markup).not.toContain('<table');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).not.toContain('class="unread"');
+    // In another year the day says its year.
+    const later = await reach('watch-all-read', 'open', { now: '2027-01-05T09:00:00Z' });
+    await later.flow.peekWatch();
+    later.flow.go('watch');
+    expect(html(later)).toContain('<p class="none-new">Nothing new since <bdi>13 December 2026</bdi>.</p>');
+    expect(html(later)).toContain('8 of Atlassian&#x27;s lists, read <bdi>14 December 2026</bdi>.</p>');
+  });
+
+  it('names a list that could not be read on the main view, and never counts it as read', async () => {
+    const run = await read('watch-nothing-new');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup).toContain('<p class="none-new">Nothing new since <bdi>13 December</bdi>.</p>');
+    expect(markup).toContain('<i data-read="true"></i><i data-read="true"></i><i data-read="false"></i><i data-read="true"></i></span>3 of Atlassian&#x27;s 4 lists, read today.</p>');
+    expect(markup).toContain('<p class="unread"><bdi>Service Management</bdi>, last read <bdi>11 December</bdi>.</p>');
+    // The same line stands under changes that wait.
     const full = await read('watch');
     full.flow.go('watch');
     expect(html(full)).toContain('class="shifts"');
+    expect(html(full)).not.toContain('class="none-new"');
+    expect(html(full)).toContain('<p class="unread"><bdi>Service Management</bdi>, last read <bdi>11 December</bdi>.</p>');
+  });
+
+  it('says nothing is new only while no change waits, and then since the newest change', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    expect(html(run)).not.toContain('Nothing new');
+    await run.flow.markSeen('c1');
+    expect(html(run)).not.toContain('Nothing new');
+    await run.flow.markSeen('c2');
+    const markup = html(run);
+    expect(markup).toContain('<p class="none-new">Nothing new since <bdi>13 December</bdi>.</p>');
+    expect(markup.match(/<li class="frame shift" data-status="seen">/g)).toHaveLength(3);
+    // A backend that sends no day gets no day made up.
+    const bare = renderToStaticMarkup(<View state={{ ...run.flow.state, watch: { sources: run.flow.state.watch!.sources, changes: [] } }} flow={run.flow} site={run.site} />);
+    expect(bare).toContain('<p class="none-new">Nothing new.</p>');
+  });
+
+  it('keeps the table of the lists in Details, with names a person knows', async () => {
+    const run = await read('watch-many');
+    const all = renderToStaticMarkup(<Lists sources={run.flow.state.watch!.sources} />);
+    expect([...all.matchAll(/<th scope="row"><bdi>(.*?)<\/bdi><\/th>/g)].map((found) => found[1])).toEqual(['Jira', 'Jira Software', 'Service Management', 'Service Management Operations', 'Confluence (old)', 'Confluence (new)', 'Bitbucket', 'Changelog']);
+    const some = renderToStaticMarkup(<Lists sources={[...(await read('watch')).flow.state.watch!.sources, { name: 'a-new-list', lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false }]} />);
+    expect(some).toContain('<table class="pages"><thead><tr><th scope="col">Lists we read</th><th scope="col">Last read</th><th scope="col">Not read on</th></tr></thead>');
+    expect(some).toContain('<tr data-stale="false"><th scope="row"><bdi>Jira Software</bdi></th><td data-label="Last read"><bdi>14 December 2026, 04:10 UTC</bdi></td><td><bdi></bdi></td></tr>');
+    expect(some).toContain('<tr data-stale="true" title="This list was not read for two days."><th scope="row"><bdi>Service Management</bdi></th><td data-label="Last read"><bdi>11 December 2026, 04:10 UTC</bdi></td><td data-label="Not read on"><bdi>14 December 2026</bdi></td></tr>');
+    // A list that we have no name for keeps the one it came with.
+    expect(some).toContain('<th scope="row"><bdi>a-new-list</bdi></th>');
   });
 });

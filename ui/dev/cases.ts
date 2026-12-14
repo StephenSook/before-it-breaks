@@ -19,6 +19,7 @@ const SOURCES = [
 ];
 const WATCHED = {
   sources: SOURCES,
+  since: '2026-12-13T04:10:00Z',
   changes: [
     {
       id: 'c1', key: 'GET /rest/agile/1.0/board/{boardId}/backlog', source: 'jira-software', kind: 'moved date',
@@ -42,6 +43,7 @@ const WATCHED = {
 const EVERY_SOURCE = ['jira-platform-v3', 'jira-software', 'jsm', 'jsm-ops', 'confluence-v1', 'confluence-v2', 'bitbucket', 'feed'].map((name) => ({ name, lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false }));
 const MANY = {
   sources: EVERY_SOURCE,
+  since: '2026-12-14T04:11:00Z',
   more: 3,
   changes: [
     {
@@ -88,7 +90,8 @@ export const CASES = {
   'no-home': { shows: 'A checked board whose space takes no work item from this person', row: film, workSpaces: MANY_SPACES, home: null },
   watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },
   'watch-many': { shows: 'The daily read holds more changes than one screen, with long words and a change that has no day', row: film, watch: MANY },
-  'watch-nothing-new': { shows: 'The daily read has no change to show, only the pages it read', row: film, watch: { sources: SOURCES, changes: [] } },
+  'watch-nothing-new': { shows: 'The daily read has no change to show, and one list that it could not read', row: film, watch: { sources: SOURCES, since: '2026-12-13T21:56:50Z', changes: [] } },
+  'watch-all-read': { shows: 'The daily read has no change to show, and read every list today', row: film, watch: { sources: EVERY_SOURCE, since: '2026-12-13T21:56:50Z', changes: [] } },
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
   'no-day-sent': { shows: 'A Jira that sends no day with the old answer', row: film, sunset: false },
   'odd-day-sent': { shows: 'A Jira that sends something that is not a day', row: film, sunset: 'soon <b>' },

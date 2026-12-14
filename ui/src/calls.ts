@@ -141,6 +141,8 @@ export interface Watch {
   changes: Change[];
   /** How many older changes our backend holds and did not send. */
   more?: number;
+  /** Since when nothing is new: the day of the newest change, or of our first look at Atlassian's lists. */
+  since?: string | null;
   sources: { name: string; lastRead: string; failedAt: string | null; stale: boolean }[];
 }
 
