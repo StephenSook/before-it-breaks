@@ -4,6 +4,7 @@ import { bestInput } from '../jira/boards.ts';
 import { makePractice, practiceSpaces, removePractice } from '../jira/practice.ts';
 import { Plain } from '../plain.ts';
 import { oneCallOf } from '../proof/call-only.ts';
+import { knownEntry } from '../proof/moved.ts';
 import { finishProof, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
 import { appIn, argsIn, asInput, atTheEdge, batchIdIn, callIdIn, levelIn, mineOnlyIn, plantedIn, play410In, projectIdIn, proofIdIn, scanIdIn, scopeIn, sourceIn, whichIn } from './edge.ts';
 
@@ -40,7 +41,7 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
     const scan = await openScan(tools, await tools.store.salt(), person, scanId);
     const facts = scan.report.calls.find((call) => call.id === callId);
     const entry = scan.report.entries[callId];
-    const known = tools.catalogue.entries.find(({ id }) => id === facts?.call.entryId);
+    const known = knownEntry(tools.catalogue, facts);
     if (!facts) throw new Plain('We do not know this call. Scan the app again.');
     return { scan, callId, facts, entry, known };
   };
@@ -76,6 +77,7 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
       const scope = scopeIn(input);
       const { scan, callId, facts, entry, known } = await open(tools, person, input);
       if (scope === 'call') {
+        if (facts.alreadyMoved) throw new Plain('Run the app code for this check.');
         if (!known) throw new Plain('We do not know this call. Scan the app again.');
         const one = oneCallOf(facts, known);
         const found = await bestInput(tools, known, one.facts, one.entry, { usesApproximate: known.countCall !== undefined, holdsTotal: true });

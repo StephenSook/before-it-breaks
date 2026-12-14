@@ -507,7 +507,13 @@ export interface PageCalls {
    */
   runStep(input: { proofId: string; which: Which }): Promise<StepResult & { controls?: StepResult[] }>;
   walkStep(input: { proofId: string }): Promise<{ done: boolean; items: number }>;
-  finishProof(input: { proofId: string }): Promise<{ verdict: Verdict; swap: Verdict; receipt?: string }>;
+  finishProof(input: { proofId: string }): Promise<{
+    verdict: Verdict;
+    swap: Verdict;
+    receipt?: string;
+    /** An unsigned comparison with the IDs we counted. There is no earlier Jira answer. */
+    moved?: { result: 'agrees' | 'differs'; app: number; repaired: number; counted: number } | { result: 'NOT PROVEN'; why: string };
+  }>;
   makePractice(input: { projectId: string; batchId?: string }): Promise<{ batchId: string; made: number; ready: boolean }>;
   removePractice(input: {
     batchId: string;

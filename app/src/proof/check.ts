@@ -17,6 +17,7 @@ import { plant, PLANTED, type PlantId } from './planted.ts';
 import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall, type Origin } from './retired.ts';
 import { hideAndRead, readOnce, type ReadInput } from './run.ts';
 import { shownOf, totalAt } from './shown.ts';
+import { compareMoved, knownEntry, movedTotalAt, noComparison, type MovedResult } from './moved.ts';
 import { countRequest, sizeOf } from './size.ts';
 import { unreadFor } from './unread.ts';
 import { countOn, startCounting, walkOf } from './walk.ts';
@@ -104,14 +105,14 @@ function versionsOf({ engine, sample }: Pick<Tools, 'engine' | 'sample'>, files:
 
 const entryOf = (catalogue: Catalogue, report: ScanReport, callId: string) => {
   const facts = report.calls.find(({ id }) => id === callId);
-  const known = catalogue.entries.find(({ id }) => id === facts?.call.entryId);
+  const known = knownEntry(catalogue, facts);
   const entry = report.entries[callId];
   if (!facts || !known || !entry) throw new Plain('We do not know this call. Scan the app again.');
   return { facts, known, entry };
 };
 
 const knownOf = ({ catalogue }: Tools, { facts }: Pick<Proof, 'facts'>): Entry => {
-  const known = catalogue.entries.find(({ id }) => id === facts.call.entryId);
+  const known = knownEntry(catalogue, facts);
   if (!known) throw new Plain(CHANGED);
   return known;
 };
@@ -184,6 +185,9 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   const { files, report } = await openScan(live, salt, person, input.scanId);
   const found = entryOf(catalogue, report, input.callId);
   const { known } = found;
+  if (found.facts.alreadyMoved && (input.scope === 'call' || input.play410 || input.planted !== undefined)) {
+    throw new Plain('Run the app code on your Jira for this check.');
+  }
   const one = input.scope === 'call' ? oneCallOf(found.facts, known) : null;
   const { facts, entry } = one ?? found;
   const { planted } = input;
@@ -357,6 +361,8 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     store.openEnd(proofId),
   ]);
   const reads = runsOf(kept);
+  const moved = proof.facts.alreadyMoved;
+  if (moved && which !== 'old' && which !== 'new') throw new Plain('This check runs only your code and the repair.');
   const at = asked?.totalAt ?? null;
   const noOldTotal = proof.pins.holdsTotal && kept.old !== undefined && kept.old.run.jiraTotal === undefined;
 
@@ -424,7 +430,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     // The place of the total can hold a name from the maker's answer, so it goes when the check ends. A demonstration
     // after that looks for it again.
     const lost = proof.pins.holdsTotal && ended !== undefined;
-    return { read, result, where: VERSION[which] === 'new' && (noOldTotal || lost) ? ownTotalAt(read.run) : at };
+    return { read, result, where: !moved && VERSION[which] === 'new' && (noOldTotal || lost) ? ownTotalAt(read.run) : at };
   };
 
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
@@ -454,14 +460,20 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     if (which === 'old') {
       // A question that Jira never answered is still the question. That read was cut short, so it can prove nothing, but
       // we can count the same list ourselves.
-      const first = firstAsked(read.tape) ?? read.firstOld;
+      const original = firstAsked(read.tape) ?? read.firstOld;
+      // Keep the POST body when deriving the list. The search filter can be entirely in it.
+      const first = moved
+        ? read.recorded.map(({ request }) => describer.about(request)).find(({ role }) => role === 'new-call')
+        : original && describer.about({ method: original.method, path: original.path, as: 'user' });
       const answer = read.run.answerText === undefined ? undefined : (JSON.parse(read.run.answerText) as Tagged);
       where = proof.pins.holdsTotal && answer && read.run.jiraTotal !== undefined ? totalAt(answer, read.run.jiraTotal) : null;
-      const walkPath = first ? describer.walkPath(describer.about({ method: first.method, path: first.path, as: 'user' })) : null;
-      const told = read.tape.find(({ role, targetSha256, total }) => role === 'old-call' && targetSha256 === first?.targetSha256 && total !== undefined);
-      const known = listOf(first?.targetSha256 ?? NO_TARGET);
+      if (moved && answer) where = movedTotalAt(answer);
+      const walkPath = first ? describer.walkPath(first) : null;
+      const target = moved ? first?.targetSha256 : original?.targetSha256;
+      const told = read.tape.find(({ role, targetSha256, total }) => role === 'old-call' && targetSha256 === target && total !== undefined);
+      const known = listOf(target ?? NO_TARGET);
       await store.saveAsked(proofId, {
-        targetSha256: first?.targetSha256 ?? NO_TARGET,
+        targetSha256: target ?? NO_TARGET,
         walkPath,
         board: /^\/rest\/software\/1\.0\/board\/(\d+)\//.exec(walkPath ?? '')?.[1] ?? null,
         totalAt: where,
@@ -498,7 +510,7 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   if (ended) throw new Plain(FINISHED);
   if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
   if (!proof.cost) throw new Plain(CHANGED);
-  if (!asked) throw new Plain('This read comes later in the check.');
+  if (!asked || (proof.facts.alreadyMoved && !kept.new)) throw new Plain('This read comes later in the check.');
   if (asked.walkPath === null) throw new Plain('We can not count this list ourselves.');
   const left = HARD_LIMIT - spentOn(reads, 0, 0);
   if (walkCost(reads.old?.jiraTotal ?? 0) > left) throw new Plain('This list is too long to count one by one. Pick a smaller board.');
@@ -543,6 +555,7 @@ export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' |
 }
 
 export interface Finished {
+  moved?: MovedResult;
   verdict: Verdict;
   swap: Verdict;
   receipt?: string;
@@ -595,6 +608,15 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const oldCall = oldCallIn(Object.values(runsOf(kept)), known?.status ?? 'unknown');
   const { origin, planted } = proof;
   const about = { oldCall, origin, ...(planted === undefined ? {} : { planted }) };
+  if (proof.facts.alreadyMoved) {
+    const moved = ended?.moved ?? compareMoved(proof, kept, asked, walk);
+    const result = { ...about, moved, verdict: noComparison, swap: noComparison };
+    if (!ended) {
+      await store.saveEnd(proofId, { ...result, held: false });
+      await settleHour(tools, proof, runsOf(kept), walk);
+    }
+    return result;
+  }
   if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(await beforeThis(store, proof, ended.verdict)) };
   const judgeThese = (reads: Reads) => judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
   const judged = judgeThese(runsOf(kept));
