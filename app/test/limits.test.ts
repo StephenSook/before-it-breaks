@@ -28,6 +28,31 @@ it('allows 60 scans per person per hour before loading more code', async () => {
   expect(await scan()).toHaveProperty('scanId');
 });
 
+it('gives a check back when the start fails before it can save a proof', async () => {
+  const { tools, input } = await desk();
+  tools.later(hour - tools.clock() % hour);
+  const calls = makeCalls({ tools: () => tools, sample: () => sample });
+  const start = () => calls.startProof(person, { ...input, args: ['1'], level: 'cheap' });
+  const slots = () => tools.kv.keys().filter(key => /:checks:\d+$/.test(key));
+  const ask = tools.ask;
+  for (const path of ['myself', 'approximate-count']) {
+    tools.ask = async request => {
+      if (request.path.includes(path)) throw new Error('No reply');
+      return ask(request);
+    };
+    await expect(start()).rejects.toThrow();
+    expect(slots()).toHaveLength(0);
+  }
+  tools.ask = ask;
+  const book = tools.store.book;
+  tools.store.book = async () => 'person';
+  await expect(start()).rejects.toThrow(/checks for this hour/);
+  expect(slots()).toHaveLength(0);
+  tools.store.book = book;
+  expect(await start()).toHaveProperty('proofId');
+  expect(slots()).toHaveLength(1);
+});
+
 it('counts live, planted and simulated starts in the same 60', async () => {
   const { tools } = await desk();
   tools.later(hour - tools.clock() % hour);

@@ -223,40 +223,47 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
 
   // A rejected scan or an unsupported call never starts a check.
   const place = await store.start(owner, 'checks');
-  await place.keep();
-  // The first question to Jira. A person who has not allowed the app gets Jira's own button from here.
-  await mustBeAPerson(tools);
-  const items = await sizeOf(tools, known, facts, entry, args);
-  const counted = items === null ? null : countRequest(known, facts, entry, args);
-  const cost = costOf(facts, repair, items ?? 0);
-  if (cost.points > START_LIMIT || cost.tooSlow) return { refused: 'too-many-points', pointsEstimate: cost.points, limit: START_LIMIT };
+  let saved = false;
+  try {
+    // The first question to Jira. A person who has not allowed the app gets Jira's own button from here.
+    await mustBeAPerson(tools);
+    const items = await sizeOf(tools, known, facts, entry, args);
+    const counted = items === null ? null : countRequest(known, facts, entry, args);
+    const cost = costOf(facts, repair, items ?? 0);
+    if (cost.points > START_LIMIT || cost.tooSlow) return { refused: 'too-many-points', pointsEstimate: cost.points, limit: START_LIMIT };
 
-  const id = randomUUID();
-  const now = clock();
-  const pins: Proof['pins'] = {
-    attemptId: id,
-    who: whoOf(salt, person),
-    argsSha256: argsSha256(args),
-    now,
-    seed: randomInt(1, 2 ** 31),
-    // Our own function has no part that we could not read. The maker's code is not in this check, and the result says so.
-    unread: one ? 0 : unreadFor(entry, facts, report, files),
-    scope: one ? 'call' : 'code',
-    oldExecutedSha256: filesSha256(versions.old),
-    swapExecutedSha256: filesSha256(versions.swap),
-    newExecutedSha256: filesSha256(versions.new),
-    sourceSha256: filesSha256(versions.source),
-    patchSha256: repair.patchSha256,
-    // A repair that asks a count call is always held against our own count and against a lower one.
-    holdsTotal: repair.holdsTotal || repair.usesApproximate,
-    mustCatch: repair.usesApproximate && !repair.mustCatch.includes('count') ? [...repair.mustCatch, 'count'] : repair.mustCatch,
-  };
-  const { read, newRead, walk } = cost;
-  const list = counted && { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items: items as number };
-  if (origin === 'live') await bookHour(tools, owner, id, cost.points, cost.points);
-  await store.saveProof({ id, origin, ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
-  tools.log({ step: 'start', proof: id.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), points: cost.points, items: items ?? -1 });
-  return { proofId: id, pointsEstimate: cost.points, origin };
+    const id = randomUUID();
+    const now = clock();
+    const pins: Proof['pins'] = {
+      attemptId: id,
+      who: whoOf(salt, person),
+      argsSha256: argsSha256(args),
+      now,
+      seed: randomInt(1, 2 ** 31),
+      // Our own function has no part that we could not read. The maker's code is not in this check, and the result says so.
+      unread: one ? 0 : unreadFor(entry, facts, report, files),
+      scope: one ? 'call' : 'code',
+      oldExecutedSha256: filesSha256(versions.old),
+      swapExecutedSha256: filesSha256(versions.swap),
+      newExecutedSha256: filesSha256(versions.new),
+      sourceSha256: filesSha256(versions.source),
+      patchSha256: repair.patchSha256,
+      // A repair that asks a count call is always held against our own count and against a lower one.
+      holdsTotal: repair.holdsTotal || repair.usesApproximate,
+      mustCatch: repair.usesApproximate && !repair.mustCatch.includes('count') ? [...repair.mustCatch, 'count'] : repair.mustCatch,
+    };
+    const { read, newRead, walk } = cost;
+    const list = counted && { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items: items as number };
+    if (origin === 'live') await bookHour(tools, owner, id, cost.points, cost.points);
+    await store.saveProof({ id, origin, ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
+    saved = true;
+    await place.keep();
+    tools.log({ step: 'start', proof: id.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), points: cost.points, items: items ?? -1 });
+    return { proofId: id, pointsEstimate: cost.points, origin };
+  } finally {
+    // The hint is optional. Once the proof exists, a failed hint must never give back its slot.
+    if (!saved) await place.release();
+  }
 }
 
 async function mustBeAPerson(tools: Tools): Promise<void> {
