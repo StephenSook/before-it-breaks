@@ -73,6 +73,15 @@
   "needs": [
     "not-empty"
   ],
+  "mustCatch": {
+    "cheap": [
+      "count"
+    ],
+    "fallback": [
+      "item"
+    ]
+  },
+  "holdsTotal": true,
   "swap": [
     {
       "path": "src/count.ts",

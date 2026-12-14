@@ -93,6 +93,16 @@
     "total-over-one-page",
     "fields-present"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item",
+      "count"
+    ],
+    "fallback": [
+      "item"
+    ]
+  },
+  "holdsTotal": true,
   "swap": [
     {
       "path": "manifest.yml",

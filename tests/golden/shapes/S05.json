@@ -86,6 +86,13 @@
     "two-pages",
     "fields-present"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item"
+    ],
+    "fallback": null
+  },
+  "holdsTotal": false,
   "swap": [
     {
       "path": "src/report.js",

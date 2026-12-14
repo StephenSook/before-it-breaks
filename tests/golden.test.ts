@@ -8,14 +8,15 @@
 // - `swap` changes the address of the call and nothing else, not even a comment that names the old address.
 //   `cheap` and `fallback` correct that comment too.
 // - The needs follow from the facts by the rule in `needsFrom` below.
+// - `mustCatch` and `holdsTotal` follow from the code by the two rules in `hiddenTests` and `holdsTotal` below.
 // - Inserted text copies the file: quotes, semicolons, indent, line endings and the maker's own way to ask Jira.
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
-import type { Need, SourceFile, Tagged } from '@bib/contracts';
+import type { Hid, Need, SourceFile, Tagged } from '@bib/contracts';
 import { lookup } from '../packages/catalogue/src/index.ts';
 import { type MockOptions, mockDoor } from './mock-jira/index.ts';
-import { canonical, firstDifference, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
+import { canonical, type Door, firstDifference, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
 import { type GoldenShape, REASONS, refusal, refusalFiles, refusals, shape, shapeFiles, shapes, verdictRow, verdicts } from './reference/golden-files.ts';
 
 const inOrder = (letter: string, count: number, width: number) => Array.from({ length: count }, (_, i) => `${letter}${String(i + 1).padStart(width, '0')}`);
@@ -86,6 +87,11 @@ describe('shapes', () => {
 
   test.each(shapes)('$id: the needs follow from the facts', (one) => {
     expect(one.needs).toEqual(needsFrom(one.facts));
+  });
+
+  test.each(shapes)('$id: what the hidden-item test must catch follows from the repaired code', (one) => {
+    expect(one.mustCatch).toEqual({ cheap: hiddenTests(one.cheap), fallback: one.fallback && hiddenTests(one.fallback) });
+    expect(one.holdsTotal).toBe(holdsTotal(one.facts));
   });
 
   test.each(shapes)('$id: no reason to refuse it', (one) => {
@@ -188,6 +194,24 @@ describe('shapes on the mock Jira', () => {
         }
         expect([level, n, silent.length > 0]).toEqual([level, n, true]);
       }
+    }
+  });
+
+  // Hide one item, then lower the count, in what the new calls answer. The answer must change for what `mustCatch` names
+  // and stay the same for what it leaves out.
+  test.each(shapes)('$id: the answer notices what `mustCatch` names, and only that', async (one) => {
+    for (const level of ['cheap', 'fallback'] as const) {
+      const files = one[level];
+      if (!files) continue;
+      const jira = () => mockDoor(one.mock);
+      const answer = async (door: Door) => {
+        const ran = await runFiles({ files, entry: one.entry, args: one.args, door });
+        return ran.state === 'ok' ? exact(ran.tagged) : ran.error;
+      };
+      const plain = await answer(jira());
+      const noticed = [];
+      for (const what of ['item', 'count'] as const) if ((await answer(hiding(what, jira()))) !== plain) noticed.push(what);
+      expect([level, noticed]).toEqual([level, one.mustCatch[level]]);
     }
   });
 
@@ -435,6 +459,30 @@ function needsFrom(facts: GoldenShape['facts']): Need[] {
   if (reads?.fieldPaths?.length) needs.push('fields-present');
   if (call?.family === 'workflow-search') needs.push('scope-seen');
   return needs;
+}
+
+/** `item` when the repaired code uses the list or counts pages, `count` when it asks a count call. */
+function hiddenTests(files: SourceFile[]): Hid['what'][] {
+  const text = files.map((file) => file.text).join('\n');
+  return [...(/\bissues\b/.test(text) ? (['item'] as const) : []), ...(text.includes('/approximate-count`') ? (['count'] as const) : [])];
+}
+
+/** True when the number itself can reach the answer. A loop or a yes-or-no check only uses it and gives something else. */
+const holdsTotal = ({ reads }: GoldenShape['facts']) => reads?.total === 'number' || reads?.total === 'guarded-fallback';
+
+/** A door that takes the first item out of every list that holds it, or one off every count. */
+function hiding(what: Hid['what'], door: Door): Door {
+  let first: string | undefined;
+  return async (request) => {
+    const answer = await door(request);
+    const body = JSON.parse(answer.body);
+    if (what === 'count' && typeof body.count === 'number') body.count -= 1;
+    if (what === 'item' && Array.isArray(body.issues)) {
+      first ??= body.issues[0]?.id;
+      body.issues = body.issues.filter((issue: { id: string }) => issue.id !== first);
+    }
+    return { ...answer, body: JSON.stringify(body) };
+  };
 }
 
 /** Lines taken out plus lines put in, as a patch would show them. */

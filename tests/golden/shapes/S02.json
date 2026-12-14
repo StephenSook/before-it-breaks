@@ -76,6 +76,16 @@
     "not-empty",
     "total-over-one-page"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item",
+      "count"
+    ],
+    "fallback": [
+      "item"
+    ]
+  },
+  "holdsTotal": true,
   "swap": [
     {
       "path": "src/backlog.ts",

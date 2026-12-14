@@ -74,6 +74,15 @@
     "not-empty",
     "fields-present"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item"
+    ],
+    "fallback": [
+      "item"
+    ]
+  },
+  "holdsTotal": false,
   "swap": [
     {
       "path": "src/standup.js",
