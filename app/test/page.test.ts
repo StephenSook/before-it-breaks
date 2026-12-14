@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { bridgeCalls } from '../../ui/src/calls.ts';
-import { Flow, readsOf } from '../../ui/src/flow.ts';
-import { why } from '../../ui/src/words.ts';
+import { Flow, labelsOf, offersCalls, readsOf, typedInputs } from '../../ui/src/flow.ts';
+import { PLAY, why } from '../../ui/src/words.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
@@ -76,6 +76,63 @@ it.each([
   const claim = /switched this call off here|no longer answers/;
   expect(claim.exec(proof.verdict!.say)?.[0]).toBe(claim.exec(say)?.[0]);
   expect(flow.state.gone).toBe(status === 410);
+});
+
+it('plays the day of the switch-off: labelled on every step, no work item, and the page never believes it', async () => {
+  const { tools, flow } = open();
+  await flow.scan({ kind: 'sample' });
+  expect(labelsOf(flow.state)).toEqual([]);
+  // No board was looked for. The played check needs none.
+  await flow.playSwitchOff();
+  const proof = flow.state.proof!;
+  expect(tools.jira.log).toEqual([]);
+  expect([proof.origin, proof.verdict?.result, proof.verdict?.reason, proof.receipt]).toEqual(['simulated', 'NOT PROVEN', 'old-call-gone', null]);
+  expect([proof.reads.old?.shown, proof.reads.new?.shown, proof.counted, proof.countDone]).toEqual([null, 120, 120, true]);
+  expect(flow.state.gone).toBe(false);
+  expect(why('old-call-gone', readsOf(proof))).toEqual({ say: PLAY.say, next: 'change' });
+  expect(flow.state.said.text).toBe('Simulated. No live request. Not proven.');
+  for (const stage of ['prove', 'change', 'receipt', 'hand'] as const) {
+    flow.go(stage);
+    expect(labelsOf(flow.state)).toEqual(['Simulated. No live request.']);
+  }
+  await flow.proposeWork();
+  expect(flow.state.work).toEqual({ at: 'refused', why: PLAY.noWork });
+
+  // The real check after it has no label, and the same screens know the difference.
+  await flow.toPick();
+  await flow.prove();
+  expect([flow.state.proof?.origin, flow.state.proof?.verdict?.result, labelsOf(flow.state)]).toEqual(['live', 'SAME', []]);
+  expect(tools.jira.log.length).toBeGreaterThan(5);
+  // Played once more, it shows the signed one from before.
+  await flow.playSwitchOff();
+  expect(flow.state.proof?.before).toMatchObject({ receipt: 'a-receipt', result: 'SAME', madeAt: expect.any(Number) });
+});
+
+it('compares the calls only, for code that needs a package we do not have, and says on every step that it was not run', async () => {
+  const files = [{ path: 'src/a.js', text: "import api, { route } from '@forge/api';\nimport { format } from 'not-here';\nexport async function run(boardId) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?fields=summary`);\n  const page = await res.json();\n  return format(page.total, page.issues.map((issue) => issue.key));\n}\n" }];
+  const { flow } = open({ files });
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  expect(offersCalls(flow.state)).toBe(false);
+  await flow.prove();
+  expect(flow.state.proof?.verdict?.result).toBe('NOT PROVEN');
+  expect(offersCalls(flow.state)).toBe(true);
+  const [call] = flow.state.scan!.report.calls;
+  expect(typedInputs(call!, catalogue.entries)).toEqual([]);
+
+  await flow.callsOnly();
+  const proof = flow.state.proof!;
+  expect([proof.scope, proof.verdict?.result, proof.counted]).toEqual(['call', 'SAME', 4641]);
+  expect(flow.state.said.text).toBe('Same answer. The calls agree. Your code was not run.');
+  // The verdict on this step says it already. Every other step gets it from the label.
+  expect(labelsOf(flow.state)).toEqual([]);
+  for (const stage of ['change', 'receipt', 'hand'] as const) {
+    flow.go(stage);
+    expect(labelsOf(flow.state)).toEqual(['Your code was not run.']);
+  }
+  await flow.next('again');
+  expect([flow.state.proof?.scope, flow.state.proof?.attempt]).toEqual(['call', 3]);
+  expect(offersCalls(flow.state)).toBe(false);
 });
 
 it('shows the spaces first, adds only after the press, and takes the items away again', async () => {

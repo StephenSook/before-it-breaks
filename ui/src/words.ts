@@ -1,5 +1,6 @@
 // Every sentence the page says. Screens hold no text of their own, so one test can count and check all of it.
 import type { OtherUse, ReasonId, RefusalId, StepResult, Verdict } from '@bib/contracts';
+import type { Origin } from './calls.ts';
 
 export const number = (n: number): string => n.toLocaleString('en-US');
 export const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
@@ -68,8 +69,10 @@ const oldIsSilent = (reads: StepResult[]): boolean => {
  * The line for this result. The reason gives the general line. What the reads show can make it exact:
  * a board the person can't open, Jira asking us to slow down, a read that ran out of time or points.
  */
-export function why(reason: NotProven, reads: StepResult[]): { say: string; next: Next } {
+export function why(reason: NotProven, reads: (StepResult & { origin?: Origin })[]): { say: string; next: Next } {
   const line = WHY[reason];
+  // Nothing here happened on this site, so no line about this site may stand there.
+  if (reason === 'old-call-gone' && reads.some(({ origin }) => origin === 'simulated')) return { say: PLAY.say, next: 'change' };
   if (reason === 'old-call-gone') {
     const gone = reads.find(({ run }) => run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410));
     return gone ? { ...line, say: `This site answered 410 at ${clock(gone.run.startedAt)}. ${line.say}` } : line;
@@ -100,9 +103,31 @@ export const ASKED = { you: 'Asked as you', app: 'Asked as the app' } as const;
 
 export const DIFFERENT = 'Do not ship this change.';
 
-/** For code we can't run, the proof is about the calls. Every screen that shows that result says so. */
+/** For code we can't run, the proof is about the calls. Every screen that shows such a result ends with this. */
+export const NOT_RUN = 'Your code was not run.';
 export const callOnly = (verdict: Pick<Verdict, 'result'>): string =>
-  verdict.result === 'SAME' ? 'The calls agree. Your code was not run.' : 'Your code was not run.';
+  `${{ SAME: 'The calls agree.', DIFFERENT: 'The calls differ.', 'NOT PROVEN': 'The calls are not proven.' }[verdict.result]} ${NOT_RUN}`;
+
+/** What stands on every screen of a check that asked Jira nothing. */
+export const ORIGIN = { recorded: 'Recorded. No live request.', simulated: 'Simulated. No live request.' } as const;
+
+/** The day when the old call is gone, played before it comes. */
+export const PLAY = {
+  go: 'Play the day it stops',
+  say: 'On that day the old call answers 410.',
+  noWork: 'This was only played. No work item is made from it.',
+} as const;
+
+/** The way on for code that our checker can't run. */
+export const CALLS = {
+  go: 'Compare the calls only',
+  query: 'Type the query that your code sends.',
+  id: 'Type the number of the board, sprint or epic.',
+} as const;
+
+/** A signed result from an earlier day. It never stands without its date. */
+export const before = ({ result, madeAt }: { result: 'SAME' | 'DIFFERENT'; madeAt: number }): string =>
+  `Signed on ${day(new Date(madeAt).toISOString())}: ${VERDICT[result].toLowerCase()}.`;
 
 export const OPEN = {
   ask: 'Will your Jira app still give the right answer?',
@@ -255,7 +280,7 @@ export const CHANGE = {
 
 export const RECEIPT = {
   ask: 'Who can check this?',
-  answer: 'Any phone can check this square.',
+  answer: 'Any phone can check it.',
   signed: 'Signed by our app. It shows this receipt was not changed. It does not prove our app is right.',
   open: 'Open the checker page',
   hand: 'Hand it over',
