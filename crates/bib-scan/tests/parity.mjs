@@ -24,6 +24,17 @@ function compare(op, args) {
   return JSON.parse(output);
 }
 
+const sites = catalogue.entries.map(({ product, path, method }, i) => {
+  const caller = product === 'bitbucket' ? 'Bitbucket' : product === 'confluence' ? 'Confluence' : 'Jira';
+  return { path: `${i}.js`, text: `request${caller}('${path.replace(/\{[^}]+\}/g, '42')}', {method:'${method}'});` };
+});
+const all = compare('scan', { files: sites, catalogue });
+assert.equal(all.filesRead, sites.length);
+assert.deepEqual(all.unreadable, []);
+assert.equal(all.otherAtlassianCalls, catalogue.entries.filter(e => e.status === 'withdrawn').length);
+assert.deepEqual([...all.calls.map(c => c.call.entryId), ...all.reportOnly.map(c => c.entryId)].sort(),
+  catalogue.entries.filter(e => e.status !== 'withdrawn').map(e => e.id).sort());
+
 for (let i = 1; i <= 17; ++i) {
   const id = 'S' + String(i).padStart(2, '0');
   const row = read('tests/golden/shapes/' + id + '.json');

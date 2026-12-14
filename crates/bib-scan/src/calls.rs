@@ -160,20 +160,84 @@ fn literal_route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route,
         url.push_str(q.value.raw.as_str());
         if let Some(e) = t.expressions.get(i) {
             url.push('{');
-            url.push_str(p.src(e.span()));
+            // A slash or optional chain in a hole is not part of the URL.
+            let text = p.src(e.span());
+            if !url.contains('?') && text.contains(['?', '/', '#']) {
+                url.push_str("...");
+            } else {
+                url.push_str(text);
+            }
             url.push('}');
         }
     }
     (kind, url)
 }
 
+fn product_path<'a>(caller: &str, path: &'a str) -> &'a str {
+    let prefix = match caller {
+        "requestBitbucket" => "/2.0",
+        "requestConfluence" => "/wiki/api/v2",
+        _ => return path,
+    };
+    path.strip_prefix(prefix)
+        .filter(|s| s.starts_with('/'))
+        .unwrap_or(path)
+}
+
+// The shared Entry type has no product field. Its route namespaces are
+// disjoint. Check each one against the product in the public data in tests.
+fn belongs_to(caller: &str, path: &str) -> bool {
+    match path.split('/').nth(1) {
+        Some("rest" | "aql" | "object") => matches!(caller, "requestJira" | "fetch"),
+        Some("wiki" | "pages") => caller == "requestConfluence",
+        Some(
+            "repositories" | "user" | "snippets" | "workspaces" | "pullrequests" | "addon"
+            | "users" | "teams",
+        ) => caller == "requestBitbucket",
+        _ => false,
+    }
+}
+
+fn matches_part(pattern: &str, part: &str) -> bool {
+    if part == pattern {
+        return true;
+    }
+    if pattern == "{repo_name}-issues-{task_id}.zip" {
+        return part
+            .strip_suffix(".zip")
+            .and_then(|s| s.split_once("-issues-"))
+            .is_some_and(|(repo, task)| !repo.is_empty() && !task.is_empty());
+    }
+    if !pattern.starts_with('{') || !pattern.ends_with('}') || matches!(part, "" | "." | "..") {
+        return false;
+    }
+    if part.starts_with('{') && part.ends_with('}') && part.len() > 2 {
+        return true;
+    }
+    if part.contains(['{', '}', '$']) {
+        return false;
+    }
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match pattern {
+        "{epicId}" | "{boardId}" | "{sprintId}" => digits(part),
+        "{epicIdOrKey}" => {
+            digits(part)
+                || part.split_once('-').is_some_and(|(key, n)| {
+                    key.starts_with(|c: char| c.is_ascii_alphabetic())
+                        && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                        && digits(n)
+                })
+        }
+        _ => true,
+    }
+}
+
 fn matches_path(pattern: &str, path: &str) -> bool {
     let mut parts = path.split('/');
-    pattern.split('/').all(|seg| {
-        parts.next().is_some_and(|s| {
-            s == seg || (seg.starts_with('{') && seg.ends_with('}') && !s.is_empty())
-        })
-    }) && parts.next().is_none()
+    pattern
+        .split('/')
+        .all(|seg| parts.next().is_some_and(|part| matches_part(seg, part)))
+        && parts.next().is_none()
 }
 
 fn which(entry: &Entry) -> Endpoint {
@@ -328,25 +392,24 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             report.unreadable.push(unreadable());
             continue;
         }
-        let jira = matches!(product, "requestJira" | "fetch");
+        let path = product_path(product, path);
+        let offset = query.split('&').any(|q| q.starts_with("startAt="));
         let entry = cat
             .entries
             .iter()
             .filter(|e| {
-                e.family.is_some()
-                    && e.status != EntryStatus::Withdrawn
-                    && e.status != EntryStatus::Unknown
-                    && jira
-                    && e.method == verb
+                e.method == verb
+                    && belongs_to(product, &e.path)
                     && (matches_path(&e.path, path)
-                        || (e
-                            .replacement
-                            .as_ref()
-                            .is_some_and(|r| matches_path(&r.path, path))
-                            && query.split('&').any(|q| q.starts_with("startAt="))))
+                        || (offset
+                            && e.family.is_some()
+                            && e.replacement
+                                .as_ref()
+                                .is_some_and(|r| r.method == verb && matches_path(&r.path, path))))
             })
-            .max_by_key(|e| e.path.split('/').filter(|s| !s.starts_with('{')).count());
-        let Some((entry, family)) = entry.and_then(|e| e.family.map(|family| (e, family))) else {
+            .min_by_key(|e| e.path.matches('{').count())
+            .filter(|e| e.status != EntryStatus::Withdrawn);
+        let Some(entry) = entry else {
             // A template for an unknown resource may select a retiring route.
             // A recognized replacement with a variable id is still readable.
             let known = matches_path("/rest/api/3/issue/{id}", path)
@@ -368,6 +431,19 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             } else {
                 report.other_atlassian_calls += 1;
             }
+            continue;
+        };
+        let Some(family) = entry.family.filter(|_| {
+            entry.status != EntryStatus::Unknown && matches!(verb.as_str(), "GET" | "POST")
+        }) else {
+            report.report_only.push(ReportedCall {
+                id: id(p, c),
+                file: p.file.path.clone(),
+                line: p.line(c.span.start) as u64,
+                method: verb,
+                path: entry.path.clone(),
+                entry_id: entry.id.clone(),
+            });
             continue;
         };
         let caller = match product {
