@@ -1,9 +1,11 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { filterPage, oneFilter, type MockFilter } from './filters.ts';
 import { madeUpModes } from './madeUp.ts';
 import { page, type Route } from './pages.ts';
 
 export { madeUpModes };
+export type { MockFilter };
 export type Mode = 'normal' | 'forbidden' | 'gone' | 'server-error' | keyof typeof madeUpModes
   | 'short-page' | 'lost-token' | 'stuck-token' | 'repeated-id' | 'lost-item' | 'moving' | 'late-count' | 'broken-json';
 
@@ -16,6 +18,10 @@ export interface MockOptions {
   /** Good reads before the data moves (moving) or before the one answer that loses its token (lost-token). */
   afterCalls?: number;
   delayMs?: number;
+  /** The saved filters that this person can see. */
+  filters?: MockFilter[];
+  /** What the approximate count finds for a query, by its exact text. Any other query gets the size of the dataset. */
+  counts?: Record<string, number>;
 }
 
 interface Request {
@@ -37,8 +43,12 @@ export interface LogEntry extends Request {
 const board = /^\/rest\/(agile|software)\/1\.0\/(?:board\/\d+\/(?:backlog|issue|epic\/(?:\d+|none)\/issue|sprint\/\d+\/issue)|epic\/(?:\d+|none|[A-Z][A-Z0-9_]*-\d+)\/issue|sprint\/\d+\/issue)$/;
 const boardCount = /^\/rest\/software\/1\.0\/board\/\d+\/(?:issue|backlog)\/approximate-count$/;
 
-function resolve(method: string, path: string): Route | undefined {
+const oneFilterPath = /^\/rest\/api\/3\/filter\/(\d+)$/;
+
+function resolve(method: string, path: string): Route | 'filters' | 'filter' | undefined {
   if (method !== 'GET' && method !== 'POST') return;
+  if (method === 'GET' && path === '/rest/api/3/filter/search') return 'filters';
+  if (method === 'GET' && oneFilterPath.test(path)) return 'filter';
   if (path === '/rest/api/3/search') return 'search';
   if (path === '/rest/api/3/search/jql') return 'jql';
   if (method === 'POST') return path === '/rest/api/3/search/approximate-count' ? 'count' : undefined;
@@ -111,6 +121,14 @@ function answer(request: Request, query: URLSearchParams, options: MockOptions, 
     });
     case 'broken-json': return { status: 200, headers: { ...json }, body: '{"issues":[' };
   }
+  if (route === 'filters') {
+    const found = filterPage(query, options.filters ?? []);
+    return found ? { status: 200, headers: { ...json }, body: JSON.stringify(found) } : error(400, 'Invalid filter search.');
+  }
+  if (route === 'filter') {
+    const found = oneFilter(oneFilterPath.exec(path)?.[1] ?? '', options.filters ?? []);
+    return found ? { status: 200, headers: { ...json }, body: JSON.stringify(found) } : error(400, 'The selected filter is not available to you.');
+  }
   const params = method === 'POST' ? postParams(route, body) : query;
   if (!params) return error(400, 'Invalid request payload.');
   const jql = params.get('jql')?.trim();
@@ -118,7 +136,8 @@ function answer(request: Request, query: URLSearchParams, options: MockOptions, 
   if (needsFilter && (!jql || /^order\s+by\b/i.test(jql))) {
     return error(400, 'Add a search filter.');
   }
-  const result = page(route, path, params, options, callsBefore);
+  const known = route === 'count' && method === 'POST' && jql !== undefined && Object.hasOwn(options.counts ?? {}, jql) ? options.counts?.[jql] : undefined;
+  const result = known === undefined ? page(route, path, params, options, callsBefore) : { count: known };
   if (!result) return error(400, 'Invalid page parameters.');
   const extra = route === 'agile' || route === 'workflow' ? oldHeaders[route] : {};
   return { status: 200, headers: { ...json, ...extra }, body: JSON.stringify(result) };

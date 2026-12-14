@@ -1,15 +1,19 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
 import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
-import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type Space, type Target, type Timers, type Watch } from './calls.ts';
+import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
+import { formOf, type WorkForm } from './form.ts';
 import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
-import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
 
-export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch';
+export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch' | 'filters';
+
+/** No more filters than this can be counted, and so no more stand in the list on the screen. */
+export const MOST_COUNTED = 10;
 
 /** Something that stops the journey until the person acts. */
 export type Stop =
@@ -22,7 +26,19 @@ export type Stop =
   | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
-export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull';
+export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull' | 'filters';
+
+/** A person's saved filters as the page holds them. */
+export interface Saved {
+  /** What our backend read. Null until it has answered. */
+  list: SavedFilters | null;
+  /** The screen that the way back leads to: the one this was opened from. */
+  back: 'open' | 'watch';
+  /** The filter that Jira is counting now. */
+  counting: string | null;
+  /** The sentence of our backend when a count could not be made, such as a limit that is reached. */
+  says: string | null;
+}
 
 /** One test that must fail: the repaired code read again, on answers played back with one thing changed. */
 export interface Test {
@@ -95,9 +111,10 @@ export type Pending = Awaited<ReturnType<Backend['pendingWork']>>[number];
 
 export type Work =
   /** `by` is who asked for it. A proposal from an agent never looks like one the person made, and never looks approved. */
-  | { at: 'proposed'; proposalId: string; preview: string; by: 'you' | 'agent' }
-  /** `preview` is the text that was approved, kept so the last screen can show what is in the item. */
-  | { at: 'made'; key: string; say: string; preview: string }
+  /** `form` is the same item as the document that goes to Jira. Null when the backend sent none that the page can draw. */
+  | { at: 'proposed'; proposalId: string; preview: string; form: WorkForm | null; by: 'you' | 'agent' }
+  /** `preview` and `form` are what was approved, kept so the last screen can show what is in the item. */
+  | { at: 'made'; key: string; say: string; preview: string; form: WorkForm | null }
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
 
@@ -180,6 +197,8 @@ export interface State {
   pending: Pending[];
   /** What the daily read of Atlassian's pages holds. Null until our backend has given it, and when it can't. */
   watch: Watch | null;
+  /** The person's saved filters that a change at Atlassian reaches. */
+  saved: Saved;
   /** A live 410 was seen on this site, so no screen may promise a date any more. */
   gone: boolean;
   /** What the live region reads out. `n` goes up with every new line, so the same words can be said twice. */
@@ -254,6 +273,7 @@ const START: State = {
   spaceAsked: false,
   pending: [],
   watch: null,
+  saved: { list: null, back: 'open', counting: null, says: null },
   gone: false,
   said: { text: '', n: 0 },
 };
@@ -452,7 +472,7 @@ export class Flow {
     this.again = null;
     this.sent = null;
     this.heldFiles = [];
-    this.set({ ...START, gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, said: this.state.said });
+    this.set({ ...START, gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, saved: { ...this.state.saved, counting: null }, said: this.state.said });
   };
 
   /** The sample app in one press: reads it, takes the board we would offer, and starts the check. A stop still stops it. */
@@ -818,6 +838,80 @@ export class Flow {
     this.say(WATCH.seen);
   };
 
+  /** What our backend can tell about saved filters at all. A backend without that call leaves no way that leads nowhere. */
+  readsFilters = (): boolean => this.calls.quietFilters !== undefined;
+
+  /** True when our backend can ask Jira for the count of a filter. Without that there is no button for it. */
+  countsFilters = (): boolean => this.calls.countFilter !== undefined;
+
+  private setSaved(patch: Partial<Saved>): void {
+    this.set({ saved: { ...this.state.saved, ...patch } });
+  }
+
+  /** An answer about filters that is whole. Anything else is treated as no answer. */
+  private static whole(value: SavedFilters): boolean {
+    return Number.isSafeInteger(value.read) && Array.isArray(value.hits) && (value.notRead === null || Number.isSafeInteger(value.notRead));
+  }
+
+  /**
+   * Asks quietly which saved filters a change reaches, as the first screen opens. A failure says nothing here: the
+   * screen of the filters asks again and then says why.
+   */
+  peekFilters = async (): Promise<void> => {
+    const read = this.calls.quietFilters;
+    if (read === undefined || this.state.saved.list !== null) return;
+    const answer = await ask(() => read({}), this.timers);
+    if (answer.ok && Flow.whole(answer.value) && this.state.saved.list === null) this.setSaved({ list: answer.value });
+  };
+
+  /** Opens the screen of the saved filters. When they were not read yet, they are read now, and a stop says why not. */
+  toFilters = async (back: Saved['back']): Promise<void> => {
+    this.set({ stage: 'filters', stop: null, saved: { ...this.state.saved, back, says: null } });
+    const read = this.calls.quietFilters;
+    if (read === undefined || this.state.saved.list !== null) return;
+    const list = await this.call('filters', () => read({}), () => this.toFilters(back));
+    if (list === undefined) return;
+    if (!Flow.whole(list)) return this.stopWith({ ok: false, why: 'failed' }, () => this.toFilters(back));
+    this.setSaved({ list });
+  };
+
+  /** Back to the screen that the filters were opened from. */
+  leaveFilters = (): void => this.go(this.state.saved.back);
+
+  /**
+   * The press on "Count now": asks Jira for the count of each of the first filters, one after the other, so every number
+   * on the screen is one that came. A count that can not be made ends it, with the sentence of our backend.
+   */
+  countFilters = async (): Promise<void> => {
+    const count = this.calls.countFilter;
+    const first = this.state.saved.list?.hits.slice(0, MOST_COUNTED) ?? [];
+    if (count === undefined || first.length === 0 || this.state.busy !== null) return;
+    const round = this.round;
+    this.set({ busy: { what: 'filters', slow: false }, stop: null });
+    this.setSaved({ says: null });
+    let done = 0;
+    for (const { id } of first) {
+      this.setSaved({ counting: id });
+      const answer = await ask(() => count({ id }), this.timers);
+      if (round !== this.round) return;
+      if (!answer.ok) {
+        this.set({ busy: null });
+        this.setSaved({ counting: null });
+        if (answer.why === 'allow') return this.stopWith(answer, this.countFilters);
+        const says = answer.why === 'no-reply' ? STOP.noReply : (answer.says ?? STOP.failed);
+        this.setSaved({ says });
+        return this.say(says);
+      }
+      const list = this.state.saved.list;
+      const counts = Array.isArray(answer.value.counts) ? answer.value.counts : [];
+      if (list !== null) this.setSaved({ list: { ...list, hits: list.hits.map((hit) => (hit.id === id ? { ...hit, counts } : hit)) } });
+      done += 1;
+    }
+    this.set({ busy: null });
+    this.setSaved({ counting: null });
+    this.say(FILTERS.counted(done));
+  };
+
   go = (stage: Stage): void => {
     if (stage === 'find' && this.state.callId !== null) this.choose(this.state.callId);
     this.set({ stage, stop: null });
@@ -1071,7 +1165,7 @@ export class Flow {
     if (!scan || callId === null || projectId === undefined) return;
     const proofId = proof?.verdict ? proof.proofId : undefined;
     const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork);
-    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, by: 'you' } });
+    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, form: formOf((proposal as { form?: unknown }).form), by: 'you' } });
   };
 
   /** Opens the preview of one call that the agent proposed, in the space the person picked. Nothing is made by that. */
@@ -1080,7 +1174,7 @@ export class Flow {
     if (projectId === undefined) return;
     const again = (): Promise<void> => this.reviewWork(pending);
     const proposal = await this.call('work', () => this.calls.reviewWork({ requestId: pending.requestId, index: pending.index, projectId }), again);
-    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, by: 'agent' } });
+    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, form: formOf((proposal as { form?: unknown }).form), by: 'agent' } });
   };
 
   approveWork = async (): Promise<void> => {
@@ -1088,7 +1182,7 @@ export class Flow {
     if (work?.at !== 'proposed') return;
     const made = await this.call('work', () => this.calls.approveWork({ proposalId: work.proposalId }), this.approveWork);
     if (!made) return;
-    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say, preview: work.preview } : { at: 'refused', why: made.refused } });
+    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say, preview: work.preview, form: work.form } : { at: 'refused', why: made.refused } });
     if ('key' in made) this.say(`${HAND.made} ${made.key}. ${made.say}`);
     // What was decided no longer waits.
     if (work.by === 'agent') void this.findPending();

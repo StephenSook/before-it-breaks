@@ -45,6 +45,8 @@ export const changeIdIn = (input: Input): string => (Object.keys(input).join() =
 export const onlyFieldIn = <T extends string>(input: Input, names: readonly T[]): T => (Object.keys(input).length === 1 ? oneOf(Object.keys(input)[0], names) : no());
 /** Jira's own number of a board. It goes into an address, so nothing but digits gets through. */
 export const boardIdIn = ({ boardId }: Input): string => (typeof boardId === 'string' && /^\d{1,19}$/.test(boardId) ? boardId : no());
+/** Jira's own number of a saved filter, and nothing else in the question. It goes into an address, so only digits get through. */
+export const filterIdIn = (input: Input): string => (Object.keys(input).join() === 'id' && typeof input.id === 'string' && /^\d{1,19}$/.test(input.id) ? input.id : no());
 /** What a person typed to find a space, without the spaces around it. */
 export const searchIn = ({ search }: Input): string => text(search, 200).trim();
 /** A question that takes no input. Anything in it is a page we do not know. */

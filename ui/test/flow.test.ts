@@ -761,3 +761,84 @@ describe('a repair of our own sample that is broken on purpose', () => {
     expect(run.flow.state.stop).toBeNull();
   });
 });
+
+describe("a person's saved filters", () => {
+  it('are read quietly as the first screen opens, and a backend without that call leaves nothing behind', async () => {
+    const run = start('filters-some');
+    expect(run.flow.state.saved.list).toBeNull();
+    await run.flow.peekFilters();
+    expect(run.flow.state.saved.list).toMatchObject({ read: 12, notRead: 0, hits: [{ id: '10001' }, { id: '10002' }, { id: '10003' }, { id: '10004' }] });
+    expect([run.flow.state.stage, run.flow.state.stop, run.said]).toEqual(['open', null, []]);
+    const none = start('film');
+    await none.flow.peekFilters();
+    expect([none.flow.readsFilters(), none.flow.countsFilters(), none.flow.state.saved.list]).toEqual([false, false, null]);
+  });
+
+  it('say nothing on the first screen when they can not be read, and say why on their own screen', async () => {
+    const run = start('filters-allow');
+    await run.flow.peekFilters();
+    expect([run.flow.state.saved.list, run.flow.state.stop]).toEqual([null, null]);
+    await run.flow.toFilters('watch');
+    expect([run.flow.state.stage, run.flow.state.stop, run.said.at(-1)]).toEqual(['filters', { kind: 'allow' }, 'Jira is asking for your yes. Press Allow access.']);
+    // The way back leaves the stop behind and goes where the person came from.
+    run.flow.leaveFilters();
+    expect([run.flow.state.stage, run.flow.state.stop]).toEqual(['watch', null]);
+    // An answer that is not whole is no answer.
+    const odd = start('filters-some', (inner) => ({ ...inner, quietFilters: async () => ({ read: 'many', hits: null }) }) as unknown as PageCalls);
+    await odd.flow.peekFilters();
+    expect(odd.flow.state.saved.list).toBeNull();
+    await odd.flow.toFilters('open');
+    expect(odd.flow.state.stop).toEqual({ kind: 'failed' });
+  });
+
+  it('are counted one after the other, and each number is on the page as soon as it came', async () => {
+    const seen: string[] = [];
+    const run = start('filters-some', (inner) => {
+      const all = inner as ReturnType<typeof pretend>;
+      return { ...all, countFilter: async (input: { id: string }) => (seen.push(`${input.id} while ${run.flow.state.saved.counting}, ${run.flow.state.saved.list?.hits.filter(({ counts }) => counts.length > 0).length} counted`), all.countFilter!(input)) } as PageCalls;
+    });
+    await run.flow.toFilters('open');
+    await run.flow.countFilters();
+    expect(seen).toEqual(['10001 while 10001, 0 counted', '10002 while 10002, 1 counted', '10003 while 10003, 2 counted', '10004 while 10004, 3 counted']);
+    expect(run.flow.state.saved.list?.hits.map(({ counts }) => counts.map(({ count }) => count))).toEqual([[2104], [318], [12_640], [57]]);
+    expect([run.flow.state.saved.counting, run.flow.state.busy, run.said.at(-1)]).toEqual([null, null, 'Counted 4 filters.']);
+  });
+
+  it('count the first ten only', async () => {
+    const run = start('filters-many');
+    await run.flow.toFilters('open');
+    await run.flow.countFilters();
+    const counted = run.flow.state.saved.list?.hits.map(({ counts }) => counts.length);
+    expect(counted).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
+    expect(run.said.at(-1)).toBe('Counted 10 filters.');
+  });
+
+  it('keep the first count beside the new one', async () => {
+    const run = start('filters-lower');
+    await run.flow.toFilters('open');
+    await run.flow.countFilters();
+    expect(run.flow.state.saved.list?.hits[0]?.counts).toEqual([{ count: 2104, at: '2026-12-14T15:00:00.000Z' }, { count: 1377, at: '2027-01-12T10:00:00.000Z' }]);
+  });
+
+  it('stop counting at the sentence of our backend, and keep the numbers that came', async () => {
+    const run = start('filters-hour-full');
+    await run.flow.toFilters('open');
+    await run.flow.countFilters();
+    const says = 'You have asked Jira enough for this hour, so try again in 12 minutes.';
+    expect(run.flow.state.saved).toMatchObject({ counting: null, says });
+    expect(run.flow.state.saved.list?.hits.map(({ counts }) => counts.length)).toEqual([1, 1, 0, 0]);
+    expect([run.flow.state.busy, run.flow.state.stop, run.said.at(-1)]).toEqual([null, null, says]);
+    // The next press starts again and takes the old sentence away first.
+    const again = run.flow.countFilters();
+    expect(run.flow.state.saved.says).toBeNull();
+    await again;
+  });
+
+  it('stay when the person starts over, so the first screen keeps its line', async () => {
+    const run = start('filters-some');
+    await run.flow.peekFilters();
+    await run.flow.scan({ kind: 'sample' });
+    run.flow.startAgain();
+    expect(run.flow.state.saved.list?.hits).toHaveLength(4);
+  });
+});

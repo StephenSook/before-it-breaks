@@ -92,6 +92,8 @@ const NAMES = {
   workSpaces: true,
   getWatch: true,
   markWatchSeen: true,
+  quietFilters: true,
+  countFilter: true,
 } satisfies Record<keyof Backend, true>;
 
 /** Where the answers of a check come from. Only `live` is a question to Jira, and only a live check can prove anything. */
@@ -141,7 +143,35 @@ export interface Watch {
   changes: Change[];
   /** How many older changes our backend holds and did not send. */
   more?: number;
+  /** Since when nothing is new: the day of the newest change, or of our first look at Atlassian's lists. */
+  since?: string | null;
   sources: { name: string; lastRead: string; failedAt: string | null; stale: boolean }[];
+}
+
+/** One count of a saved filter: what Jira's approximate count said, and when. */
+export interface Counted {
+  count: number;
+  at: string;
+}
+
+/** A saved filter that a change at Atlassian reaches. Its query never comes to the page. */
+export interface FilterHit {
+  id: string;
+  name: string;
+  /** The names of Atlassian's notices that reach it, such as `CHANGE-3652`. */
+  changes: string[];
+  own: boolean;
+  /** The first count that our app still holds and the newest one. Empty until the person counts. */
+  counts: Counted[];
+}
+
+/** What our backend read of a person's saved filters. */
+export interface SavedFilters {
+  read: number;
+  /** How many it did not read. Null when Jira did not say how many there are. */
+  notRead: number | null;
+  /** Own filters first, then favourites, then the ones used last. */
+  hits: FilterHit[];
 }
 
 /** A space that can take a work item, by Jira's own number, name and key. */
@@ -161,6 +191,10 @@ export type Backend = PageCalls & Partial<PullCalls> & {
   getWatch?(input: Record<string, never>): Promise<Watch>;
   /** A person has seen this change. True when it was marked. */
   markWatchSeen?(input: { id: string }): Promise<boolean>;
+  /** The person's saved filters that a change at Atlassian reaches. It only reads, as the person. */
+  quietFilters?(input: Record<string, never>): Promise<SavedFilters>;
+  /** Asks Jira how many work items one of those filters finds now. Our app keeps the number for 90 days. */
+  countFilter?(input: { id: string }): Promise<{ id: string; counts: Counted[] }>;
   /** The spaces that can take practice items. It only reads, so a person sees them before the press. */
   practiceSpaces?(input: { projectId?: string; mineOnly?: boolean }): Promise<More['practiceSpaces']>;
 };

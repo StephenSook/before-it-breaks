@@ -8,26 +8,28 @@ import { entryOf, hasPassed } from '../schedule.ts';
 import type { PageSite, StepProps } from '../site.ts';
 import { CHANGE, FIND, HAND, PROVE, STOP, clock, number, stopsOn } from '../words.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
+import { Item } from './Form.tsx';
 import { Square } from './Receipt.tsx';
 
 /** A Jira key such as `DEMO-12`. Only such a key becomes a link to the work item. */
 const KEY = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
 
 /**
- * The preview, word for word and in its own order. Only the look tells its parts apart: the warning about the count
- * that the backend puts first, the line that names the space, and the text of the work item.
+ * The work item before it is made. With a form it is drawn as the document that goes to Jira: every part in its own
+ * order, and nothing left out. Without one it is the preview, word for word. A warning about the count stands first.
  */
-function Preview({ work }: { work: Extract<Work, { at: 'proposed' }> }) {
-  const { warnings } = partsOf(work.preview);
+function Preview({ work, open }: { work: Extract<Work, { at: 'proposed' }>; open: (url: string) => void }) {
+  // The warning is the form's own when there is a form. Without one it is the lines that the backend puts first.
+  const warnings = work.form === null ? partsOf(work.preview).warnings : work.form.warning === null ? [] : [work.form.warning];
   return (
-    <div className="frame preview" data-by={work.by}>
+    <div className="frame preview" data-by={work.by} data-form={work.form !== null}>
       {work.by === 'agent' ? <p className="by">{HAND.agent}</p> : null}
       {warnings.map((line) => (
         <p className="warn" key={line}>
           <Yours>{line}</Yours>
         </p>
       ))}
-      <Draft preview={work.preview} />
+      {work.form === null ? <Draft preview={work.preview} /> : <Item form={work.form} open={open} />}
     </div>
   );
 }
@@ -77,8 +79,8 @@ function Made({ work, open }: { work: Extract<Work, { at: 'made' }>; open: (url:
         {/* Without our own note of the item, a check can't close it, so then this line would not be true. */}
         {work.say.startsWith('Saved') ? <p className="lead">{HAND.next}</p> : null}
       </div>
-      <div className="frame preview made-holds">
-        <Draft preview={work.preview} />
+      <div className="frame preview made-holds" data-form={work.form !== null}>
+        {work.form === null ? <Draft preview={work.preview} /> : <Item form={work.form} open={open} />}
       </div>
     </div>
   );
@@ -469,7 +471,7 @@ export function Hand({ state, flow, site }: StepProps) {
           </ul>
         </div>
       ) : null}
-      {work?.at === 'proposed' && !reviewing && !opened ? <Preview work={work} /> : null}
+      {work?.at === 'proposed' && !reviewing && !opened ? <Preview work={work} open={site.open} /> : null}
       {made ? <Made work={work} open={site.open} /> : null}
       <Cleanup state={state} />
       {state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}

@@ -13,6 +13,8 @@ export interface WatchState {
   sources: Partial<Record<Source, Reading>>;
   changes: Change[];
   dropped?: number;
+  /** When the daily read last found a change. It stays when a change that was seen leaves after 30 days. */
+  lastChange?: string;
   lastScheduled?: string;
   lastManual?: string;
   lastAttempt?: string;
@@ -37,6 +39,8 @@ export function page(state: WatchState, now = new Date().toISOString()) {
     missed: !!state.lastScheduled && age(state.lastScheduled) > day,
     changes: state.changes,
     dropped: state.dropped ?? 0,
+    // Since when nothing is new. A state from before this was kept holds only its changes.
+    since: state.lastChange ?? state.changes.map(change => change.observedAt).sort().at(-1) ?? null,
     sources: names(state).map(name => {
       const { lastRead, failedAt } = state.sources[name]!;
       const stale = age(lastRead) >= 2 * day;
@@ -124,7 +128,9 @@ export async function daily(old: WatchState, request: RequestPublic, at = new Da
       if (next.index.count * 10 <= previous.index.count * 9) throw Error('Source shrank.');
       const sources = fitIndex({ ...state.sources, [name]: next });
       if (!sources) throw Error('Source too large to save.');
-      state.changes.push(...compare(name, previous.index, next.index, at));
+      const found = compare(name, previous.index, next.index, at);
+      if (found.length) state.lastChange = at;
+      state.changes.push(...found);
       state.sources = sources;
     } catch {
       complete = false;

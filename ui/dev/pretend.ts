@@ -1,7 +1,8 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
-import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
-import type { Backend, Plant, Space, Watch } from '../src/calls.ts';
+import { CHECKER_URL, type BestInput, type CallFacts, type OtherUse, type PageCalls, type RefusalId, type RepairOutcome, type ScanReport, type StepResult, type Which } from '@bib/contracts';
+import type { Backend, Plant, SavedFilters, Space, Watch } from '../src/calls.ts';
+import type { Block, Inline, Paragraph, WorkForm } from '../src/form.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
@@ -25,6 +26,19 @@ export interface Case {
   board?: number;
   /** What the daily read of Atlassian's pages holds. Without it the backend can't give one, as a real one could not. */
   watch?: Watch;
+  /** The person's saved filters, as our backend read them. Without it the backend has no calls about filters. */
+  filters?: SavedFilters;
+  /** Jira asks for the person's yes before the filters can be read. */
+  filtersAllow?: boolean;
+  /**
+   * What a count gives now: the moment, and the number for each filter by its id. After `stopsAfter` counts the
+   * backend answers with `says`, the way it does when the hour's points are used up.
+   */
+  countNow?: { at: string; counts: Record<string, number>; stopsAfter?: number; says?: string };
+  /** A backend from before the form: a proposal comes with its plain text only. */
+  plainPreview?: boolean;
+  /** Words that somebody else wrote and that end up in a work item: a file name, and the name an agent gives itself. */
+  hostile?: string;
   /** What Jira confirmed about the new work item, when it is not the plain success. */
   workSays?: string;
   /** Calls that the person's agent proposed and that wait for a decision. */
@@ -86,6 +100,22 @@ const SPACES = [{ id: '10001', name: 'Demo', key: 'DEMO' }, { id: '10002', name:
 /** The record of a pull request, the way our backend gives it once one is open. */
 const PULLED = { number: 12, url: 'https://github.com/example/backlog-brief/pull/12', branch: 'bib/821b8c7e6906-7960', commit: '9d2e4f6a8b0c1d3e5f7a9b1c3d5e7f9a1b3c5d7e', patchSha256: '821b8c7e6906'.padEnd(64, '0'), at: Date.parse('2026-12-14T15:02:00Z') };
 
+/** The parts of a work item's document, the way our backend builds them. */
+const line = (...parts: (string | Inline)[]): Paragraph => ({ type: 'paragraph', content: parts.map((part) => (typeof part === 'string' ? { type: 'text', text: part } : part)) });
+const steps = (...all: Paragraph[]): Block => ({ type: 'orderedList', content: all.map((step) => ({ type: 'listItem', content: [step] })) });
+const fold = (title: string, ...content: Paragraph[]): Block => ({ type: 'expand', attrs: { title }, content });
+const DO_THIS: Block = { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Do this' }] };
+const answers = (row: string[]): Block => ({
+  type: 'table',
+  attrs: { isNumberColumnEnabled: false, layout: 'default' },
+  content: [['App today', 'New address without a repair', 'Repaired', 'Counted one by one'], row].map((values, n) => ({
+    type: 'tableRow',
+    content: values.map((value) => ({ type: n === 0 ? ('tableHeader' as const) : ('tableCell' as const), content: [line(value)] })),
+  })),
+});
+/** A receipt link of the length that our backend sends as a card. */
+const RECEIPT = `${CHECKER_URL}${'pretend-receipt-'.padEnd(400, 'a1B2c3D4')}`;
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const never = (): Promise<never> => new Promise(() => {});
 const allow = (): Error => Object.assign(new Error('Authentication required'), { code: 'NEEDS_AUTHENTICATION_ERR' });
@@ -130,6 +160,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     'parent-null': () => false, // No golden row has the no-epic question.
   };
   let walked = 0;
+  let counted = 0;
   let pulled = false;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
   let skip = play.fault?.skip ?? 0;
@@ -170,7 +201,34 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       checked ? 'SAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.' : 'NOT PROVEN. No finished check attached.',
       'Ship this to each version your customers still use.',
     ];
-    return { proposalId: 'proposal-1', until: 900_000, preview: lines.join('\n') };
+    const shown = (read: StepResult | undefined): string => (read === undefined ? 'not checked' : read.shown === null ? 'no total' : read.shown.toLocaleString('en-US'));
+    const file = play.hostile ?? call?.file ?? 'src/backlog.ts';
+    const form: WorkForm = {
+      warning: checked ? 'You just counted this space. Its count may change.' : null,
+      destination: 'Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.',
+      title: `Replace a Jira call that stops on 30 Jan 2027 (${file}:${call?.line ?? 21})`,
+      description: {
+        type: 'doc',
+        version: 1,
+        content: [
+          line('Atlassian stops ', { type: 'text', text: address, marks: [{ type: 'code' }] }, ` on 30 January 2027. ${checked ? 'The repaired code gives the same answer on this Jira.' : 'Nothing was checked.'}`),
+          ...(checked ? [answers([shown(reads.old), shown(reads.swap), shown(reads.new), walk ? walk.uniqueIds.toLocaleString('en-US') : 'not counted']), line('Receipt ', { type: 'inlineCard', attrs: { url: RECEIPT } })] : []),
+          DO_THIS,
+          checked
+            ? steps(line('Download the patch from Before It Breaks and apply it.'), line('Ship it to every version your customers still use.'), line('Run a new check, then close this item from the panel.'))
+            : steps(line('Review the call in your code.'), line('Run a check on this Jira before you ship a repair.'), line('After you ship the repair, close this item from the panel.')),
+          fold('Where the date comes from', line({ type: 'text', text: 'Atlassian changelog', marks: [{ type: 'link', attrs: { href: 'https://developer.atlassian.com/changelog/#CHANGE-3193' } }] }, ' (read 13 Dec 2026). ', 'No wording available.')),
+          fold(
+            'What we did not check',
+            line(checked ? 'SAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.' : 'NOT PROVEN. No finished check for snapshot 0a1b2c3d4e5f.'),
+            ...(checked ? [line('The Jira count is approximate.')] : []),
+            line('We did not run a type check.'),
+            ...(checked ? [line('We asked Jira as you. We did not ask as the app.')] : []),
+          ),
+        ],
+      },
+    };
+    return { proposalId: 'proposal-1', until: 900_000, preview: lines.join('\n'), ...(play.plainPreview ? {} : { form }) };
   };
   const fromAgent = () => ({
     proposalId: 'proposal-2',
@@ -184,6 +242,32 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       'Reported reads: total, issues.',
       'NOT PROVEN. Only call facts supplied. No patch or receipt. Close this item in Jira.',
     ].join('\n'),
+    ...(play.plainPreview
+      ? {}
+      : {
+          form: {
+            warning: null,
+            destination: 'Space Demo (DEMO). Task. Assigned to you. No due date.',
+            title: 'Replace a Jira call that Atlassian is retiring (src/search.ts:40)',
+            description: {
+              type: 'doc',
+              version: 1,
+              content: [
+                line('Atlassian is retiring ', { type: 'text', text: 'GET /rest/api/3/search', marks: [{ type: 'code' }] }, '. Nothing was checked.'),
+                DO_THIS,
+                steps(line('Find the reported call in your code.'), line('Run a check on this Jira before you ship a repair.'), line('After you ship the repair, close this item in Jira.')),
+                fold('Where the date comes from', line('No source text available.')),
+                fold(
+                  'What we did not check',
+                  line(`Proposed through ${play.hostile ?? 'Before It Breaks MCP (client name unknown)'} for the assignee.`),
+                  line('Reported reads: total, issues.'),
+                  line('NOT PROVEN. Only call facts supplied. No patch or receipt.'),
+                  line('See the Before It Breaks panel for the person and time of approval.'),
+                ),
+              ],
+            },
+          } satisfies WorkForm,
+        }),
   });
 
   const report = (): ScanReport => {
@@ -296,6 +380,22 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       : {
           getWatch: () => answer('startScan', undefined, () => structuredClone(play.watch as Watch)),
           markWatchSeen: ({ id }: { id: string }) => answer('startScan', undefined, () => (play.watch as Watch).changes.some((change) => change.id === id)),
+        }),
+    ...(play.filters === undefined
+      ? {}
+      : {
+          quietFilters: async () => {
+            if (speed > 0) await wait(speed);
+            if (play.filtersAllow) throw allow();
+            return structuredClone(play.filters as SavedFilters);
+          },
+          countFilter: async ({ id }: { id: string }) => {
+            if (speed > 0) await wait(speed);
+            const { at = '2026-12-14T15:00:00.000Z', counts = {}, stopsAfter = Infinity, says = 'PRETEND_FAULT' } = play.countNow ?? {};
+            if ((counted += 1) > stopsAfter) throw new Error(says);
+            const first = play.filters?.hits.find((hit) => hit.id === id)?.counts[0];
+            return { id, counts: [...(first === undefined ? [] : [first]), { count: counts[id] ?? 0, at }] };
+          },
         }),
     practiceSpaces: ({ mineOnly }) =>
       answer('practiceSpaces', undefined, () => {

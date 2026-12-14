@@ -4,6 +4,7 @@ import { Act, Screen } from '../parts.tsx';
 import { nextRetirement } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { OPEN, STOP, WATCH, schedule } from '../words.ts';
+import { FiltersLine } from './Filters.tsx';
 
 /** The first screen. One question, one button for the sample app, and a quiet way in for the person's own app. */
 export function Open({ state, flow, site }: StepProps) {
@@ -15,6 +16,7 @@ export function Open({ state, flow, site }: StepProps) {
   const facts = nextRetirement(site.entries, site.now());
 
   useEffect(() => void flow.peekWatch(), [flow]);
+  useEffect(() => void flow.peekFilters(), [flow]);
 
   useEffect(() => {
     if (previous.current === mode) return;
@@ -117,7 +119,13 @@ export function Open({ state, flow, site }: StepProps) {
           </g>
         </svg>
       </div>
-      {mode === 'address' ? <p className="lead">{state.gone ? STOP.gone : schedule(facts)}</p> : null}
+      {mode === 'address' ? (
+        <p className="lead">
+          {state.gone ? STOP.gone : schedule(facts)}
+          {/* One small line about the person's own saved filters, only when a change at Atlassian reaches one. */}
+          <FiltersLine saved={state.saved} now={site.now()} onPress={() => void flow.toFilters('open')} />
+        </p>
+      ) : null}
     </Screen>
   );
 }
