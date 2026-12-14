@@ -307,6 +307,19 @@ export function addLanguages(
       return call('Date', name, locale(given), options(settings), [number(getTime.call(this as Date))]);
     });
   }
+  // Forge runs in UTC, and there a date in words ends with the name of its zone. The engine leaves the name out.
+  for (const name of ['toString', 'toTimeString'] as const) {
+    const plain = Date.prototype[name];
+    own(Date.prototype, name, function (this: unknown) {
+      const words = plain.call(this as Date);
+      return words.endsWith(' GMT+0000') ? `${words} (Coordinated Universal Time)` : words;
+    });
+  }
+  // `Date()` without `new` gives the same words.
+  const RealDate = Date;
+  const NewDate = new Proxy(RealDate, { apply: () => new RealDate().toString() });
+  Object.defineProperty(RealDate.prototype, 'constructor', { value: NewDate, writable: true, configurable: true });
+  Object.defineProperty(globals, 'Date', { value: NewDate, writable: true, configurable: true });
   const valueOf = Number.prototype.valueOf;
   own(Number.prototype, 'toLocaleString', function (this: unknown, given?: unknown, settings?: unknown) {
     return call('NumberFormat', 'format', locale(given), options(settings), [number(valueOf.call(this))]);
