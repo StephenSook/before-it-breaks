@@ -56,10 +56,9 @@ const Facts = ({ view }: { view: Ours }) => (
     <Text><Code>{placeOf(view.file, view.line)}</Code></Text>
     <Text>{endsOf(view.ends)}</Text>
     {view.agent ? <Text>{'Proposed through ' + view.agent.proposedBy + '. Reported reads: ' + view.agent.read + '.'}</Text> : null}
-    <Inline space="space.050" alignBlock="center" shouldWrap>
-      <Text>Approved by</Text>
+    <Inline space="space.100" alignBlock="center" shouldWrap={false}>
       <User accountId={view.approvedBy} />
-      <Text>{'on ' + dayOf(view.approvedAt)}</Text>
+      <Text>{'Approved ' + dayOf(view.approvedAt)}</Text>
     </Inline>
   </Stack>
 );
