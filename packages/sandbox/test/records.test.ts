@@ -194,14 +194,47 @@ describe('a refusal is written down no matter what', () => {
       };
       dig(0, deepest - args[0]);
       return 1;`, "import { webTrigger } from '@forge/api'; import { kvs } from '@forge/kvs';");
-    for (const call of ["fetch('https://a.example')", "api.fetch('https://a.example')", "kvs.get('a')", "webTrigger.getUrl('a')", "jira.requestJira('/rest/api/3/myself')"]) {
-      // At the very edge the engine can't even start our function. Two steps higher it can, and from there on every try counts.
-      for (const up of [4, 5, 6, 7, 8, 9, 10, 12, 16, 24]) {
-        const { run, value } = await box(code(call).replace('let deepest', 'const jira = api.asUser();\n      let deepest'), { args: [up] });
-        expect({ call, up, value, recorded: run.refusals.length > 0 }).toEqual({ call, up, value: 1, recorded: true });
+    const calls: [call: string, reason: string][] = [
+      ["fetch('https://a.example')", 'other-site'],
+      ["api.fetch('https://a.example')", 'other-site'],
+      ["kvs.get('a')", 'storage'],
+      ["webTrigger.getUrl('a')", 'missing-part'],
+      ["jira.requestJira('/rest/api/3/myself')", 'bad-path'],
+      ['(5n).toLocaleString()', 'missing-part'],
+      ['words.format(5n)', 'missing-part'],
+    ];
+    for (const [call, reason] of calls) {
+      // At the very edge the engine can't even start our function. A little higher it can, and from there on every try counts.
+      for (const up of [6, 7, 8, 9, 10, 11, 12, 14, 18, 26]) {
+        const { run, value } = await box(code(call).replace('let deepest', "const jira = api.asUser(); const words = new Intl.NumberFormat('en');\n      let deepest"), { args: [up] });
+        // With no stack left the record says which kind of thing it was, so it can't pass for something smaller.
+        expect({ call, up, value, reasons: [...new Set(run.refusals.map((refusal) => refusal.reason))] }).toEqual({ call, up, value: 1, reasons: [reason] });
       }
     }
   }, 60_000);
+
+  it.each([
+    ['an error that nothing catches', "Promise.reject(new Error('mine'));"],
+    ['a timer that throws', "setTimeout(() => { throw new Error('mine'); }, 1);"],
+  ])('is written down when the run ends early, with %s', async (_name, last) => {
+    const code = (body: string) => fn(`
+      let deepest = 0;
+      const measure = (n) => { deepest = n; measure(n + 1); };
+      try { measure(0); } catch {}
+      const dig = (n, to) => { if (n < to) return dig(n + 1, to); try { ${body} } catch {} };
+      dig(0, deepest - args[0]);
+      ${last}
+      return 1;`, "import { kvs } from '@forge/kvs';");
+    let owed = 0;
+    for (const up of [1, 2, 3, 4, 5, 6, 8]) {
+      const { run } = await box(code("kvs.get('a').catch(() => {});"), { args: [up] });
+      expect(run).toMatchObject({ state: 'threw', errorMessage: expect.stringContaining('mine') });
+      if (run.refusals.some(({ detail }) => detail === 'a call that was made with no stack left')) owed++;
+      if (up >= 6) expect(run.refusals.map(({ reason }) => reason)).toEqual(['storage']);
+    }
+    // At one of these depths our function started and could not finish. That is the case this test is about.
+    expect(owed).toBeGreaterThan(0);
+  });
 
   it.each([
     ['a getter', "{ get method() { return n++ === 0 ? 'GET' : 'DELETE'; } }"],

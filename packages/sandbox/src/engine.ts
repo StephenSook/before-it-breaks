@@ -267,6 +267,14 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   const end = (ending: Ending): void => {
     if (ended) return;
     ended = true;
+    if (!stoppedBy && !broken) {
+      // Also when an error ends the run: what the box still has to write down comes before its answer.
+      try {
+        enter(() => vm.callFunction(controls.getProp('settle'), vm.undefined).dispose());
+      } catch {
+        broken = true;
+      }
+    }
     outside.end(broken ? brokeDown() : stoppedBy ? { state: 'stopped', stoppedBy } : ending);
   };
 

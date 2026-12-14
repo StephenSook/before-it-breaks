@@ -39,6 +39,8 @@ export interface Controls {
   answer(id: number, kind: 'ok' | 'refused' | 'failed', status: number, headers: string, body: string): void;
   /** Runs the timer that is due first. False when there is none. */
   tick(): boolean;
+  /** Writes down every refusal that is still owed. It comes last, whatever ended the run. */
+  settle(): void;
   describe(error: unknown): string;
 }
 
@@ -66,23 +68,31 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   }
   // Every refusal is written down, whatever the maker's code does to stop it. Reading a detail can run that code, so each
   // detail is read inside a try. And the code can call us when there is hardly any stack left, and catch the error. So
-  // every function of ours that it can call is behind `guard`: `owing` goes up first, and comes down only when the call
-  // did its work or a record was made. What is still owed at the end, `tick` writes down.
-  let owing = 0;
+  // every function of ours that it can call is behind `guard`: what is owed goes up first, under its own reason, and comes
+  // down only when the call did its work or a record was made. `settle` writes down what is left, when the run ends.
+  type Owed = 'other-site' | 'bad-path' | 'storage' | 'missing-part';
+  const owed = { __proto__: null, 'other-site': 0, 'bad-path': 0, storage: 0, 'missing-part': 0 } as unknown as Record<Owed, number>;
   let recorded = 0;
-  const guard = <A extends unknown[], R>(fn: (...args: A) => R) =>
+  const guard = <A extends unknown[], R>(reason: Owed, fn: (...args: A) => R) =>
     (...args: A): R => {
-      owing++;
+      owed[reason]++;
       const before = recorded;
       try {
         const out = apply(fn, undefined, args) as R;
-        owing--;
+        owed[reason]--;
         return out;
       } catch (error) {
-        if (recorded !== before) owing--;
+        if (recorded !== before) owed[reason]--;
         throw error;
       }
     };
+  const settle = (): void => {
+    for (const reason in owed) {
+      if (owed[reason as Owed] === 0) continue;
+      owed[reason as Owed] = 0;
+      record(reason as Owed, 'a call that was made with no stack left', '', '');
+    }
+  };
   const record = (reason: Refusal['reason'], detail: string, method: string, path: string): void => {
     hands.refuse(reason, slice(detail, 300), slice(method, 20), slice(path, 300));
     recorded++;
@@ -114,8 +124,8 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const badPath = (address: () => unknown, options: unknown): void => refuseCall('bad-path', 'The address was not made with the route tag.', address, options);
   const missing = (what: string): unknown => {
     const no = (name?: string | symbol): never => refuse('missing-part', name === undefined ? what : `${what}.${text(name)}`);
-    const named = guard((_: object, name: string | symbol): never => no(name));
-    const whole = guard((): never => no());
+    const named = guard('missing-part', (_: object, name: string | symbol): never => no(name));
+    const whole = guard('missing-part', (): never => no());
     // Every way to use a value. Only `typeof` and passing it on say nothing. The handlers here have no prototype: a trap
     // that the maker's code puts on every object must not become a trap of ours.
     return new Proxy(function () {}, {
@@ -128,7 +138,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const missingGlobal = (name: string): void => {
     defineProperty(globals, name, {
       configurable: true,
-      get: guard(() => refuse('missing-part', name)),
+      get: guard('missing-part', () => refuse('missing-part', name)),
       set: (value: unknown) => defineProperty(globals, name, { value, writable: true, configurable: true }),
     });
   };
@@ -231,13 +241,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
       const timer = timers[id] as Timer;
       if (next === undefined || timer.due < next.due || (timer.due === next.due && timer.turn < next.turn)) next = timer;
     }
-    if (next === undefined) {
-      if (owing > 0) {
-        owing = 0;
-        record('missing-part', 'a call that was made with no stack left', '', '');
-      }
-      return false;
-    }
+    if (next === undefined) return false;
     delete timers[next.id];
     clock = next.due;
     if (next.every) {
@@ -271,32 +275,32 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   type Settings = Record<string | symbol, string>;
   const env = new Proxy({ NODE_ENV: 'production' } as Settings, {
     __proto__: null,
-    get: guard((target: Settings, name: string | symbol) => {
+    get: guard('missing-part', (target: Settings, name: string | symbol) => {
       if (typeof name === 'symbol' || hasOwn(target, name)) return target[name];
       note('missing-part', `process.env.${name}`);
       return undefined;
     }),
-    has: guard((target: Settings, name: string | symbol) => {
+    has: guard('missing-part', (target: Settings, name: string | symbol) => {
       if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
       return hasOwn(target, name);
     }),
-    getOwnPropertyDescriptor: guard((target: Settings, name: string | symbol) => {
+    getOwnPropertyDescriptor: guard('missing-part', (target: Settings, name: string | symbol) => {
       if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
       return describeOwn(target, name);
     }),
-    ownKeys: guard(() => refuse('missing-part', 'the list of process.env')),
+    ownKeys: guard('missing-part', () => refuse('missing-part', 'the list of process.env')),
   } as ProxyHandler<Settings>);
   // Code asks for this name to see if it runs in Node.
   type Process = Record<string | symbol, unknown>;
   give('process', new Proxy({ env, [Symbol.toStringTag]: 'process' } as Process, {
     __proto__: null,
-    get: guard((target: Process, name: string | symbol) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name] : refuse('missing-part', `process.${name}`))),
-    getOwnPropertyDescriptor: guard((target: Process, name: string | symbol) =>
+    get: guard('missing-part', (target: Process, name: string | symbol) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name] : refuse('missing-part', `process.${name}`))),
+    getOwnPropertyDescriptor: guard('missing-part', (target: Process, name: string | symbol) =>
       typeof name === 'symbol' || hasOwn(target, name) ? describeOwn(target, name) : refuse('missing-part', `process.${name}`)),
-    has: guard((target: Process, name: string | symbol) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`))),
-    set: guard((_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
-    defineProperty: guard((_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
-    ownKeys: guard(() => refuse('missing-part', 'the list of process')),
+    has: guard('missing-part', (target: Process, name: string | symbol) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`))),
+    set: guard('missing-part', (_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
+    defineProperty: guard('missing-part', (_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
+    ownKeys: guard('missing-part', () => refuse('missing-part', 'the list of process')),
   } as ProxyHandler<Process>));
   give('global', globalThis);
   for (const name of [
@@ -310,7 +314,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     // Not globals in a module, but code that was written for another loader looks for them.
     'require', 'module', 'exports', '__filename', '__dirname',
   ]) missingGlobal(name);
-  give('fetch', guard((address: unknown, options: unknown) => {
+  give('fetch', guard('other-site', (address: unknown, options: unknown) => {
     const before = recorded;
     try {
       return notJira(() => address, options);
@@ -320,7 +324,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     }
   }));
   parts.addUrls(globals);
-  parts.addLanguages(globals, hands.intl, hands.compare, missing, (what) => refuse('missing-part', what));
+  parts.addLanguages(globals, hands.intl, hands.compare, missing, (what) => guard('missing-part', () => refuse('missing-part', what)));
 
   // --- Asking Jira --------------------------------------------------------------------------------------------------
   class Headers {
@@ -383,7 +387,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     }
   }
   for (const name of ['arrayBuffer', 'blob', 'body', 'bytes', 'formData', 'redirected', 'type', 'url']) {
-    defineProperty(Answer.prototype, name, { configurable: true, get: guard(() => refuse('missing-part', `${name} of an answer`)) });
+    defineProperty(Answer.prototype, name, { configurable: true, get: guard('missing-part', () => refuse('missing-part', `${name} of an answer`)) });
   }
 
   // These say nothing that changes what Jira answers us. The door sends its own.
@@ -493,5 +497,5 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     hands.done('ok', out, '');
   };
   const standIns = parts.makeStandIns({ request, notJira, badPath, refuse, note, missing, tell, guard });
-  return { standIns, names: () => stringify(entries(standIns).map(([name, all]) => [name, keys(all)])), run, answer, tick, describe };
+  return { standIns, names: () => stringify(entries(standIns).map(([name, all]) => [name, keys(all)])), run, answer, tick, settle, describe };
 }
