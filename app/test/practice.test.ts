@@ -181,6 +181,20 @@ describe('the wait', () => {
   });
 });
 
+it('a space that takes no item sets the person free, and one that took some has to be cleaned first', async () => {
+  const tools = world();
+  const refuse: Spaces['before'] = ({ method }) => (method === 'POST' ? { status: 400, headers: {}, body: '{"issues":[],"errors":[]}' } : undefined);
+  tools.spaces.before = refuse;
+  expect(last(await setUp(tools))).toMatchObject({ batchId: '', made: 0, stop: 'Jira did not take these practice items. Pick another space.' });
+  expect(tools.kv.keys().filter((key) => key.startsWith('own:'))).toEqual([]);
+  tools.spaces.before = undefined;
+  const { batchId } = await makePractice(tools, ANNA, { projectId: TEAM.id });
+  tools.spaces.before = refuse;
+  expect(await makePractice(tools, ANNA, { projectId: TEAM.id, batchId })).toMatchObject({ batchId, made: 50, stop: 'Jira did not take these practice items. Remove the ones that are there.' });
+  tools.spaces.before = undefined;
+  expect(await removePractice(tools, ANNA, { batchId })).toMatchObject({ removed: 50, again: false });
+});
+
 /** Jira makes the items, and its answer never reaches us. `skip` lets that many answers through first. */
 function loseReply(tools: World, skip = 0): void {
   const { ask } = tools;
@@ -259,13 +273,13 @@ describe('a setup that stopped in the middle', () => {
 
   it.each([
     [429, 'Jira is busy', 50],
-    [400, 'did not take the practice items', 50],
     // After this one nobody can say what Jira did, so the next press does not add them again at once.
     [503, 'Wait half a minute', 0],
-  ])('says it when Jira answers %i, and the next press goes on', async (status, words, next) => {
+  ])('says so when Jira answers %i, and the next press goes on', async (status, words, next) => {
     const tools = world();
     tools.spaces.before = ({ method }) => (method === 'POST' ? { status, headers: {}, body: '{"issues":[],"errors":[]}' } : undefined);
-    await expect(makePractice(tools, ANNA, { projectId: SHOP.id })).rejects.toThrow(words);
+    const stopped = await makePractice(tools, ANNA, { projectId: SHOP.id });
+    expect(stopped).toMatchObject({ batchId: expect.stringMatching(/^[0-9a-f-]{36}$/), made: 0, ready: false, stop: expect.stringContaining(words) });
     tools.spaces.before = undefined;
     expect((await makePractice(tools, ANNA, { projectId: SHOP.id })).made).toBe(next);
   });

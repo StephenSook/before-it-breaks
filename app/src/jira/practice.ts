@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { Plain } from '../plain.ts';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { makeDescriber } from '../proof/describe.ts';
 import { countOn, startCounting, walkOf } from '../proof/walk.ts';
@@ -269,7 +268,7 @@ function surelyOurs(found: readonly Labelled[], saved: ReadonlySet<string>, lost
 }
 
 /** Adds one part, at most once. The claim is written before Jira is asked, so two windows can't both add it. */
-async function addPart(tools: Tools, person: Person, owner: string, batch: Batch, n: number, endsAt: number): Promise<Item[] | 'busy'> {
+async function addPart(tools: Tools, person: Person, owner: string, batch: Batch, n: number, endsAt: number): Promise<Item[] | 'busy' | { no: string; refused?: true }> {
   const { store, clock } = tools;
   const name = partName(n);
   const there = await openPart(tools, owner, n);
@@ -304,10 +303,10 @@ async function addPart(tools: Tools, person: Person, owner: string, batch: Batch
     throw error;
   }
   const items = itemsIn(given.body.issues);
-  if (items.length === 0 && given.status >= 500) throw new Plain('Jira broke while it made the practice items. Wait half a minute, then go on or remove them.');
+  if (items.length === 0 && given.status >= 500) return { no: 'Jira broke while it made the practice items. Wait half a minute, then go on or remove them.' };
   if (items.length === 0) {
     await store.dropOwn(owner, name);
-    throw new Plain(given.status === 429 ? BUSY : 'Jira did not take the practice items. Pick another space.');
+    return given.status === 429 ? { no: BUSY } : { no: 'Jira did not take these practice items.', refused: true };
   }
   await store.saveOwn(owner, name, { n, askedAt, items } satisfies Part);
   tools.log({ step: 'practice', part: n, made: items.length, status: given.status });
@@ -394,6 +393,14 @@ export async function makePractice(tools: Tools, person: Person, input: { projec
     }
     const added = await addPart(tools, person, owner, batch, n, endsAt);
     if (added === 'busy') await tools.wait(PAUSE_MS);
+    else if ('no' in added) {
+      // Nothing is in this space, so nothing holds the person here.
+      if (added.refused && items.length === 0) {
+        await forget(tools, owner);
+        batch = undefined;
+      }
+      return stopAt(added.refused ? `${added.no} ${batch ? 'Remove the ones that are there' : 'Pick another space'}.` : added.no);
+    }
     else items.push(...added);
     return { batchId, made: items.length, ready: false, before, seen: null };
   }
