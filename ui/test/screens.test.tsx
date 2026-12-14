@@ -871,7 +871,7 @@ describe('a stop', () => {
   it('says why when no space can take the items, and offers no button that would do nothing', async () => {
     const run = await reach('empty-site', 'pick', { noSpace: true });
     const markup = html(run);
-    expect(markup).toContain('Create a Scrum space with a backlog');
+    expect(markup).toContain('To try this here, create a Scrum space');
     expect(markup).toContain('Sample receipt');
     expect(markup).toContain('Sample pull request');
     expect(markup).not.toContain('Add 60 practice items');

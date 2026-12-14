@@ -1,9 +1,9 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
-import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
+import type { BestInput, CallFacts, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
-import { entryNamed, entryOf, hasPassed } from './schedule.ts';
+import { entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
 import { CHANGE, FILTERS, FIND, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
@@ -92,6 +92,8 @@ export interface Proof {
   counted: number | null;
   countDone: boolean;
   moved?: Awaited<ReturnType<Backend['finishProof']>>['moved'];
+  /** How many calls have an address that only the run could show. */
+  watched?: number;
   verdict: Verdict | null;
   swap: Verdict | null;
   receipt: string | null;
@@ -210,7 +212,7 @@ export interface Site {
   /** The space this page was opened from, if any. */
   project: { id: string; key: string } | null;
   /** The catalogue that ships with the app. */
-  entries: Entry[];
+  entries: PageEntry[];
 }
 
 /** How many files stayed on the computer because they may hold a key. Code in them was not checked. */
@@ -220,13 +222,13 @@ export const heldBack = (left: { why: string }[]): number => left.filter(({ why 
 export type Reported = ScanReport['reportOnly'][number];
 
 /** The day such a call stops: the catalogue's own day, or the one that came with the reason when the catalogue has none. */
-export const stopsOf = (call: Reported, entries: Entry[]): string | null => entryNamed(entries, call.entryId)?.planFor ?? call.reason?.planFor ?? null;
+export const stopsOf = (call: Reported, entries: PageEntry[]): string | null => entryNamed(entries, call.entryId)?.planFor ?? call.reason?.planFor ?? null;
 
 /**
  * The headline of a scan: how many calls stop, and when, from the catalogue and today's date.
  * It never says that nothing stops while a call could not be read or a file was not sent.
  */
-export function headline(report: ScanReport, entries: Entry[], now: number, gone: boolean, held = 0): string {
+export function headline(report: ScanReport, entries: PageEntry[], now: number, gone: boolean, held = 0): string {
   // A call that we can't repair stops all the same, so it counts here.
   const retiring = report.calls.filter((call) => !call.alreadyMoved);
   const stopping = [...retiring.map((call) => call.call.entryId), ...report.reportOnly.map((call) => call.entryId)];
@@ -299,7 +301,7 @@ export function labelsOf({ proof, stage }: Pick<State, 'proof' | 'stage'>): stri
 const CANT_RUN: readonly string[] = ['not-pinned', 'tried-to-change-jira', 'reads-saved-settings', 'not-comparable'];
 
 /** What the person has to type before the calls alone can be compared. Empty when we can pick the board or the sprint. */
-export function typedInputs(call: CallFacts, entries: Entry[]): ('id' | 'query')[] {
+export function typedInputs(call: CallFacts, entries: PageEntry[]): ('id' | 'query')[] {
   const ids = [...(entryOf(entries, call)?.path ?? '').matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
   const query = call.params.jql.kind !== 'none';
   if (!query && ids.length === 1 && (ids[0] === 'boardId' || ids[0] === 'sprintId')) return [];
@@ -765,6 +767,7 @@ export class Flow {
     const { verdict } = finished.value;
     const broken = (finished.value as More['planted']).planted;
     if (broken !== undefined) this.setProof({ planted: broken });
+    if (finished.value.watched !== undefined) this.setProof({ watched: finished.value.watched });
     if (origin === 'live' && this.state.proof?.planted === null) {
       this.set({ results: new Map(this.state.results).set(callId, verdict.result) });
     }

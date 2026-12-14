@@ -605,6 +605,8 @@ export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' |
 }
 
 export interface Finished {
+  /** How many calls have an address that only the run could show. Only there when the run did. */
+  watched?: number;
   moved?: MovedResult;
   verdict: Verdict;
   swap: Verdict;
@@ -657,7 +659,9 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const known = tools.catalogue.entries.find(({ id }) => id === proof.facts.call.entryId);
   const oldCall = oldCallIn(Object.values(runsOf(kept)), known?.status ?? 'unknown');
   const { origin, planted } = proof;
-  const about = { oldCall, origin, ...(planted === undefined ? {} : { planted }) };
+  const settled = pinsAfter(proof, kept);
+  const watched = proof.pins.unread - settled.unread;
+  const about = { oldCall, origin, ...(planted === undefined ? {} : { planted }), ...(watched > 0 && { watched }) };
   const saved = async (): Promise<Finished | undefined> => {
     const ended = await store.openEnd(proofId);
     if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(ended.moved && { moved: ended.moved }), ...(await beforeThis(store, proof, ended.verdict)) };
@@ -674,7 +678,6 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
       tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, moved: result.moved?.result ?? '' });
       return result;
     }
-    const settled = pinsAfter(proof, kept);
     const judgeThese = (reads: Reads) => judge(engine, { ...proof, pins: settled }, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
     const judged = judgeThese(runsOf(kept));
     // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.

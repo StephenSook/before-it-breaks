@@ -269,7 +269,7 @@ const PROVE_OURS = 'Counted one by one';
 
 export const PRACTICE = {
   making: (made: number): string => `Made ${number(made)} of 60.`,
-  noSpace: 'Create a Scrum space with a backlog to try this here.',
+  noSpace: 'To try this here, create a Scrum space.',
   permission: 'Ask your Jira admin for permission to add work items.',
   deletion: 'Ask your Jira admin for permission to remove work items.',
   slow: 'Waiting for Jira to confirm the next items.',
@@ -431,6 +431,8 @@ export const DETAILS = {
   held: 'Tick a file to send it after all.',
   sendTicked: 'Send the ticked files',
   unreadable: 'Calls we could not read',
+  /** Addresses that the code makes while it runs. Only a check in which every request was seen says this. */
+  watched: (calls: number): string => `We can't read the address of ${number(calls)} ${plural(calls, 'call', 'calls')} in this code. We watched every request of this check, and none went to another call that stops.`,
   cost: 'Cost',
   points: 'Jira points, estimated',
   playback: 'Same answers, played back with 1 item hidden. Jira was not asked again.',

@@ -468,6 +468,7 @@ export function Prove({ state, flow, site }: StepProps) {
           ) : null}
           {verdict?.cautions.includes('count-is-approximate') ? <p>{DETAILS.approximate}</p> : null}
           <p>{PICK.asYou}</p>
+          {proof.watched ? <p>{DETAILS.watched(proof.watched)}</p> : null}
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}
           <Fact name={DETAILS.question}>{state.input ? <Yours>{state.input.label}</Yours> : null}</Fact>
           {call ? (

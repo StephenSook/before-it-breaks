@@ -511,6 +511,8 @@ export interface PageCalls {
     verdict: Verdict;
     swap: Verdict;
     receipt?: string;
+    /** How many calls have an address that only the run could show. It is here when the run did show them all. */
+    watched?: number;
     /** An unsigned comparison with the IDs we counted. There is no earlier Jira answer. */
     moved?: { result: 'agrees' | 'differs'; app: number; repaired: number; counted: number } | { result: 'NOT PROVEN'; why: string };
   }>;
