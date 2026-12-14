@@ -2815,6 +2815,11 @@ label.call {
     animation: reveal var(--time-reveal) var(--ease-in);
   }
 
+  /* Our own count has its own way in: its squares light up in the order of the ids, so nothing is drawn over that. */
+  [data-which='walk'] canvas {
+    animation: none;
+  }
+
   @keyframes descend {
     from { clip-path: inset(0 0 100% 0); }
     to { clip-path: inset(0); }
