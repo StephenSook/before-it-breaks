@@ -1,0 +1,39 @@
+# What the app asks for, and why
+
+The app works in Jira only. It asks for everything once, so nobody has to approve it again later.
+The app is still being built. Until a part is ready, its permission is asked for but not used.
+A test compares this page with `app/manifest.yml`. If one has a permission that the other does not, the test fails.
+
+Every Jira read and write is made as the signed-in person. The app can never see or change more than that person can.
+
+## Jira
+
+| Permission | What uses it |
+|---|---|
+| `read:board-scope:jira-software` | Lists your boards, reads the work items on a board and in its backlog, and asks Jira how many there are |
+| `read:sprint:jira-software` | Lists the sprints of a board and reads the work items in a sprint |
+| `read:epic:jira-software` | Lists epics and reads the work items in an epic, or in no epic |
+| `read:issue-details:jira` | Reads the work items that those board, sprint and epic calls give back |
+| `read:jql:jira` | Lets the sprint and epic calls use a search filter |
+| `read:project:jira` | Goes with the list of boards, which names the project of each board |
+| `read:workflow:jira` | Reads the list of workflows, to compare the retiring call with the new one. It changes nothing |
+| `read:jira-work` | Searches and counts work items, reads one work item, and lists projects |
+| `read:jira-user` | Reads who is signed in, so that a result belongs to one person |
+| `write:jira-work` | Makes or updates a work item, and only after you press the button. Also adds and removes practice items, when you ask for them |
+| `storage:app` | Keeps your scans for 24 hours, and your results and receipts, in the app's own storage inside Atlassian |
+
+## Outside addresses
+
+| Address | What uses it |
+|---|---|
+| `api.github.com` | Reads a public repository when you give its address, and opens a pull request when you ask for one |
+| `codeload.github.com` | GitHub sends the files of that public repository from here |
+| `developer.atlassian.com` | Reads Atlassian's public list of Jira calls, once a day. We send nothing |
+| `dac-changelogs.services.atlassian.com` | Reads Atlassian's public list of changes, once a day. We send nothing |
+
+## What we don't ask for
+
+- Nothing for Confluence, Bitbucket or any other product.
+- No permission to manage Jira, its projects or its settings.
+- No unsafe permission for scripts or styles on our pages.
+- The five tools for coding agents need no permission of their own. They take facts about code, never the code.

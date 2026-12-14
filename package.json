@@ -14,10 +14,12 @@
     "web"
   ],
   "scripts": {
+    "build": "node scripts/build-app.mjs",
+    "deploy": "node scripts/deploy.mjs",
     "gate": "node scripts/gate.mjs light",
     "gate:heavy": "node scripts/gate.mjs heavy",
     "test": "vitest run",
-    "types": "tsc -p tsconfig.json",
+    "types": "tsc -p tsconfig.json && tsc -p ui/tsconfig.json",
     "lint": "eslint . --max-warnings 0"
   },
   "devDependencies": {
@@ -30,6 +32,7 @@
     "globals": "17.15.0",
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }

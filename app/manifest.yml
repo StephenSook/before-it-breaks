@@ -1,0 +1,175 @@
+# Every module, permission and outside address the app needs, from the first version on.
+# Adding a permission later makes every site approve the app again. Each one is explained in docs/permissions.md.
+modules:
+  jira:globalPage:
+    - key: main-page
+      title: Before It Breaks
+      layout: blank
+      resource: page
+      resolver:
+        function: page
+  global:fullPage:
+    - key: full-page
+      title: Before It Breaks
+      routePrefix: before-it-breaks
+      resource: page
+      icon: resource:icons;icon.svg
+      resolver:
+        function: page
+  jira:issuePanel:
+    - key: issue-panel
+      title: Before It Breaks
+      icon: resource:icons;icon.svg
+      resource: panel
+      render: native
+      resolver:
+        function: page
+  consumer:
+    - key: background-work
+      queue: background-work
+      function: work
+  scheduledTrigger:
+    - key: daily-watch
+      function: watch
+      interval: day
+  rovo:mcp:
+    - key: agent-tools
+      name: Before It Breaks
+      tools:
+        - check-calls
+        - get-repair
+        - check-repair
+        - get-proof
+        - propose-work
+  action:
+    - key: check-calls
+      name: Check calls
+      function: mcp-check-calls
+      actionVerb: GET
+      description: Says which Jira calls in an app are being retired, the date, the
+        source, and what the new call leaves out. Use it before changing a Jira
+        call. Send facts about the calls, never source code.
+      inputs:
+        calls_json:
+          title: Calls
+          type: string
+          required: true
+          description: A JSON list. Each call has method, path pattern, file, line, and
+            what the code reads from the answer.
+    - key: get-repair
+      name: Get repair
+      function: mcp-get-repair
+      actionVerb: GET
+      description: Gives the repair for one retiring Jira call as steps and a
+        template, or says in plain words why it can't be repaired safely.
+      inputs:
+        facts_json:
+          title: Facts
+          type: string
+          required: true
+          description: JSON facts about one call, in the form check-calls gives back.
+    - key: check-repair
+      name: Check repair
+      function: mcp-check-repair
+      actionVerb: GET
+      description: Checks the facts of repaired code and says what is kept and what is
+        lost. It does not prove that the answer is the same.
+      inputs:
+        facts_json:
+          title: Facts after the repair
+          type: string
+          required: true
+          description: JSON facts about the same call, read again from the repaired code.
+    - key: get-proof
+      name: Get proof
+      function: mcp-get-proof
+      actionVerb: GET
+      description: Gives the result, the reason and the receipt of a proof that a
+        person ran in Jira.
+      inputs:
+        proof_id:
+          title: Proof
+          type: string
+          required: true
+          description: The proof's id, as the Before It Breaks page shows it.
+    - key: propose-work
+      name: Propose work
+      function: mcp-propose-work
+      actionVerb: CREATE
+      description: Asks a person to approve Jira work items for retiring calls. It
+        makes no work item itself. The person approves or rejects in Jira.
+      inputs:
+        items_json:
+          title: Items
+          type: string
+          required: true
+          description: A JSON list of calls, in the form check-calls gives back.
+  function:
+    - key: page
+      handler: dist/index.page
+    - key: work
+      handler: dist/index.work
+      timeoutSeconds: 900
+    - key: watch
+      handler: dist/index.watch
+      timeoutSeconds: 300
+    - key: mcp-check-calls
+      handler: dist/index.checkCalls
+    - key: mcp-get-repair
+      handler: dist/index.getRepair
+    - key: mcp-check-repair
+      handler: dist/index.checkRepair
+    - key: mcp-get-proof
+      handler: dist/index.getProof
+    - key: mcp-propose-work
+      handler: dist/index.proposeWork
+resources:
+  - key: page
+    path: static/page
+  - key: panel
+    path: src/dist/panel.js
+  - key: icons
+    path: icons
+permissions:
+  scopes:
+    - read:board-scope:jira-software
+    - read:sprint:jira-software
+    - read:epic:jira-software
+    - read:issue-details:jira
+    - read:jql:jira
+    - read:project:jira
+    - read:workflow:jira
+    - read:jira-work
+    - read:jira-user
+    - write:jira-work
+    - storage:app
+  external:
+    fetch:
+      backend:
+        - address: api.github.com
+          inScopeEUD: true
+        - address: codeload.github.com
+          inScopeEUD: false
+        - address: developer.atlassian.com
+          inScopeEUD: false
+        - address: dac-changelogs.services.atlassian.com
+          inScopeEUD: false
+app:
+  id: ari:cloud:ecosystem::app/19d68ee0-6bcf-4267-b66d-f8e806285716
+  runtime:
+    name: nodejs24.x
+    memoryMB: 512
+    architecture: arm64
+  package:
+    extraFiles:
+      - assets/*.wasm
+  rovo:
+    tag: bib
+    description: Finds retiring Jira calls in an app, gives the repair, and shows
+      the proof from your own Jira.
+    keywords:
+      - jira-api
+      - retired-calls
+      - repair
+      - proof
+      - migration
