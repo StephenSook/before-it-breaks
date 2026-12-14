@@ -1,0 +1,106 @@
+import type { BestInput, CallFacts, Entry, EntryPoint, Patched } from '@bib/contracts';
+import { costOf, pageOf, START_LIMIT } from '../proof/budget.ts';
+import { askCount, countRequest } from '../proof/size.ts';
+import { Plain } from '../plain.ts';
+import { askPatiently, type GuardInput } from './door.ts';
+
+// Picks what to ask about: the largest list that is longer than one page and that a check can still pay for. It starts
+// from the boards that this person can open, because many projects have none.
+
+type Tools = Pick<GuardInput, 'ask' | 'clock' | 'wait'>;
+
+/** This call from the page has 10 seconds. */
+const PICK_MS = 8_000;
+const AT_ONCE = 5;
+const MOST_BOARDS = 200;
+
+export type Picked = BestInput & {
+  /** Boards that have no list like this one, or that this person can't open. Not an error. */
+  passedOver: number;
+  /** Boards that we did not get to in time. */
+  notAsked: number;
+};
+
+interface Choice {
+  id: string;
+  label: string;
+}
+
+const readList = (body: string): { values: Record<string, unknown>[]; isLast: boolean } => {
+  try {
+    const { values, isLast } = JSON.parse(body) as { values?: unknown; isLast?: unknown };
+    return { values: Array.isArray(values) ? (values as Record<string, unknown>[]) : [], isLast: isLast !== false };
+  } catch {
+    return { values: [], isLast: true };
+  }
+};
+
+/** Every row of a list that Jira gives in pages by `startAt`. A list that fails gives what came before. */
+async function rowsOf(tools: Tools, path: string, endsAt: number, most: number): Promise<{ rows: Record<string, unknown>[]; status: number }> {
+  const rows: Record<string, unknown>[] = [];
+  for (;;) {
+    const { answer } = await askPatiently({ method: 'GET', path: `${path}${path.includes('?') ? '&' : '?'}startAt=${rows.length}&maxResults=50` }, { ...tools, endsAt });
+    if (answer.status !== 200) return { rows, status: answer.status };
+    const { values, isLast } = readList(answer.body);
+    rows.push(...values);
+    if (isLast || values.length === 0 || rows.length >= most || tools.clock() >= endsAt) return { rows, status: 200 };
+  }
+}
+
+const idOf = ({ id }: Record<string, unknown>): string | null => (typeof id === 'number' || typeof id === 'string' ? String(id) : null);
+const nameOf = ({ name }: Record<string, unknown>): string => (typeof name === 'string' ? name.slice(0, 80) : '');
+
+async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: number): Promise<Choice[]> {
+  if (kind === 'jql') return [{ id: 'created >= "2000-01-01"', label: 'Every item you can see' }];
+  const { rows, status } = await rowsOf(tools, '/rest/agile/1.0/board', endsAt, MOST_BOARDS);
+  if (rows.length === 0 && status !== 200) throw new Plain(status === 429 ? 'Jira is busy. Try again in a minute.' : 'Jira did not give us the list of your boards. Try again.');
+  const boards = rows.flatMap((row) => (idOf(row) === null ? [] : [{ id: idOf(row) as string, label: nameOf(row) }]));
+  if (kind === 'board') return boards;
+  const sprints = new Map<string, Choice>();
+  for (const board of boards) {
+    if (tools.clock() >= endsAt - PICK_MS / 2) break;
+    const found = await rowsOf(tools, `/rest/agile/1.0/board/${encodeURIComponent(board.id)}/sprint?state=active,closed`, endsAt, 50);
+    for (const row of found.rows) if (idOf(row) !== null) sprints.set(idOf(row) as string, { id: idOf(row) as string, label: nameOf(row) });
+  }
+  return [...sprints.values()];
+}
+
+export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: Patched): Promise<Picked> {
+  const endsAt = tools.clock() + PICK_MS;
+  const kinds = entry.params.map(({ kind }) => kind);
+  const kind = kinds.length === 1 && (kinds[0] === 'board' || kinds[0] === 'sprint' || kinds[0] === 'jql') ? kinds[0] : null;
+  if (kind === null) throw new Plain('We can not choose what to ask for this function. It needs inputs that only you know.');
+
+  const all = await choices(tools, kind, endsAt);
+  const sized: (Choice & { items: number })[] = [];
+  let passedOver = 0;
+  let asked = 0;
+  for (let at = 0; at < all.length && tools.clock() < endsAt; at += AT_ONCE) {
+    const some = all.slice(at, at + AT_ONCE);
+    asked += some.length;
+    const counts = await Promise.all(
+      some.map((one) => {
+        const request = countRequest(known, facts, entry, [one.id]);
+        return request === null ? null : askCount(tools, request);
+      }),
+    );
+    for (const [n, found] of counts.entries()) {
+      // A board without a backlog says 400, and one that this person can't open says 403 or 404.
+      if (found === null || found.count === null) passedOver++;
+      else sized.push({ ...(some[n] as Choice), items: found.count });
+    }
+  }
+
+  const rest = { passedOver, notAsked: all.length - asked };
+  const none = (why: 'empty-site' | 'one-page' | 'too-big'): Picked => ({ none: why, ...rest });
+  const long = sized.filter(({ items }) => items > pageOf(facts));
+  if (sized.every(({ items }) => items === 0)) return none('empty-site');
+  if (long.length === 0) return none('one-page');
+  const fits = long
+    .map((one) => ({ ...one, cost: costOf(facts, repair, one.items) }))
+    .filter(({ cost }) => cost.points <= START_LIMIT && !cost.tooSlow)
+    .sort((a, b) => b.items - a.items || a.id.localeCompare(b.id, 'en', { numeric: true }));
+  const best = fits[0];
+  if (!best) return none('too-big');
+  return { args: [best.id], label: best.label, items: best.items, pointsEstimate: best.cost.points, ...rest };
+}

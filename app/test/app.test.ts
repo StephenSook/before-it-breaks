@@ -1,8 +1,10 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import type { Driven } from './help/drive.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const app = fileURLToPath(new URL('../', import.meta.url));
@@ -38,6 +40,12 @@ function inForgeFolder(code: string): unknown {
   return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: app, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
 }
 
+/** The same folder, with pretend versions of what Forge puts around us: Jira and storage. Runs one whole check. */
+async function inForge(plan: object = {}) {
+  const { stdout } = await promisify(execFile)(process.execPath, [`${app}test/help/forge.child.ts`, `${app}src/dist/index.js`, JSON.stringify(plan)], { cwd: app, maxBuffer: 1e7 });
+  return JSON.parse(stdout) as Driven & { name?: string; message?: string; stack?: string; printed: string[]; asked: string[]; keys: string[] };
+}
+
 beforeAll(() => {
   execFileSync(process.execPath, ['scripts/build-app.mjs'], { cwd: root, stdio: 'pipe' });
 }, 600_000);
@@ -58,18 +66,25 @@ describe('the built app', () => {
     }
   });
 
-  it('says "not built yet" for every call in PageCalls, and leaves none out', () => {
+  it('answers every call in PageCalls: the finished ones want a person first, the others say "not built yet"', () => {
     const contracts = readFileSync(`${root}packages/contracts/src/index.ts`, 'utf8');
     const planned = /export interface PageCalls \{\n([\s\S]*?)\n\}/.exec(contracts)?.[1] ?? '';
     const names = [...planned.matchAll(/^ {2}(\w+)\(input/gm)].map((found) => found[1] ?? '');
-    expect(names).toContain('startScan');
     expect(names.length).toBeGreaterThanOrEqual(12);
-    const answers = inForgeFolder(`const out = {};
+    const answers = inForgeFolder(`const out = {}; console.log = () => {};
       for (const functionKey of ${JSON.stringify([...names, 'noSuchCall'])}) {
-        out[functionKey] = await app.page({ call: { functionKey, payload: {} }, context: {} }).then(() => 'answered', (error) => error.message);
+        out[functionKey] = await app.page({ call: { functionKey, payload: {} }, context: {} }).then((answer) => JSON.stringify(answer), (error) => error.message);
       }
       return out;`) as Record<string, string>;
-    for (const name of names) expect(answers[name]).toBe(`${name} is not built yet. Nothing was done.`);
+    const built = ['startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof'];
+    expect(names).toEqual(expect.arrayContaining(built));
+    // The page can show these three, and all of them say that nothing was made.
+    const shown: Record<string, string> = {
+      proposeWork: '{"proposalId":"not-built","preview":"Work items are not built yet. Nothing was made."}',
+      approveWork: '{"refused":"Work items are not built yet. Nothing was made."}',
+      rejectWork: '{"rejected":true}',
+    };
+    for (const name of names) expect(answers[name]).toBe(shown[name] ?? (built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`));
     expect(answers['noSuchCall']).toContain('no definition');
   });
 
@@ -96,6 +111,38 @@ describe('the built app', () => {
     for (const { path } of manifest.resources) expect(existsSync(app + path), path).toBe(true);
     expect(existsSync(`${app}static/page/index.html`)).toBe(true);
   });
+});
+
+describe('the built app, started the way Forge starts it', () => {
+  it('finds the call in our sample, picks the board, and runs the whole check', async () => {
+    const { lines, ended, printed, asked, message } = await inForge();
+    expect(message).toBeUndefined();
+    expect(ended).toBe('SAME / DIFFERENT');
+    expect(lines.map(({ step, shown }) => (shown === undefined ? step : `${step}: ${shown}`))).toEqual([
+      'scan', 'repair', 'board', 'start',
+      'old: 4641', 'swap: null', 'new: 4641', 'new, one item hidden: 4641', 'new, count one lower: 4640', 'old2: 4641',
+      'our own count: 4641', 'old3: 4641', 'swap2: null', 'finish',
+      'control: 4641', 'control, one item hidden: 4641', 'control, count one lower: 4640',
+    ]);
+    expect(lines[2]).toMatchObject({ items: 4641, note: 'board 1' });
+    expect(asked).toEqual(['user manual']);
+    // One line for each step, and no person in any of them.
+    expect(printed).toHaveLength(12);
+    for (const line of printed) expect(Object.keys(JSON.parse(line) as object)).toContain('step');
+    expect(printed.join('')).not.toMatch(/anna|DEMO|Item|example/);
+  }, 120_000);
+
+  it('gives the request for access to the page as Forge threw it', async () => {
+    const { name, message, keys } = await inForge({ deny: true });
+    expect([name, message]).toEqual(['NEEDS_AUTHENTICATION_ERR', 'Authentication Required']);
+    expect(keys.filter((key) => key.startsWith('proof:'))).toEqual([]);
+  }, 60_000);
+
+  it('says it in one plain sentence when something breaks, without a word about our code', async () => {
+    const { name, message, stack, printed } = await inForge({ jira: { accountType: 'app' } });
+    expect([name, message, stack]).toEqual(['Error', 'We could not see who is signed in, so we can not ask as you. Reload the page.', message]);
+    expect(printed.join('')).not.toContain('could not see');
+  }, 60_000);
 });
 
 describe('the manifest', () => {
