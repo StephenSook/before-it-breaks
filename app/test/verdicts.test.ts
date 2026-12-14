@@ -4,7 +4,7 @@ import { shapes } from '../../tests/reference/golden-files.ts';
 import { runStep } from '../src/proof/check.ts';
 import { filesSha256 } from '../src/proof/hash.ts';
 import { ANNA, bench, engineFor, madeFrom, prove, shape, start, type Made, type Walked } from './help/app.ts';
-import { app, check, COUNT, good, GOOD_NEW, GOOD_OLD, KEYS, NEW, OLD, told } from './help/small.ts';
+import { app, check, COUNT, good, GOOD_NEW, GOOD_OLD, KEYS, NEW, OLD, told, type Change } from './help/small.ts';
 
 // What a check says, each time from a real run in the sealed box on the pretend Jira.
 
@@ -123,7 +123,8 @@ describe('NOT PROVEN, each with its own reason', () => {
     const tools = bench(engineFor(made));
     return prove(tools, { files: made.files, args: ['1'], before: (now) => tools.jira.set(now === step ? mode : 'normal') });
   };
-  const always = (old: string, fresh: string, change: string, before = '') => app(`${change} ${old}`, `${change} ${fresh}`, { before });
+  const always = (old: string, fresh: string, change: string, more: Change = {}) => app(`${change} ${old}`, `${change} ${fresh}`, more);
+  const MADE: Change = { unreadable: [{ file: 'src/a.js', line: 1, why: 'made at run time' }] };
 
   const rows: [string, () => Promise<Walked>, ReasonId, string][] = [
     ['one page only', () => check(good(), { items: 50 }), 'need-not-tested', 'a total bigger than one page'],
@@ -138,10 +139,11 @@ describe('NOT PROVEN, each with its own reason', () => {
     ['the same error in old and new', () => check(always(GOOD_OLD, GOOD_NEW, "await ask(route`/rest/api/3/myself`); throw new Error('no');")), 'read-failed', 'A read failed'],
     ['slow down, again after the wait', () => during('new', 'rate-limited'), 'read-missing', 'cut short'],
     ['a new call that never ran', () => check(app(GOOD_OLD, `return { total: 4641, keys: Array.from({ length: 50 }, (_, n) => 'DEMO-' + (n + 1)) };`)), 'wrong-question', 'did not use the call'],
-    ['saved settings', () => check(always(GOOD_OLD, GOOD_NEW, "await kvs.get('limit');", "import { kvs } from '@forge/kvs';")), 'reads-saved-settings', 'its own saved settings'],
+    ['saved settings', () => check(always(GOOD_OLD, GOOD_NEW, "await kvs.get('limit');", { before: "import { kvs } from '@forge/kvs';" })), 'reads-saved-settings', 'its own saved settings'],
     ['a change to Jira, the same one every time', () => check(always(GOOD_OLD, GOOD_NEW, "await api.asUser().requestJira(route`/rest/api/3/issue/A-1`, { method: 'PUT', body: '{}' });")), 'tried-to-change-jira', 'PUT /rest/api/3/issue/A-1'],
     ['a value that can not be compared', () => check(app(GOOD_OLD.replace('return {', 'return { odd: new Map(),'), GOOD_NEW.replace('return {', 'return { odd: new Map(),'))), 'not-comparable', 'a Map'],
-    ['a part of the code that nobody could read', () => check(good({ unreadable: [{ file: 'src/a.js', line: 1, why: 'made at run time' }] })), 'not-pinned', 'could not read part of this code'],
+    ['an address made at run time that went to another call that stops', () => check(always(GOOD_OLD, GOOD_NEW, "await ask(route`/rest/api/3/search?jql=${'project = DEMO'}&maxResults=1`);", MADE)), 'not-pinned', 'could not read part of this code'],
+    ['a file that the function needs and that we skipped', () => check(good({ before: "import './big.js';", skipped: [{ path: 'src/big.js', why: 'Over 200 KB' }] })), 'not-pinned', 'could not read part of this code'],
     ['our own count that meets an item twice', () => during('walk', 'repeated-id'), 'our-count-failed', 'the same item twice'],
     ['our own count that finds one less', () => check(good(), { mode: 'lost-item' }), 'our-count-disagrees', 'We counted 4640 ourselves'],
     ['a difference that does not come back', () => during('new', 'late-count'), 'difference-not-repeated', 'did not come back'],
@@ -162,6 +164,13 @@ describe('NOT PROVEN, each with its own reason', () => {
     const elsewhere = ['data-moved', 'control-not-caught', 'same', 'different-twice'];
     const here = new Set<string>([...rows.map(([, , reason]) => reason), ...elsewhere]);
     expect(Object.keys(all).filter((reason) => !here.has(reason))).toEqual([]);
+  });
+
+  it('an address made at run time changes nothing when it never ran, or when we saw that it went to a call that stays', async () => {
+    const more: Change = { unreadable: [{ file: 'src/a.js', line: 1, why: 'made at run time' }] };
+    expect(told(await check(good(more)))).toEqual(['SAME', 'same']);
+    const asks = 'await ask(route`/rest/api/3/myself`);';
+    expect(told(await check(app(`${asks} ${GOOD_OLD}`, `${asks} ${GOOD_NEW}`, more)))).toEqual(['SAME', 'same']);
   });
 
   it('an unread part that this function does not need changes nothing', async () => {

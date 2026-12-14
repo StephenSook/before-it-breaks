@@ -6,7 +6,7 @@ import { loadSquare, squareOf } from '../square.ts';
 import { RECEIPT } from '../words.ts';
 
 /** The square as plain blocks: dark on a white tile with a quiet border, so any phone can read it. */
-function Square({ text }: { text: string }) {
+export function Square({ text }: { text: string }) {
   const [loads, setLoads] = useState(0);
   // `loads` is there so that the square is tried again as soon as the part that draws it has come.
   const square = useMemo(() => squareOf(text), [text, loads]);

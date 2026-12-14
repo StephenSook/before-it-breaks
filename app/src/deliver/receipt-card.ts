@@ -23,8 +23,10 @@ function describe(receipt: string, { word, message, madeAt, shown, scope, cautio
     return { displayName: word, description };
   }
   const date = 'Checked ' + day.format(madeAt) + '.';
-  const counts = shown.old !== null && shown.new !== null
-    ? shown.old.toLocaleString('en-US') + ' before, ' + shown.new.toLocaleString('en-US') + ' after.' : '';
+  // A card in a line of text has little room. Only a same answer may be written as an equation.
+  const [before, after] = [shown.old, shown.new].map(n => n?.toLocaleString('en-US'));
+  const counts = before === undefined || after === undefined ? ''
+    : before === after && word === 'SAME ANSWER' ? before + ' = ' + after : before + ' before, ' + after + ' after.';
   const title = counts ? word + ': ' + counts : word + '. ' + date;
   const displayName = title.length < 50 ? title : word;
   const description = [

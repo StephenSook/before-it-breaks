@@ -30,6 +30,14 @@ export async function loadWatch(): Promise<WatchState> {
   return value === undefined ? initialState() : unpack(value);
 }
 
+/** Another run is reading or saving the watch of this site right now. */
+export class Busy extends Error {
+  constructor() {
+    super('The watch is running.');
+    this.name = 'Busy';
+  }
+}
+
 // Forge scopes keys to one installation. Exclude concurrent runs and acknowledgements.
 // A stopped invocation cannot outlive the lease (the function's limit is five minutes).
 export async function updateWatch(change: (state: WatchState) => Promise<WatchState | null>, scheduledAt?: string) {
@@ -42,7 +50,7 @@ export async function updateWatch(change: (state: WatchState) => Promise<WatchSt
     await new Promise(resolve => setTimeout(resolve, 1000));
     handBack = await claim();
   }
-  if (!handBack) throw Error('The watch is running.');
+  if (!handBack) throw new Busy();
   try {
     const current = await loadWatch();
     // If another scheduled read just finished, its result already covers this event.

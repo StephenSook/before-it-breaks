@@ -128,9 +128,12 @@ export const PLAY = {
 export const PLANT = {
   label: 'We broke this repair on purpose.',
   ask: 'Can it catch a bad repair?',
-  go: { 'lost-row': 'Lose one row', 'page-length': 'Show the page length as the total', 'other-board': 'Ask another board' },
+  go: { 'lost-row': 'Lose one row', 'page-length': 'Show the page length as the total', 'other-board': 'Ask another board', 'parent-null': 'Use parent = null' },
   /** After the name of the item that the broken repair lost. */
   missing: 'is missing',
+  break: 'Break the repair',
+  filter: 'parent = null',
+  short: (n: number) => `The short way counts ${number(n)}.`,
   noWork: 'This repair was broken on purpose. No work item is made from it.',
 } as const;
 
@@ -169,6 +172,8 @@ export function schedule(facts: { count: number; date: string; passed: boolean }
 
 export const FIND = {
   reading: 'Reading the app.',
+  /** Under the picture of the files while they are read. Only a number that the page really holds. */
+  sent: (n: number): string => `${number(n)} ${plural(n, 'file', 'files')} sent.`,
   choose: 'Choose the repair',
   other: NEXT['other-app'],
   noRepo: 'We could not read that repository. Check the address, or upload the folder.',
@@ -177,6 +182,10 @@ export const FIND = {
   noCodeWhy: 'We read JavaScript and TypeScript only.',
   notClean: "So we can't say this app is fine.",
   pick: 'Calls that stop',
+  next: 'Check the next call',
+  list: 'All calls',
+  backlog: 'How much work is in the backlog?',
+  noEpic: 'How much work has no epic?',
   noRepair: ['We have no repair for this one yet.', 'We have no repair for these yet.'],
 } as const;
 
@@ -257,7 +266,7 @@ export const PRACTICE = {
   earlier: 'Sample run on 14 December 2026',
   pick: 'Which space gets the 60 practice items?',
   /** Stands beside the button, before the press. */
-  notices: 'Jira may send notices to people in this space.',
+  notices: 'People in this space may get notices.',
   space: (board: string, items: number): string => `${board}: ${number(items)} ${plural(items, 'item', 'items')} now`,
   waiting: 'Waiting until Jira counts them all.',
   before: 'Before',
@@ -355,10 +364,23 @@ export const HAND = {
   work: 'Make a Jira work item',
   approve: 'Approve',
   reject: 'Cancel',
-  made: ['Made', 'You close it after a new check.'],
+  /** The last screen of a work item: the word before its key, and what happens next. */
+  made: 'Made',
+  next: 'Close it after a new check.',
   rejected: 'Cancelled. Nothing was made.',
+  /** The pull request: the way to it, the way to one that is open already, and its last screen. */
+  pull: 'Open a pull request',
+  seePull: 'See the pull request',
+  pulled: 'Pull request',
+  pullNext: 'A person reviews it. We never merge.',
   /** Asked when the page was not opened from a space. */
   space: 'Which space gets the work item?',
+  /** Before the name of the space that is chosen, and the way to another one. */
+  in: 'In',
+  change: 'Change',
+  search: 'Search for a space',
+  /** A search that found none says only that. It never says that no space can take a work item. */
+  noMatch: 'No space has that name.',
   noSpaces: 'You can make work items in no space here.',
   /** A call that an agent found. It is only a proposal until a person approves it. */
   agent: 'From your agent. Not approved.',
@@ -408,10 +430,11 @@ export const DETAILS = {
 export const WATCH = {
   go: 'What changed at Atlassian',
   ask: 'What changed at Atlassian?',
-  what: 'Which call',
+  /** Read out before the day that is struck through, and before the day that stands now. */
   was: 'Was',
   now: 'Now',
-  words: DETAILS.source,
+  /** Where a change has no day: nothing is made up. */
+  noDate: 'No date',
   saw: 'We saw it',
   seen: 'Seen',
   sources: 'Pages we read',

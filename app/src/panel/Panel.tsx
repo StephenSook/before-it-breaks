@@ -14,11 +14,11 @@ type Ours = Extract<PanelView, { is: 'ours' }>;
 export interface Props {
   screen: Screen;
   /** The commit that the person typed. */
-  typed: string;
+  typed: string | undefined;
   /** True while a press waits for the backend. */
   busy: boolean;
   onType(commit: string): void;
-  onCheck(): void;
+  onCheck(commit: string): void;
   onClose(closeId: string): void;
 }
 
@@ -56,10 +56,9 @@ const Facts = ({ view }: { view: Ours }) => (
     <Text><Code>{placeOf(view.file, view.line)}</Code></Text>
     <Text>{endsOf(view.ends)}</Text>
     {view.agent ? <Text>{'Proposed through ' + view.agent.proposedBy + '. Reported reads: ' + view.agent.read + '.'}</Text> : null}
-    <Inline space="space.050" alignBlock="center" shouldWrap>
-      <Text>Approved by</Text>
+    <Inline space="space.100" alignBlock="center" shouldWrap={false}>
       <User accountId={view.approvedBy} />
-      <Text>{'on ' + dayOf(view.approvedAt)}</Text>
+      <Text>{'Approved ' + dayOf(view.approvedAt)}</Text>
     </Inline>
   </Stack>
 );
@@ -92,18 +91,19 @@ function Step({ next, page, closing, wrong, typed, busy, onType, onCheck, onClos
       </Stack>
     );
   }
+  const commit = typed ?? next.mergeCommit ?? '';
   return (
     <Stack space="space.100">
-      <Text>{next.say}</Text>
+      <Text>{typed === undefined && next.mergeCommit ? 'Run a new check. We filled in the merge commit.' : next.say}</Text>
       <PageLink page={page} />
       <Stack space="space.050">
         <Label labelFor="shipped-commit">{COMMIT_LABEL}</Label>
-        <Textfield id="shipped-commit" name="commit" isMonospaced maxLength={40} value={typed} isDisabled={busy}
+        <Textfield id="shipped-commit" name="commit" isMonospaced maxLength={40} value={commit} isDisabled={busy}
           onChange={event => onType(String(event.target.value))} />
         {wrong === undefined ? null : <ErrorMessage>{wrong}</ErrorMessage>}
       </Stack>
       {/* A button in a row keeps its own width. In a stack it would be as wide as the panel. */}
-      <Inline><LoadingButton appearance="primary" isLoading={busy} onClick={onCheck}>{CHECK_BUTTON}</LoadingButton></Inline>
+      <Inline><LoadingButton appearance="primary" isLoading={busy} onClick={() => onCheck(commit)}>{CHECK_BUTTON}</LoadingButton></Inline>
     </Stack>
   );
 }

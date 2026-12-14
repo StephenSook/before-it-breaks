@@ -89,7 +89,7 @@ pre {
  * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
  * another face first and then jumps. The buttons and the small text are there at once.
  */
-#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none) {
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art b, .made-key) {
   visibility: hidden;
 }
 
@@ -308,6 +308,13 @@ pre {
   background-size: 100% var(--edge-strong), 0;
 }
 
+/* The place under Details: a row of its own at the end of the actions, at the same edge as Details. */
+.acts-under {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+
 .act:not(.act-main, :disabled):hover {
   text-decoration: underline;
   text-underline-offset: var(--space-1);
@@ -499,6 +506,7 @@ pre {
 }
 
 .typed input,
+.find-space,
 .own input[type='url'] {
   flex: 1 1 var(--field-min);
   min-width: 0;
@@ -512,14 +520,51 @@ pre {
   font-size: var(--size-body);
 }
 
-.typed input {
+.typed input,
+.find-space {
   flex: none;
   width: 100%;
+}
+
+.find-space::placeholder {
+  color: var(--ink-quiet);
 }
 
 .problem {
   min-height: calc(var(--size-label) * var(--line-text));
   color: var(--stop);
+  font-size: var(--size-label);
+}
+
+/*
+ * The wait for a scan: the files that are being read, one square each, in a light frame that takes the room the
+ * screen has left. While no number is known the frame waits, the way a frame of the proof waits.
+ */
+[data-place='find:reading'] .answer {
+  flex: 1;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.plot.reading {
+  flex: 1 1 0;
+  height: auto;
+  min-height: var(--plot-ahead);
+  max-height: var(--lines-height);
+  margin-bottom: 0;
+}
+
+.reading[data-state='waiting'] {
+  --rail: var(--ink-quiet);
+  border-style: dashed;
+  background-image: var(--pending);
+  background-clip: content-box;
+}
+
+/* The line under the files. Its room is always there, so the frame does not move when the words come. */
+.reading-says {
+  min-height: calc(var(--size-label) * var(--line-text));
+  color: var(--ink-quiet);
   font-size: var(--size-label);
 }
 
@@ -532,16 +577,19 @@ pre {
   min-height: 0;
 }
 
+/* The picture may give up the lines above the call when a long list needs the room. The call itself is never cut. */
 .lines {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-height: var(--target-main);
+  min-height: auto;
   max-height: var(--lines-height);
   padding: 0;
 }
 
+/* The lines above ask for no room of their own. They take what is left, so only the call sets how low the picture can get. */
 .lines-above {
+  contain: size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -563,6 +611,8 @@ pre {
 }
 
 .lines-lit {
+  flex: none;
+  min-height: var(--target-main);
   padding: var(--space-2) var(--gap);
   border-inline-start: var(--space-1) solid var(--go);
   background: var(--field);
@@ -596,16 +646,38 @@ label.call {
   border-top: var(--edge) solid var(--line-quiet);
 }
 
+.call-result {
+  margin-inline-start: auto;
+  color: var(--ink);
+  text-transform: uppercase;
+}
+
+/* Calls that we can only name stand in groups. Above each group, once, why: the engine's sentence or our own line. */
+.named-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.named-why {
+  max-width: var(--measure);
+}
+
 /* Calls that stop and have no repair: where, which address, Atlassian's new address under it, and the day. */
+/* The day has the same room in every row, so the addresses stand under each other also where a call has no day. */
 .named .call {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) var(--day-width);
   align-items: baseline;
   padding-block: var(--space-2);
 }
 
 .named .call > bdi:first-child {
   font-weight: var(--weight-strong);
+}
+
+.named .call > bdi:last-child {
+  text-align: end;
 }
 
 .addresses {
@@ -1134,6 +1206,12 @@ label.call {
   [data-place='prove'] .acts {
     padding-block: var(--space-2) var(--space-3);
   }
+
+  /* Three rows of controls still leave room for the verdict. */
+  [data-place='prove'] .acts:has(> :nth-child(5)) {
+    row-gap: var(--space-2);
+    padding-block: var(--space-1) var(--space-2);
+  }
 }
 
 @container page (24rem <= width <= 48rem) {
@@ -1467,6 +1545,387 @@ label.call {
 }
 
 /*
+ * Where the result goes: each way on is a picture of the thing itself in a light frame, with its name under it. The
+ * pictures stand side by side and take the room the screen has left. Red is for the one main way only.
+ */
+/* On these screens red is the one main way and what is wrong. Every quiet button is light. */
+[data-place^='hand'] .act:not(.act-main, :disabled) {
+  color: var(--ink);
+}
+
+[data-place^='hand'] .answer:has(.picks) {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Two rows for all of them: the frames, then the names. So every frame ends on one line, however long a name is. */
+.picks {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-3) var(--plot-gap);
+  flex: 1 1 0;
+  min-height: var(--pick-min);
+  max-height: var(--pick-max);
+}
+
+/* A result with one way on only: its picture is no wider than a line of text and no taller than it must be. */
+.picks:has(> :only-child) {
+  grid-auto-columns: minmax(0, var(--measure));
+  flex: none;
+  height: var(--pick-min);
+}
+
+.pick {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: 1 / span 2;
+  justify-items: start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pick-art {
+  --rail: var(--ink);
+  container-type: inline-size;
+  display: block;
+  justify-self: stretch;
+  min-height: 0;
+  padding: var(--space-4);
+}
+
+/* Every name is as tall as the main one and starts at the same line. */
+.pick .act {
+  align-self: start;
+  min-height: var(--target-main);
+}
+
+/* Three names stand side by side in a small window, so the main one is set no larger than the others. */
+.pick .act-main {
+  padding-inline: var(--space-4);
+  font-size: var(--size-body);
+}
+
+.pick .act-main::after {
+  margin-left: var(--space-4);
+}
+
+.pick:not(:disabled):is(:hover, :focus-visible) .pick-art {
+  background: var(--field-plain);
+}
+
+.pick:not(:disabled):hover .act:not(.act-main) {
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+}
+
+/* A way that is closed keeps its picture, drawn the way a thing that waits is drawn. */
+.pick:disabled {
+  cursor: default;
+}
+
+.pick:disabled .pick-art {
+  --rail: var(--ink-quiet);
+  border-style: dashed;
+  color: var(--ink-quiet);
+}
+
+.pick:disabled .act {
+  border-style: dashed;
+  background: var(--field);
+  color: var(--ink-quiet);
+}
+
+.art {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  overflow: hidden;
+}
+
+/* The work item: what it is about and the square of its receipt, then the answers of the check, then the day. */
+.art-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.art-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.art-title strong {
+  font-weight: var(--weight-strong);
+}
+
+.art-title strong bdi {
+  overflow-wrap: break-word;
+}
+
+.art-title > bdi,
+.art-day {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.art-item .square {
+  flex: none;
+  width: var(--pick-square);
+}
+
+.art-answers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin-top: auto;
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.art-answers > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.art-answers b {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--size-pick-number);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+}
+
+.pick:disabled .art-answers b {
+  color: inherit;
+}
+
+/* The patch file: its name, then how it starts. It fades out at the foot, because the file goes on. */
+.art-patch > bdi {
+  font-weight: var(--weight-strong);
+}
+
+.art-patch code {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ink-quiet);
+  white-space: pre;
+  mask-image: linear-gradient(var(--page) 55%, transparent);
+}
+
+.art-patch [data-sign='+'] {
+  color: var(--ink);
+}
+
+.art-patch [data-sign='-'] {
+  text-decoration: line-through;
+}
+
+/*
+ * The pull request: its repository, the base with an arrow into it from the new branch, and the lines it adds and
+ * takes away, set the way a number is.
+ */
+.art-pull > strong {
+  font-weight: var(--weight-strong);
+}
+
+.art-pull > strong bdi,
+.art-branch bdi {
+  overflow-wrap: break-word;
+}
+
+.art-branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+/* The arrow of the main button, turned to point into the base. */
+.into {
+  flex: none;
+  width: var(--size-body);
+  height: var(--space-3);
+  background: currentColor;
+  clip-path: polygon(0 43%, 78% 43%, 50% 10%, 60% 0, 100% 50%, 60% 100%, 50% 90%, 78% 57%, 0 57%);
+  transform: scaleX(-1);
+}
+
+.art-lines,
+.art-number {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.art-lines {
+  margin-top: auto;
+}
+
+.art-number {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+:is(.art-lines, .art-number) b {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--size-pick-number);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+}
+
+.art-lines [data-sign='-'] {
+  color: var(--ink-quiet);
+}
+
+/* While we wait for the answer about a pull request, its place is kept the way a frame of the proof waits. */
+.pick-wait,
+.pick-no {
+  --rail: var(--ink-quiet);
+  grid-row: 1;
+  border-style: dashed;
+}
+
+.pick-wait {
+  background-image: var(--pending);
+  background-clip: content-box;
+}
+
+/* Why none can be opened, in the words of our backend. Quiet, because it is no fault of the person. */
+.pick-no {
+  padding: var(--space-4);
+  color: var(--ink-quiet);
+}
+
+/* The exact text of the pull request, before the yes: where it goes first, then every word of it. */
+.pull-text {
+  max-width: var(--measure-wide);
+}
+
+/* The patch is part of that text, so every space of it is kept. */
+.pull-text .draft {
+  font-size: var(--size-label);
+  white-space: pre-wrap;
+}
+
+.pull-text .art {
+  height: auto;
+  padding-bottom: var(--space-3);
+  border-bottom: var(--edge) solid var(--line-faint);
+}
+
+.pull-text .art-lines {
+  margin-top: 0;
+}
+
+.made-holds .art {
+  height: auto;
+}
+
+.made-holds .art-lines {
+  margin-top: 0;
+}
+
+@container page (max-width: 48rem) {
+  .pick-wait,
+  .pick-no {
+    grid-row: auto;
+    min-height: var(--target-main);
+  }
+
+  .picks {
+    grid-template-rows: none;
+    grid-auto-flow: row;
+    flex: none;
+    max-height: none;
+  }
+
+  .pick {
+    grid-template-rows: none;
+    grid-row: auto;
+    gap: var(--space-3);
+  }
+
+  .pick-art {
+    max-height: var(--pick-narrow);
+  }
+
+  .pick-art:has(.art-item) {
+    max-height: none;
+  }
+
+  /* Shorten the patch preview when there is a message below it and a way on. */
+  .screen:has(.acts > .act) .picks:has(.pick-no) .pick-art:has(.art-patch) {
+    max-height: calc(var(--pick-narrow) - var(--space-7));
+  }
+
+  .pick .act {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* The space a work item goes to: one quiet line with its name. The way to another space is a word in that line. */
+.goes strong {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.goes .link {
+  color: var(--ink);
+}
+
+/* The list of spaces, behind that word: light, like every choice here, with the search field as its first row. */
+.spaces {
+  --rail: var(--ink);
+  gap: var(--space-1);
+  max-width: var(--measure);
+  padding-block: var(--space-3);
+}
+
+.spaces .find-space {
+  border-color: var(--ink-quiet);
+}
+
+.spaces .call + .call {
+  border-top-color: var(--line-faint);
+}
+
+.spaces .call:has(:checked) {
+  color: var(--ink);
+}
+
+.spaces .call:not(:has(:checked)) strong {
+  font-weight: var(--weight-text);
+}
+
+.spaces .call > bdi {
+  color: var(--ink-quiet);
+}
+
+.spaces .call input {
+  accent-color: var(--ink);
+}
+
+/*
  * The work item before it is made: the exact text, in its own order. The first line names the space. A warning about
  * the count stands above it with a mark of its own.
  */
@@ -1509,84 +1968,193 @@ label.call {
   margin-inline-start: auto;
 }
 
-/* What Jira confirmed about the new item. Only "Saved as approved." gets the plain line. */
-.outcome {
-  --rail: var(--ink);
-  max-width: var(--measure);
+/*
+ * The end of the story: the thing that was made, by its own name, set as large as a verdict and light, because it is
+ * right. The name is the link to it. Beside it stands what was confirmed and what happens next, under it what it holds.
+ */
+[data-place='hand:made'] .ask,
+[data-place='hand:opened'] .ask {
+  color: var(--ink);
+  font-size: var(--size-question);
+  text-shadow: none;
 }
 
+.made {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-4) var(--space-6);
+}
+
+.made-key {
+  min-height: var(--target);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--size-made);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+  text-decoration-thickness: var(--bar-thin);
+  text-underline-offset: var(--bar-thin);
+}
+
+.made-says {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+}
+
+.made-holds {
+  grid-column: 1 / -1;
+  max-width: var(--measure-wide);
+}
+
+/* What was confirmed about the new thing. Only the plain success is a plain line. */
 .outcome[data-tone='look'] {
-  --rail: var(--go);
-  border-style: dashed;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--edge-mark) dashed var(--go);
+  color: var(--stop);
 }
 
-/* What changed at Atlassian: one row for each change, and under it the pages we read with the day of each read. */
-.changes,
-.sources {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--size-label);
-  text-align: start;
+@container page (max-width: 48rem) {
+  .made {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .made-key {
+    font-size: var(--size-made-narrow);
+  }
 }
 
-.changes {
+/*
+ * What changed at Atlassian: one wide row for each change. The call stands above. Under it the day it had, struck
+ * through, and the day it has now, set large. Beside that Atlassian's own words with their link, and at the end the
+ * day we saw it and the one button. A row that waits has a light frame. One that a person has marked goes quiet.
+ */
+[data-place='watch'] .ask {
+  font-size: var(--size-question);
+}
+
+/* Marking a change is no alarm, so its button is light. Red stays with the one main action. */
+[data-place='watch'] .act:not(.act-main, :disabled) {
+  color: var(--ink);
+}
+
+.shifts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.shift {
   --rail: var(--ink);
-  display: table;
-  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr) auto;
+  grid-template-areas: 'call call saw' 'days words act';
+  align-items: start;
+  gap: var(--space-3) var(--gap);
+  padding-block: var(--space-3);
 }
 
-:is(.changes, .sources) :is(th, td) {
-  padding: var(--space-2) var(--space-3);
-  text-align: start;
-  vertical-align: top;
+.shift-call {
+  grid-area: call;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-4);
 }
 
-:is(.changes, .sources) thead th {
-  color: var(--ink-quiet);
-  font-weight: var(--weight-text);
-}
-
-:is(.changes, .sources) tbody tr {
-  border-top: var(--edge) solid var(--line-faint);
-}
-
-.changes tbody th {
-  min-width: var(--answer-min);
+.shift-call strong {
   font-weight: var(--weight-strong);
 }
 
-.changes tbody th p bdi {
-  overflow-wrap: break-word;
+.shift-call > bdi,
+.shift-saw {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
 }
 
-/* The day we saw a change and its button are short. They stay on one line, and the words beside them wrap. */
-.changes :is(th, td):nth-last-child(-n + 2),
-.changes .act {
+.shift-saw {
+  grid-area: saw;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   white-space: nowrap;
 }
 
-.changes :is(th, td):nth-last-child(-n + 2) {
-  overflow-wrap: normal;
-}
-
-/* Words in a cell break between words. Only an address, which has no spaces, may break anywhere. */
-.changes td,
-.changes td bdi {
+/* A call and an address break between their parts. */
+.shift-call strong bdi,
+.shift-words .link bdi {
   overflow-wrap: break-word;
 }
 
-.changes td .link bdi {
-  overflow-wrap: anywhere;
+.shift-days {
+  grid-area: days;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
-.changes tbody th p,
-.changes td p {
+.shift del {
   color: var(--ink-quiet);
-  font-weight: var(--weight-text);
+  text-decoration-thickness: var(--edge-strong);
+}
+
+.shift-days del {
+  font-size: var(--size-lead);
+}
+
+/* The day that stands now is the one thing to read in a row, so it is set the way a number is on the board. */
+.shift-days ins {
+  font-family: var(--font-display);
+  font-size: var(--size-day);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+  word-spacing: var(--word-gap);
+  text-decoration: none;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* A change with no day says so in the same place, quietly, so it is never read as a day. */
+.shift-days ins[data-day='false'] {
+  color: var(--ink-quiet);
+}
+
+.shift-words {
+  grid-area: words;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* Words break between words. Only an address, which has no spaces, may break anywhere. */
+.shift-words :is(p, del) bdi {
+  overflow-wrap: break-word;
+}
+
+.shift-words .link {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.shift-act {
+  grid-area: act;
+  align-self: end;
+  justify-self: end;
+}
+
+.shift-act .act {
+  white-space: nowrap;
 }
 
 /* A change that a person has marked: quieter, with a full square where the button was. */
-.changes [data-status='seen'] {
+.shift[data-status='seen'] {
+  --rail: var(--ink-quiet);
   color: var(--ink-quiet);
 }
 
@@ -1598,29 +2166,86 @@ label.call {
   background: var(--ink-quiet);
 }
 
-.sources {
-  max-width: var(--measure);
+/* The pages we read, each with the time of its last read. With no change to show, this is the whole answer. */
+.pages {
+  --rail: var(--line-faint);
+  display: table;
+  width: 100%;
+  max-width: var(--measure-wide);
+  padding: 0;
+  border-collapse: collapse;
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  text-align: start;
+}
+
+.pages[data-alone='true'] {
+  --rail: var(--ink);
+  color: var(--ink);
+  font-size: var(--size-lead);
+}
+
+.pages :is(th, td) {
+  padding: var(--space-2) var(--gap);
+  text-align: start;
+  vertical-align: top;
+}
+
+.pages thead th {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  font-weight: var(--weight-text);
+}
+
+.pages tbody th {
+  font-weight: var(--weight-strong);
+}
+
+.pages tbody tr {
+  border-top: var(--edge) solid var(--line-faint);
 }
 
 /* A page that was not read for two days is drawn the way a thing that waits is drawn. */
-.sources [data-stale='true'] {
+.pages [data-stale='true'] {
   border-top-style: dashed;
   color: var(--stop);
 }
 
 @container page (max-width: 48rem) {
-  .changes thead {
+  .shift {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'call call' 'days days' 'words words' 'saw act';
+  }
+
+  .shift-saw {
+    align-self: center;
+    flex-direction: row;
+    gap: var(--space-2);
+  }
+
+  .pages thead {
     display: none;
   }
 
-  .changes :is(tr, th, td) {
+  .pages :is(tr, th, td) {
     display: block;
   }
 
-  .changes td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--ink-quiet);
+  .pages :is(th, td) {
+    padding-block: var(--space-1);
+  }
+
+  .pages tr {
+    padding-block: var(--space-2);
+  }
+
+  .pages td:empty,
+  .pages td:has(> bdi:only-child:empty) {
+    display: none;
+  }
+
+  .pages td[data-label]::before {
+    content: attr(data-label) ' ';
   }
 }
 
@@ -1781,7 +2406,8 @@ label.call {
     to { clip-path: inset(0); }
   }
 
-  .verdict .mark {
+  .verdict .mark,
+  .made-key {
     animation: reveal var(--time-state) var(--ease-in);
   }
 
@@ -1807,7 +2433,8 @@ label.call {
     transition: transform var(--time-tick) var(--ease-in) var(--time-tick);
   }
 
-  .act-main:not(:disabled):is(:hover, :focus-visible)::after {
+  .act-main:not(:disabled):is(:hover, :focus-visible)::after,
+  .pick:not(:disabled):is(:hover, :focus-visible) .act-main::after {
     transform: translateX(var(--space-2));
   }
 }

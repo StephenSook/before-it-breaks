@@ -38,8 +38,56 @@ const WATCHED = {
   ],
 };
 
+/** Every page the daily read reads, and more changes than one screen holds. */
+const EVERY_SOURCE = ['jira-platform-v3', 'jira-software', 'jsm', 'jsm-ops', 'confluence-v1', 'confluence-v2', 'bitbucket', 'feed'].map((name) => ({ name, lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false }));
+const MANY = {
+  sources: EVERY_SOURCE,
+  more: 3,
+  changes: [
+    {
+      id: 'm1', key: 'CHANGE-3193', source: 'feed', kind: 'withdrawn',
+      before: { date: '2026-11-01', words: 'The offset pagination of the audit records operation will be removed on 1 November 2026.' }, after: { date: null, words: 'Removal of offset pagination is no longer planned.' },
+      words: 'Removal of offset pagination is no longer planned.', url: 'https://developer.atlassian.com/changelog/#CHANGE-3193', observedAt: '2026-12-14T04:11:00Z', status: 'waits for a person' as const,
+    },
+    {
+      id: 'm2', key: 'GET /rest/servicedeskapi/servicedesk/{serviceDeskId}/requesttype/{requestTypeId}/field', source: 'jsm', kind: 'moved date',
+      before: { date: '2027-09-30', words: 'This operation stops working on 30 September 2027.' }, after: { date: '2027-11-30', words: 'This operation stops working on 30 November 2027.' },
+      words: 'This operation stops working on 30 November 2027. Use the request type fields operation of the new service management API, which returns the same fields with their valid values and the default value of each field, page by page.', url: 'https://developer.atlassian.com/cloud/jira/service-desk/swagger.v3.json', observedAt: '2026-12-14T04:10:00Z', status: 'waits for a person' as const,
+    },
+    ...WATCHED.changes.map((change) => ({ ...change, status: 'waits for a person' as const })),
+    {
+      id: 'm6', key: 'DELETE /rest/api/3/issue/{issueIdOrKey}/remotelink', source: 'jira-platform-v3', kind: 'new retirement',
+      before: null, after: { date: '2027-06-01', words: 'Removed after 1 June 2027.' },
+      words: 'Removed after 1 June 2027.', url: 'https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json', observedAt: '2026-12-01T04:10:00Z', status: 'waits for a person' as const,
+    },
+  ],
+};
+
+/** A site with many spaces. By letter a service desk comes first, and the board that was checked lies further down. */
+const MANY_SPACES = [
+  { id: '10004', name: 'Account Help Desk', key: 'AHD', desk: true },
+  { id: '10005', name: 'Customer Support', key: 'CS', desk: true },
+  ...['Design System', 'Finance Operations', 'Growth', 'Hiring', 'Infrastructure', 'Marketing', 'Mobile Apps', 'Payments', 'Platform Tools', 'Quality', 'Research', 'Sales Tools', 'Web'].map((name, n) => ({
+    id: String(10010 + n),
+    name,
+    key: name.split(' ').map((word) => word[0]).join('').toUpperCase() + (name.includes(' ') ? '' : name.slice(1, 3).toUpperCase()),
+  })),
+];
+
+/** The two reasons the engine gives for a call that it can only name. The second is for an address that is no entry of the catalogue. */
+const NOT_FORGE = { message: "This call doesn't go through Forge, so we can't check it on your Jira.", planFor: null };
+const PART_READ = { message: "We can't read the whole address here.", planFor: '2027-03-31', entryId: 'GET /rest/api/3/search/{part}' };
+
 export const CASES = {
+  pull: { shows: 'The backend can open a pull request from the result', row: film, pull: 'ready' },
+  'pull-asking': { shows: 'The answer about a pull request does not come', row: film, pull: 'asking' },
+  'pull-open': { shows: 'This check has an open pull request already', row: film, pull: 'open' },
+  'pull-other-open': { shows: 'The same patch has an open pull request from another check', row: film, pull: 'other-open' },
+  'pull-refused': { shows: 'The backend can open no pull request from here', row: film, pull: 'refused' },
+  'many-spaces': { shows: 'A site with many spaces, where a service desk comes first by letter', row: film, workSpaces: MANY_SPACES, home: 'PT' },
+  'no-home': { shows: 'A checked board whose space takes no work item from this person', row: film, workSpaces: MANY_SPACES, home: null },
   watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },
+  'watch-many': { shows: 'The daily read holds more changes than one screen, with long words and a change that has no day', row: film, watch: MANY },
   'watch-nothing-new': { shows: 'The daily read has no change to show, only the pages it read', row: film, watch: { sources: SOURCES, changes: [] } },
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
   'no-day-sent': { shows: 'A Jira that sends no day with the old answer', row: film, sunset: false },
@@ -84,6 +132,8 @@ export const CASES = {
   'allow-access': { shows: 'A person who has not allowed the app yet', row: film, fault: { on: 'startScan', kind: 'allow' } },
   'allow-access-in-proof': { shows: 'Jira asks for access in the middle of the proof', row: film, fault: { on: 'runStep', which: 'old', kind: 'allow' } },
   'backend-failed': { shows: 'The backend fails', row: film, fault: { on: 'getRepair', kind: 'throw', times: 1 } },
+  'limit-reached': { shows: 'A limit is reached, and the backend says so in its own sentence', row: film, fault: { on: 'startProof', kind: 'throw', times: 1, says: "You have used this hour's checks. Try again in 12 minutes." } },
+  'tests-used-up': { shows: 'The hidden item test was shown as often as one check allows', row: film, fault: { on: 'runStep', which: 'control', kind: 'throw', says: 'This check has shown its test 3 times. Run a new check to see it again.' } },
   'empty-site': { shows: 'An empty site, or no board', row: film, input: { none: 'empty-site' }, spaces: [] },
   'one-page': { shows: 'Every backlog fits on one page', row: film, input: { none: 'one-page' } },
   'too-big': { shows: 'Every backlog is too big', row: film, input: { none: 'too-big' } },
@@ -104,6 +154,13 @@ export const CASES = {
     row: film,
     shapes: [],
     scan: { filesRead: 14, otherAtlassianCalls: 5, reportOnly: ['GET /rest/api/3/workflow', 'GET /rest/api/3/field/{fieldId}/context/defaultValue'] },
+  },
+  'named-1': { shows: 'One call that does not go through Forge, beside one we can repair', row: film, scan: { reasons: [{ ...NOT_FORGE, count: 1 }] } },
+  'named-12': { shows: 'Twelve calls we can only name, for two reasons, beside one we can repair', row: film, scan: { reasons: [{ ...NOT_FORGE, count: 9 }, { ...PART_READ, count: 3 }] } },
+  'named-40': {
+    shows: 'Forty calls we can only name, for two reasons and some with none, beside one we can repair',
+    row: film,
+    scan: { reportOnly: ['GET /rest/api/3/workflow', 'GET /rest/api/3/field/{fieldId}/context/defaultValue'], reasons: [{ ...NOT_FORGE, count: 30 }, { ...PART_READ, count: 8 }] },
   },
   'one-of-each': { shows: 'One call we can repair beside one we can only name', row: film, scan: { reportOnly: ['GET /rest/api/3/workflow'] } },
   'no-code': { shows: 'A folder with no code we read', row: film, shapes: [], scan: { filesRead: 0, otherAtlassianCalls: 0, skipped: [{ path: 'main.py', why: 'not JavaScript or TypeScript' }, { path: 'README.md', why: 'not code' }] } },

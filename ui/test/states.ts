@@ -91,7 +91,7 @@ export function everyState(): Promise<Reached>[] {
   return [
     reach('film', 'open'),
     reach('film', 'open', { now: '2027-01-30T00:00:00Z' }),
-    ...(['watch', 'watch-nothing-new'] as const).flatMap((play) => [
+    ...(['watch', 'watch-nothing-new', 'watch-many'] as const).flatMap((play) => [
       reach(play, 'open').then(async (run) => (await run.flow.peekWatch(), { ...run, name: `${play}:offered` })),
       reach(play, 'open').then(async (run) => (await run.flow.peekWatch(), run.flow.go('watch'), { ...run, name: `${play}:read` })),
     ]),
@@ -113,6 +113,7 @@ export function everyState(): Promise<Reached>[] {
     reach('nothing-found', 'find'),
     reach('stops-no-repair', 'find'),
     reach('one-of-each', 'find'),
+    ...(['named-1', 'named-12', 'named-40'] as const).map((play) => reach(play, 'find')),
     reach('no-code', 'find'),
     reach('files-skipped', 'find'),
     reach('calls-not-read', 'find'),
@@ -165,6 +166,11 @@ export function everyState(): Promise<Reached>[] {
     reach('work-refused', 'made'),
     reach('work-differs', 'made'),
     reach('work-not-checked', 'made'),
+    ...(['pull', 'pull-asking', 'pull-open', 'pull-other-open', 'pull-refused'] as const).map((play) => reach(play, 'hand')),
+    reach('pull', 'hand').then(async (run) => (await run.flow.reviewPull(), { ...run, name: 'pull:review' })),
+    reach('pull', 'hand').then(async (run) => (await run.flow.reviewPull(), await run.flow.openPull(), { ...run, name: 'pull:opened' })),
+    reach('many-spaces', 'hand', { noSpace: true }),
+    reach('many-spaces', 'hand', { noSpace: true }).then(async (run) => (run.flow.changeSpace(), await run.flow.findTargets(''), { ...run, name: 'many-spaces:list' })),
     reach('work-from-agent', 'hand'),
     reach('work-from-agent', 'hand').then(async (run) => (await run.flow.reviewWork(run.flow.state.pending[0]!), { ...run, name: 'work-from-agent:reviewed' })),
     reach('work-from-agent', 'hand', { noSpace: true }),

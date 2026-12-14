@@ -28,7 +28,8 @@ export const dayOf = (time: number): string =>
 /** The three numbers in one line. Nothing when the check showed no number. */
 export function numbersOf({ old, new: after, counted }: PanelResult['shown']): string | null {
   if (old === null && after === null && counted === null) return null;
-  const parts = ['Before ' + (old ?? 'missing'), 'after ' + (after ?? 'missing'), counted === null ? 'not counted' : 'counted ' + counted];
+  const shown = (n: number | null) => n?.toLocaleString('en-US') ?? 'missing';
+  const parts = ['Before ' + shown(old), 'after ' + shown(after), counted === null ? 'not counted' : 'counted ' + shown(counted)];
   return parts.join(', ') + '.';
 }
 

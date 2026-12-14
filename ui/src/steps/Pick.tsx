@@ -69,7 +69,9 @@ export function Pick({ state, flow, site }: StepProps) {
     );
   }
 
-  const choice = countsTotal(call);
+  const cheap = state.options?.cheap;
+  const fallback = state.options?.fallback;
+  const choice = countsTotal(call) && cheap?.kind === 'patched' && cheap.level === 'cheap' && fallback?.kind === 'patched' && fallback.level === 'fallback';
   const uses = state.scan?.report.otherUses ?? [];
   const [lead, label, size] = board(state.input.label, state.input.items, state.input.pointsEstimate);
   const entry = call ? entryOf(site.entries, call) : undefined;
@@ -110,6 +112,7 @@ export function Pick({ state, flow, site }: StepProps) {
         </dl>
       }
     >
+      {cheap?.kind === 'refused' && state.level === 'fallback' ? <p>{cheap.message}</p> : null}
       {choice ? (
         <fieldset className="choice">
           <legend className="sr">{PICK.ask}</legend>

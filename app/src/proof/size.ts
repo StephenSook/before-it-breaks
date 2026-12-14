@@ -1,10 +1,10 @@
 import type { CallFacts, Entry, EntryPoint } from '@bib/contracts';
 import { askPatiently, type GuardInput } from '../jira/door.ts';
 
-// How many items a question holds, asked once with Jira's count call before a check starts. It is only there to say what
-// the check will cost. No verdict ever reads it.
+// Ask once before a check starts to estimate its cost. No verdict ever reads this number.
 
 type Tools = Pick<GuardInput, 'ask' | 'clock' | 'wait'>;
+type SizeRequest = { method: string; path: string; body?: string; field?: 'count' | 'total' };
 
 const KIND: Record<string, EntryPoint['params'][number]['kind']> = { boardId: 'board', sprintId: 'sprint', epicId: 'epic', epicIdOrKey: 'epic' };
 
@@ -35,11 +35,21 @@ export function countRequest(known: Entry, facts: CallFacts, entry: EntryPoint, 
   return { method, path: query === '' ? place : `${place}?jql=${encodeURIComponent(query)}` };
 }
 
-export async function askCount(tools: Tools, request: { method: string; path: string; body?: string }): Promise<{ count: number | null; status: number }> {
+/** The old page can size a board with no matching count call. It must never be used in the repair. */
+export function sizeRequest(known: Entry, facts: CallFacts, entry: EntryPoint, args: readonly unknown[]): SizeRequest | null {
+  if (known.path !== '/rest/agile/1.0/board/{boardId}/epic/none/issue') return countRequest(known, facts, entry, args);
+  const boards = entry.params.flatMap(({ kind }, i) => kind === 'board' ? [args[i]] : []);
+  const [id] = boards;
+  if (boards.length !== 1 || (typeof id !== 'number' && typeof id !== 'string') || !/^\d+$/.test(String(id))) return null;
+  if (facts.params.jql.kind !== 'none') return null;
+  return { method: 'GET', path: known.path.replace('{boardId}', String(id)) + '?fields=id&maxResults=1', field: 'total' };
+}
+
+export async function askCount(tools: Tools, { field = 'count', ...request }: SizeRequest): Promise<{ count: number | null; status: number }> {
   const { answer } = await askPatiently(request, { ...tools, endsAt: tools.clock() + 5_000 });
   if (answer.status !== 200) return { count: null, status: answer.status };
   try {
-    const { count } = JSON.parse(answer.body) as { count?: unknown };
+    const count = (JSON.parse(answer.body) as Record<string, unknown>)[field];
     return { count: Number.isSafeInteger(count) && (count as number) >= 0 ? (count as number) : null, status: 200 };
   } catch {
     return { count: null, status: 200 };
@@ -48,6 +58,6 @@ export async function askCount(tools: Tools, request: { method: string; path: st
 
 /** Null when nobody can say before the code runs. The door then keeps the limit while the reads run. */
 export async function sizeOf(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, args: readonly unknown[]): Promise<number | null> {
-  const request = countRequest(known, facts, entry, args);
+  const request = sizeRequest(known, facts, entry, args);
   return request === null ? null : (await askCount(tools, request)).count;
 }

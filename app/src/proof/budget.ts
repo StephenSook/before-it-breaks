@@ -11,7 +11,7 @@ export const HARD_LIMIT = 2 * START_LIMIT;
 
 /**
  * What one person may ask of Jira in an hour. A check of a list of 4,641 items costs 4,950 points, so this is seven of
- * them: enough to check our sample, put each of its three faults in, and look again. The shared 65,000 start again at
+ * them: enough to check the sample backlog, try its three faults and look again. The shared 65,000 start again at
  * the top of each hour in UTC, and so does this: https://developer.atlassian.com/cloud/jira/platform/rate-limiting/
  */
 export const PERSON_HOUR = 35_000;

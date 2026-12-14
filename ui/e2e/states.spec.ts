@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { CaseName } from '../dev/cases.ts';
-import { open, ourWords, own, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
+import { SIZES, open, ourWords, own, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
 
 type Reach = (page: Page) => Promise<void>;
 
@@ -28,22 +31,47 @@ const STATES: Record<string, Reach> = {
   'watch': async (page) => {
     await open(page, 'watch');
     await press(page, 'What changed at Atlassian');
-    await expect(page.locator('.changes tbody tr')).toHaveCount(3);
-    await expect(page.locator('.sources tbody tr')).toHaveCount(4);
+    await expect(page.locator('.shift')).toHaveCount(3);
+    await expect(page.locator('.pages tbody tr')).toHaveCount(4);
+    // The link is the whole address, and the button holds its word on one line.
+    await page.locator('.shift .link').first().click();
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://developer.atlassian.com/cloud/jira/software/changelog/']);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      const heights = await page.locator('.shift-act .act').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+      expect(heights.every((height) => height < 60), `Seen on one line at ${size.name}`).toBe(true);
+      const days = await page.locator('.shift-days ins').first().evaluate((ins) => ins.getClientRects().length);
+      expect(days, `the new day on one line at ${size.name}`).toBe(1);
+    }
+    await page.setViewportSize(SIZES[0]);
+  },
+  'watch-many': async (page) => {
+    await open(page, 'watch-many');
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.shift')).toHaveCount(4);
+    await expect(page.locator('.answer > .quiet')).toHaveText('+5');
+    await expect(page.locator('.pages tbody tr')).toHaveCount(8);
   },
   'watch-one-seen': async (page) => {
     await open(page, 'watch');
     await press(page, 'What changed at Atlassian');
     await page.getByRole('button', { name: 'Seen' }).first().click();
     await expect(page.getByRole('button', { name: 'Seen' })).toHaveCount(1);
-    await expect(page.locator('.changes tbody tr')).toHaveCount(3);
+    await expect(page.locator('.shift')).toHaveCount(3);
+    await expect(page.locator('.shift[data-status="seen"]')).toHaveCount(2);
   },
   'watch-nothing-new': async (page) => {
     await open(page, 'watch-nothing-new');
     await press(page, 'What changed at Atlassian');
-    await expect(page.locator('.changes')).toHaveCount(0);
+    await expect(page.locator('.shift')).toHaveCount(0);
     await expect(page.locator('main')).not.toContainText(/no change|nothing/i);
-    await expect(page.locator('.sources tbody tr')).toHaveCount(4);
+    await expect(page.locator('.pages[data-alone="true"] tbody tr')).toHaveCount(4);
+    await expect(page.locator('.pages tbody tr').first()).toContainText('14 December 2026, 04:10 UTC');
+    // In a narrow window the head of the table is gone, so each time says what it is.
+    await page.setViewportSize(SIZES[3]);
+    expect(await page.locator('.pages tbody td').first().evaluate((cell) => [cell.getAttribute('data-label'), getComputedStyle(cell, '::before').content !== 'none'])).toEqual(['Last read', true]);
+    await page.setViewportSize(SIZES[0]);
+    expect(await page.locator('.pages tbody td').first().evaluate((cell) => getComputedStyle(cell, '::before').content)).toBe('none');
   },
   'open-folder': async (page) => {
     await open(page, 'film');
@@ -59,6 +87,28 @@ const STATES: Record<string, Reach> = {
     await open(page, 'loading');
     await own(page);
     await expect(page.locator('h1')).toHaveText('Reading the app.');
+    // The page knows no number of files for an address, so the frame waits and counts real seconds.
+    await expect(page.locator('.reading')).toHaveAttribute('data-state', 'waiting');
+    await expect(page.locator('.reading .seconds')).toHaveText(/^\d+ s$/);
+    await expect(page.locator('main')).not.toContainText('%');
+  },
+  'find-loading-folder': async (page) => {
+    const folder = mkdtempSync(join(tmpdir(), 'bib-app-'));
+    mkdirSync(join(folder, 'src'));
+    for (let n = 0; n < 23; n += 1) writeFileSync(join(folder, 'src', `part-${n}.ts`), `export const part${n} = ${n};\n`);
+    await open(page, 'loading');
+    await press(page, 'Pick a folder');
+    await page.locator('input[type="file"]').setInputFiles(folder);
+    // One square for each file that went, and the number under them.
+    await expect(page.locator('.reading')).toHaveAttribute('data-state', 'sent');
+    await expect(page.locator('.reading-says')).toHaveText(/^23 files sent\. \d+ s$/);
+    const drawn = await page.locator('.reading canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let inked = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) inked += 1;
+      return inked;
+    });
+    expect(drawn).toBeGreaterThan(100);
   },
   'sample-reading': async (page) => {
     await open(page, 'loading');
@@ -110,6 +160,27 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('.named .to').last()).toHaveText('GET /rest/api/3/field/{fieldId}/context/defaultValues');
   },
   'find-one-of-each': (page) => toFind(page, 'one-of-each'),
+  ...Object.fromEntries(
+    ([['named-1', 1, 1], ['named-12', 12, 2], ['named-40', 40, 3]] as const).map(([play, calls, groups]): [string, Reach] => [
+      `find-${play}`,
+      async (page) => {
+        await toFind(page, play);
+        await expect(page.locator('.named .call')).toHaveCount(calls);
+        await expect(page.locator('.named-group')).toHaveCount(groups);
+        // Each reason is said once, above its calls.
+        await expect(page.getByText("This call doesn't go through Forge, so we can't check it on your Jira.")).toHaveCount(1);
+        for (const size of SIZES) {
+          await page.setViewportSize(size);
+          // The call we can repair stands first, and its button stays in sight however long the list is.
+          const [first, list] = await Promise.all([page.locator('.lines-lit').boundingBox(), page.locator('.named-group').first().boundingBox()]);
+          expect(first!.y + first!.height, `${play} at ${size.name}`).toBeLessThanOrEqual(list!.y);
+          await expect(page.getByRole('button', { name: 'Choose the repair', exact: true })).toBeInViewport({ ratio: 1 });
+          expect(await page.locator('.lines-lit').evaluate((line) => line.getBoundingClientRect().height)).toBeGreaterThan(20);
+        }
+        await page.setViewportSize(SIZES[0]);
+      },
+    ]),
+  ),
   'find-no-code': (page) => toFind(page, 'no-code'),
   'find-files-skipped': (page) => toFind(page, 'files-skipped'),
   'find-calls-not-read': (page) => toFind(page, 'calls-not-read'),
@@ -149,7 +220,7 @@ const STATES: Record<string, Reach> = {
     await expect(page.getByRole('radio')).toHaveCount(2);
     await page.getByRole('radio').last().check();
     await expect(page.locator('main')).toContainText('We add 60 labelled items to Za\u017c\u00f3\u0142\u0107 \u958b\u767a.');
-    await expect(page.locator('.acts')).toContainText('Jira may send notices to people in this space.');
+    await expect(page.locator('.acts')).toContainText('People in this space may get notices.');
   },
   'pick-practice-not-counted': async (page) => {
     await toPick(page, 'practice-not-counted');
@@ -229,6 +300,21 @@ const STATES: Record<string, Reach> = {
     await toVerdict(page, 'film');
     await press(page, 'Test it: hide one item');
     await expect(page.locator('.verdict')).toContainText('Caught.');
+  },
+  'verdict-tests-used-up': async (page) => {
+    await toVerdict(page, 'tests-used-up');
+    await press(page, 'Test it: hide one item');
+    // The backend's own sentence stands where the button was, and the result with its main action is as it was.
+    await expect(page.locator('.acts .cost')).toHaveText('This check has shown its test 3 times. Run a new check to see it again.');
+    await expect(page.getByRole('button', { name: 'Test it: hide one item' })).toHaveCount(0);
+    await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
+    await expect(page.locator('.act-main')).toHaveText('See the change');
+  },
+  'pick-limit-reached': async (page) => {
+    await toPick(page, 'limit-reached');
+    await press(page, 'Ask my Jira');
+    await expect(page.locator('h1')).toHaveText("You have used this hour's checks. Try again in 12 minutes.");
+    await expect(page.locator('.act-main')).toHaveText('Try again');
   },
   'verdict-lower-count': async (page) => {
     await toVerdict(page, 'film');
@@ -321,10 +407,93 @@ const STATES: Record<string, Reach> = {
   },
   'hand': (page) => toHand(page),
   'hand-no-space': async (page) => {
-    await toHand(page, 'film', '&no-space');
-    // The page was not opened from a space, so the person picks one by its name.
+    await toHand(page, 'many-spaces', '&no-space');
+    // The page was not opened from a space, so it takes the space of the board that was checked, in one quiet line.
+    await expect(page.locator('.goes')).toHaveText('In Platform Tools. Change');
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeEnabled();
+  },
+  'hand-space-list': async (page) => {
+    await toHand(page, 'many-spaces', '&no-space');
+    await press(page, 'Change');
+    // The list opens with the search field in focus. No service desk comes first, and the board's space stays chosen.
+    await expect(page.getByRole('searchbox', { name: 'Search for a space' })).toBeFocused();
+    await expect(page.getByRole('radio')).toHaveCount(15);
+    await expect(page.locator('.spaces .call').first()).toContainText('Design System');
+    await expect(page.locator('.spaces .call').last()).toContainText('Customer Support');
+    await expect(page.getByRole('radio', { name: 'Platform Tools PT' })).toBeChecked();
+  },
+  'hand-space-searched': async (page) => {
+    await toHand(page, 'many-spaces', '&no-space');
+    await press(page, 'Change');
+    await page.getByRole('searchbox').fill('ti');
     await expect(page.getByRole('radio')).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeVisible();
+    // One press on a space picks it and closes the list.
+    await page.getByRole('radio', { name: 'Finance Operations FO' }).click();
+    await expect(page.locator('.goes')).toHaveText('In Finance Operations. Change');
+    await press(page, 'Change');
+    await page.getByRole('searchbox').fill('ti');
+    await expect(page.getByRole('radio')).toHaveCount(2);
+  },
+  'hand-space-none-fits': async (page) => {
+    await toHand(page, 'many-spaces', '&no-space');
+    await press(page, 'Change');
+    await page.getByRole('searchbox').fill('zzz');
+    // A search that finds none says only that, and never that no space can take a work item.
+    await expect(page.locator('.spaces')).toContainText('No space has that name.');
+    await expect(page.locator('main')).not.toContainText('You can make work items in no space here.');
+    // The space that was chosen before stays chosen, so the way on is still open.
+    await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeEnabled();
+  },
+  'hand-pull-asking': async (page) => {
+    await toHand(page, 'pull-asking');
+    // Two ways on, and the place of the third is kept while our backend has not answered.
+    await expect(page.locator('.pick')).toHaveCount(2);
+    await expect(page.locator('.pick-wait')).toHaveCount(1);
+  },
+  'hand-pull': async (page) => {
+    await toHand(page, 'pull');
+    await expect(page.locator('.pick')).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Open a pull request', exact: true })).toContainText('example/backlog-brief');
+    // Every frame stands on one line and ends on one line, at each size where they stand side by side.
+    for (const size of SIZES.filter(({ width }) => width > 768)) {
+      await page.setViewportSize(size);
+      const boxes = await page.locator('.pick-art').evaluateAll((arts) => arts.map((art) => { const { top, bottom } = art.getBoundingClientRect(); return `${top.toFixed(1)} ${bottom.toFixed(1)}`; }));
+      expect(new Set(boxes).size, `${size.name}: ${boxes.join(' | ')}`).toBe(1);
+    }
+    await page.setViewportSize(SIZES[0]);
+  },
+  'hand-pull-review': async (page) => {
+    await toHand(page, 'pull');
+    await press(page, 'Open a pull request');
+    await expect(page.locator('main')).toHaveAttribute('data-place', 'hand:pull');
+    await expect(page.locator('.pull-text .draft')).toContainText('A person must review the change before merging.');
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+  },
+  'hand-pull-opened': async (page) => {
+    await toHand(page, 'pull');
+    await press(page, 'Open a pull request');
+    await press(page, 'Approve');
+    await expect(page.locator('h1')).toHaveText('Pull request');
+    await expect(page.locator('.answer')).toContainText('A person reviews it. We never merge.');
+    await press(page, '#12');
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://github.com/example/backlog-brief/pull/12']);
+  },
+  'hand-pull-already-open': async (page) => {
+    await toHand(page, 'pull-open');
+    await expect(page.locator('.pick')).toHaveCount(3);
+    await press(page, 'See the pull request');
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://github.com/example/backlog-brief/pull/12']);
+    await expect(page.locator('main')).toHaveAttribute('data-place', 'hand:start');
+  },
+  'hand-pull-other-open': async (page) => {
+    await toHand(page, 'pull-other-open');
+    await expect(page.locator('.pick-no')).toHaveText('This site already has an open pull request for this patch. Your patch file is ready.');
+  },
+  'hand-pull-refused': async (page) => {
+    await toHand(page, 'pull-refused');
+    await expect(page.locator('.pick')).toHaveCount(2);
+    await expect(page.locator('.pick-no')).toHaveText('Scan a GitHub branch or open the sample first.');
   },
   'hand-from-agent': async (page) => {
     await toHand(page, 'work-from-agent');
@@ -358,8 +527,15 @@ const STATES: Record<string, Reach> = {
     await toHand(page);
     await press(page, 'Make a Jira work item');
     await press(page, 'Approve');
-    await expect(page.locator('.answer')).toContainText('You close it after a new check.');
-    // The key is a link to the item in Jira.
+    await expect(page.locator('h1')).toHaveText('Made');
+    await expect(page.locator('.answer')).toContainText('Close it after a new check.');
+    // The key is the biggest thing on the screen, on one line, and the link to the item in Jira.
+    const key = page.getByRole('button', { name: 'DEMO-4642', exact: true });
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await key.evaluate((button) => [Number.parseFloat(getComputedStyle(button).fontSize) >= 40, button.getClientRects().length]), size.name).toEqual([true, 1]);
+    }
+    await page.setViewportSize(SIZES[0]);
     await press(page, 'DEMO-4642');
     expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['/browse/DEMO-4642']);
   },

@@ -46,3 +46,30 @@ test('a long screen has one thin dark scroll bar of its own, and the screens of 
   }
   expect(await page.locator('main *').evaluateAll((parts) => parts.filter((part) => /auto|scroll/.test(getComputedStyle(part).overflowY)).length)).toBe(0);
 });
+
+test('the files that were read light up before the result takes their place', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/dev.html?case=files-skipped&speed=2000');
+  // Motion is allowed here, so the way in plays first. Any key ends it.
+  await page.keyboard.press('Shift');
+  await page.getByLabel('Or check your own app').fill('github.com/you/your-app');
+  await page.getByRole('button', { name: 'Check', exact: true }).click();
+  const frame = page.locator('.reading');
+  await expect(frame).toHaveAttribute('data-state', 'waiting');
+  const lit = (): Promise<number> =>
+    page.locator('.reading canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let light = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] === 255 && (data[i] ?? 0) > 200) light += 1;
+      return light;
+    });
+  // The answer comes: the files that were read are light, and the screen still says that it reads.
+  await page.clock.fastForward(2000);
+  await expect(frame).toHaveAttribute('data-state', 'read');
+  await expect(page.locator('main')).toHaveAttribute('data-place', 'find:reading');
+  await expect(page.locator('.reading-says')).toHaveText('2 files read, 3 skipped.');
+  expect(await lit()).toBeGreaterThan(100);
+  // A moment later the result is there.
+  await page.clock.fastForward(700);
+  await expect(page.locator('main')).toHaveAttribute('data-place', 'find:found');
+});

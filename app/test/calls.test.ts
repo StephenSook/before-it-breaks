@@ -73,7 +73,7 @@ describe('where the code comes from', () => {
     });
     const { scanId, report } = await calls.startScan(anna, { source });
     expect(asked).toEqual([['https://github.com/a/b', undefined]]);
-    expect(report.calls).toHaveLength(1);
+    expect(report.calls).toHaveLength(2);
     expect(report.skipped).toContainEqual({ path: 'logo.svg', why: 'Not code we read' });
     expect(report.filesFound).toBe(report.filesRead + report.skipped.length);
     expect(await calls.getRepair(anna, { scanId, callId: report.calls[0]!.id, level: 'cheap' })).toMatchObject({ kind: 'patched' });
@@ -101,10 +101,17 @@ describe('what the page gets', () => {
     expect(await ask(() => BEN, ID)).toBe('We could not find these files. A scan can be used for 24 hours. Scan the app again.');
   });
 
-  it('the files and the patch of our sample, and "1 of 3 calls"', async () => {
+  it('the files and the patches of our sample, and "2 of 4 calls"', async () => {
     const { calls } = page();
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'sample' } });
-    expect([report.filesFound, report.filesRead, report.calls.length, report.otherAtlassianCalls]).toEqual([5, 5, 1, 2]);
+    expect([report.filesFound, report.filesRead, report.calls.length, report.otherAtlassianCalls]).toEqual([6, 6, 2, 2]);
+    const second = report.calls[1]!;
+    expect(second).toMatchObject({ file: 'src/no-epic.js', call: { which: '4', method: 'GET' }, reads: { total: 'number' }, unread: [] });
+    expect(report.entries[second.id]).toMatchObject({ fn: 'noEpic', params: [{ kind: 'board' }] });
+    expect(rust.offer(sample, second.id)).toEqual(['fallback']);
+    expect(await calls.getRepair(anna, { scanId, callId: second.id, level: 'fallback' })).toMatchObject({
+      kind: 'patched', recipe: 'A3', usesApproximate: false, mustCatch: ['item'], holdsTotal: true,
+    });
     const repair = await calls.getRepair(anna, { scanId, callId: report.calls[0]!.id, level: 'cheap' });
     expect(repair).toMatchObject({ kind: 'patched', recipe: 'A2', usesApproximate: true, mustCatch: ['item', 'count'], holdsTotal: true });
     expect(await calls.getRepair(anna, { scanId, callId: report.calls[0]!.id, level: 'fallback' })).toMatchObject({ kind: 'refused', code: 'X5' });

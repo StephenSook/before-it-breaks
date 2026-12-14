@@ -58,6 +58,8 @@ const assets = {
   'icon-512.png': icon(512),
   'index.html': readFileSync(join(web, 'index.html')),
   'receipt.html': readFileSync(join(web, 'receipt.html')),
+  'privacy.html': readFileSync(join(web, 'privacy.html')),
+  'terms.html': readFileSync(join(web, 'terms.html')),
   'keys.json': readFileSync(join(web, 'keys.json')),
   'vercel.json': readFileSync(join(web, 'vercel.json')),
 };
@@ -71,7 +73,7 @@ if (!Object.keys(keys).length) console.warn('No public keys yet. Add the app pub
 const release = createHash('sha256');
 for (const [name, data] of Object.entries(assets)) release.update(name).update(data);
 const pages = Object.keys(assets).filter(name => name !== 'vercel.json')
-  .map(name => name === 'index.html' ? '/' : name === 'receipt.html' ? '/r' : '/' + name);
+  .map(name => ({ 'index.html': '/', 'receipt.html': '/r', 'privacy.html': '/privacy', 'terms.html': '/terms' })[name] ?? '/' + name);
 assets['sw.js'] = await bundle('sw.js', {
   VERSION: JSON.stringify(release.digest('hex')), PAGES: JSON.stringify(pages),
 });

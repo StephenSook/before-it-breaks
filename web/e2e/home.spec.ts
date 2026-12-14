@@ -32,7 +32,8 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await page.goto(site.origin);
   await expect(page.getByRole('heading')).toHaveText('Will your Jira app still give the right answer?');
   await expect(page.getByText('This page reads code. The proof runs inside your own Jira.')).toHaveCount(1);
-  await expect(page.getByRole('link')).toHaveAttribute('href', 'https://github.com/StephenSook/before-it-breaks');
+  await expect(page.getByRole('link', { name: 'View repository' })).toHaveAttribute('href', 'https://github.com/StephenSook/before-it-breaks');
+  await expect(page.getByRole('link')).toHaveText(['View repository', 'Privacy', 'Terms']);
   await ready(page);
   expect(site.log.some(r => /wasm|scan\.js|engine\.bin/.test(r.url))).toBe(false);
   for (const width of [320, 390, 768, 1280]) {
@@ -177,4 +178,19 @@ test('pasted code stays here, including on the first scan and refusals', async (
   expect(site.log.slice(before).filter(r => r.url !== '/favicon.ico')).toEqual([]);
   expect(JSON.stringify(site.log)).not.toContain(privateText);
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+});
+
+test('privacy and terms open from the home page, fit a phone and work offline', async ({ page, site, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(site.origin + '/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  for (const [name, title] of [['Privacy', 'What we keep, and for how long.'], ['Terms', 'Read this before you rely on it.']] as const) {
+    await page.goto(site.origin + '/');
+    await page.getByRole('link', { name }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  }
+  await context.setOffline(true);
+  await page.goto(site.origin + '/privacy');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('What we keep, and for how long.');
 });
