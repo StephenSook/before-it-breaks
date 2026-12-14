@@ -93,7 +93,7 @@ const PATCH_LINES = 14;
  * One way on, drawn as the thing itself in a frame, with its name under it. The whole picture is one button, and its
  * name is the button's name, so a screen reader hears one action and not the drawing.
  */
-function Pick({ name, main = false, off = false, onPress, children }: { name: string; main?: boolean; off?: boolean; onPress: () => void; children: ReactNode }) {
+function Way({ name, main = false, off = false, onPress, children }: { name: string; main?: boolean; off?: boolean; onPress: () => void; children: ReactNode }) {
   return (
     <button type="button" className="pick" aria-label={name} onClick={onPress} disabled={off}>
       <span className="frame pick-art" aria-hidden="true">
@@ -373,26 +373,26 @@ export function Hand({ state, flow, site }: StepProps) {
       {/* The ways on, each drawn as the thing itself. One press on a picture goes on. */}
       {choosing ? (
         <div className="picks">
-          <Pick name={HAND.work} main off={!hasSpace || work?.at === 'refused' || state.busy !== null} onPress={() => void flow.proposeWork()}>
+          <Way name={HAND.work} main off={!hasSpace || work?.at === 'refused' || state.busy !== null} onPress={() => void flow.proposeWork()}>
             <ItemArt state={state} site={site} />
-          </Pick>
+          </Way>
           {repair ? (
-            <Pick name={HAND.patch} onPress={save}>
+            <Way name={HAND.patch} onPress={save}>
               <PatchArt diff={repair.diff} />
-            </Pick>
+            </Way>
           ) : null}
           {/* The third way is drawn only once our backend has answered that it can open one. Its place waits for it. */}
           {pull?.at === 'asking' ? <span className="frame pick-wait" aria-hidden="true" /> : null}
           {pull?.at === 'offered' ? (
-            <Pick name={HAND.pull} off={state.busy !== null} onPress={() => void flow.reviewPull()}>
+            <Way name={HAND.pull} off={state.busy !== null} onPress={() => void flow.reviewPull()}>
               <PullArt pull={pull} diff={diff} />
-            </Pick>
+            </Way>
           ) : null}
           {/* One that is open already is no fault. It is shown as it is, and a press goes to it. */}
           {pull?.at === 'open' ? (
-            <Pick name={HAND.seePull} onPress={() => site.open(pull.url)}>
+            <Way name={HAND.seePull} onPress={() => site.open(pull.url)}>
               <OpenArt pull={pull} diff={diff} />
-            </Pick>
+            </Way>
           ) : null}
           {pull?.at === 'no' ? (
             <p className="frame pick-no">
