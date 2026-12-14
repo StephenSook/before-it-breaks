@@ -315,7 +315,7 @@ it.each(['attributes', 'word', 'link'])('checks paragraph text and links after J
 });
 
 it('makes links only from our notice, checker and repository parts', async () => {
-  const { env, tools, input, fields } = await desk();
+  const { env, input, fields } = await desk();
   const url = 'https://github.com/example/sample';
   const foreign = 'https://outside.invalid/file';
   await saveRevision(env, input.scanId, { kind: 'branch', name: 'one\n' + foreign, url });
