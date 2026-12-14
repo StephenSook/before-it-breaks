@@ -114,11 +114,12 @@ pub(super) fn rewrite(
     } else {
         format!("(pageQuery, pageOptions) => {callee}({page}, pageOptions)")
     };
-    let mut args = if post {
-        format!("{options},\n  {send}")
+    let inputs = if post {
+        options.to_owned()
     } else {
-        format!("new URLSearchParams({raw}), {options},\n  {send}")
+        format!("new URLSearchParams({raw}), {options}")
     };
+    let mut args = format!(",\n  {send}");
     let mut signature=match (post,typed) {
         (true,true)=>"options: any, read: (options: any) => Promise<any>",
         (false,true)=>"query: URLSearchParams, options: any, read: (query: URLSearchParams, options: any) => Promise<any>",
@@ -158,10 +159,7 @@ pub(super) fn rewrite(
         );
     }
     let setup = if post {
-        "const query = JSON.parse(options.body);
-  const { startAt = 0, maxResults: requested = 50 } = query;
-  delete query.startAt;
-  delete query.validateQuery;
+        "const { startAt = 0, maxResults: requested = 50, validateQuery, ...query } = JSON.parse(options.body);
   if (Array.isArray(query.expand)) query.expand = query.expand.join(',');
   query.fields ??= ['*all'];"
     } else {
@@ -243,9 +241,9 @@ async function {name}({signature}) {{
         .chars()
         .take_while(|c| c.is_whitespace())
         .collect::<String>();
-    let text = format!("{name}({args})")
-        .replace("\r\n", "\n")
-        .replace('\n', &format!("{nl}{indent}"));
+    // The original options can span many lines. Keep their bytes and indentation.
+    let args = args.replace('\n', &format!("{nl}{indent}"));
+    let text = format!("{name}({inputs}{args})");
     let end = src.len() as u32;
     edit::apply(
         src,

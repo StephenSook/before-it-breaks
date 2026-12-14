@@ -209,21 +209,15 @@ fn count_only() {
 }
 
 #[test]
+fn search_bodies_and_partial_moves() {
+    golden("S12", Level::Cheap, "A8");
+    golden("S12", Level::Fallback, "A8");
+    golden("S14", Level::Cheap, "A9");
+}
+
+#[test]
 fn do_not_guess() {
     let cat = catalogue();
-    for id in ["S12", "S14"] {
-        let (files, _) = fixture(id);
-        let r = scan(&files, &cat);
-        for level in [Level::Cheap, Level::Fallback] {
-            assert!(
-                matches!(
-                    repair(&files, &r.calls[0].id, level, &cat),
-                    bib_scan::RepairOutcome::Refused(_)
-                ),
-                "{id}"
-            );
-        }
-    }
     let (mut files, _) = fixture("S02");
     files[0].text = files[0]
         .text

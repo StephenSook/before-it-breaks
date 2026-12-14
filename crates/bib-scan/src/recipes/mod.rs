@@ -6,6 +6,7 @@ mod a3;
 mod a4;
 mod a5;
 mod a7;
+mod a8;
 mod a9;
 mod paging;
 
@@ -73,9 +74,15 @@ pub(super) fn build(
 
 fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(String, RecipeId)> {
     let call = edit::target(p, &f.id)?;
+    if f.call.path == "/rest/api/3/search/jql" && level == Level::Cheap {
+        return Some((a9::partial(p, call, f)?, RecipeId::A9));
+    }
     let address = edit::address(p, call, entry)?;
     if f.params.max_results.value == Some(0.into()) {
         return a5::rewrite(p, call, f, level, entry, address);
+    }
+    if f.call.method == Method::Post {
+        return Some((a8::rewrite(p, call, f, level, address)?, RecipeId::A8));
     }
     if f.call.method != Method::Get
         || (f.reads.is_last && f.r#loop.kind == LoopKind::None)
@@ -224,7 +231,9 @@ impl<'a> Context<'a> {
                     | Endpoint::V8
                     | Endpoint::Search
             )
-            || (f.call.family == Family::Search && f.params.fields.kind != FieldsKind::Fixed)
+            || (f.call.family == Family::Search
+                && f.call.method != Method::Post
+                && f.params.fields.kind != FieldsKind::Fixed)
         {
             return None;
         }

@@ -225,7 +225,7 @@ pub(crate) fn finish(
     if holds_total && f.params.max_results.value != Some(0.into()) {
         needs.push(Need::TotalOverOnePage);
     }
-    if recipe == RecipeId::A4 {
+    if recipe == RecipeId::A4 || (recipe == RecipeId::A9 && f.r#loop.kind != LoopKind::None) {
         needs.push(Need::TwoPages);
     }
     if recipe == RecipeId::A6 {
