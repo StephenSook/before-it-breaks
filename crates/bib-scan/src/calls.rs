@@ -1,9 +1,12 @@
+mod helpers;
 use crate::{parse::Parsed, *};
 use bib_core::types::{
     CallFactsCall, CallFactsCaller as Caller, CallFactsLoop, CallFactsParams,
     CallFactsParamsFields, CallFactsParamsJql, CallFactsParamsMaxResults, CallFactsParamsStartAt,
     CallFactsReads, CallFactsRefusalFacts, EntryStatus, OtherUse, ScanReportUnreadable,
 };
+use helpers::Bindings;
+pub(crate) use helpers::Links;
 use oxc::{
     ast::{AstKind, ast::*},
     span::GetSpan,
@@ -21,30 +24,47 @@ pub(crate) fn name<'a>(e: &'a Expression<'a>) -> &'a str {
     }
 }
 
-fn method(p: &Parsed<'_>, c: &CallExpression<'_>) -> String {
-    let Some(arg) = c.arguments.get(1) else {
-        return "GET".into();
-    };
-    let Some(Expression::ObjectExpression(obj)) = arg.as_expression().map(|e| p.resolve(e)) else {
-        return "?".into();
+fn method_name(e: &Expression<'_>) -> String {
+    match e {
+        Expression::StringLiteral(s) => s.value.as_str().unwrap_or_default().to_ascii_uppercase(),
+        Expression::TemplateLiteral(t) if t.expressions.is_empty() => {
+            t.quasis[0].value.raw.as_str().to_ascii_uppercase()
+        }
+        _ => "?".into(),
+    }
+}
+
+fn method(p: &Parsed<'_>, options: Option<&Argument<'_>>) -> String {
+    match options {
+        None => "GET".into(),
+        Some(arg) => arg
+            .as_expression()
+            .map_or_else(|| "?".into(), |e| options_method(p, e)),
+    }
+}
+
+fn options_method(p: &Parsed<'_>, e: &Expression<'_>) -> String {
+    match method_property(p.resolve(e)) {
+        Ok(Some(value)) => method_name(p.resolve(value)),
+        Ok(None) => "GET".into(),
+        Err(()) => "?".into(),
+    }
+}
+
+// A computed key or spread after the last method can override it.
+fn method_property<'a>(e: &'a Expression<'a>) -> Result<Option<&'a Expression<'a>>, ()> {
+    let Expression::ObjectExpression(obj) = e else {
+        return Err(());
     };
     for x in obj.properties.iter().rev() {
         let ObjectPropertyKind::ObjectProperty(k) = x else {
-            return "?".into();
+            return Err(());
         };
-        let Some(key) = k.key.static_name() else {
-            return "?".into();
-        };
-        if key == "method" {
-            return match p.resolve(&k.value) {
-                Expression::StringLiteral(s) => {
-                    s.value.as_str().unwrap_or_default().to_ascii_uppercase()
-                }
-                _ => "?".into(),
-            };
+        if k.key.static_name().ok_or(())? == "method" {
+            return Ok(Some(&k.value));
         }
     }
-    "GET".into()
+    Ok(None)
 }
 
 fn identity(p: &Parsed<'_>, e: &Expression<'_>, depth: u8) -> Identity {
@@ -91,13 +111,17 @@ fn identity(p: &Parsed<'_>, e: &Expression<'_>, depth: u8) -> Identity {
     }
 }
 
-fn route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route, String) {
+fn route<'a>(
+    p: &Parsed<'a>,
+    arg: Option<&'a Expression<'a>>,
+    bindings: &Bindings,
+) -> (Route, String) {
     let Some(e) = arg.map(|e| p.resolve(e)) else {
         return (Route::NotReadable, String::new());
     };
     if let Expression::ConditionalExpression(c) = e {
-        let a = literal_route(p, Some(&c.consequent));
-        let b = literal_route(p, Some(&c.alternate));
+        let a = literal_route(p, Some(&c.consequent), bindings);
+        let b = literal_route(p, Some(&c.alternate), bindings);
         if a.0 == b.0 {
             if a.1 == b.1 || adds_token(&a.1, &b.1) {
                 return b;
@@ -108,7 +132,7 @@ fn route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route, String)
         }
         return (Route::NotReadable, String::new());
     }
-    literal_route(p, Some(e))
+    literal_route(p, Some(e), bindings)
 }
 
 // A conditional may add the token at any position. The endpoint and
@@ -134,7 +158,11 @@ fn adds_token(later: &str, first: &str) -> bool {
         }
 }
 
-fn literal_route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route, String) {
+fn literal_route<'a>(
+    p: &Parsed<'a>,
+    arg: Option<&'a Expression<'a>>,
+    bindings: &Bindings,
+) -> (Route, String) {
     let Some(mut e) = arg.map(|e| p.resolve(e)) else {
         return (Route::NotReadable, String::new());
     };
@@ -147,6 +175,32 @@ fn literal_route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route,
         e = p.resolve(a);
     }
     let t = match e {
+        Expression::Identifier(_) if let Some((k, url)) = bindings.value(p, e) => {
+            return (k, url.into());
+        }
+        Expression::CallExpression(c) if let Some(path) = bindings.builder(p, c) => return path,
+        Expression::BinaryExpression(b) if b.operator.as_str() == "+" => {
+            let mut parts = vec![];
+            let mut part = e;
+            while let Expression::BinaryExpression(sum) = part
+                && sum.operator.as_str() == "+"
+            {
+                parts.push(&sum.right);
+                part = sum.left.get_inner_expression();
+            }
+            let mut path = String::new();
+            for part in std::iter::once(part).chain(parts.into_iter().rev()) {
+                match p.resolve(part) {
+                    Expression::StringLiteral(s) => {
+                        path.push_str(s.value.as_str().unwrap_or_default())
+                    }
+                    i if let Some((_, value)) = bindings.value(p, i) => path.push_str(value),
+                    _ if path.starts_with('/') => path.push_str("{...}"),
+                    _ => return (Route::NotReadable, String::new()),
+                }
+            }
+            return (kind, path);
+        }
         Expression::TaggedTemplateExpression(t) => {
             kind = Route::RouteTag;
             &t.quasi
@@ -159,6 +213,19 @@ fn literal_route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route,
     for (i, q) in t.quasis.iter().enumerate() {
         url.push_str(q.value.raw.as_str());
         if let Some(e) = t.expressions.get(i) {
+            if !url.contains('?') {
+                match p.resolve(e) {
+                    Expression::StringLiteral(s) => {
+                        url.push_str(s.value.as_str().unwrap_or_default());
+                        continue;
+                    }
+                    i if let Some((_, value)) = bindings.value(p, i) => {
+                        url.push_str(value);
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             url.push('{');
             // A slash or optional chain in a hole is not part of the URL.
             let text = p.src(e.span());
@@ -315,7 +382,14 @@ fn request<'a>(
     (product, receiver, who)
 }
 
-pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) {
+pub(crate) fn collect(
+    p: &Parsed<'_>,
+    files: &[SourceFile],
+    cat: &Catalogue,
+    links: &mut Links,
+    report: &mut ScanReport,
+) {
+    let bindings = links.bindings(p, files);
     let mut writes = std::collections::HashSet::new();
     let nodes = p.sem.nodes();
     let server=nodes.iter().any(|n|matches!(n.kind(),AstKind::StringLiteral(lit) if matches!(lit.value.as_str(),Some("Server"|"Data Center"|"DataCenter")) && matches!(nodes.parent_kind(n.id()),AstKind::BinaryExpression(_))));
@@ -336,7 +410,13 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
         let AstKind::CallExpression(c) = node.kind() else {
             continue;
         };
-        let (product, receiver, who) = request(p, c);
+        let (direct, receiver, identity) = request(p, c);
+        let wrapper = bindings.forward(p, c, links);
+        let wrapped = wrapper.is_some();
+        let (product, who, index, forwarded_method) = match wrapper {
+            Some((product, who, path, verb)) => (product, who, path, Some(verb)),
+            None => (direct, identity, 0, None),
+        };
         let unreadable = || ScanReportUnreadable {
             file: p.file.path.clone(),
             line: p.line(c.span.start) as u64,
@@ -353,12 +433,16 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             "requestConfluence" | "requestBitbucket" | "requestGraph" | "requestJira" | "fetch" => {
             }
             "" if receiver.is_some() && who != Identity::Unknown => {
-                report.unreadable.push(unreadable());
+                links.unknown.push((c.span.start, unreadable()));
                 continue;
             }
             _ => continue,
         }
-        let (kind, url) = route(p, c.arguments.first().and_then(Argument::as_expression));
+        let (kind, url) = route(
+            p,
+            c.arguments.get(index).and_then(Argument::as_expression),
+            &bindings,
+        );
         let (address, query) = url.split_once('?').unwrap_or((&url, ""));
         let path = address
             .split_once("://")
@@ -374,7 +458,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             report.other_uses.push(OtherUse::OtherSites);
             continue;
         }
-        let verb = method(p, c);
+        let verb = forwarded_method.unwrap_or_else(|| method(p, c.arguments.get(1)));
         let scope = nodes.ancestor_ids(node.id()).find(|id| {
             matches!(
                 nodes.kind(*id),
@@ -389,7 +473,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             writes.insert(scope);
         }
         if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
-            report.unreadable.push(unreadable());
+            links.unknown.push((c.span.start, unreadable()));
             continue;
         }
         let path = product_path(product, path);
@@ -427,7 +511,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
                             .is_some_and(|r| matches_path(&r.path, path))
                 });
             if path.contains('{') && !known {
-                report.unreadable.push(unreadable());
+                links.unknown.push((c.span.start, unreadable()));
             } else {
                 report.other_atlassian_calls += 1;
             }
@@ -447,6 +531,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             continue;
         };
         let caller = match product {
+            _ if wrapped => Caller::Wrapper,
             "fetch" => Caller::Fetch,
             _ if receiver.is_none_or(|r| name(p.resolve(r)) == "bridge") => {
                 Caller::BridgeRequestJira

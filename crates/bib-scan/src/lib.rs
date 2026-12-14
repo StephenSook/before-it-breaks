@@ -56,13 +56,19 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
                     || line.trim_start().starts_with("connect:")
             })
     });
+    let mut links = calls::Links::default();
+    let mut readable = Vec::new();
     let mut bytes = 0;
     for (index, file) in sorted.into_iter().enumerate() {
         bytes += file.text.len();
         let why = if index >= 400 || bytes > 1_048_576 || file.text.len() > 204_800 {
             "File or upload too large."
         } else if parse::is_manifest(file)
-            || parse::with_file(file, |p| calls::collect(p, catalogue, &mut report)).is_some()
+            || parse::with_file(file, |p| {
+                links.index(p);
+                readable.push(file);
+            })
+            .is_some()
         {
             report.files_read += 1;
             continue;
@@ -74,6 +80,12 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             why: why.into(),
         });
     }
+    for file in readable {
+        parse::with_file(file, |p| {
+            calls::collect(p, files, catalogue, &mut links, &mut report)
+        });
+    }
+    links.finish(&mut report);
     needs::consumers(files, &mut report);
     for c in &mut report.calls {
         c.refusal_facts.connect_sign_in |= connect;
@@ -104,6 +116,9 @@ pub fn repair(
         }
         return refuse::bad_file();
     };
+    if f.caller == bib_core::types::CallFactsCaller::Wrapper {
+        return refuse::unsupported();
+    }
     if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {
         return stop;
     }
@@ -142,6 +157,9 @@ pub fn swap_only(files: &[SourceFile], call_id: &str) -> Vec<SourceFile> {
     let Some(f) = report.calls.iter().find(|f| f.id == call_id) else {
         return result;
     };
+    if f.caller == bib_core::types::CallFactsCaller::Wrapper {
+        return result;
+    }
     let Some(entry) = cat.entries.iter().find(|e| e.id == f.call.entry_id) else {
         return result;
     };

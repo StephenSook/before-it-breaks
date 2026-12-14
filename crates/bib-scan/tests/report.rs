@@ -160,3 +160,145 @@ fn every_catalogue_row_uses_only_its_own_product() {
         }
     }
 }
+
+#[test]
+fn follows_a_path_or_forwarding_call_one_file_away() {
+    let module = SourceFile {
+        path: "src/routes.ts".into(),
+        text: r#"export const workflow = '/rest/api/3/workflow';
+export function field(id) { return route`/rest/api/3/field/${id}/context/defaultValue`; }
+export const ask = (path, options) => api.asApp().requestJira(path, options);
+export function remove(path) { return api.asUser().requestBitbucket(path, {method:'DELETE'}); }
+export const wiki = '/wiki/rest/api/content';"#
+            .into(),
+    };
+    let mut files = [
+        file(
+            r#"import {workflow as wf, field, ask as send, remove, wiki} from './src/routes.js';
+const page = id => `${wiki}/${id}/child/comment`;
+function read(url){ return requestConfluence(url); }
+requestJira(wf);
+send(field(fieldId), {method:'PUT'});
+read(page(id));
+remove(route`/2.0/repositories/${org}/${repo}/issues/${issue}`);
+send('/rest/api/3/search');
+send(wf, {method: verb});
+read(wf);
+read(getPath());"#,
+        ),
+        module,
+    ];
+    let cat = catalogue();
+    let r = scan(&files, &cat);
+    assert!(r.skipped.is_empty());
+    assert_eq!(
+        r.report_only
+            .iter()
+            .map(|c| (c.file.as_str(), c.line, c.entry_id.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("read.ts", 4, "GET /rest/api/3/workflow"),
+            (
+                "read.ts",
+                5,
+                "PUT /rest/api/3/field/{fieldId}/context/defaultValue"
+            ),
+            (
+                "read.ts",
+                6,
+                "GET /wiki/rest/api/content/{id}/child/comment"
+            ),
+            (
+                "read.ts",
+                7,
+                "DELETE /repositories/{workspace}/{repo_slug}/issues/{issue_id}"
+            ),
+        ]
+    );
+    assert_eq!(r.calls.len(), 1);
+    assert_eq!(r.calls[0].line, 8);
+    assert_eq!(r.calls[0].caller, bib_core::types::CallFactsCaller::Wrapper);
+    assert_eq!(
+        r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(),
+        [9, 11]
+    );
+    assert_eq!(r.other_atlassian_calls, 1);
+    files.reverse();
+    assert_eq!(scan(&files, &cat), r);
+}
+
+#[test]
+fn cannot_guess_a_changing_builder_or_an_unused_forwarder() {
+    let paths = SourceFile {
+        path: "paths.js".into(),
+        text: "const privatePath='/rest/api/3/workflow'; export function path(){if(x) return privatePath;return next();}".into(),
+    };
+    let files = [
+        file(
+            r#"import {path, privatePath} from './paths';
+function unused(path) { return requestJira(path); }
+const make = id => '/rest/api/3/field/' + id + '/context/defaultValue';
+requestJira(make(id));
+requestJira(path());
+requestJira(privatePath);
+function other(make){ return requestJira(make(id)); }"#,
+        ),
+        paths,
+    ];
+    let r = scan(&files, &catalogue());
+    assert_eq!(r.report_only.len(), 1);
+    assert_eq!(r.report_only[0].line, 4);
+    assert_eq!(
+        r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(),
+        [2, 5, 6, 7]
+    );
+    assert!(r.calls.is_empty());
+    assert_eq!(r.other_atlassian_calls, 0);
+}
+
+#[test]
+fn method_defaults_and_literal_children_survive_a_helper() {
+    let src = file(
+        r#"const call = (path, method = 'GET') => requestJira(path, { method, headers: {} });
+const forward = (path, options = {method:'POST'}) => requestJira(path, options);
+const child = type => `/wiki/rest/api/content/12/child/${type}`;
+call('/rest/api/3/workflow');
+call('/rest/api/3/fieldconfiguration/1', 'DELETE');
+forward('/rest/api/3/workflow');
+requestConfluence(child('comment'));
+requestConfluence(child(kind));
+call('/rest/api/3/workflow', maybe);
+call('/rest/api/3/search');"#,
+    );
+    let mut cat = catalogue();
+    let r = scan(std::slice::from_ref(&src), &cat);
+    assert_eq!(
+        r.report_only
+            .iter()
+            .map(|c| c.entry_id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "GET /rest/api/3/workflow",
+            "DELETE /rest/api/3/fieldconfiguration/{id}",
+            "POST /rest/api/3/workflow",
+            "GET /wiki/rest/api/content/{id}/child/comment",
+            "GET /wiki/rest/api/content/{id}/child/{type}",
+        ]
+    );
+    assert_eq!(r.calls.len(), 1);
+    assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [9]);
+    assert_eq!(r.other_atlassian_calls, 0);
+    assert_eq!(
+        swap_only(std::slice::from_ref(&src), &r.calls[0].id),
+        std::slice::from_ref(&src)
+    );
+    cat.entries
+        .iter_mut()
+        .find(|e| e.id == "GET /rest/api/3/search")
+        .unwrap()
+        .status = EntryStatus::Unknown;
+    let unknown = scan(&[src], &cat);
+    assert!(unknown.calls.is_empty());
+    assert_eq!(unknown.report_only.len(), 6);
+    assert_eq!(unknown.report_only[5].entry_id, "GET /rest/api/3/search");
+}
