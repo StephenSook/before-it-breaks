@@ -1,6 +1,7 @@
 // How the page asks the backend. Every call goes through `ask`, so no call can wait for ever,
 // and Jira's request for access is never mistaken for a failure.
 import type { PageCalls } from '@bib/contracts';
+import type { PullCalls } from '../../app/src/deliver/pull-calls.ts';
 
 /** A Forge step can die with no reply. After this long the page ends the wait itself. */
 export const NO_REPLY_MS = 30_000;
@@ -84,6 +85,9 @@ const NAMES = {
   openWork: true,
   checkShipped: true,
   closeWork: true,
+  previewPull: true,
+  openPull: true,
+  pullState: true,
   practiceSpaces: true,
   getWatch: true,
   markWatchSeen: true,
@@ -137,7 +141,7 @@ export interface Watch {
   sources: { name: string; lastRead: string; failedAt: string | null; stale: boolean }[];
 }
 
-export type Backend = PageCalls & {
+export type Backend = PageCalls & Partial<PullCalls> & {
   /** The daily read of Atlassian's pages. It only gives what our app has saved. */
   getWatch?(input: Record<string, never>): Promise<Watch>;
   /** A person has seen this change. True when it was marked. */
