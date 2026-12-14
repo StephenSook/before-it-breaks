@@ -37,7 +37,9 @@ pub(crate) fn within_limits(text: &str) -> bool {
     }
     // Count operations between statement boundaries, including line breaks:
     // e.g. "new new ..." and "a +\nb + ..." don't need nested parentheses.
-    let mut depth = 0usize;
+    // Remember the enclosing chain. Sibling arguments or object properties
+    // are shallow, but repeated calls such as f(a,b)(c,d) keep nesting.
+    let mut enclosing = Vec::new();
     let mut operations = 0;
     let mut unary = 0;
     // Count punctuation even inside comments and literals. Only the full
@@ -60,6 +62,15 @@ pub(crate) fn within_limits(text: &str) -> bool {
                 word.push(b as char);
             }
             continue;
+        }
+        // Consecutive top-level declarations do not nest, even without semicolons.
+        if enclosing.is_empty()
+            && matches!(
+                word.as_str(),
+                "export" | "function" | "const" | "var" | "let" | "class" | "interface"
+            )
+        {
+            (operations, unary) = (0, 0);
         }
         if matches!(
             word.as_str(),
@@ -88,19 +99,22 @@ pub(crate) fn within_limits(text: &str) -> bool {
         word.clear();
         match b {
             b'(' | b'{' | b'[' => {
-                depth += 1;
                 operations += 1;
+                enclosing.push((operations, unary));
             }
-            b')' | b'}' | b']' => depth = depth.saturating_sub(1),
-            b';' => {
-                operations = 0;
-                unary = 0;
+            b')' | b'}' | b']' => {
+                if let Some(chain) = enclosing.pop() {
+                    (operations, unary) = chain;
+                }
+            }
+            b';' | b',' => {
+                (operations, unary) = enclosing.last().copied().unwrap_or_default();
             }
             b'.' | b'?' | b'!' | b'+' | b'-' | b'~' | b'=' | b'*' | b'&' | b'|' | b'<' | b'>'
             | b'/' | b'^' | b'%' | b':' => operations += 1,
             _ => {}
         }
-        if depth > 48 || operations > 192 || unary > 48 {
+        if enclosing.len() > 48 || operations > 192 || unary > 48 {
             return false;
         }
     }
@@ -179,6 +193,14 @@ pub(crate) fn with_file<T>(file: &SourceFile, run: impl FnOnce(&Parsed<'_>) -> T
 #[test]
 fn reject_recursive_syntax_before_parsing() {
     assert!(within_limits("new Date().getTime();"));
+    assert!(within_limits(
+        &"export function f() {return a.b;}\n".repeat(200)
+    ));
+    let fields = (0..300)
+        .map(|n| format!("k{n}: box.val({n}),"))
+        .collect::<String>();
+    assert!(within_limits(&format!("const report = {{{fields}}};")));
+    assert!(!within_limits(&format!("x{}", "(a,b)".repeat(500))));
     // A URL or a comment marker inside a string cannot hide the rest of a line.
     for prefix in ["const url='https://example.org';", "const start='/*';"] {
         assert!(!within_limits(
