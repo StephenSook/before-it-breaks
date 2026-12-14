@@ -56,8 +56,15 @@ export function Pick({ state, flow, site }: StepProps) {
     const ask = lags ? PRACTICE.waiting : making ? PRACTICE.making(state.practice?.made ?? 0) : state.busy?.what === 'board' ? PICK.looking : PICK.writing;
     return (
       <Screen place="pick:waiting" status={where} ask={ask}>
-        {making ? <Ways practice={state.practice} /> : null}
-        {state.busy?.slow ? <p>{STOP.slow}</p> : null}
+        {making ? (
+          <>
+            <div className="frame plot plot-ahead practice-grid">
+              <DotField total={60} lit={state.practice?.made ?? 0} />
+            </div>
+            {state.practice?.seen ? <Ways practice={state.practice} /> : null}
+          </>
+        ) : null}
+        {state.busy?.slow ? <p>{making ? (lags ? PRACTICE.counting : PRACTICE.slow) : STOP.slow}</p> : null}
       </Screen>
     );
   }

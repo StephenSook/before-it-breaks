@@ -689,6 +689,31 @@ label.call {
   margin-bottom: 0;
 }
 
+.plot.practice-grid {
+  flex: none;
+  min-height: var(--practice-grid);
+}
+
+.practice-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.practice-choice details {
+  flex: 1 1 var(--practice-grid);
+  min-width: 0;
+}
+
+.practice-choice details[open] {
+  flex-basis: 100%;
+}
+
+.practice-choice details[open] summary {
+  margin-bottom: var(--space-3);
+}
+
 /* While Jira catches up: what the list held before and what each way to count says now, side by side. */
 .ways {
   display: grid;

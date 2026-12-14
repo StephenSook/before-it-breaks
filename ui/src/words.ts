@@ -242,8 +242,17 @@ export const tooManyPoints = (estimate: number, limit: number): string =>
 const PROVE_OURS = 'Counted one by one';
 
 export const PRACTICE = {
-  making: (made: number): string => `Made ${number(made)} of 60 practice items.`,
-  noSpace: 'Open this page from a space to add practice items.',
+  making: (made: number): string => `Made ${number(made)} of 60.`,
+  noSpace: 'Create a Scrum space with a backlog to try this here.',
+  permission: 'Ask your Jira admin for permission to add work items.',
+  deletion: 'Ask your Jira admin for permission to remove work items.',
+  slow: 'Waiting for Jira to confirm the next items.',
+  counting: 'Waiting for the backlog totals to match.',
+  removing: 'Removing unchanged practice items.',
+  change: 'Change',
+  receipt: 'Sample receipt',
+  pull: 'Sample pull request',
+  earlier: 'Sample run on 14 December 2026',
   pick: 'Which space gets the 60 practice items?',
   /** Stands beside the button, before the press. */
   notices: 'Jira may send notices to people in this space.',

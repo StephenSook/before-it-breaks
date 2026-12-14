@@ -545,8 +545,8 @@ describe('while Jira catches up with new practice items', () => {
 
   it('shows what the list held before and what each way to count says now', async () => {
     const markup = html(await reach('practice-adding', 'practice', { pass: 0 }));
-    expect(markup).toContain('Made 20 of 60 practice items.');
-    expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 32 true', 'New call: 32 true', 'Jira&#x27;s count: 32 true', 'Counted one by one: - false']);
+    expect(markup).toContain('Made 30 of 60.');
+    expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 42 true', 'New call: 42 true', 'Jira&#x27;s count: 42 true', 'Counted one by one: - false']);
   });
 
   it('says that it waits once all 60 are made, with the count that lags behind', async () => {
@@ -582,9 +582,9 @@ describe('a stop', () => {
 
   it('lists the spaces first when the page was opened outside a space, and makes nothing by that', async () => {
     const run = await reach('pick-a-space', 'pick', { noSpace: true });
-    // Before the list is read, nothing can be made, so nothing is said about notices.
-    expect(html(run)).not.toContain('Jira may send notices');
-    await run.flow.findSpaces();
+    expect(html(run)).toContain('We add 60 labelled items to <bdi>Demo</bdi>. One press removes them.');
+    expect(html(run)).toContain('>Change</');
+    expect(html(run)).toContain('<canvas');
     expect(run.flow.state.practice).toBeNull();
     const markup = html(run);
     expect(markup).toContain('<legend class="sr">Which space gets the 60 practice items?</legend>');
@@ -595,11 +595,22 @@ describe('a stop', () => {
     expect(run.flow.state.practice).toMatchObject({ projectId: '10002', made: 60 });
   });
 
+  it('names the permission to ask for when Jira refuses creation', async () => {
+    const run = await reach('empty-site', 'pick');
+    const spaces = { list: [], why: 'You may not add work items to this space. Pick another one.' };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, spaces }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('Ask your Jira admin for permission to add work items.');
+    expect(markup).toContain('Sample receipt');
+    expect(markup).toContain('Sample pull request');
+    expect(markup).not.toContain('Add 60 practice items');
+  });
+
   it('says why when no space can take the items, and offers no button that would do nothing', async () => {
     const run = await reach('empty-site', 'pick', { noSpace: true });
-    await run.flow.findSpaces();
     const markup = html(run);
-    expect(markup).toContain('<bdi>You can add work items in no space of this Jira.</bdi>');
+    expect(markup).toContain('Create a Scrum space with a backlog');
+    expect(markup).toContain('Sample receipt');
+    expect(markup).toContain('Sample pull request');
     expect(markup).not.toContain('Add 60 practice items');
     expect(markup).toContain('>Check another app</button>');
   });

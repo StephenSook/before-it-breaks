@@ -144,8 +144,11 @@ const STATES: Record<string, Reach> = {
   'pick-empty-site-no-space': (page) => toPick(page, 'empty-site', '&no-space'),
   'pick-a-space': async (page) => {
     await toPick(page, 'pick-a-space', '&no-space');
-    await press(page, 'Add 60 practice items');
+    await expect(page.locator('main')).toContainText('We add 60 labelled items to Demo. One press removes them.');
+    await page.getByText('Change', { exact: true }).click();
     await expect(page.getByRole('radio')).toHaveCount(2);
+    await page.getByRole('radio').last().check();
+    await expect(page.locator('main')).toContainText('We add 60 labelled items to Za\u017c\u00f3\u0142\u0107 \u958b\u767a.');
     await expect(page.locator('.acts')).toContainText('Jira may send notices to people in this space.');
   },
   'pick-practice-not-counted': async (page) => {
@@ -159,7 +162,7 @@ const STATES: Record<string, Reach> = {
   'pick-practice-adding': async (page) => {
     await toPick(page, 'practice-adding');
     await press(page, 'Add 60 practice items');
-    await expect(page.locator('h1')).toHaveText('Made 20 of 60 practice items.');
+    await expect(page.locator('h1')).toHaveText('Made 30 of 60.');
   },
   'pick-practice-lags': async (page) => {
     await toPick(page, 'practice-lags');
