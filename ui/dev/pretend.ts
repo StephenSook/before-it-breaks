@@ -1,7 +1,7 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
 import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
-import type { Backend, Plant, Space } from '../src/calls.ts';
+import type { Backend, Plant, Space, Watch } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
@@ -22,6 +22,8 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  /** What the daily read of Atlassian's pages holds. Without it the backend can't give one, as a real one could not. */
+  watch?: Watch;
   /** What Jira confirmed about the new work item, when it is not the plain success. */
   workSays?: string;
   /** Calls that the person's agent proposed and that wait for a decision. */
@@ -259,6 +261,12 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         practiceMade = 0;
         return { batchId, removed, left: [{ key: 'DEMO-7', why: 'changed' }, { key: 'DEMO-9', why: 'changed' }] };
       }),
+    ...(play.watch === undefined
+      ? {}
+      : {
+          getWatch: () => answer('startScan', undefined, () => structuredClone(play.watch as Watch)),
+          markWatchSeen: ({ id }: { id: string }) => answer('startScan', undefined, () => (play.watch as Watch).changes.some((change) => change.id === id)),
+        }),
     practiceSpaces: ({ mineOnly }) =>
       answer('makePractice', undefined, () => {
         if (mineOnly) return { spaces: [] };

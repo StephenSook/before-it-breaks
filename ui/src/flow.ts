@@ -1,12 +1,12 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
 import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
-import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type Space, type Timers } from './calls.ts';
+import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type Space, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
-import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
-export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand';
+export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch';
 
 /** Something that stops the journey until the person acts. */
 export type Stop =
@@ -18,7 +18,7 @@ export type Stop =
   | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
-export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work';
+export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch';
 
 /** One test that must fail: the repaired code read again, on answers played back with one thing changed. */
 export interface Test {
@@ -137,6 +137,8 @@ export interface State {
   target: string | null;
   /** What the person's agent proposed and nobody has decided yet. */
   pending: Pending[];
+  /** What the daily read of Atlassian's pages holds. Null until our backend has given it, and when it can't. */
+  watch: Watch | null;
   /** A live 410 was seen on this site, so no screen may promise a date any more. */
   gone: boolean;
   /** What the live region reads out. `n` goes up with every new line, so the same words can be said twice. */
@@ -196,6 +198,7 @@ const START: State = {
   targets: null,
   target: null,
   pending: [],
+  watch: null,
   gone: false,
   said: { text: '', n: 0 },
 };
@@ -361,7 +364,7 @@ export class Flow {
     this.again = null;
     this.sent = null;
     this.heldFiles = [];
-    this.set({ ...START, gone: this.state.gone, practice: this.state.practice, said: this.state.said });
+    this.set({ ...START, gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, said: this.state.said });
   };
 
   /** The sample app in one press: reads it, takes the board we would offer, and starts the check. A stop still stops it. */
@@ -655,6 +658,28 @@ export class Flow {
     if (next === 'work') return this.go('hand');
     if (next === 'practice') return this.addPractice();
     this.startAgain();
+  };
+
+  /**
+   * Asks quietly whether the daily read has anything to show. The first screen offers it only after an answer, so a
+   * backend that can't give it leaves no button that leads nowhere.
+   */
+  peekWatch = async (): Promise<void> => {
+    const get = this.calls.getWatch;
+    if (get === undefined) return;
+    const answer = await ask(() => get({}), this.timers);
+    if (answer.ok && Array.isArray(answer.value.changes) && Array.isArray(answer.value.sources)) this.set({ watch: answer.value });
+  };
+
+  /** A person has seen one change. It keeps its row and loses its button, once the backend has marked it. */
+  markSeen = async (id: string): Promise<void> => {
+    const mark = this.calls.markWatchSeen;
+    const watch = this.state.watch;
+    if (mark === undefined || watch === null) return;
+    const marked = await this.call('watch', () => mark({ id }), () => this.markSeen(id));
+    if (marked !== true || this.state.watch === null) return;
+    this.set({ watch: { ...this.state.watch, changes: this.state.watch.changes.map((change) => (change.id === id ? { ...change, status: 'seen' } : change)) } });
+    this.say(WATCH.seen);
   };
 
   go = (stage: Stage): void => {

@@ -751,3 +751,66 @@ describe('the work item', () => {
     expect(none).not.toContain('Make a Jira work item');
   });
 });
+
+describe('what changed at Atlassian', () => {
+  const read = async (play: 'watch' | 'watch-nothing-new' | 'film'): Promise<Reached> => {
+    const run = await reach(play, 'open');
+    await run.flow.peekWatch();
+    return run;
+  };
+
+  it('is offered on the first screen only when our backend gave the daily read', async () => {
+    expect(html(await read('watch'))).toContain('>What changed at Atlassian</button>');
+    // A backend that can't give it leaves no button that would lead nowhere.
+    const none = await read('film');
+    expect(none.flow.state.watch).toBeNull();
+    expect(html(none)).not.toContain('What changed at Atlassian');
+  });
+
+  it('shows each change: what it was, what it is now, the words, the link and the day we saw it', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup).toMatch(/<h1[^>]*>What changed at Atlassian\?<\/h1>/);
+    const row = /<tr data-status="waits">.*?<\/tr>/s.exec(markup)?.[0] ?? '';
+    expect(row).toContain('<bdi>GET /rest/agile/1.0/board/{boardId}/backlog</bdi><p><bdi>moved date</bdi></p>');
+    expect(row).toContain('<td data-label="Was"><strong><bdi>30 January 2027</bdi></strong><p><bdi>Removed after 30 January 2027.</bdi></p></td>');
+    expect(row).toContain('<td data-label="Now"><strong><bdi>1 March 2027</bdi></strong>');
+    expect(row).toContain('<bdi>We are extending the deprecation period for the board issue operations.</bdi>');
+    expect(row).toContain('<button type="button" class="link"><bdi>https://developer.atlassian.com/cloud/jira/software/changelog/</bdi></button>');
+    expect(row).toContain('<td data-label="We saw it"><bdi>13 December 2026</bdi></td>');
+    expect(row).toContain('<button type="button" class="act">Seen</button>');
+    // A change with nothing before it has a dash there, not an invented day.
+    expect(markup).toContain('<td data-label="Was"><bdi>-</bdi></td>');
+  });
+
+  it('keeps a change that was marked, without its button', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    expect(html(run).match(/>Seen<\/button>/g)).toHaveLength(2);
+    await run.flow.markSeen('c1');
+    const markup = html(run);
+    expect(markup.match(/>Seen<\/button>/g)).toHaveLength(1);
+    expect(markup.match(/<tr data-status="seen">/g)).toHaveLength(2);
+    expect(markup).toContain('GET /rest/agile/1.0/board/{boardId}/backlog');
+  });
+
+  it('shows each page with the day it was last read, and marks one that was not read lately', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup).toContain('<th scope="col">Pages we read</th><th scope="col">Last read</th><th scope="col">Not read on</th>');
+    expect(markup).toContain('<tr data-stale="false"><th scope="row"><bdi>jira-software</bdi></th><td><bdi>14 December 2026</bdi></td><td><bdi></bdi></td></tr>');
+    expect(markup).toContain('<tr data-stale="true" title="This page was not read for two days."><th scope="row"><bdi>jsm</bdi></th><td><bdi>11 December 2026</bdi></td><td><bdi>14 December 2026</bdi></td></tr>');
+  });
+
+  it('never says that nothing changed: with no change to show it shows what it read, and when', async () => {
+    const run = await read('watch-nothing-new');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup).not.toContain('class="frame changes"');
+    expect(markup.replace(/<[^>]+>/g, ' ')).not.toMatch(/no change|nothing|not changed|up to date/i);
+    expect(markup.match(/<tr data-stale=/g)).toHaveLength(4);
+    expect(markup).toContain('Last read');
+  });
+});

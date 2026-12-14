@@ -1459,6 +1459,85 @@ label.call {
   border-style: dashed;
 }
 
+/* What changed at Atlassian: one row for each change, and under it the pages we read with the day of each read. */
+.changes,
+.sources {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-label);
+  text-align: start;
+}
+
+.changes {
+  --rail: var(--ink);
+  display: table;
+  padding: 0;
+}
+
+:is(.changes, .sources) :is(th, td) {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  vertical-align: top;
+}
+
+:is(.changes, .sources) thead th {
+  color: var(--ink-quiet);
+  font-weight: var(--weight-text);
+}
+
+:is(.changes, .sources) tbody tr {
+  border-top: var(--edge) solid var(--line-faint);
+}
+
+.changes tbody th {
+  font-weight: var(--weight-strong);
+}
+
+.changes tbody th p,
+.changes td p {
+  color: var(--ink-quiet);
+  font-weight: var(--weight-text);
+}
+
+/* A change that a person has marked: quieter, with a full square where the button was. */
+.changes [data-status='seen'] {
+  color: var(--ink-quiet);
+}
+
+.seen {
+  display: block;
+  width: var(--pin);
+  height: var(--pin);
+  margin: var(--space-3);
+  background: var(--ink-quiet);
+}
+
+.sources {
+  max-width: var(--measure);
+}
+
+/* A page that was not read for two days is drawn the way a thing that waits is drawn. */
+.sources [data-stale='true'] {
+  border-top-style: dashed;
+  color: var(--stop);
+}
+
+@container page (max-width: 48rem) {
+  .changes thead {
+    display: none;
+  }
+
+  .changes :is(tr, th, td) {
+    display: block;
+  }
+
+  .changes td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ink-quiet);
+  }
+}
+
 /* Details: true, and not needed to act. */
 .more {
   padding: var(--space-4);

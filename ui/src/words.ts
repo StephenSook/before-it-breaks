@@ -390,6 +390,25 @@ export const DETAILS = {
   recipe: 'Recipe',
 } as const;
 
+/**
+ * The daily read of Atlassian's own pages. It never says that nothing changed: it says what we read, and when.
+ */
+export const WATCH = {
+  go: 'What changed at Atlassian',
+  ask: 'What changed at Atlassian?',
+  what: 'Which call',
+  was: 'Was',
+  now: 'Now',
+  words: DETAILS.source,
+  saw: 'We saw it',
+  seen: 'Seen',
+  sources: 'Pages we read',
+  lastRead: 'Last read',
+  failed: 'Not read on',
+  old: 'This page was not read for two days.',
+  back: OPEN.back,
+} as const;
+
 /** Refusals come from the engine with their fixed sentence. The page adds only where to go next. */
 export const REFUSED_NEXT: Record<RefusalId, Next> = {
   X1: 'work', X2: 'work', X3: 'work', X4: 'work', X5: 'work', X6: 'other-app',

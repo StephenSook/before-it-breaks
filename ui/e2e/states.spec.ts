@@ -21,6 +21,30 @@ const withClock = (reach: Reach, ms: number): Reach => async (page) => {
 const STATES: Record<string, Reach> = {
   'open': (page) => open(page, 'film'),
   'open-after-the-date': (page) => open(page, 'film', '&now=2027-01-31T00:00:00Z'),
+  'open-with-the-daily-read': async (page) => {
+    await open(page, 'watch');
+    await expect(page.getByRole('button', { name: 'What changed at Atlassian' })).toBeVisible();
+  },
+  'watch': async (page) => {
+    await open(page, 'watch');
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.changes tbody tr')).toHaveCount(3);
+    await expect(page.locator('.sources tbody tr')).toHaveCount(4);
+  },
+  'watch-one-seen': async (page) => {
+    await open(page, 'watch');
+    await press(page, 'What changed at Atlassian');
+    await page.getByRole('button', { name: 'Seen' }).first().click();
+    await expect(page.getByRole('button', { name: 'Seen' })).toHaveCount(1);
+    await expect(page.locator('.changes tbody tr')).toHaveCount(3);
+  },
+  'watch-nothing-new': async (page) => {
+    await open(page, 'watch-nothing-new');
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.changes')).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText(/no change|nothing/i);
+    await expect(page.locator('.sources tbody tr')).toHaveCount(4);
+  },
   'open-folder': async (page) => {
     await open(page, 'film');
     await press(page, 'Pick a folder');

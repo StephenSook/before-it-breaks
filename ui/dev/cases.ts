@@ -10,7 +10,37 @@ const hasAllReads = (row: PlayRow): boolean => ['old', 'new', 'old2', 'old3'].ev
 
 const REFUSALS = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11', 'X12'] as const satisfies RefusalId[];
 
+/** A daily read with two changes that wait, one that a person has marked, and one page that was not read lately. */
+const SOURCES = [
+  { name: 'jira-platform-v3', lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false },
+  { name: 'jira-software', lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false },
+  { name: 'jsm', lastRead: '2026-12-11T04:10:00Z', failedAt: '2026-12-14T04:10:00Z', stale: true },
+  { name: 'feed', lastRead: '2026-12-14T04:11:00Z', failedAt: null, stale: false },
+];
+const WATCHED = {
+  sources: SOURCES,
+  changes: [
+    {
+      id: 'c1', key: 'GET /rest/agile/1.0/board/{boardId}/backlog', source: 'jira-software', kind: 'moved date',
+      before: { date: '2027-01-30', words: 'Removed after 30 January 2027.' }, after: { date: '2027-03-01', words: 'Removed after 1 March 2027.' },
+      words: 'We are extending the deprecation period for the board issue operations.', url: 'https://developer.atlassian.com/cloud/jira/software/changelog/', observedAt: '2026-12-13T04:10:00Z', status: 'waits for a person' as const,
+    },
+    {
+      id: 'c2', key: 'GET /rest/api/3/workflow', source: 'feed', kind: 'new retirement',
+      before: null, after: { date: null, words: 'This operation is deprecated.' },
+      words: 'The workflow search operation is deprecated. Use the new workflows search.', url: 'https://developer.atlassian.com/cloud/jira/platform/changelog/', observedAt: '2026-12-12T04:10:00Z', status: 'waits for a person' as const,
+    },
+    {
+      id: 'c3', key: 'POST /rest/api/3/expression/eval', source: 'jira-platform-v3', kind: 'edited words',
+      before: { date: '2025-05-01', words: 'Deprecated.' }, after: { date: '2025-05-01', words: 'Deprecated. Use evaluate.' },
+      words: 'Use the evaluate operation.', url: 'https://developer.atlassian.com/cloud/jira/platform/changelog/', observedAt: '2026-12-02T04:10:00Z', status: 'seen' as const,
+    },
+  ],
+};
+
 export const CASES = {
+  watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },
+  'watch-nothing-new': { shows: 'The daily read has no change to show, only the pages it read', row: film, watch: { sources: SOURCES, changes: [] } },
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
   'no-day-sent': { shows: 'A Jira that sends no day with the old answer', row: film, sunset: false },
   'odd-day-sent': { shows: 'A Jira that sends something that is not a day', row: film, sunset: 'soon <b>' },

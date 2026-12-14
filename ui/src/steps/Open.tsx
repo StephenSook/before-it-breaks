@@ -3,7 +3,7 @@ import { readFolder, repoOf } from '../files.ts';
 import { Act, Screen } from '../parts.tsx';
 import { nextRetirement } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { OPEN, STOP, schedule } from '../words.ts';
+import { OPEN, STOP, WATCH, schedule } from '../words.ts';
 
 /** The first screen. One question, one button for the sample app, and a quiet way in for the person's own app. */
 export function Open({ state, flow, site }: StepProps) {
@@ -13,6 +13,8 @@ export function Open({ state, flow, site }: StepProps) {
   const chooser = useRef<HTMLInputElement>(null);
   const previous = useRef(mode);
   const facts = nextRetirement(site.entries, site.now());
+
+  useEffect(() => void flow.peekWatch(), [flow]);
 
   useEffect(() => {
     if (previous.current === mode) return;
@@ -45,9 +47,13 @@ export function Open({ state, flow, site }: StepProps) {
       status="Before It Breaks"
       ask={OPEN.ask}
       actions={mode === 'address' && (
-        <Act main onPress={() => void flow.sample()}>
-          {OPEN.sample}
-        </Act>
+        <>
+          <Act main onPress={() => void flow.sample()}>
+            {OPEN.sample}
+          </Act>
+          {/* Offered only once our backend has given the daily read, so it never leads nowhere. */}
+          {state.watch === null ? null : <Act onPress={() => flow.go('watch')}>{WATCH.go}</Act>}
+        </>
       )}
       after={
         mode === 'address' ? (

@@ -11,6 +11,7 @@ import { Pick } from './steps/Pick.tsx';
 import { Prove } from './steps/Prove.tsx';
 import { Receipt } from './steps/Receipt.tsx';
 import { Stopped } from './steps/Stopped.tsx';
+import { Watch } from './steps/Watch.tsx';
 
 const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
   open: Open,
@@ -20,6 +21,7 @@ const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
   change: Change,
   receipt: Receipt,
   hand: Hand,
+  watch: Watch,
 };
 
 /**
