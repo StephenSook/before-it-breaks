@@ -3,10 +3,12 @@ import type { CallFacts, Entry, Verdict } from '@bib/contracts';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { refusals, verdicts } from '../../tests/reference/golden-files.ts';
 import { callVersions, NOT_RUN, oneCallOf } from '../src/proof/call-only.ts';
-import { startProof, tell, type ForReceipt } from '../src/proof/check.ts';
+import { finishProof, startProof, tell, type ForReceipt } from '../src/proof/check.ts';
 import { filesSha256 } from '../src/proof/hash.ts';
+import { makeCalls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, carryOn, prove, rust, sample, saveApp, type Bench, type Walked } from './help/app.ts';
 import type { Pretend } from './help/jira.ts';
+import { openedTexts } from './help/open.ts';
 import { told } from './help/small.ts';
 
 // The calls alone: our own small function makes the call the old way and the new way, and the same verdict reads both.
@@ -279,7 +281,31 @@ describe('other forms of the call', () => {
   });
 });
 
-describe('before the old call is gone', () => {
+describe('through the page calls', () => {
+  it('picks a board for our own function, checks it, and gives back the last result later', async () => {
+    const tools: Bench = { ...on({ boards: [{ id: 1, name: 'Board one', items: 4641 }, { id: 2, name: 'Board two', items: 7 }] }) };
+    tools.receipt = async () => 'a receipt';
+    const person = () => ANNA;
+    // The whole code needs three inputs that nobody can pick.
+    const calls = makeCalls({ tools: () => tools, sample: () => app(call(BACKLOG)) });
+    const { scanId, report } = await calls.startScan(person, { source: { kind: 'sample' } });
+    const callId = report.calls[0]!.id;
+    await expect(calls.bestInput(person, { scanId, callId })).rejects.toThrow('only you know');
+    expect(await calls.bestInput(person, { scanId, callId, scope: 'call' })).toMatchObject({ args: ['1'], items: 4641 });
+    await expect(calls.startProof(person, { scanId, callId, args: ['1'], level: 'cheap', app: '', scope: 'all' })).rejects.toThrow('do not understand');
+
+    const begin = async () => ((await calls.startProof(person, { scanId, callId, args: ['1'], level: 'cheap', app: '', scope: 'call' })) as { proofId: string }).proofId;
+    const first = await carryOn(tools, await begin());
+    expect(first.ended).toMatchObject({ receipt: 'a receipt', verdict: { scope: 'call', result: 'SAME' } });
+    tools.jira.before = ({ path }) => (path.startsWith('/rest/agile/1.0/board/1/backlog') ? { status: 410, headers: {}, body: '{}' } : undefined);
+    const proofId = await begin();
+    await carryOn(tools, proofId);
+    expect((await finishProof(tools, ANNA, { proofId })).before).toMatchObject({ receipt: 'a receipt', result: 'SAME' });
+    // A check of the code never shows a result of the calls.
+    expect((await prove(tools, { files: app(call(BACKLOG)), args: ['1'] })).ended.before).toBeUndefined();
+    expect(openedTexts(tools.kv.dump()).filter((text) => text.startsWith('own:'))).toHaveLength(1);
+  });
+
   it('plays the day of the switch-off for the calls too', async () => {
     const tools = on();
     const done = await compare(tools, { args: [], play410: true });
