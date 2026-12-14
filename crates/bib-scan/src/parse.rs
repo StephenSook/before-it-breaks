@@ -35,17 +35,68 @@ pub(crate) fn within_limits(text: &str) -> bool {
     if text.len() > 204_800 {
         return false;
     }
-    let (mut depth, mut chain) = (0usize, 0usize);
-    for b in text.bytes() {
+    // Count operations between statement boundaries, including line breaks:
+    // e.g. "new new ..." and "a +\nb + ..." don't need nested parentheses.
+    let mut depth = 0usize;
+    let mut operations = 0;
+    let mut unary = 0;
+    let mut bytes = text.bytes().peekable();
+    let mut word = String::new();
+    while let Some(b) = bytes.next() {
+        if b.is_ascii_alphabetic() || b == b'_' || b == b'$' {
+            if word.len() < 16 {
+                word.push(b as char);
+            }
+            continue;
+        }
+        if matches!(
+            word.as_str(),
+            "new"
+                | "void"
+                | "typeof"
+                | "delete"
+                | "await"
+                | "yield"
+                | "keyof"
+                | "readonly"
+                | "if"
+                | "while"
+                | "for"
+                | "do"
+                | "as"
+                | "satisfies"
+                | "infer"
+                | "extends"
+                | "using"
+        ) {
+            unary += 1;
+        }
+        word.clear();
         match b {
-            b'(' | b'{' | b'[' => depth += 1,
+            b'/' if bytes.next_if_eq(&b'/').is_some() => {
+                bytes.find(|&c| c == b'\n');
+            }
+            b'/' if bytes.next_if_eq(&b'*').is_some() => {
+                while bytes.find(|&c| c == b'*').is_some() {
+                    if bytes.next_if_eq(&b'/').is_some() {
+                        break;
+                    }
+                }
+            }
+            b'(' | b'{' | b'[' => {
+                depth += 1;
+                operations += 1;
+            }
             b')' | b'}' | b']' => depth = depth.saturating_sub(1),
-            b';' | b'\n' => chain = 0,
+            b';' => {
+                operations = 0;
+                unary = 0;
+            }
             b'.' | b'?' | b'!' | b'+' | b'-' | b'~' | b'=' | b'*' | b'&' | b'|' | b'<' | b'>'
-            | b'/' | b'^' | b'%' => chain += 1,
+            | b'/' | b'^' | b'%' | b':' => operations += 1,
             _ => {}
         }
-        if depth > 64 || chain > 192 {
+        if depth > 48 || operations > 192 || unary > 48 {
             return false;
         }
     }
@@ -119,4 +170,14 @@ pub(crate) fn with_file<T>(file: &SourceFile, run: impl FnOnce(&Parsed<'_>) -> T
         sem: built.semantic,
         starts,
     }))
+}
+
+#[test]
+fn reject_recursive_syntax_before_parsing() {
+    assert!(within_limits("new Date().getTime();"));
+    for fragment in [
+        "(\n", "new ", "void ", "!\n", "a +\n", "().x", "if(x)\n", "[]", "a:\n", "a => ",
+    ] {
+        assert!(!within_limits(&fragment.repeat(1000)), "{fragment}");
+    }
 }
