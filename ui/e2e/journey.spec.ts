@@ -33,7 +33,7 @@ test('the whole path with the keyboard only', async ({ page }) => {
   await page.keyboard.press('ArrowLeft');
   await tabTo(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
-  await tabTo(page, 'Hide one item');
+  await tabTo(page, 'Test it: hide one item');
   await expect(page.locator('.verdict')).toHaveText("We made Jira's answers one item short. 4,640. Caught.");
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,640');
   await page.keyboard.press('Shift+Tab');
@@ -65,7 +65,7 @@ test('each result is read out once, in order', async ({ page }) => {
   await press(page, 'Choose the repair');
   await press(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toBeVisible();
-  await press(page, 'Hide one item');
+  await press(page, 'Test it: hide one item');
   await expect(page.locator('.verdict')).toContainText('Caught.');
   expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
     '1 of 3 Jira calls stops working on 30 January 2027. 2 files read.',
@@ -83,7 +83,7 @@ test('the three answers, the verdict and the next step fit the tightest frame wi
   await toVerdict(page, 'asks-as-app');
   for (const size of SIZES.slice(0, 3)) {
     await page.setViewportSize(size);
-    for (const part of ['[data-which="old"]', '[data-which="swap"]', '[data-which="new"]', '[data-which="walk"]', '.verdict', '.act-main', 'button:has-text("Hide one item")']) {
+    for (const part of ['[data-which="old"]', '[data-which="swap"]', '[data-which="new"]', '[data-which="walk"]', '.verdict', '.act-main', 'button:has-text("Test it: hide one item")']) {
       await expect(page.locator(part).first(), `${part} at ${size.name}`).toBeInViewport({ ratio: 1 });
     }
     expect(await page.evaluate(() => document.getElementById('root')!.scrollTop)).toBe(0);

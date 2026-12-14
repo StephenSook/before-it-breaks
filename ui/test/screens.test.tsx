@@ -112,7 +112,9 @@ describe('the three answers', () => {
     expect(markup).toMatch(/<dt>Old<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toMatch(/<dt>New<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toContain('>Check again</button>');
-    expect(markup).not.toContain('Hide one item');
+    expect(markup).not.toContain('hide one item');
+    // The same search finds the test's button on a result that has one.
+    expect(html(await reach('film', 'verdict'))).toContain('>Test it: hide one item</button>');
   });
 
   it('shows the hidden item as caught, with the lower number in place of the repaired one', async () => {

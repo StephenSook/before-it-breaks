@@ -208,7 +208,7 @@ export const PROVE = {
   asking: 'Asking your Jira',
   slow: 'Still asking. Jira can be slow.',
   ours: 'Counted one by one',
-  hide: 'Hide one item',
+  hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
   caught: (short: number | null): string =>
     short === null ? "We made Jira's answers one item short. Caught." : `We made Jira's answers one item short. ${number(short)}. Caught.`,

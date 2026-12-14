@@ -121,13 +121,13 @@ const STATES: Record<string, Reach> = {
   },
   'verdict-hidden-item': async (page) => {
     await toVerdict(page, 'film');
-    await press(page, 'Hide one item');
+    await press(page, 'Test it: hide one item');
     await expect(page.locator('.verdict')).toContainText('Caught.');
   },
   'verdict-asks-as-app': (page) => toVerdict(page, 'asks-as-app'),
   'verdict-asks-as-app-hidden-item': async (page) => {
     await toVerdict(page, 'asks-as-app');
-    await press(page, 'Hide one item');
+    await press(page, 'Test it: hide one item');
     await expect(page.locator('.verdict')).toContainText('Caught.');
   },
   'verdict-call-only': (page) => toVerdict(page, 'call-only'),
