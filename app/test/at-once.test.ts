@@ -74,6 +74,9 @@ describe('the hidden item, shown live', () => {
     // Each one asks for the page and for the count.
     expect(tools.jira.log.length - before).toBe(6);
     expect(await tools.store.openShows(proofId)).toBe(3 * 53);
+    // The check has ended, and the person still sees the total, and one less of it.
+    const seen = answers.flatMap((one) => (one.status === 'fulfilled' ? [[one.value.shown, one.value.controls?.map(({ shown }) => shown)]] : []));
+    expect(seen).toEqual(Array.from({ length: 3 }, () => [4641, [4641, 4640]]));
     await expect(show(tools, proofId)).rejects.toThrow('three times');
   });
 

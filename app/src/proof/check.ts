@@ -421,7 +421,10 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
       ...(sunset === undefined ? {} : { sunset }),
     });
     tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
-    return { read, result, where: VERSION[which] === 'new' && noOldTotal ? ownTotalAt(read.run) : at };
+    // The place of the total can hold a name from the maker's answer, so it goes when the check ends. A demonstration
+    // after that looks for it again.
+    const lost = proof.pins.holdsTotal && ended !== undefined;
+    return { read, result, where: VERSION[which] === 'new' && (noOldTotal || lost) ? ownTotalAt(read.run) : at };
   };
 
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
