@@ -296,7 +296,9 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   }
 
   if (which === 'old') {
-    const first = firstAsked(read.tape);
+    // A question that Jira never answered is still the question. That read was cut short, so it can prove nothing, but we
+    // can count the same list ourselves.
+    const first = firstAsked(read.tape) ?? read.firstOld;
     const answer = read.run.answerText === undefined ? undefined : (JSON.parse(read.run.answerText) as Tagged);
     where = proof.pins.holdsTotal && answer && read.run.jiraTotal !== undefined ? totalAt(answer, read.run.jiraTotal) : null;
     await store.saveAsked(proofId, {

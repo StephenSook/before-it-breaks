@@ -75,6 +75,7 @@ describe('a whole check when the old call gives nothing', () => {
     ['404 with a web page', json(404, '<!doctype html><title>Page not found</title>'), 'read-failed'],
     ['401 with nothing in it', json(401, ''), 'read-failed'],
     ['403', json(403, '{"errorMessages":["You cannot open this resource."]}'), 'read-failed'],
+    ['no answer in time', () => new Promise<never>(() => {}), 'read-missing'],
   ] as const)('%s: NOT PROVEN, with the repaired answer and our own count beside it', async (_, answer, reason) => {
     const tools = { ...bench(rust), limits: { wallMs: 6_000 } };
     oldCall(tools, answer);
