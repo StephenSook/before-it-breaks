@@ -311,7 +311,7 @@ describe('through the page calls', () => {
     expect((await finishProof(tools, ANNA, { proofId })).before).toMatchObject({ receipt: 'a receipt', result: 'SAME' });
     // A check of the code never shows a result of the calls.
     expect((await prove(tools, { files: app(call(BACKLOG)), args: ['1'] })).ended.before).toBeUndefined();
-    expect(openedTexts(tools.kv.dump()).filter((text) => text.startsWith('own:'))).toHaveLength(1);
+    expect(openedTexts(tools.kv.dump()).filter((text) => text.startsWith('own:') && text.includes('a receipt'))).toHaveLength(1);
   });
 
   it('plays the day of the switch-off for the calls too', async () => {

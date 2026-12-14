@@ -5,8 +5,8 @@ import { PLANTED } from '../proof/planted.ts';
 import { SIMULATED } from '../proof/retired.ts';
 import { liveTools, personOf } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
-import { advice, fieldText, inspect, many, one, Refusal, uuid } from './facts.ts';
-import { requestReview } from './pending.ts';
+import { advice, fieldText, inspect, many, one, pullId, Refusal, uuid } from './facts.ts';
+import { requestPull, requestReview } from './pending.ts';
 
 interface Context {
   accountId?: unknown;
@@ -48,6 +48,11 @@ function handler(tool: keyof typeof fields) {
       if (field === 'calls_json') return answer(inspect(many(text, field)));
       if (field === 'facts_json') return answer(advice(one(text), tool === 'check-repair'));
       if (field === 'items_json') {
+        if (text.trimStart().startsWith('{')) {
+          meta.assumed = 'Only your saved proof. The page checks the branch before approval.';
+          const proofId = pullId(text);
+          return answer(await requestPull({ kv: forgeKv, person, tools: liveTools(), version: COMMIT }, proofId));
+        }
         const calls = many(text, field);
         return answer(await requestReview({ kv: forgeKv, person, tools: liveTools(), version: COMMIT }, calls));
       }
@@ -58,7 +63,11 @@ function handler(tool: keyof typeof fields) {
       const told = (say: string) => [origin !== 'live' && SIMULATED, planted && PLANTED, say].filter(Boolean).join(' ');
       if (history.running) return answer({ known: true, complete: false, step: history.step, proofId: id, origin, ...(planted ? { planted } : {}),
         say: told(history.expired ? 'The check expired. Start again on the page.' : 'The check is still running. Keep the page open.') });
-      return answer({ known: true, complete: true, ...history.summary, origin, ...(planted ? { planted } : {}), say: told(history.summary.word) });
+      const canAsk = origin === 'live' && planted === undefined && history.summary.receipt &&
+        history.summary.scope === 'code' && history.summary.result === 'SAME';
+      return answer({ known: true, complete: true, ...history.summary, origin, ...(planted ? { planted } : {}),
+        ...(canAsk ? { proposePull: { tool: 'propose-work', items_json: JSON.stringify({ pull: id }) } } : {}),
+        say: told(history.summary.word) });
     } catch (error) {
       return answer({ known: false, complete: false, say: error instanceof Refusal ? error.message :
         field + '. Could not check this request. Use the app page to check it before trying again.' });

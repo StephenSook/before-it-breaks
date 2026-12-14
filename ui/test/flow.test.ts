@@ -5,10 +5,10 @@ import { CASES, type CaseName } from '../dev/cases.ts';
 import { loadGolden } from '../dev/golden.ts';
 import { pretend, type Case } from '../dev/pretend.ts';
 import { NO_REPLY_MS, SLOW_MS, type Timers } from '../src/calls.ts';
-import { Flow, headline, heldBack, reasonOf, type State } from '../src/flow.ts';
+import { Flow, headline, heldBack, reasonOf, testsOf, type State } from '../src/flow.ts';
 import { entryNamed } from '../src/schedule.ts';
 import { KEY_REASON } from '../src/sendable.ts';
-import { FIND, PROVE, WHY, why, type NotProven } from '../src/words.ts';
+import { FIND, WHY, why, type NotProven } from '../src/words.ts';
 
 const golden = loadGolden();
 const site = { project: { id: '10000', key: 'DEMO' }, entries: catalogue.entries };
@@ -91,13 +91,38 @@ describe('the whole journey on the sample app', () => {
     ]);
   });
 
-  it('hides one item and says what was caught, then puts it back', async () => {
-    const { flow, said } = await toVerdict('film');
+  it('shows the missing row and then the lower count, each with its own values, and puts it back', async () => {
+    let asked = 0;
+    const run = start('film', (inner) => ({ ...inner, runStep: (input) => ((asked += input.which === 'control' ? 1 : 0), inner.runStep(input)) }));
+    const { flow, said } = run;
+    await flow.scan({ kind: 'sample' });
+    await flow.toPick();
+    await flow.prove();
     await flow.hideOne();
-    expect(flow.state.proof?.hidden).toEqual({ short: 4640, caught: true });
-    expect(said.at(-1)).toBe('We hid one item from the repaired code. Caught.');
+    const item = { what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 1, caught: true };
+    const count = { what: 'count', shown: 4640, rows: 50, sameTotal: false, position: null, caught: true };
+    expect(flow.state.proof?.hidden).toEqual({ at: 0, tests: [item, count] });
+    expect(said.at(-1)).toBe('Both totals still match. One item is gone. Caught.');
+    await flow.hideOne();
+    expect(flow.state.proof?.hidden).toEqual({ at: 1, tests: [item, count] });
+    expect(said.at(-1)).toBe('We played the count back one lower. Caught.');
+    // The second test is of the same reading: the backend was asked once.
+    expect(asked).toBe(1);
     flow.putBack();
     expect(flow.state.proof?.hidden).toBeNull();
+  });
+
+  it('shows only the test that a check has, and never a number that did not come with it', async () => {
+    const { state } = await toVerdict('film');
+    const fresh = state.proof!.reads.new!;
+    const [item, count] = state.proof!.controls;
+    expect(testsOf(fresh, [count!])).toEqual([{ what: 'count', shown: 4640, rows: 50, sameTotal: false, position: null, caught: true }]);
+    expect(testsOf(fresh, [item!])).toEqual([{ what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 1, caught: true }]);
+    // The lower count comes first from the engine here, and the missing row is still shown first.
+    expect(testsOf(fresh, [count!, item!]).map(({ what }) => what)).toEqual(['item', 'count']);
+    // A test that gives no number has none, and is not called a matching total.
+    expect(testsOf(fresh, [{ ...item!, shown: null }])).toMatchObject([{ shown: null, sameTotal: false }]);
+    expect(testsOf(fresh, [])).toEqual([]);
   });
 
   it('says not caught when a hidden item changes nothing', async () => {
@@ -113,8 +138,8 @@ describe('the whole journey on the sample app', () => {
     await run.flow.toPick();
     await run.flow.prove();
     await run.flow.hideOne();
-    expect(run.flow.state.proof?.hidden).toEqual({ short: null, caught: false });
-    expect(run.said.at(-1)).toBe(PROVE.notCaught);
+    expect(run.flow.state.proof?.hidden).toMatchObject({ at: 0, tests: [{ caught: false }, { caught: false }] });
+    expect(run.said.at(-1)).toBe('Both totals still match. One item is gone. The answer did not change. Not caught.');
   });
 });
 
@@ -404,5 +429,140 @@ describe('check again', () => {
     await run.flow.next('again');
     expect(run.flow.state.proof?.attempt).toBe(2);
     expect(asked.length).toBe(first * 2);
+  });
+});
+
+describe('the sample app in one press', () => {
+  it('goes from the press to the verdict by itself, on the board we would have offered', async () => {
+    const { flow, said } = start('film');
+    await flow.sample();
+    expect(flow.state.stage).toBe('prove');
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+    expect(flow.state.level).toBe('cheap');
+    expect(flow.state.input).not.toBeNull();
+    expect(flow.state.auto).toBe(false);
+    expect(said.at(-1)).toBe('Same answer.');
+  });
+
+  it('shows the board while the repair is written, before any check has started', async () => {
+    const { flow } = start({ ...CASES.film, fault: { on: 'getRepair', kind: 'hang' } });
+    void flow.sample();
+    await settle();
+    expect(flow.state).toMatchObject({ auto: true, proof: null, stage: 'pick', stop: null });
+    expect(flow.state.scan).not.toBeNull();
+  });
+
+  it.each([
+    ['empty-site', 'no-input'],
+    ['too-many-points', 'too-many-points'],
+  ] as const)('stops where it stops today: %s', async (play, kind) => {
+    const { flow } = start(play);
+    await flow.sample();
+    expect(flow.state.stop?.kind).toBe(kind);
+    expect(flow.state).toMatchObject({ auto: false, proof: null });
+  });
+
+  it('ends at the result of the scan when nothing can be repaired, and at the refusal when we refuse', async () => {
+    const nothing = start('nothing-found');
+    await nothing.flow.sample();
+    expect(nothing.flow.state).toMatchObject({ stage: 'find', auto: false, proof: null, stop: null });
+    const refused = start('refused-X4');
+    await refused.flow.sample();
+    expect(refused.flow.state).toMatchObject({ stage: 'pick', auto: false, proof: null });
+    expect(refused.flow.state.repair?.kind).toBe('refused');
+  });
+
+  it('goes on by itself after the person allows access', async () => {
+    const { flow } = start('allow-access');
+    await flow.sample();
+    expect(flow.state.stop).toEqual({ kind: 'allow' });
+    expect(flow.state.auto).toBe(true);
+    await flow.retry();
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
+  it('can be stopped while it runs, and a late answer changes nothing', async () => {
+    const { flow, pass } = start('not-finished');
+    void flow.sample();
+    await settle();
+    expect(flow.state.proof?.asking).toBe('new');
+    flow.stopCheck();
+    expect(flow.state).toMatchObject({ stage: 'pick', proof: null, stop: null, busy: null, auto: false });
+    const stopped = flow.state;
+    pass(NO_REPLY_MS + 1);
+    await settle();
+    expect(flow.state).toBe(stopped);
+  });
+
+  it("keeps the two screens before the check for a person's own app", async () => {
+    const { flow } = start('film');
+    await flow.scan({ kind: 'repo', url: 'https://github.com/you/your-app', ref: 'HEAD' });
+    expect(flow.state).toMatchObject({ stage: 'find', auto: false, proof: null, repair: null });
+    await flow.toPick();
+    expect(flow.state).toMatchObject({ stage: 'pick', proof: null });
+    expect(flow.state.input).not.toBeNull();
+  });
+});
+
+describe('a repair of our own sample that is broken on purpose', () => {
+  const asked = (play: CaseName) => {
+    const starts: unknown[] = [];
+    const run = start(play, (inner) => ({ ...inner, startProof: (input) => (starts.push(input), inner.startProof(input)) }));
+    return { ...run, starts };
+  };
+
+  it('runs the whole check again with the fault, says so first, and is never signed', async () => {
+    const { flow, said, starts } = asked('film');
+    await flow.sample();
+    expect(flow.state.proof).toMatchObject({ planted: null, attempt: 1 });
+    expect(flow.state.proof?.receipt).toMatch(/^pretend-receipt/);
+    said.length = 0;
+    await flow.plant('lost-row');
+    expect(starts.at(-1)).toMatchObject({ planted: 'lost-row' });
+    expect(starts[0]).not.toHaveProperty('planted');
+    expect(flow.state.proof).toMatchObject({ planted: 'lost-row', attempt: 2, receipt: null, origin: 'live' });
+    expect(flow.state.proof?.verdict?.result).toBe('DIFFERENT');
+    // It is said before the first answer of that check, and again with its result.
+    expect(said.indexOf('We broke this repair on purpose.')).toBeGreaterThanOrEqual(0);
+    expect(said.indexOf('We broke this repair on purpose.')).toBeLessThan(said.indexOf('App today: 4,641.'));
+    expect(said.at(-1)).toBe('We broke this repair on purpose. Different answer.');
+  });
+
+  it("is never run for a person's own app", async () => {
+    const { flow, starts } = asked('film');
+    await flow.scan({ kind: 'repo', url: 'https://github.com/you/your-app', ref: 'HEAD' });
+    await flow.toPick();
+    await flow.prove();
+    const before = flow.state.proof;
+    await flow.plant('lost-row');
+    expect(flow.state.proof).toBe(before);
+    expect(starts).toHaveLength(1);
+  });
+
+  it('checks the real repair when the person checks again', async () => {
+    const { flow, starts } = asked('film');
+    await flow.sample();
+    await flow.plant('page-length');
+    expect(flow.state.proof?.verdict?.result).toBe('DIFFERENT');
+    await flow.next('again');
+    expect(starts.at(-1)).not.toHaveProperty('planted');
+    expect(flow.state.proof).toMatchObject({ planted: null, attempt: 3 });
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
+  it('takes the word of the backend that a repair was broken, also when the page did not ask for it', async () => {
+    const run = start('film', (inner) => ({ ...inner, runStep: async (input) => ({ ...(await inner.runStep(input)), planted: 'other-board' }) }));
+    await run.flow.sample();
+    expect(run.flow.state.proof?.planted).toBe('other-board');
+  });
+
+  it('makes no work item of it', async () => {
+    const run = start('film', (inner) => ({ ...inner, proposeWork: () => Promise.reject(new Error('The page asked for a work item.')) }));
+    await run.flow.sample();
+    await run.flow.plant('lost-row');
+    run.flow.go('hand');
+    await run.flow.proposeWork();
+    expect(run.flow.state.work).toEqual({ at: 'refused', why: 'This repair was broken on purpose. No work item is made from it.' });
+    expect(run.flow.state.stop).toBeNull();
   });
 });

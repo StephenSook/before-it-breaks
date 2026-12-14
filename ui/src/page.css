@@ -10,9 +10,14 @@ body {
 /* Jira never makes our frame taller, so the page scrolls itself. */
 #root {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
+  /* Jira's own page has a scroll bar beside ours. Ours is thin and dark, so the two are not read as one pair. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-quiet) var(--page);
   container-type: size;
   container-name: page;
   background: var(--page);
@@ -80,6 +85,14 @@ pre {
   white-space: pre-wrap;
 }
 
+/*
+ * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
+ * another face first and then jumps. The buttons and the small text are there at once.
+ */
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none) {
+  visibility: hidden;
+}
+
 /* For a screen reader only. */
 .sr {
   position: absolute;
@@ -95,10 +108,28 @@ pre {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+  flex: 1 0 auto;
+  width: 100%;
   max-width: var(--page-width);
-  min-height: 100%;
   margin-inline: auto;
   padding: var(--gap) var(--gutter) 0;
+}
+
+/*
+ * What kind of check this is, when it is not a plain live check of the person's own code. A light band above every
+ * screen of that check, in sight also when the page is scrolled. The screen below it takes the room that is left.
+ */
+.label {
+  position: sticky;
+  top: 0;
+  z-index: var(--depth-control);
+  flex: none;
+  padding: var(--space-1) var(--gutter);
+  background: var(--ink);
+  color: var(--page);
+  font-family: var(--font-data);
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
 }
 
 .mast {
@@ -244,6 +275,18 @@ pre {
   margin-left: var(--space-5);
   background: currentColor;
   clip-path: polygon(0 43%, 78% 43%, 50% 10%, 60% 0, 100% 50%, 60% 100%, 50% 90%, 78% 57%, 0 57%);
+}
+
+/* A button that is a picture: the square code of the receipt. Its name is read out and shown on hover. */
+.act-square {
+  width: var(--target);
+  padding: 0;
+}
+
+.act-square svg {
+  width: var(--stamp);
+  height: var(--stamp);
+  fill: currentColor;
 }
 
 .act-more {
@@ -438,6 +481,24 @@ pre {
   gap: var(--space-2);
 }
 
+/* What a person types before the calls alone are compared: the query, or the number of a board. */
+.typed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: var(--measure);
+}
+
+.typed label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.typed input,
 .own input[type='url'] {
   flex: 1 1 var(--field-min);
   min-width: 0;
@@ -451,10 +512,64 @@ pre {
   font-size: var(--size-body);
 }
 
+.typed input {
+  flex: none;
+  width: 100%;
+}
+
 .problem {
   min-height: calc(var(--size-label) * var(--line-text));
   color: var(--stop);
   font-size: var(--size-label);
+}
+
+/*
+ * The one call that stops, in its file: a mark for each line above it, then the line itself, lit. The picture takes
+ * the room that the screen has left, so the lower half is not empty.
+ */
+[data-place='find:found'] .answer:has(.lines) {
+  flex: 1;
+  min-height: 0;
+}
+
+.lines {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: var(--target-main);
+  max-height: var(--lines-height);
+  padding: 0;
+}
+
+.lines-above {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--space-2) var(--gap) 0;
+}
+
+/* A file that is longer than the picture fades out at the top. */
+.lines[data-cut='true'] .lines-above {
+  mask-image: linear-gradient(transparent, var(--page) 40%);
+}
+
+.lines-above i {
+  flex: 0 1 var(--line-step);
+  min-height: var(--edge-mark);
+  background: linear-gradient(var(--line-quiet) 0 0) left center / 100% var(--edge-strong) no-repeat;
+}
+
+.lines-lit {
+  padding: var(--space-2) var(--gap);
+  border-inline-start: var(--space-1) solid var(--go);
+  background: var(--field);
+}
+
+.lines-lit bdi {
+  font-weight: var(--weight-strong);
 }
 
 /* Calls found by the scan. */
@@ -479,6 +594,45 @@ label.call {
 
 .calls .call + .call {
   border-top: var(--edge) solid var(--line-quiet);
+}
+
+/* Calls that stop and have no repair: where, which address, Atlassian's new address under it, and the day. */
+.named .call {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: baseline;
+  padding-block: var(--space-2);
+}
+
+.named .call > bdi:first-child {
+  font-weight: var(--weight-strong);
+}
+
+.addresses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The new address has an arrow before it, drawn the way the main button draws its own. */
+.call .to {
+  color: var(--ink);
+}
+
+.to::before {
+  content: '';
+  display: inline-block;
+  width: var(--size-body);
+  height: var(--space-3);
+  margin-inline-end: var(--space-2);
+  background: currentColor;
+  clip-path: polygon(0 43%, 78% 43%, 50% 10%, 60% 0, 100% 50%, 60% 100%, 50% 90%, 78% 57%, 0 57%);
+}
+
+@container (max-width: 40rem) {
+  .named .call {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .call:has(:checked) {
@@ -518,6 +672,63 @@ label.call {
   background: var(--field);
 }
 
+/*
+ * Before the check: the board we will ask, drawn with a square for each item and none lit. It takes the room the
+ * screen has left, and its frame is quiet, because nothing on it is an answer yet.
+ */
+[data-place='pick:ready'] .answer {
+  flex: 1;
+  min-height: 0;
+}
+
+.plot.plot-ahead {
+  --rail: var(--line-quiet);
+  flex: 1 1 0;
+  height: auto;
+  min-height: var(--plot-ahead);
+  margin-bottom: 0;
+}
+
+/* While Jira catches up: what the list held before and what each way to count says now, side by side. */
+.ways {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--plot-gap);
+}
+
+@container page (max-width: 48rem) {
+  .ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.way {
+  --rail: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* A way that has not answered yet is drawn the way a frame of the proof waits. */
+.way[data-known='false'] {
+  --rail: var(--ink-quiet);
+  border-style: dashed;
+  color: var(--ink-quiet);
+}
+
+.way dt {
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
+}
+
+.way dd {
+  font-family: var(--font-display);
+  font-size: var(--size-question);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+}
+
 /* The proof: the answers side by side. On this screen red means wrong and nothing else, so its own parts are light. */
 [data-place='prove'] {
   gap: var(--space-3);
@@ -532,8 +743,29 @@ label.call {
   fill: var(--ink);
 }
 
-[data-place='prove'] .status bdi:first-child {
+[data-place='prove'] .status {
+  justify-content: flex-start;
+}
+
+[data-place='prove'] .status > :first-child {
   color: var(--ink);
+}
+
+/* The time of the check stands at the far end of the line. */
+[data-place='prove'] .status > :nth-child(n + 4):last-child {
+  margin-inline-start: auto;
+}
+
+/* Shown only in a narrow window, or only in a wide one. */
+.if-narrow {
+  display: none;
+}
+
+/* What a check that runs will use, beside the way out of it. */
+.cost {
+  color: var(--ink-quiet);
+  font-family: var(--font-data);
+  font-size: var(--size-label);
 }
 
 [data-place='prove'] .ask {
@@ -565,7 +797,7 @@ label.call {
   flex: 1;
 }
 
-.status bdi:nth-child(2) {
+.status > :nth-child(2) {
   color: var(--ink-quiet);
 }
 
@@ -610,6 +842,17 @@ label.call {
 /* Only an answer that is wrong is red: its frame, its corners, its squares, its number and its name. */
 .answer-box[data-wrong='true'] .plot {
   --rail: var(--go);
+}
+
+/*
+ * A wrong answer whose number is right all the same, because a row is gone and the total did not move. Its number
+ * and its squares stay light, so a person sees that the totals match. Its frame, its name and the place of the row are red.
+ */
+.answer-box[data-same='true'] .plot {
+  --square-mark: var(--go);
+}
+
+.answer-box[data-wrong='true']:not([data-same='true']) .plot {
   --square-dim: var(--square-dim-wrong);
   --square-hollow: var(--square-hollow-wrong);
   background: var(--field);
@@ -635,12 +878,27 @@ label.call {
   border-style: dashed;
 }
 
-.answer-box[data-wrong='true'] :is(.num, .word) {
+.answer-box[data-wrong='true']:not([data-same='true']) :is(.num, .word) {
   color: var(--go);
 }
 
 .answer-box[data-wrong='true'] :is(.sub, figcaption) {
   color: var(--stop);
+}
+
+/*
+ * What Jira itself sent with the old answer. The line has no height of its own: it stands in the room of the line
+ * that joins the answers, beside that line's first pin, so no frame moves when it comes.
+ */
+.sent {
+  position: relative;
+  top: var(--space-2);
+  height: 0;
+  padding-inline-start: var(--space-4);
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  line-height: 1;
+  white-space: nowrap;
 }
 
 /* The number, or the word that stands where a number would. Its room is always the same, so nothing moves when it comes. */
@@ -761,14 +1019,13 @@ label.call {
     gap: var(--space-2);
   }
 
-  [data-place='prove'] .status {
-    display: grid;
-    grid-template-columns: 1fr auto;
+  .if-wide,
+  .sent {
+    display: none;
   }
 
-  [data-place='prove'] .status bdi:nth-child(2) {
-    grid-row: 2;
-    grid-column: 1 / -1;
+  .if-narrow {
+    display: inline;
   }
 
   [data-place='prove'] .mast {
@@ -883,6 +1140,18 @@ label.call {
   line-height: var(--line-said);
 }
 
+/* A result that was signed on an earlier day: a quiet record under the sentence, with its day. */
+.earlier {
+  color: var(--ink-quiet);
+  font-size: var(--size-lead);
+}
+
+@container page (width > 48rem) {
+  .verdict:has(> .mark-dashed) > .earlier {
+    grid-column: 2;
+  }
+}
+
 /* A verdict that needs a sentence under it gives the sentence its room. */
 .verdict > .mark-solid:has(+ .say) {
   font-size: var(--size-dispute);
@@ -916,17 +1185,48 @@ label.call {
   font-size: var(--size-scope);
 }
 
+/* The first difference: which item, then both values, big enough to read in a film at half size. */
 .difference {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  padding-block: var(--space-3);
+}
+
+.where {
+  font-size: var(--size-lead);
+  font-weight: var(--weight-strong);
+}
+
+/* The one line about the row that is gone is the whole picture, so it is set as large as a value. */
+.difference[data-lost='true'] .where {
+  font-size: var(--size-said);
+  line-height: var(--line-said);
+  text-wrap: balance;
+}
+
+/* The name of the lost row is a work item's key. It stays in one piece. */
+.difference[data-lost='true'] bdi {
+  white-space: nowrap;
+}
+
+.difference dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
   gap: var(--space-1) var(--space-4);
-  max-width: var(--measure);
   font-family: var(--font-data);
-  font-size: var(--size-label);
 }
 
 .difference dt {
   color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.difference dd {
+  font-size: var(--size-said);
+  line-height: var(--line-said);
 }
 
 @container page (width > 48rem) {
@@ -990,11 +1290,22 @@ label.call {
   }
 }
 
-/* The change: today's lines beside the repaired lines. */
+/*
+ * The change: what our engine wrote, to be seen in two seconds. Old beside new, with only the changed letters lit.
+ * The code is the picture here, so the question is small, as on the proof.
+ */
+[data-place='change'] .ask {
+  font-size: var(--size-question);
+}
+
+[data-place='change'] .answer {
+  gap: var(--space-3);
+}
+
 .change {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .change figcaption {
@@ -1006,17 +1317,62 @@ label.call {
 .sides {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap);
+  gap: var(--plot-gap);
+}
+
+/* Lines that were only added or only taken away have no twin, so they take the whole width. */
+.change:is([data-shape='added'], [data-shape='removed']) .sides {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* One line became many: the side with more lines gets more room. */
+.change[data-shape='uneven'][data-more='new'] .sides {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+}
+
+.change[data-shape='uneven'][data-more='old'] .sides {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+}
+
+.side {
+  padding: var(--space-2) var(--space-4) var(--space-3);
 }
 
 .side-name {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
   color: var(--ink-quiet);
   font-size: var(--size-label);
 }
 
-.side:last-child {
+.side-new {
   --rail: var(--ink);
+}
+
+/* Code breaks between its parts and never inside a word, unless one part alone is longer than the line. */
+.code {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.line {
+  display: block;
+  padding-inline-start: var(--hang);
+  text-indent: calc(var(--hang) * -1);
+}
+
+.side-old .line {
+  color: var(--ink-quiet);
+}
+
+/* Only what changed is lit: red for what goes, light for what our engine wrote. */
+.code mark {
+  background: var(--line-quiet);
+  color: var(--ink);
+}
+
+.side-new mark {
+  background: var(--ink);
+  color: var(--page);
 }
 
 /* The receipt: the square first, the words beside it. */
@@ -1047,6 +1403,172 @@ label.call {
 
 .square-ink {
   fill: var(--tile-ink);
+}
+
+/* The ways to break our own sample on purpose: quiet choices, side by side. */
+.plants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/*
+ * The work item before it is made: the exact text, in its own order. The first line names the space. A warning about
+ * the count stands above it with a mark of its own.
+ */
+.preview {
+  --rail: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  padding-block: var(--space-3);
+}
+
+.draft {
+  white-space: pre-line;
+}
+
+.warn {
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--edge-mark) solid var(--go);
+  color: var(--stop);
+}
+
+/* A proposal from an agent: a dashed line and its own first line, so it is never taken for an approved item. */
+.preview[data-by='agent'] {
+  --rail: var(--ink-quiet);
+  border-style: dashed;
+}
+
+.by {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
+}
+
+.waits {
+  max-width: none;
+}
+
+.waits .call .act {
+  margin-inline-start: auto;
+}
+
+/* What Jira confirmed about the new item. Only "Saved as approved." gets the plain line. */
+.outcome {
+  --rail: var(--ink);
+  max-width: var(--measure);
+}
+
+.outcome[data-tone='look'] {
+  --rail: var(--go);
+  border-style: dashed;
+}
+
+/* What changed at Atlassian: one row for each change, and under it the pages we read with the day of each read. */
+.changes,
+.sources {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-label);
+  text-align: start;
+}
+
+.changes {
+  --rail: var(--ink);
+  display: table;
+  padding: 0;
+}
+
+:is(.changes, .sources) :is(th, td) {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  vertical-align: top;
+}
+
+:is(.changes, .sources) thead th {
+  color: var(--ink-quiet);
+  font-weight: var(--weight-text);
+}
+
+:is(.changes, .sources) tbody tr {
+  border-top: var(--edge) solid var(--line-faint);
+}
+
+.changes tbody th {
+  min-width: var(--answer-min);
+  font-weight: var(--weight-strong);
+}
+
+.changes tbody th p bdi {
+  overflow-wrap: break-word;
+}
+
+/* The day we saw a change and its button are short. They stay on one line, and the words beside them wrap. */
+.changes :is(th, td):nth-last-child(-n + 2),
+.changes .act {
+  white-space: nowrap;
+}
+
+.changes :is(th, td):nth-last-child(-n + 2) {
+  overflow-wrap: normal;
+}
+
+/* Words in a cell break between words. Only an address, which has no spaces, may break anywhere. */
+.changes td,
+.changes td bdi {
+  overflow-wrap: break-word;
+}
+
+.changes td .link bdi {
+  overflow-wrap: anywhere;
+}
+
+.changes tbody th p,
+.changes td p {
+  color: var(--ink-quiet);
+  font-weight: var(--weight-text);
+}
+
+/* A change that a person has marked: quieter, with a full square where the button was. */
+.changes [data-status='seen'] {
+  color: var(--ink-quiet);
+}
+
+.seen {
+  display: block;
+  width: var(--pin);
+  height: var(--pin);
+  margin: var(--space-3);
+  background: var(--ink-quiet);
+}
+
+.sources {
+  max-width: var(--measure);
+}
+
+/* A page that was not read for two days is drawn the way a thing that waits is drawn. */
+.sources [data-stale='true'] {
+  border-top-style: dashed;
+  color: var(--stop);
+}
+
+@container page (max-width: 48rem) {
+  .changes thead {
+    display: none;
+  }
+
+  .changes :is(tr, th, td) {
+    display: block;
+  }
+
+  .changes td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ink-quiet);
+  }
 }
 
 /* Details: true, and not needed to act. */
@@ -1091,6 +1613,7 @@ label.call {
 
   .choice,
   .sides,
+  .change[data-shape] .sides,
   .receipt {
     grid-template-columns: minmax(0, 1fr);
   }

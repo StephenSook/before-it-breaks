@@ -5,6 +5,32 @@ import { entryNamed, entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { DETAILS, FIND, STOP, clock, counted, day, notSent } from '../words.ts';
 
+/** No more lines than this are drawn above the call. A longer file fades out at the top. */
+const LINES_MOST = 48;
+
+/**
+ * The file as its lines, down to the one line that stops. Every mark is a line that is there: a call on line 21 has
+ * twenty lines above it. Nothing is drawn below, because the page does not hold the rest of the file.
+ */
+function Lines({ file, line, code }: { file: string; line: number; code: string }) {
+  const above = Math.max(0, Math.min(line - 1, LINES_MOST));
+  return (
+    <div className="frame lines" data-cut={line - 1 > LINES_MOST}>
+      <div className="lines-above" aria-hidden="true">
+        {Array.from({ length: above }, (_, i) => (
+          <i key={i} />
+        ))}
+      </div>
+      <p className="call lines-lit">
+        <Yours>
+          {file}:{line}
+        </Yours>
+        <code>{code}</code>
+      </p>
+    </div>
+  );
+}
+
 /** What the scan found: how many calls stop and where, with every file accounted for. */
 export function Find({ state, flow, site }: StepProps) {
   const [ticked, setTicked] = useState<string[]>([]);
@@ -105,16 +131,7 @@ export function Find({ state, flow, site }: StepProps) {
         </dl>
       }
     >
-      {report.calls.length === 1 && chosen ? (
-        <p className="frame call">
-          <Yours>
-            {chosen.file}:{chosen.line}
-          </Yours>
-          <code>
-            {chosen.call.method} {chosen.call.path}
-          </code>
-        </p>
-      ) : null}
+      {report.calls.length === 1 && chosen ? <Lines file={chosen.file} line={chosen.line} code={`${chosen.call.method} ${chosen.call.path}`} /> : null}
       {report.calls.length > 1 ? (
         <fieldset className="frame calls">
           <legend className="sr">{FIND.pick}</legend>
@@ -134,18 +151,29 @@ export function Find({ state, flow, site }: StepProps) {
       ) : null}
       {named.length > 0 ? (
         <>
-          <ul className="frame calls">
-            {named.map((call) => (
-              <li key={call.id} className="call">
-                <Yours>
-                  {call.file}:{call.line}
-                </Yours>
-                <code>
-                  {call.method} {call.path}
-                </code>
-                <Yours>{day(entryNamed(site.entries, call.entryId)?.planFor ?? '')}</Yours>
-              </li>
-            ))}
+          <ul className="frame calls named">
+            {named.map((call) => {
+              const known = entryNamed(site.entries, call.entryId);
+              return (
+                <li key={call.id} className="call">
+                  <Yours>
+                    {call.file}:{call.line}
+                  </Yours>
+                  <span className="addresses">
+                    <code>
+                      {call.method} {call.path}
+                    </code>
+                    {/* Atlassian's own new address, when it has given one. We have no repair that moves the code to it. */}
+                    {known?.replacement ? (
+                      <code className="to" aria-label={`${DETAILS.newAddress}: ${known.replacement.method} ${known.replacement.path}`}>
+                        {known.replacement.method} {known.replacement.path}
+                      </code>
+                    ) : null}
+                  </span>
+                  <Yours>{day(known?.planFor ?? '')}</Yours>
+                </li>
+              );
+            })}
           </ul>
           <p>{FIND.noRepair[named.length === 1 ? 0 : 1]}</p>
         </>

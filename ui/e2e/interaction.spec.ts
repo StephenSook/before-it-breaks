@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { open, toVerdict } from './helpers.ts';
+import { open, toChange, toFind, toVerdict } from './helpers.ts';
 
 test('moving across the main action never flashes its fill', async ({ page }) => {
   await open(page, 'film');
@@ -29,4 +29,20 @@ test('a short zoomed frame can scroll to every answer without the buttons coveri
       })).toBe(true);
     }
   }
+});
+
+test('a long screen has one thin dark scroll bar of its own, and the screens of the film path have none', async ({ page }) => {
+  await toFind(page, 'many-calls');
+  const bar = await page.locator('#root').evaluate((root: HTMLElement) => ({ width: getComputedStyle(root).scrollbarWidth, colour: getComputedStyle(root).scrollbarColor, scrolls: root.scrollHeight > root.clientHeight, taken: root.offsetWidth - root.clientWidth }));
+  expect(bar.scrolls).toBe(true);
+  expect(bar.width).toBe('thin');
+  expect(bar.colour).toBe('rgb(90, 20, 16) rgb(0, 0, 0)');
+  expect(bar.taken).toBeLessThan(12);
+  // Nothing inside the page scrolls on its own, so there is never a second bar.
+  await toChange(page);
+  for (const size of [{ width: 1120, height: 714 }, { width: 960, height: 749 }, { width: 1120, height: 844 }]) {
+    await page.setViewportSize(size);
+    expect(await page.locator('#root').evaluate((root) => root.scrollHeight - root.clientHeight), `${size.width}x${size.height}`).toBe(0);
+  }
+  expect(await page.locator('main *').evaluateAll((parts) => parts.filter((part) => /auto|scroll/.test(getComputedStyle(part).overflowY)).length)).toBe(0);
 });

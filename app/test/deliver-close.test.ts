@@ -141,3 +141,30 @@ it('requires both the original target and arguments even after the item was open
   expect(await checkShipped(env, input)).toHaveProperty('closeId');
   expect(posts).toHaveLength(1);
 });
+
+it('finds the newest check by itself, and only a live one of mine for this exact repair', { timeout: 90_000 }, async () => {
+  const { env, tools, input, as, owner } = await desk();
+  const first = await prove(tools, { files: sample, args: ['1'] });
+  const scanId = (await tools.store.openProof(owner, first.proofId))!.scanId;
+  await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url });
+  const { proposalId } = await proposeWork(env, { ...input, scanId, proofId: first.proofId });
+  await approveWork(env, { proposalId });
+  const repair = rust.repair(sample, input.callId, 'cheap');
+  if (repair.kind !== 'patched') throw new Error('No repair');
+  env.repo = async () => ({ commit, label: 'test', files: repair.files, skipped: [], found: repair.files.length });
+  const { openId } = await openWork(env, press);
+  const none = 'Run a new check on the page first.';
+  // The check that the item was made with does not count.
+  await expect(checkShipped(env, { openId, commit })).rejects.toThrow(none);
+  // Another input, another person, a played answer and a repair broken on purpose: none of them is the one.
+  expect((await prove(tools, { files: sample, args: ['2'] })).verdict.result).toBe('SAME');
+  expect((await prove(tools, { files: sample, args: ['1'], person: BEN })).verdict.result).toBe('SAME');
+  await prove(tools, { files: sample, args: ['1'], play410: true });
+  expect((await prove(tools, { files: sample, args: ['1'], planted: 'lost-row' })).verdict.result).not.toBe('SAME');
+  await expect(checkShipped(env, { openId, commit })).rejects.toThrow(none);
+  expect((await prove(tools, { files: sample, args: ['1'] })).verdict.result).toBe('SAME');
+  await expect(checkShipped(as(BEN), { openId, commit })).rejects.toThrow();
+  const { closeId, preview } = await checkShipped(env, { openId, commit });
+  expect(preview).toBe('Close ' + key + ' for commit ' + commit + '?');
+  expect(await closeWork(env, { closeId })).toEqual({ key, say: 'Saved as approved.' });
+});

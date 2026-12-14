@@ -12,6 +12,29 @@
   font-display: swap;
 }
 
+/*
+ * Stand-ins for the moment when our own typefaces are late. Each is a font of the system, set to the width of ours,
+ * so the lines break in the same places and nothing jumps when ours arrive. The widths were measured in the browser:
+ * Geist Mono 0.6 em, Cascadia Mono 0.586 em, Consolas 0.55 em, and the headline in Archivo against Impact.
+ */
+@font-face {
+  font-family: 'Mono stand-in one';
+  src: local('Cascadia Mono');
+  size-adjust: 102.4%;
+}
+
+@font-face {
+  font-family: 'Mono stand-in two';
+  src: local('Consolas');
+  size-adjust: 109.1%;
+}
+
+@font-face {
+  font-family: 'Display stand-in';
+  src: local('Impact');
+  size-adjust: 92.7%;
+}
+
 :root {
   color-scheme: dark;
   --page: #000000;
@@ -28,9 +51,9 @@
   --tile-ink: #000000;
 
   /* Keep personal data out of the display face. Let the OS choose other scripts. */
-  --font-data: 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, system-ui, 'Segoe UI Emoji', monospace;
+  --font-data: 'Geist Mono', 'Mono stand-in one', 'Mono stand-in two', 'Courier New', ui-monospace, 'Cascadia Mono', Consolas, system-ui, 'Segoe UI Emoji', monospace;
   --font-text: var(--font-data);
-  --font-display: Archivo, Impact, sans-serif;
+  --font-display: Archivo, 'Display stand-in', Impact, sans-serif;
   --size-label: clamp(0.875rem, 1.35cqw, 1rem);
   --size-body: 1rem;
   --size-action: 1.125rem;
@@ -39,7 +62,14 @@
   --size-ask: clamp(2.5rem, min(8.5cqw, 13vh), 8rem);
   --size-open: clamp(3.25rem, min(8.85cqw, 14.7vh), 8.5rem);
   --size-open-narrow: clamp(2rem, 15cqw, 5rem);
-  --word-gap: 0.045em;
+  --word-gap: 0.16em;
+  /* A long line of code that wraps hangs in under its own start. */
+  --hang: 2ch;
+  /* The file drawn as its lines: how far apart they stand at most, and how tall the picture may be. */
+  --line-step: 0.875rem;
+  --lines-height: 22rem;
+  /* The board before it is asked: its picture is never lower than this. */
+  --plot-ahead: 4rem;
   --halo: 0 0 0.07em color-mix(in srgb, var(--go) 40%, transparent);
   --figure-open: min(32cqw, 52vh);
   --mat: 6px;
