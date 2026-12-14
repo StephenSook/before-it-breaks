@@ -84,7 +84,12 @@ pub(super) fn rewrite(
     let search = f.call.family == Family::Search;
     let cheap = level == Level::Cheap;
     let only_count = f.params.max_results.value == Some(0.into());
-    if query.contains('#') || (post && !query.is_empty()) {
+    // Only the path moves into a template. Quoted query text must stay quoted.
+    let delimiter = literal.chars().next()?;
+    if query.contains('#')
+        || (post && !query.is_empty())
+        || (delimiter != '`' && (path.contains("${") || path.contains(['`', '\\'])))
+    {
         return None;
     }
     let src = &p.file.text;
@@ -107,7 +112,7 @@ pub(super) fn rewrite(
     let raw = if post || query.is_empty() {
         "''".to_owned()
     } else if tag.is_empty() {
-        format!("`?{query}`")
+        format!("{delimiter}?{query}{delimiter}")
     } else {
         format!("{tag}`?{query}`.value")
     };

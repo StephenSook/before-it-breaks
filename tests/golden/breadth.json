@@ -427,6 +427,18 @@
     ]
   },
   {
+    "id": "quoted-query",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import { requestJira } from '@forge/bridge';\n\nexport async function read() {\n  const res = await requestJira('/rest/api/3/search?jql=summary%20~%20%22${term}%22&startAt=5');\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [],
+    "level": "fallback"
+  },
+  {
     "id": "break-first",
     "recipe": "A4",
     "files": [
