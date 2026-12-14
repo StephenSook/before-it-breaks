@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RunRecord } from '@bib/contracts';
 import { oldCallIn, sayOldCall, timeOf } from '../src/proof/retired.ts';
+import { bench, engineFor, prove, rust, sample, type Bench } from './help/app.ts';
+import { good, told } from './help/small.ts';
 
 // What we may say about a retiring call, and when. The answers decide. The date never does.
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const AT = '2027-01-30T15:04:05.000Z';
 const read = (which: RunRecord['which'], more: Partial<RunRecord> = {}) =>
@@ -55,5 +59,46 @@ describe('what the answers say about the old call', () => {
     expect(sayOldCall({ says: 'no-longer-answers', at: AT })).toBe('This old call no longer answers.');
     expect(sayOldCall({ says: 'answers' })).toBeNull();
     expect(timeOf('2027-01-29T19:30:00-05:00')).toBe('00:30 UTC on 30 January 2027');
+  });
+});
+
+/** Answers the old call, and nothing else, in another way. */
+function oldCall(tools: Bench, answer: () => Awaited<ReturnType<Bench['ask']>> | Promise<never>): void {
+  tools.jira.before = ({ path }) => (path.startsWith('/rest/agile/1.0/board/1/backlog') ? (answer() as Awaited<ReturnType<Bench['ask']>>) : undefined);
+}
+const json = (status: number, body: string) => () => ({ status, headers: {}, body });
+
+describe('a whole check when the old call gives nothing', () => {
+  it.each([
+    ['410', json(410, '{"errorMessages":["The requested API has been removed."],"errors":{}}'), 'old-call-gone'],
+    ['404 like a wrong address', json(404, '{"errorMessages":["No endpoint GET /rest/agile/1.0/board/1/backlog."]}'), 'read-failed'],
+    ['404 with a web page', json(404, '<!doctype html><title>Page not found</title>'), 'read-failed'],
+    ['401 with nothing in it', json(401, ''), 'read-failed'],
+    ['403', json(403, '{"errorMessages":["You cannot open this resource."]}'), 'read-failed'],
+  ] as const)('%s: NOT PROVEN, with the repaired answer and our own count beside it', async (_, answer, reason) => {
+    const tools = { ...bench(rust), limits: { wallMs: 6_000 } };
+    oldCall(tools, answer);
+    const done = await prove(tools, { files: sample, args: ['1'] });
+    expect(told(done)).toEqual(['NOT PROVEN', reason]);
+    expect(done.swap.result).toBe('NOT PROVEN');
+    expect([done.steps.old?.shown, done.steps.swap?.shown, done.steps.new?.shown, done.counted]).toEqual([null, null, 4641, 4641]);
+    // The test that must fail still runs, and shows one less.
+    expect(done.steps.new?.controls?.map(({ shown }) => shown)).toEqual([4641, 4640]);
+  });
+
+  it('it still answers after the date: the check is the same as before it', async () => {
+    const tools = bench(rust);
+    tools.later(Date.parse('2027-02-03T12:00:00Z') - Date.now());
+    const done = await prove(tools, { files: sample, args: ['1'] });
+    expect(told(done)).toEqual(['SAME', 'same']);
+    expect(done.steps.old?.run.startedAt).toMatch(/^2027-02-03/);
+  });
+
+  it('shows no number for an answer that never had one', async () => {
+    // The old call answers, and this code gives back no total. The count in the new answer must not stand there alone.
+    const made = good({ holdsTotal: true });
+    const bare = { ...made, files: made.files.map(({ path, text }) => ({ path, text: text.replace('total: page.total, ', '') })) };
+    const done = await prove(bench(engineFor(bare)), { files: bare.files, args: ['1'] });
+    expect([done.steps.old?.shown, done.steps.new?.shown]).toEqual([null, null]);
   });
 });

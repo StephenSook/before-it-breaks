@@ -220,6 +220,12 @@ function filesFor(proof: Proof, versions: Versions, which: Which): { files: Sour
 
 const seen = (run: RunRecord, at: readonly string[] | null): Kept => ({ run, shown: shownOf(run.answerText, at) });
 
+/**
+ * Where the total stands in an answer of the repaired code, when the old call gave none to look for. This is only for the
+ * person to see, beside our own count. No verdict reads it.
+ */
+const ownTotalAt = (run: RunRecord): string[] | null => (run.answerText === undefined ? null : totalAt(JSON.parse(run.answerText) as Tagged, run.jiraTotal ?? run.items));
+
 /** What the page gets. The answer itself stays here. */
 function forPage({ run, shown }: Kept): StepResult {
   const bare = { ...run };
@@ -243,6 +249,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   ]);
   const reads = runsOf(kept);
   const at = asked?.totalAt ?? null;
+  const noOldTotal = proof.pins.holdsTotal && kept.old !== undefined && kept.old.run.jiraTotal === undefined;
 
   // A finished read is never made twice. A reload gets what is there.
   const there = which === 'control' ? undefined : kept[which];
@@ -280,13 +287,14 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const result = (place: readonly string[] | null): Kept => ({ ...seen(read.run, place), ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}) });
   tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
 
+  let where = VERSION[which] === 'new' && noOldTotal ? ownTotalAt(read.run) : at;
+
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
   if (which === 'control') {
     await store.saveShows(proofId, shows + read.run.pointsEstimate);
-    return withControls(result(at));
+    return withControls(result(where));
   }
 
-  let where = at;
   if (which === 'old') {
     const first = firstAsked(read.tape);
     const answer = read.run.answerText === undefined ? undefined : (JSON.parse(read.run.answerText) as Tagged);
