@@ -1,5 +1,5 @@
 import { lookup } from '@bib/catalogue';
-import type { CallFacts, EntryPoint, ScanReport, SourceFile, TapeEntry } from '@bib/contracts';
+import type { CallFacts, EntryPoint, RecipeId, ScanReport, SourceFile, TapeEntry } from '@bib/contracts';
 
 // How much of the code behind this function nobody could read. One thing is enough to say NOT PROVEN.
 
@@ -40,10 +40,15 @@ export interface Unread {
   untilRun: number;
 }
 
-export function unreadFor(entry: EntryPoint, facts: Pick<CallFacts, 'unread'>, report: Pick<ScanReport, 'unreadable' | 'skipped'>, files: readonly SourceFile[]): Unread {
+/**
+ * Repair A11 gives the code an answer of the old shape, so it does not matter which parts of that answer the code reads.
+ * It is the only one that the engine offers when it can't follow them all. What the code makes of them is compared in
+ * full, like for every other repair.
+ */
+export function unreadFor(entry: EntryPoint, facts: Pick<CallFacts, 'unread'>, report: Pick<ScanReport, 'unreadable' | 'skipped'>, files: readonly SourceFile[], recipe?: RecipeId): Unread {
   const behind = filesBehind(entry, files, report.skipped.map(({ path }) => path));
   return {
-    always: facts.unread.length + report.skipped.filter(({ path }) => behind.has(path)).length,
+    always: (recipe === 'A11' ? 0 : facts.unread.length) + report.skipped.filter(({ path }) => behind.has(path)).length,
     untilRun: report.unreadable.filter(({ file }) => behind.has(file)).length,
   };
 }

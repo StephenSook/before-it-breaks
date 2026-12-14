@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import type { Catalogue, Entry, Level, Limits, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
+import type { Catalogue, Entry, Level, Limits, Pins, RecipeId, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
 import { askPatiently, pointsOf, type Booked } from '../jira/door.ts';
 import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
@@ -234,7 +234,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   const id = randomUUID();
   const now = clock();
   // Our own function has no part that we could not read. The maker's code is not in this check, and the result says so.
-  const unread = one ? { always: 0, untilRun: 0 } : unreadFor(entry, facts, report, files);
+  const unread = one ? { always: 0, untilRun: 0 } : unreadFor(entry, facts, report, files, 'recipe' in repair ? (repair.recipe as RecipeId) : undefined);
   const pins: Proof['pins'] = {
     attemptId: id,
     who: whoOf(salt, person),

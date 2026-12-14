@@ -136,7 +136,7 @@ it.each([...examples, ...added])('$id $level in the box', async ({ id, recipe, f
   const swapHash = hashParts(['address only', filesSha256(swapped)]);
   const pins = {
     attemptId: id, who: sha256('user'), seed: 3, now: 1_700_000_000_000, argsSha256: argsSha256(args),
-    scope: 'code' as const, unread: unreadFor(entry, facts, report, files).always,
+    scope: 'code' as const, unread: unreadFor(entry, facts, report, files, patch.recipe).always,
     sourceSha256: filesSha256(reference), oldExecutedSha256: filesSha256(old),
     swapExecutedSha256: filesSha256(swapped), newExecutedSha256: filesSha256(repaired),
     patchSha256: patch.patchSha256, holdsTotal: patch.holdsTotal || patch.usesApproximate, mustCatch: patch.mustCatch,

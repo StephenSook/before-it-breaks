@@ -18,6 +18,12 @@ describe('code that nobody could read', () => {
       .toEqual([{ always: 0, untilRun: 0 }, { always: 0, untilRun: 1 }, { always: 1, untilRun: 0 }, { always: 1, untilRun: 0 }]);
   });
 
+  it('a repair that keeps the old shape does not need to know what the code reads, and a skipped file still counts', () => {
+    const left = (recipe: 'A1' | 'A11', skipped: string) =>
+      unreadFor(entry, { unread: ['src/a.ts:3'] }, { unreadable: [], skipped: [{ path: skipped, why: '' }] }, files, recipe).always;
+    expect([left('A1', 'README.md'), left('A11', 'README.md'), left('A11', 'src/lib/e.ts')]).toEqual([1, 0, 1]);
+  });
+
   it('a run clears up only what it showed, and never another call that stops', () => {
     const went = (path: string, role: 'other' | 'old-call' = 'other', method: 'GET' | 'POST' = 'GET') => ({ role, method, path });
     const old = went('/rest/agile/1.0/board/1/backlog?startAt=0', 'old-call');
