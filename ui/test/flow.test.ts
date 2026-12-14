@@ -280,6 +280,39 @@ describe('states before the proof', () => {
     expect(flow.state).toMatchObject({ stage: 'prove', level: 'cheap', proof: { counted: 60, verdict: { result: 'SAME' } } });
   });
 
+  it('resumes a lost space lookup and a lost board lookup after setup', async () => {
+    let choices = 0;
+    let boards = 0;
+    const { flow } = start('one-page', inner => ({
+      ...inner,
+      practiceSpaces: async () => {
+        if (++choices === 1) throw new Error('Function stopped');
+        return { spaces: [{ projectId: '10000', name: 'Demo', board: 'Demo board', items: 0 }] };
+      },
+      bestInput: input => {
+        if (++boards === 2) throw new Error('Function stopped');
+        return inner.bestInput(input);
+      },
+    }));
+    await flow.sample();
+    expect(choices).toBe(2);
+    await flow.addPractice();
+    expect(boards).toBe(3);
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
+  it('offers the public sample if permission changes before the press', async () => {
+    const stop = 'You may not add work items to this space. Pick another one.';
+    const { flow } = start('one-page', inner => ({
+      ...inner,
+      makePractice: async () => ({ batchId: '', made: 0, ready: false, stop }),
+    }));
+    await flow.sample();
+    expect(flow.state.spaces?.list).toHaveLength(1);
+    await flow.addPractice();
+    expect(flow.state).toMatchObject({ practice: null, spaces: { list: [], why: stop }, stop: { kind: 'no-input', none: 'one-page' } });
+  });
+
   it.each(['hang', 'throw', 'allow'] as const)('retries a dead practice step once, without retrying access (%s)', async kind => {
     let tries = 0;
     const run = start({ shows: 'Interrupted', input: { none: 'one-page' }, fault: { on: 'makePractice', kind } }, inner => ({

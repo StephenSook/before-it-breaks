@@ -337,15 +337,16 @@ export class Flow {
   }
 
   /** One backend call. Marks the wait, notices a slow one, and turns a failure into a stop with one next step. */
-  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, since = this.timers.now()): Promise<T | undefined> {
+  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; lookup?: boolean } = {}): Promise<T | undefined> {
     const round = this.round;
-    const practice = what === 'practice';
+    const practice = what === 'practice' || options.lookup;
+    const since = options.since ?? this.timers.now();
     const remaining = practice ? Math.max(0, since + 8_000 - this.timers.now()) : SLOW_MS;
     this.set({ busy: { what, slow: remaining === 0 }, stop: null });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what, slow: true } }), remaining);
     let answer = await ask(start, this.timers, practice ? 19_000 : undefined);
     if (practice && round === this.round && !answer.ok && answer.why !== 'allow') {
-      // These steps resume from saved ids. Retrying a proof start would use a second check.
+      // A lookup only reads. Writes resume from saved ids. Retrying a proof start would use a second check.
       answer = await ask(start, this.timers, 19_000);
       if (!answer.ok && answer.why !== 'allow') {
         this.timers.clear(slow);
@@ -466,7 +467,7 @@ export class Flow {
   private findBoard = async (): Promise<void> => {
     const { scan, callId } = this.state;
     if (!scan || callId === null) return;
-    const input = await this.call('board', () => this.calls.bestInput({ scanId: scan.scanId, callId }), this.findBoard);
+    const input = await this.call('board', () => this.calls.bestInput({ scanId: scan.scanId, callId }), this.findBoard, { lookup: !!this.state.practice?.ready });
     if (!input) return;
     if ('none' in input) {
       this.again = null;
@@ -754,7 +755,7 @@ export class Flow {
    * of items there and that Jira may send notices, and only then presses.
    */
   findSpaces = async (stop = this.state.stop): Promise<void> => {
-    const found = await this.call('board', () => this.calls.practiceSpaces?.({}) ?? Promise.resolve({ spaces: [] as Space[] }), () => this.findSpaces(stop));
+    const found = await this.call('board', () => this.calls.practiceSpaces?.({}) ?? Promise.resolve({ spaces: [] as Space[] }), () => this.findSpaces(stop), { lookup: true });
     if (!found) return;
     const { spaces, why = null, mine } = found as More['practiceSpaces'];
     this.set({ spaces: { list: spaces, why }, stop, ...(mine && !this.state.practice ? { practice: mine } : {}) });
@@ -768,13 +769,14 @@ export class Flow {
     let since = this.timers.now();
     let limited = false;
     const again = (): Promise<void> => this.addPractice(projectId);
+    const offer = this.state.stop;
     this.set({ stage: 'pick', stop: null, proof: null, auto: false });
     // Items that were taken away belong to a setup that is over.
     if (this.state.practice?.removed) this.set({ practice: null });
     for (;;) {
       const batchId = this.state.practice?.batchId;
       const start = this.timers.now();
-      const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, since);
+      const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since });
       if (!made) return;
       const { stop, pending, retryMs } = made as More['makePractice'];
       const progress = made.made > (this.state.practice?.made ?? 0);
@@ -783,6 +785,11 @@ export class Flow {
       this.set({ practice: made.batchId === '' ? null : { ...made, projectId } });
       const rateLimit = !pending && !!retryMs;
       if (stop !== undefined && !pending && (!rateLimit || limited || retryMs! > 60_000)) {
+        if (!made.batchId && (offer?.kind === 'no-input' || offer?.kind === 'too-many-points') && /may not (add|delete)|no board/.test(stop)) {
+          const list = this.state.spaces?.list.filter(space => space.projectId !== projectId) ?? [];
+          this.set({ spaces: { list, why: stop }, stop: offer });
+          return this.say(stop);
+        }
         this.again = again;
         this.set({ stop: { kind: 'failed', say: stop } });
         return this.say(stop);
