@@ -19,17 +19,12 @@ use oxc::{
 
 pub(super) use a11::can_wrap;
 
-pub(super) struct Recipe {
-    pub id: RecipeId,
-    pub old_shape: bool,
-}
-
 pub(super) fn build(
     files: &[SourceFile],
     f: &CallFacts,
     level: Level,
     entry: &Entry,
-) -> Option<(Vec<SourceFile>, Recipe)> {
+) -> Option<(Vec<SourceFile>, RecipeId)> {
     if files.iter().filter(|x| x.path == f.file).count() != 1 {
         return None;
     }
@@ -39,34 +34,16 @@ pub(super) fn build(
         if f.unread.is_empty()
             && let Some((text, id)) = plan(p, f, level, entry)
         {
-            return Some((
-                text,
-                Recipe {
-                    id,
-                    old_shape: false,
-                },
-            ));
+            return Some((text, id));
         }
         if !can_wrap(f) || f.caller == bib_core::types::CallFactsCaller::Wrapper {
             return None;
         }
         let text = a11::rewrite(p, f, level, entry)?;
-        // A11 is a page fill with a response adapter. The shared contract
-        // has only A10 for page fills. Keep proof requirements separate.
-        Some((
-            text,
-            Recipe {
-                id: if f.params.max_results.value == Some(0.into()) {
-                    RecipeId::A5
-                } else {
-                    RecipeId::A10
-                },
-                old_shape: true,
-            },
-        ))
+        Some((text, RecipeId::A11))
     })??;
     file.text = text;
-    if (recipe.old_shape || matches!(recipe.id, RecipeId::A2 | RecipeId::A5))
+    if matches!(recipe, RecipeId::A2 | RecipeId::A5 | RecipeId::A11)
         && level == Level::Cheap
         && matches!(f.call.which, Endpoint::V6 | Endpoint::V8 | Endpoint::Search)
         && !f.scopes.iter().any(|s| s == "read:jira-work")

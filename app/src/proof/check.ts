@@ -621,7 +621,7 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
   // The sentence about changes to Jira names each address. The person sees them now, and what we keep has them without text.
   const lasting = judgeThese(Object.fromEntries(Object.entries(runsOf(kept)).map(([name, run]) => [name, withoutPaths(run, salt)])));
-  await store.saveEnd(proofId, { ...result, verdict: tell(lasting.verdict, about), swap: tell(lasting.swap, { oldCall, origin }) });
+  await store.saveEnd(proofId, { ...result, verdict: tell(lasting.verdict, about), swap: tell(lasting.swap, { oldCall, origin }), held });
   // A work item can be closed with this check, so the person never has to carry its id.
   if (origin === 'live' && planted === undefined && word === 'SAME' && found.verdict.scope === 'code') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;

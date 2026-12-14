@@ -368,6 +368,13 @@ pub enum OtherUse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportedCallReason {
+    pub message: String,
+    #[serde(rename = "planFor", deserialize_with = "Deserialize::deserialize")]
+    pub plan_for: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportedCall {
     pub id: String,
     pub file: String,
@@ -376,6 +383,8 @@ pub struct ReportedCall {
     pub path: String,
     #[serde(rename = "entryId")]
     pub entry_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<ReportedCallReason>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -455,6 +464,8 @@ pub enum RecipeId {
     A9,
     #[serde(rename = "A10")]
     A10,
+    #[serde(rename = "A11")]
+    A11,
     #[serde(rename = "W1")]
     W1,
 }
