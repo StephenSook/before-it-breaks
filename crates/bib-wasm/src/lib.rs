@@ -140,6 +140,7 @@ macro_rules! operation {
     };
 }
 operation!(scan, "scan");
+operation!(offer, "offer");
 operation!(repair, "repair");
 operation!(swap_only, "swapOnly");
 operation!(to_js, "toJs");

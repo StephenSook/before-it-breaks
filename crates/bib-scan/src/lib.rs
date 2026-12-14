@@ -103,6 +103,19 @@ pub fn repair(
     edit::finish(files, new, catalogue, &report, f, level, recipe)
 }
 
+/// Only offer patches that pass the second scan. Keep the cheaper one
+/// first on a tie, but prefer a patch that needs no new permission.
+pub fn offer(files: &[SourceFile], call_id: &str, catalogue: &Catalogue) -> Vec<Level> {
+    let mut choices = vec![];
+    for level in [Level::Cheap, Level::Fallback] {
+        if let RepairOutcome::Patched(patch) = repair(files, call_id, level, catalogue) {
+            choices.push((edit::changes_manifest(files, &patch.files), level));
+        }
+    }
+    choices.sort_by_key(|&(changed, _)| changed);
+    choices.into_iter().map(|(_, level)| level).collect()
+}
+
 /// The address-only comparison uses the packaged catalogue. The id includes
 /// the literal call's hash, so a stale position cannot select a different call.
 pub fn swap_only(files: &[SourceFile], call_id: &str) -> Vec<SourceFile> {

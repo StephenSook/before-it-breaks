@@ -19,10 +19,17 @@ pub fn run_json(operation: &str, input: &str) -> Result<String, &'static str> {
     let cat = || r.catalogue.as_ref().ok_or("Missing catalogue.");
     match operation {
         "scan" => serde_json::to_string(&scan(files, cat()?)),
+        "offer" => serde_json::to_string(&offer(files, id()?, cat()?)),
         "repair" => serde_json::to_string(&repair(
             files,
             id()?,
-            r.level.ok_or("Missing level.")?,
+            match r.level {
+                Some(level) => level,
+                None => offer(files, id()?, cat()?)
+                    .first()
+                    .copied()
+                    .unwrap_or(Level::Cheap),
+            },
             cat()?,
         )),
         "swapOnly" => serde_json::to_string(&swap_only(files, id()?)),

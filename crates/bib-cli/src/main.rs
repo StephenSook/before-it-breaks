@@ -6,7 +6,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "Use bib scan <folder>, bib repair <folder> <call> [cheap|fallback], bib swapOnly <folder> <call>, or bib toJs <folder>. Use - for a JSON request on stdin.";
+const USAGE: &str = "Use bib scan <folder>, bib offer <folder> <call>, bib repair <folder> <call> [cheap|fallback], bib swapOnly <folder> <call>, or bib toJs <folder>. Use - for a JSON request on stdin.";
 
 fn folder(root: &Path) -> Result<Vec<bib_scan::SourceFile>, String> {
     let mut files = vec![];
@@ -84,7 +84,7 @@ fn run(args: &[String]) -> Result<String, String> {
         let catalogue: serde_json::Value =
             serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
                 .map_err(|e| e.to_string())?;
-        serde_json::json!({"files":files,"catalogue":catalogue,"callId":rest.first(),"level":rest.get(1).map_or("cheap",String::as_str)}).to_string()
+        serde_json::json!({"files":files,"catalogue":catalogue,"callId":rest.first(),"level":rest.get(1)}).to_string()
     };
     bib_scan::run_json(op, &request).map_err(String::from)
 }

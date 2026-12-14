@@ -34,6 +34,13 @@ fn golden(id: &str, level: Level, recipe: &str) {
     let (files, row) = fixture(id);
     let report = scan(&files, &cat);
     let call = &report.calls[0].id;
+    let request = serde_json::json!({"files": files,"callId":call,"catalogue": cat});
+    let levels = bib_scan::run_json("offer", &request.to_string()).expect("offered levels");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&levels).expect("level list"),
+        row["offer"],
+        "{id}"
+    );
     let result = repair(&files, call, level, &cat);
     let out = serde_json::to_value(&result).expect("repair JSON");
     let key = if level == Level::Cheap {
@@ -61,7 +68,7 @@ fn golden(id: &str, level: Level, recipe: &str) {
 #[test]
 fn cheap() {
     golden("S01", Level::Cheap, "A1");
-    for id in ["S02", "S03", "S09"] {
+    for id in ["S02", "S03", "S09", "S17"] {
         golden(id, Level::Cheap, "A2");
     }
 }
@@ -112,7 +119,7 @@ fn new_permission() {
 #[test]
 fn fallback() {
     golden("S01", Level::Fallback, "A10");
-    for id in ["S02", "S03", "S09"] {
+    for id in ["S02", "S03", "S09", "S17"] {
         golden(id, Level::Fallback, "A3");
     }
 }

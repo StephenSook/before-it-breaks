@@ -130,17 +130,26 @@ pub(crate) fn scope(text: &str) -> Option<String> {
                 &format!("read:jira-work{comma}"),
             );
         } else {
-            let next = text[at..]
-                .lines()
-                .find(|s| !s.trim().is_empty() && !s.trim_start().starts_with('#'))
-                .unwrap_or("");
-            let pad = if next.trim_start().starts_with("- ") {
-                &next[..next.len() - next.trim_start().len()]
-            } else {
-                &format!("{space}  ")
+            let mut pos = start + line.trim_end_matches(['\r', '\n']).len();
+            let mut pad = None;
+            for item in text[at..].split_inclusive('\n') {
+                at += item.len();
+                let trimmed = item.trim_start();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                let prefix = &item[..item.len() - trimmed.len()];
+                if prefix.len() < space.len() || !trimmed.starts_with("- ") {
+                    break;
+                }
+                pad = Some(prefix);
+                pos = at - (item.len() - item.trim_end_matches(['\r', '\n']).len());
+            }
+            let addition = match pad {
+                Some(pad) => format!("{nl}{pad}- read:jira-work"),
+                None => format!("{nl}{space}  - read:jira-work {note}"),
             };
-            let addition = format!("{nl}{pad}- read:jira-work {note}");
-            result.insert_str(start + line.trim_end_matches(['\r', '\n']).len(), &addition);
+            result.insert_str(pos, &addition);
         }
         return Some(result);
     }
@@ -167,6 +176,13 @@ pub(crate) fn scope(text: &str) -> Option<String> {
     Some(result)
 }
 
+pub(crate) fn changes_manifest(before: &[SourceFile], after: &[SourceFile]) -> bool {
+    before
+        .iter()
+        .zip(after)
+        .any(|(a, b)| parse::is_manifest(a) && a != b)
+}
+
 pub(crate) fn finish(
     files: &[SourceFile],
     new: Vec<SourceFile>,
@@ -190,12 +206,18 @@ pub(crate) fn finish(
             "The changed code did not pass a second scan. We did not change it.",
         );
     }
-    let Some(diff) = diff::unified(files, &new) else {
+    let Some(mut diff) = diff::unified(files, &new) else {
         return refuse::no(
             RefusalId::X5,
             "This repair needs more than 40 changed lines or an unreadable file name. We did not change it.",
         );
     };
+    if changes_manifest(files, &new) {
+        diff.insert_str(
+            0,
+            "Customers must approve the new permission before the count call can run.\n\n",
+        );
+    }
     let mut needs = vec![Need::NotEmpty];
     let holds_total = matches!(f.reads.total, Total::Number | Total::GuardedFallback);
     if holds_total && f.params.max_results.value != Some(0.into()) {
