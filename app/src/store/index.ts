@@ -6,6 +6,7 @@ import type { MovedResult } from '../proof/moved.ts';
 import type { Cost } from '../proof/budget.ts';
 import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
+import type { Sent } from '../proof/sent.ts';
 import { book, settle, start, type Booking, type Full } from './hour.ts';
 import type { Kv } from './kv.ts';
 import { hasPaths, withoutPaths } from './hide.ts';
@@ -117,6 +118,8 @@ export interface Kept {
   sunset?: string;
   /** See `showedAll`. */
   clear?: boolean;
+  /** What Jira sent for the call of this read, as names and numbers. It holds no text of an answer, so it stays with the read. */
+  sent?: Sent;
 }
 
 /** The parts of a read that can hold text from Jira. The last three hold the addresses that the code asked for. */
@@ -254,6 +257,7 @@ export function makeStore(kv: Kv, now: () => number) {
         ...(controls ? { controls } : {}),
         ...(read.sunset === undefined ? {} : { sunset: read.sunset }),
         ...(read.clear === undefined ? {} : { clear: read.clear }),
+        ...(read.sent === undefined ? {} : { sent: read.sent }),
       }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined || asked) {

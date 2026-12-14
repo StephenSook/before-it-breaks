@@ -16,6 +16,7 @@ import { applyPatch } from './patch.ts';
 import { plant, PLANTED, type PlantId } from './planted.ts';
 import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall, type Origin } from './retired.ts';
 import { hideAndRead, readOnce, type ReadInput } from './run.ts';
+import { sentOf, type Sent } from './sent.ts';
 import { shownOf, totalAt } from './shown.ts';
 import { compareMoved, knownEntry, movedTotalAt, noComparison, type MovedResult } from './moved.ts';
 import { askCount, sizeRequest } from './size.ts';
@@ -375,11 +376,12 @@ function sunsetOf(recorded: readonly Recorded[], { about }: Describer): string |
   return undefined;
 }
 
-export type Stepped = StepResult & { controls?: StepResult[]; origin: Origin; planted?: PlantId; sunset?: string };
+export type Stepped = StepResult & { controls?: StepResult[]; origin: Origin; planted?: PlantId; sunset?: string; sent?: Sent };
 const withControls = (read: Kept, { origin, planted }: Pick<Proof, 'origin' | 'planted'>): Stepped => ({
   ...forPage(read),
   ...(read.controls ? { controls: read.controls.map(forPage) } : {}),
   ...(read.sunset === undefined || origin !== 'live' ? {} : { sunset: read.sunset }),
+  ...(read.sent === undefined || origin !== 'live' ? {} : { sent: read.sent }),
   origin,
   ...(planted === undefined ? {} : { planted }),
 });
@@ -455,6 +457,9 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     const read = await readOnce(input);
     const controls = which === 'new' || which === 'control' ? await hideAndRead(input, read) : undefined;
     const sunset = which === 'old' ? sunsetOf(read.recorded, describer) : undefined;
+    // What Jira sent to the old code for the old call, and to the repaired code for the new one. Only Jira itself can send it.
+    const hash = read.run.answerSha256 === undefined ? null : sealAnswer(salt, proof.pins.attemptId, read.run.answerSha256);
+    const sent = live && (which === 'old' || which === 'new') ? sentOf(which === 'old' ? 'old-call' : 'new-call', read.tape, read.recorded, describer.about, hash) : undefined;
     const pages = moved ? read.tape.filter(({ role }) => role === 'new-call') : [];
     const page = pages.length === 1 ? pages[0] : undefined;
     const result = (place: readonly string[] | null): Kept => ({
@@ -462,6 +467,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
       ...(page && page.items === page.newItems ? { page: { ids: hashParts([salt, page.idsSha256]), last: page.ended } } : {}),
       ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}),
       ...(sunset === undefined ? {} : { sunset }),
+      ...(sent === undefined ? {} : { sent }),
       clear: showedAll(read.run.state, read.tape),
     });
     tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
@@ -725,7 +731,7 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
  * the query, so there the hashes of the code are inputs too.
  */
 export function sealed(salt: string, pins: Pins, reads: ForReceipt['reads']): Pick<ForReceipt, 'pins' | 'reads' | 'inputsSha256'> {
-  const seal = (what: string, hash: string): string => hashParts([what, salt, pins.attemptId, hash]);
+  const seal = (what: string, hash: string): string => what === 'answer' ? sealAnswer(salt, pins.attemptId, hash) : hashParts([what, salt, pins.attemptId, hash]);
   const ofCode = pins.scope === 'code' ? {} : {
     sourceSha256: seal('code', pins.sourceSha256),
     patchSha256: seal('code', pins.patchSha256),
@@ -738,6 +744,9 @@ export function sealed(salt: string, pins: Pins, reads: ForReceipt['reads']): Pi
     reads: Object.fromEntries(Object.entries(reads).map(([name, run]) => [name, run.answerSha256 === undefined ? run : { ...run, answerSha256: seal('answer', run.answerSha256) }])),
   };
 }
+
+/** The hash of one answer as the receipt has it. Details shows its first letters beside what Jira sent, so the two can be held together. */
+export const sealAnswer = (salt: string, attemptId: string, hash: string): string => hashParts(['answer', salt, attemptId, hash]);
 
 /**
  * Gives back what a check has booked and not asked for. The end is saved by now, and whoever takes a step looks for the
