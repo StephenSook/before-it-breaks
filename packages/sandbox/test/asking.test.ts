@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import { sha256, type DoorAnswer } from '../src/index.ts';
+import { answer, box, fn } from './helpers.ts';
+
+describe('asking Jira', () => {
+  const ask = "const res = await api.asUser().requestJira(route`/rest/api/3/issue/${'A-1'}?fields=${'a b'}`);";
+
+  it('sends a read through the door and gives the answer back', async () => {
+    const { run, value, sent } = await box(fn(`${ask} return [res.status, res.ok, res.headers.get('Content-Type'), await res.json()];`), {
+      say: () => ({ key: 'A-1' }),
+    });
+    expect(value).toEqual([200, true, 'application/json', { key: 'A-1' }]);
+    expect(sent).toEqual([{ method: 'GET', path: '/rest/api/3/issue/A-1?fields=a%20b', as: 'user' }]);
+    expect(run.tape).toHaveLength(1);
+    expect(run.tape[0]).toMatchObject({
+      n: 1, method: 'GET', path: sent[0]?.path, role: 'other', asked: 'user', codeAskedAs: 'user', status: 200, bodyValid: true, bytes: 13, sha256: sha256('{"key":"A-1"}'),
+    });
+  });
+
+  it('marks who the code asked as', async () => {
+    const asked = async (who: string) => {
+      const code = `import api, { asUser, asApp, route, requestJira } from '@forge/api';\nexport const run = async () => (await ${who}.requestJira(route\`/rest/api/3/myself\`)).status;`;
+      return (await box(code)).run.tape.map((t) => t.codeAskedAs);
+    };
+    expect(await asked('api.asUser()')).toEqual(['user']);
+    expect(await asked('asUser()')).toEqual(['user']);
+    expect(await asked('api.asApp()')).toEqual(['app']);
+    expect(await asked('({ requestJira })')).toEqual(['app']);
+    const bridge = "import { requestJira } from '@forge/bridge'; export const run = async () => (await requestJira('/rest/api/3/myself')).status;";
+    expect((await box(bridge)).run.tape.map((t) => t.codeAskedAs)).toEqual(['user']);
+  });
+
+  it('asks the caller which call is which, once for each call and in order', async () => {
+    const seen: string[] = [];
+    const notes = {
+      role: 'new-call', targetSha256: 't', total: 5, pageSize: 50, items: 2, newItems: 1, scopesSeen: ['global' as const], fieldsSeen: ['summary'], idsSha256: 'i', ended: true,
+    } as const;
+    const { run } = await box(fn("for (const n of [1, 2]) await api.asUser().requestJira(assumeTrustedRoute('/rest/api/3/issue/' + n)); return 1;"), {
+      describe: (request, given) => {
+        seen.push(`${request.path} ${given.status}`);
+        return { ...notes, scopesSeen: [...notes.scopesSeen], fieldsSeen: [...notes.fieldsSeen] };
+      },
+    });
+    expect(seen).toEqual(['/rest/api/3/issue/1 200', '/rest/api/3/issue/2 200']);
+    expect(run.tape[1]).toMatchObject({ n: 2, ...notes });
+  });
+
+  it('gives answers back in the order of the questions, so the code runs the same way every time', async () => {
+    const order = async (waits: number[]) => {
+      let n = 0;
+      const door = async (): Promise<DoorAnswer> => {
+        const me = n++;
+        await new Promise((done) => setTimeout(done, waits[me]));
+        return answer({ me });
+      };
+      const code = fn(`const out = [];
+        await Promise.all([0, 1, 2].map(async (n) => {
+          const r = await api.asUser().requestJira(route\`/rest/api/3/issue/\${n}\`);
+          out.push((await r.json()).me);
+        }));
+        return out;`);
+      return (await box(code, { door })).value;
+    };
+    expect(await order([60, 30, 1])).toEqual([0, 1, 2]);
+    expect(await order([1, 30, 60])).toEqual([0, 1, 2]);
+  });
+
+  it('waits for a call that the code did not wait for', async () => {
+    const door = async () => {
+      await new Promise((done) => setTimeout(done, 50));
+      return answer({});
+    };
+    const { run } = await box(fn('api.asUser().requestJira(route`/rest/api/3/myself`); return 1;'), { door });
+    expect(run.state).toBe('ok');
+    expect(run.tape).toHaveLength(1);
+  });
+
+  it('lets a call win from the time limit that the code put on it', async () => {
+    const door = async () => {
+      await new Promise((done) => setTimeout(done, 80));
+      return answer({ total: 1 });
+    };
+    const code = fn(`const limit = new Promise((_, no) => setTimeout(() => no(new Error('too slow')), 10));
+      const r = await Promise.race([api.asUser().requestJira(route\`/rest/api/3/myself\`), limit]);
+      return r.json();`);
+    const { run, value } = await box(code, { door });
+    expect(value).toEqual({ total: 1 });
+    expect(run.state).toBe('ok');
+  });
+
+  it.each(['PUT', 'POST', 'DELETE', 'PATCH'])('never sends a %s, writes it down and lets the code go on', async (method) => {
+    const body = method === 'DELETE' ? '' : ', body: JSON.stringify({ a: 1 })';
+    const { run, value, sent, logs } = await box(
+      fn(`const r = await api.asApp().requestJira(route\`/rest/api/3/issue/A-1\`, { method: '${method}'${body} });
+        await api.asUser().requestJira(route\`/rest/api/3/myself\`);
+        return r.ok;`),
+    );
+    expect(value).toBe(true);
+    expect(sent.map((r) => r.method)).toEqual(['GET']);
+    expect(run.refusals).toEqual([
+      { method, path: '/rest/api/3/issue/A-1', reason: 'write', detail: expect.any(String), bodySha256: sha256(body && '{"a":1}') },
+    ]);
+    expect(logs.filter((line) => line.startsWith('REFUSED write'))).toHaveLength(1);
+  });
+
+  it('sends the two POST calls that only read', async () => {
+    const post = (path: string) =>
+      `await api.asUser().requestJira(route\`${path}\`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: '{"jql":"project = A"}' });`;
+    const { run, sent } = await box(fn(`${post('/rest/api/3/search/jql')} ${post('/rest/api/3/search/approximate-count')} return 1;`));
+    expect(run.refusals).toEqual([]);
+    expect(sent.map(({ method, path, body }) => `${method} ${path} ${body}`)).toEqual([
+      'POST /rest/api/3/search/jql {"jql":"project = A"}',
+      'POST /rest/api/3/search/approximate-count {"jql":"project = A"}',
+    ]);
+  });
+
+  it('keeps a failed status, a body that is not JSON and a call that failed on the tape, even when the code hides it', async () => {
+    const code = fn('try { const r = await api.asUser().requestJira(route`/rest/api/3/myself`); return r.ok ? await r.json() : { total: 0 }; } catch { return { total: 0 }; }');
+    const run = async (door: () => Promise<DoorAnswer>) => (await box(code, { door })).run;
+    expect((await run(async () => answer({ errorMessages: ['no'] }, 403))).tape).toMatchObject([{ status: 403, bodyValid: true }]);
+    expect((await run(async () => answer('<html>'))).tape).toMatchObject([{ status: 200, bodyValid: false }]);
+    const failed = await run(async () => {
+      throw new Error('no line');
+    });
+    expect(failed.tape).toMatchObject([{ status: 0, bodyValid: false }]);
+    expect(failed.tagged).toBe('["o",[["total",["n","0"]]]]');
+  });
+
+  it('never tells the code or the run why a call failed', async () => {
+    const { run } = await box(fn('await api.asUser().requestJira(route`/rest/api/3/myself`);'), {
+      door: async () => {
+        throw new Error('the token abc123 is old');
+      },
+    });
+    expect(run).toMatchObject({ state: 'threw', errorMessage: 'The call to Jira failed.' });
+    expect(JSON.stringify(run)).not.toContain('abc123');
+  });
+
+  it('does not show the code a header that signs somebody in', async () => {
+    const door = async () => answer({}, 200, { 'Set-Cookie': 'a=secret', 'X-Token': 'secret', Authorization: 'secret', 'Retry-After': '5' });
+    const { value } = await box(fn('const r = await api.asUser().requestJira(route`/rest/api/3/myself`); return [...r.headers];'), { door });
+    expect(value).toEqual([['retry-after', '5']]);
+  });
+
+  it('reads a body once, as a real answer does', async () => {
+    const again = await box(fn(`${ask} const copy = res.clone(); await res.text(); await copy.json(); return res.json();`));
+    expect(again.run).toMatchObject({ state: 'threw', errorName: 'TypeError', errorMessage: 'Body is unusable: Body has already been read' });
+  });
+
+  it.each([
+    ['a header that could change the answer', "{ headers: { 'Accept-Language': 'de' } }", 'the header accept-language'],
+    ['a header that signs in', "{ headers: [['Authorization', 'x']] }", 'the header authorization'],
+    ['a header that asks for another verb', "{ headers: { 'X-HTTP-Method-Override': 'DELETE' } }", 'the header x-http-method-override'],
+    ['an option we do not know', "{ redirect: 'manual' }", 'the request option redirect'],
+    ['a body that is not text', "{ method: 'POST', body: { a: 1 } }", 'a request body that is not text'],
+  ])('refuses %s by name and sends nothing', async (_name, options, detail) => {
+    const { run, sent } = await box(fn(`await api.asUser().requestJira(route\`/rest/api/3/myself\`, ${options}); return 1;`));
+    expect(run.state).toBe('threw');
+    expect(run.refusals).toMatchObject([{ reason: 'missing-part', detail }]);
+    expect(sent).toEqual([]);
+  });
+
+  it('refuses another person, another product and another site by name', async () => {
+    const refused = async (body: string) => (await box(fn(body))).run.refusals;
+    expect(await refused("await api.asUser('5b10').requestJira(route`/rest/api/3/myself`)")).toMatchObject([
+      { reason: 'missing-part', detail: 'asUser with an account id' },
+    ]);
+    expect(await refused('await api.asUser().requestConfluence(route`/wiki/rest/api/space`)')).toMatchObject([
+      { reason: 'other-site', detail: 'requestConfluence /wiki/rest/api/space' },
+    ]);
+    expect(await refused("await api.fetch('https://other.example/a')")).toMatchObject([{ reason: 'other-site', detail: 'fetch https://other.example/a' }]);
+    expect(await refused("await fetch('https://other.example/a').catch(() => {})")).toMatchObject([{ reason: 'other-site', detail: 'fetch https://other.example/a' }]);
+  });
+
+  it('refuses an answer from Jira that is too large', async () => {
+    const { run } = await box(fn('await api.asUser().requestJira(route`/rest/api/3/myself`);'), { door: async () => answer(`"${'x'.repeat(10_000_001)}"`) });
+    expect(run).toMatchObject({ state: 'threw', tape: [], refusals: [{ reason: 'limit', detail: 'An answer of 10000003 bytes is too large.' }] });
+  });
+});

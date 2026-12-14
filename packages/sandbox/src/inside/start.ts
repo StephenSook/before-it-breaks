@@ -1,0 +1,400 @@
+// This file runs INSIDE the box. See tagger.ts for the rules: each function is turned into text and stands on its own.
+import type { Limits, Refusal } from '@bib/contracts';
+import type { makeStandIns } from './forge.ts';
+import type { makeTagger } from './tagger.ts';
+import type { addLanguages, addUrls } from './web.ts';
+
+/** The only functions of ours that the box can call. The maker's code never holds one: they live in this function only. */
+export interface Hands {
+  line(text: string): void;
+  refuse(reason: Refusal['reason'], detail: string): void;
+  stop(limit: keyof Limits): void;
+  ask(id: number, method: string, path: string, as: 'user' | 'app', body: string | null): void;
+  done(state: 'ok' | 'threw', text: string, message: string): void;
+  kind(value: object): string;
+  intl(job: string): string;
+  compare(collator: string, a: string, b: string): number;
+}
+
+export interface Setup {
+  seed: number;
+  limits: Limits;
+}
+
+export interface Parts {
+  makeTagger: typeof makeTagger;
+  makeStandIns: typeof makeStandIns;
+  addUrls: typeof addUrls;
+  addLanguages: typeof addLanguages;
+}
+
+/** What the host holds. It calls these and nothing else. */
+export interface Controls {
+  standIns: Record<string, Record<string, unknown>>;
+  /** The names of every stand-in, as JSON. */
+  names(): string;
+  run(namespace: object, name: string, args: string): void;
+  answer(id: number, kind: 'ok' | 'refused' | 'failed', status: number, headers: string, body: string): void;
+  /** Runs the timer that is due first. False when there is none. */
+  tick(): boolean;
+  describe(error: unknown): string;
+}
+
+export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
+  const globals = globalThis as unknown as Record<string, unknown>;
+  const { limits } = setup;
+  // Taken now, before any of the maker's code has run.
+  const { parse, stringify } = JSON;
+  const { apply } = Reflect;
+  const { defineProperty, hasOwn, keys, entries, create } = Object;
+  const text = String;
+  const later = Promise;
+  const slice = (value: string, length: number): string => (value.length > length ? apply(cut, value, [0, length]) + '...' : value);
+  const cut = String.prototype.slice as (...args: unknown[]) => string;
+
+  /** Ends the run. The engine stops this loop at its next check, and no code can catch that. */
+  const halt = (limit: keyof Limits): never => {
+    hands.stop(limit);
+    for (;;);
+  };
+
+  class NotInTheBox extends Error {
+    override name = 'NotInTheBox';
+  }
+  const note = (reason: Refusal['reason'], what: string): void => hands.refuse(reason, slice(what, 300));
+  const refuse = (reason: Refusal['reason'], what: string): never => {
+    note(reason, what);
+    throw new NotInTheBox(`${slice(what, 300)} is not in the sealed box`);
+  };
+  const missing = (what: string): unknown => {
+    const no = (name?: string | symbol) => refuse('missing-part', name === undefined ? what : `${what}.${text(name)}`);
+    return new Proxy(function () {}, {
+      apply: () => no(),
+      construct: () => no(),
+      // `await` and the engine itself look for these on everything, so they say nothing about the maker's code.
+      get: (_, name) => (typeof name === 'symbol' || name === 'then' ? undefined : no(name)),
+      set: (_, name) => no(name),
+      has: (_, name) => (typeof name === 'symbol' ? false : no(name)),
+    });
+  };
+  /** A global that Node has and the box has not. It names itself as soon as somebody looks, also with `typeof`. */
+  const missingGlobal = (name: string): void => {
+    defineProperty(globals, name, {
+      configurable: true,
+      get: () => refuse('missing-part', name),
+      set: (value: unknown) => defineProperty(globals, name, { value, writable: true, configurable: true }),
+    });
+  };
+  const give = (name: string, value: unknown): void => {
+    defineProperty(globals, name, { value, writable: true, configurable: true });
+  };
+
+  // --- What the maker's code prints ---------------------------------------------------------------------------------
+  const printable = (value: unknown): string => {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'function') return '[function]';
+    return typeof value === 'object' && value !== null ? `[${hands.kind(value)}]` : text(value);
+  };
+  const print = (level: string) =>
+    (...values: unknown[]): void => {
+      let line = `${level}:`;
+      for (let i = 0; i < values.length && line.length < 1000; i++) line += ` ${slice(printable(values[i]), 400)}`;
+      hands.line(slice(line, 1000));
+    };
+  const quiet = (): void => {};
+  give('console', {
+    log: print('log'), info: print('info'), warn: print('warn'), error: print('error'), debug: print('debug'), trace: print('trace'), dir: print('dir'),
+    table: print('table'), group: print('group'), groupCollapsed: print('group'), groupEnd: quiet, time: quiet, timeEnd: quiet, timeLog: quiet,
+    count: quiet, countReset: quiet,
+    assert: (ok: unknown, ...values: unknown[]) => {
+      if (!ok) apply(print('assert'), undefined, values);
+    },
+  });
+
+  // --- Time that stands still, and chance that is always the same ---------------------------------------------------
+  // The clock never moves, so a timer is due as soon as the code has nothing else to do, in the order of its wait.
+  interface Timer {
+    id: number;
+    due: number;
+    turn: number;
+    every: boolean;
+    ms: number;
+    callback: (...args: unknown[]) => unknown;
+    args: unknown[];
+  }
+  const timers = create(null) as Record<number, Timer>;
+  let [timerId, turn, clock] = [0, 0, 0];
+  const wait = (ms: unknown): number => {
+    const n = Number(ms);
+    return n >= 1 && n <= 2 ** 31 - 1 ? n : 1;
+  };
+  const arm = (timer: Timer): void => {
+    if (++turn > limits.maxTimers) halt('maxTimers');
+    timer.turn = turn;
+    timers[timer.id] = timer;
+  };
+  class Timeout {
+    #timer: Timer;
+    constructor(timer: Timer) {
+      this.#timer = timer;
+    }
+    ref(): this {
+      return this;
+    }
+    unref(): this {
+      return this;
+    }
+    hasRef(): boolean {
+      return true;
+    }
+    refresh(): this {
+      const timer = this.#timer;
+      timer.due = clock + timer.ms;
+      arm(timer);
+      return this;
+    }
+    close(): this {
+      delete timers[this.#timer.id];
+      return this;
+    }
+    [Symbol.toPrimitive](): number {
+      return this.#timer.id;
+    }
+  }
+  const set = (callback: unknown, ms: number, every: boolean, args: unknown[]): Timeout => {
+    if (typeof callback !== 'function') throw new TypeError('The "callback" argument must be of type function.');
+    const timer: Timer = { id: ++timerId, due: clock + ms, turn: 0, every, ms, callback: callback as Timer['callback'], args };
+    arm(timer);
+    return new Timeout(timer);
+  };
+  const clear = (timer: unknown): void => {
+    if (timer === undefined || timer === null) return;
+    const id = Number(timer);
+    if (hasOwn(timers, id)) delete timers[id];
+  };
+  give('setTimeout', (callback: unknown, ms?: unknown, ...args: unknown[]) => set(callback, wait(ms), false, args));
+  give('setInterval', (callback: unknown, ms?: unknown, ...args: unknown[]) => set(callback, wait(ms), true, args));
+  give('setImmediate', (callback: unknown, ...args: unknown[]) => set(callback, 0, false, args));
+  give('clearTimeout', clear);
+  give('clearInterval', clear);
+  give('clearImmediate', clear);
+  const tick = (): boolean => {
+    let next: Timer | undefined;
+    for (const id in timers) {
+      const timer = timers[id] as Timer;
+      if (next === undefined || timer.due < next.due || (timer.due === next.due && timer.turn < next.turn)) next = timer;
+    }
+    if (next === undefined) return false;
+    delete timers[next.id];
+    clock = next.due;
+    if (next.every) {
+      next.due = clock + next.ms;
+      arm(next);
+    }
+    apply(next.callback, undefined, next.args);
+    return true;
+  };
+
+  // sfc32: small, well spread, and the same numbers for the same seed on every machine.
+  const { floor } = Math;
+  let [a, b, c, d] = [0x9e3779b9, 0x243f6a88, 0xb7e15162, setup.seed | 0];
+  // The upper half of a large seed counts too.
+  b ^= floor(setup.seed / 2 ** 32) | 0;
+  const next32 = (): number => {
+    const t = (((a + b) | 0) + d) | 0;
+    d = (d + 1) | 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) | 0;
+    c = (c << 21) | (c >>> 11);
+    c = (c + t) | 0;
+    return t >>> 0;
+  };
+  for (let i = 0; i < 15; i++) next32();
+  const random = { random: () => (next32() * 2 ** 21 + (next32() >>> 11)) / 2 ** 53 }.random;
+  defineProperty(Math, 'random', { value: random, writable: true, configurable: true });
+
+  // --- The outside, as far as the box has one -----------------------------------------------------------------------
+  // We don't know the app's own settings, so reading one is written down. Asking for it still gives `undefined`, as Node does.
+  const env = new Proxy({ NODE_ENV: 'production' } as Record<string, string>, {
+    get: (target, name) => {
+      if (typeof name === 'symbol' || hasOwn(target, name)) return target[name as string];
+      note('missing-part', `process.env.${name}`);
+      return undefined;
+    },
+    has: (target, name) => {
+      if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
+      return hasOwn(target, name);
+    },
+    ownKeys: () => refuse('missing-part', 'the list of process.env'),
+  });
+  give('process', new Proxy({ env }, {
+    get: (target, name) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name as 'env'] : refuse('missing-part', `process.${name}`)),
+    has: (target, name) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`)),
+    set: (_, name) => refuse('missing-part', `setting process.${text(name)}`),
+    defineProperty: (_, name) => refuse('missing-part', `setting process.${text(name)}`),
+    ownKeys: () => refuse('missing-part', 'the list of process'),
+  }));
+  give('global', globalThis);
+  for (const name of [
+    'AbortController', 'AbortSignal', 'Atomics', 'Blob', 'BroadcastChannel', 'Buffer', 'ByteLengthQueuingStrategy', 'CloseEvent', 'CompressionStream',
+    'CountQueuingStrategy', 'Crypto', 'CryptoKey', 'CustomEvent', 'DecompressionStream', 'Event', 'EventTarget', 'File', 'FormData', 'Headers', 'MessageChannel',
+    'MessageEvent', 'MessagePort', 'Navigator', 'Performance', 'PerformanceEntry', 'PerformanceMark', 'PerformanceMeasure', 'PerformanceObserver',
+    'PerformanceObserverEntryList', 'PerformanceResourceTiming', 'ReadableByteStreamController', 'ReadableStream', 'ReadableStreamBYOBReader',
+    'ReadableStreamBYOBRequest', 'ReadableStreamDefaultController', 'ReadableStreamDefaultReader', 'Request', 'Response', 'SubtleCrypto', 'TextDecoderStream',
+    'TextEncoderStream', 'TransformStream', 'TransformStreamDefaultController', 'URLPattern', 'WebAssembly', 'WebSocket', 'WritableStream',
+    'WritableStreamDefaultController', 'WritableStreamDefaultWriter', 'crypto', 'navigator',
+    // Not globals in a module, but code that was written for another loader looks for them.
+    'require', 'module', 'exports', '__filename', '__dirname',
+  ]) missingGlobal(name);
+  give('fetch', (address: unknown) => later.reject(failure(() => refuse('other-site', `fetch ${text(address)}`))));
+  const failure = (fn: () => never): unknown => {
+    try {
+      return fn();
+    } catch (error) {
+      return error;
+    }
+  };
+  parts.addUrls(globals);
+  parts.addLanguages(globals, hands.intl, hands.compare, missing);
+
+  // --- Asking Jira --------------------------------------------------------------------------------------------------
+  class Headers {
+    #all: Record<string, string> = create(null) as Record<string, string>;
+    constructor(all: Record<string, string>) {
+      for (const [name, value] of entries(all)) this.#all[name.toLowerCase()] = value;
+    }
+    get(name: unknown): string | null {
+      return this.#all[text(name).toLowerCase()] ?? null;
+    }
+    has(name: unknown): boolean {
+      return text(name).toLowerCase() in this.#all;
+    }
+    forEach(callback: (value: string, name: string, headers: Headers) => void, self?: unknown): void {
+      for (const name of keys(this.#all).sort()) callback.call(self, this.#all[name] as string, name, this);
+    }
+    *entries(): Generator<[string, string]> {
+      for (const name of keys(this.#all).sort()) yield [name, this.#all[name] as string];
+    }
+    *keys(): Generator<string> {
+      for (const [name] of this.entries()) yield name;
+    }
+    *values(): Generator<string> {
+      for (const [, value] of this.entries()) yield value;
+    }
+    [Symbol.iterator](): Generator<[string, string]> {
+      return this.entries();
+    }
+  }
+  class Answer {
+    readonly status: number;
+    readonly ok: boolean;
+    readonly statusText = '';
+    readonly headers: Headers;
+    #raw: { headers: string; body: string };
+    #used = false;
+    constructor(status: number, headers: string, body: string) {
+      this.status = status;
+      this.ok = status >= 200 && status < 300;
+      this.headers = new Headers(parse(headers) as Record<string, string>);
+      this.#raw = { headers, body };
+    }
+    get bodyUsed(): boolean {
+      return this.#used;
+    }
+    #take(): string {
+      if (this.#used) throw new TypeError('Body is unusable: Body has already been read');
+      this.#used = true;
+      return this.#raw.body;
+    }
+    async text(): Promise<string> {
+      return this.#take();
+    }
+    async json(): Promise<unknown> {
+      return parse(this.#take());
+    }
+    clone(): Answer {
+      if (this.#used) throw new TypeError('Response.clone: Body has already been consumed.');
+      return new Answer(this.status, this.#raw.headers, this.#raw.body);
+    }
+  }
+  for (const name of ['arrayBuffer', 'blob', 'body', 'bytes', 'formData', 'redirected', 'type', 'url']) {
+    defineProperty(Answer.prototype, name, { configurable: true, get: () => refuse('missing-part', `${name} of an answer`) });
+  }
+
+  // These say nothing that changes what Jira answers us. The door sends its own.
+  const plainHeaders = ['accept', 'accept-encoding', 'cache-control', 'connection', 'content-length', 'content-type', 'pragma', 'user-agent', 'x-atlassian-token'];
+  const checkHeaders = (headers: unknown): void => {
+    if (headers === undefined || headers === null) return;
+    const pairs = typeof headers === 'object' && Symbol.iterator in headers ? [...(headers as Iterable<[unknown, unknown]>)] : entries(headers as object);
+    for (const [name, value] of pairs) {
+      if (value === undefined) continue;
+      const lower = text(name).toLowerCase();
+      if (!plainHeaders.includes(lower)) refuse('missing-part', `the header ${lower}`);
+    }
+  };
+  type Waiting = { resolve: (answer: Answer) => void; reject: (error: unknown) => void };
+  const waiting = create(null) as Record<number, Waiting>;
+  let asked = 0;
+  const request = async (as: 'user' | 'app', path: unknown, given: unknown): Promise<unknown> => {
+    const options = (given ?? {}) as Record<string, unknown>;
+    // Each part is read once, so a value that changes when it is read twice gains nothing.
+    const { method, headers, body, ...rest } = options;
+    for (const name of keys(rest)) if (rest[name] !== undefined) refuse('missing-part', `the request option ${name}`);
+    checkHeaders(headers);
+    if (body !== undefined && body !== null && typeof body !== 'string') refuse('missing-part', 'a request body that is not text');
+    const verb = method === undefined ? 'GET' : text(method);
+    const address = text(path);
+    const content = (body ?? null) as string | null;
+    if (content !== null && content.length > limits.maxRequestBytes) halt('maxRequestBytes');
+    if (++asked > limits.maxCalls) halt('maxCalls');
+    const id = asked;
+    return new later((resolve, reject) => {
+      waiting[id] = { resolve, reject };
+      hands.ask(id, verb, address, as, content);
+    });
+  };
+  const answer: Controls['answer'] = (id, kind, status, headers, body) => {
+    const { resolve, reject } = waiting[id] as Waiting;
+    delete waiting[id];
+    if (kind === 'ok') resolve(new Answer(status, headers, body));
+    else if (kind === 'refused') reject(new NotInTheBox(body));
+    else reject(new Error(body));
+  };
+
+  // --- Running the maker's function ---------------------------------------------------------------------------------
+  const tag = parts.makeTagger(hands.kind, limits.maxResultBytes, () => halt('maxResultBytes'));
+  const describe = (error: unknown): string => {
+    const read = (name: 'name' | 'message'): string => {
+      try {
+        const value = (error as Record<string, unknown>)[name];
+        return value === undefined || value === null ? '' : text(value);
+      } catch {
+        return '';
+      }
+    };
+    const whole = (): string => {
+      try {
+        return text(error);
+      } catch {
+        return 'something that is not text';
+      }
+    };
+    const isObject = typeof error === 'object' && error !== null;
+    return stringify([slice((isObject && read('name')) || 'Error', 100), slice(isObject ? read('message') || whole() : whole(), 600)]);
+  };
+  const run = async (namespace: object, name: string, args: string): Promise<void> => {
+    let out: string;
+    try {
+      const fn = (namespace as Record<string, unknown>)[name];
+      if (typeof fn !== 'function') throw new NotInTheBox(`The function ${name}`);
+      out = tag(await apply(fn as () => unknown, undefined, parse(args) as unknown[]));
+    } catch (error) {
+      const told = parse(describe(error)) as [string, string];
+      hands.done('threw', told[0], told[1]);
+      return;
+    }
+    hands.done('ok', out, '');
+  };
+  const standIns = parts.makeStandIns({ request, refuse, note, missing });
+  return { standIns, names: () => stringify(entries(standIns).map(([name, all]) => [name, keys(all)])), run, answer, tick, describe };
+}
