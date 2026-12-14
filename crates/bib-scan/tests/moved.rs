@@ -200,7 +200,7 @@ fn refuses_an_uncertain_question() {
         ("route`/rest/software/1.0/board/${choose()}/issue`", "board"),
         (
             "route`/rest/software/1.0/board/42/epic/none/issue`",
-            "board",
+            "no epic",
         ),
     ] {
         let result = repair(request, "return page.total || 0;");
