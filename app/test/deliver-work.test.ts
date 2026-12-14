@@ -4,7 +4,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { approveWork, proposeWork, rejectWork, saveRevision } from '../src/deliver/work-item.ts';
 import { startProof } from '../src/proof/check.ts';
 import { receiptWriter } from '../src/receipt.ts';
-import { ANNA, BEN, carryOn, rust, shape } from './help/app.ts';
+import { ANNA, BEN, carryOn, rust, sample, saveApp, shape } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 import { desk, key, mail, projectId, reply, token } from './deliver-help.ts';
 
@@ -224,4 +224,25 @@ it.each(['work:done:', 'work:item:'])('keeps the new key through failures saving
     await approveWork(env, { proposalId: retry.proposalId });
     expect(posts).toHaveLength(1);
   }
+});
+
+it('shows earlier work only to a person Jira lets read it, without comparing new text', async () => {
+  const { env, tools, input, as, posts, mode } = await desk();
+  const make = async (person = ANNA, request = input) => {
+    const { proposalId } = await proposeWork(as(person), request);
+    return approveWork(as(person), { proposalId });
+  };
+  expect(await make()).toEqual({ key, say: 'Saved as approved.' });
+  mode.changed = true;
+  const earlier = { key, say: key + ' already covers this call.' };
+  expect(await make()).toEqual(earlier);
+  const scan = await saveApp(tools, BEN, sample);
+  const other = { ...scan, projectId: '123' };
+  expect(await make(BEN, other)).toEqual(earlier);
+  expect(tools.jira.log.at(-1)).toMatchObject({ method: 'GET', path: '/rest/api/3/issue/' + key, query: 'fields=project' });
+  mode.failed = true;
+  const hidden = { refused: 'Somebody else on this site already made a work item for this call.' };
+  expect(await make(BEN, other)).toEqual(hidden);
+  expect(await make(env.person)).toEqual(hidden);
+  expect(posts).toHaveLength(1);
 });

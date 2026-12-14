@@ -236,8 +236,14 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const doneKey = 'work:done:' + operation;
   const done = await take(kv, doneKey, now) as Saved | undefined;
   if (done) {
-    if (done.owner !== draft.owner || done.projectId !== draft.input.projectId) throw new Plain('There is earlier work for this call. Check with its owner.');
-    return verify(tools, done.key, fields);
+    // The operation belongs to the site. Visibility belongs to the current reader in Jira.
+    try {
+      const earlier = await read<{ key: string }>(tools, issue + '/' + done.key + '?fields=project');
+      if (earlier.key === done.key) return { key: done.key, say: done.key + ' already covers this call.' };
+    } catch (error) {
+      if (wantsAccess(error)) throw error;
+    }
+    throw new Plain('Somebody else on this site already made a work item for this call.');
   }
   // Expiry never deletes a successor. Separate the short claim from a durable fence at dispatch:
   // after a timeout with no returned key, Jira may have saved the item. Never repeat that POST.
