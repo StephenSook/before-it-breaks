@@ -9,7 +9,9 @@ mod recipes;
 mod refuse;
 mod to_js;
 mod types;
+mod wire;
 pub use to_js::to_js;
+pub use wire::run_json;
 
 use sha2::{Digest, Sha256};
 pub use types::*;
