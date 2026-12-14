@@ -67,6 +67,11 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('main')).not.toContainText(/no change|nothing/i);
     await expect(page.locator('.pages[data-alone="true"] tbody tr')).toHaveCount(4);
     await expect(page.locator('.pages tbody tr').first()).toContainText('14 December 2026, 04:10 UTC');
+    // In a narrow window the head of the table is gone, so each time says what it is.
+    await page.setViewportSize(SIZES[3]);
+    expect(await page.locator('.pages tbody td').first().evaluate((cell) => getComputedStyle(cell, '::before').content)).toBe('"Last read" " "');
+    await page.setViewportSize(SIZES[0]);
+    expect(await page.locator('.pages tbody td').first().evaluate((cell) => getComputedStyle(cell, '::before').content)).toBe('none');
   },
   'open-folder': async (page) => {
     await open(page, 'film');

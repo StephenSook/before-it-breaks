@@ -1232,8 +1232,8 @@ describe('what changed at Atlassian', () => {
     run.flow.go('watch');
     const markup = html(run);
     expect(markup).toContain('<table class="frame pages" data-alone="false"><thead><tr><th scope="col">Pages we read</th><th scope="col">Last read</th><th scope="col">Not read on</th></tr></thead>');
-    expect(markup).toContain('<tr data-stale="false"><th scope="row"><bdi>jira-software</bdi></th><td><bdi>14 December 2026, 04:10 UTC</bdi></td><td><bdi></bdi></td></tr>');
-    expect(markup).toContain('<tr data-stale="true" title="This page was not read for two days."><th scope="row"><bdi>jsm</bdi></th><td><bdi>11 December 2026, 04:10 UTC</bdi></td><td data-label="Not read on"><bdi>14 December 2026</bdi></td></tr>');
+    expect(markup).toContain('<tr data-stale="false"><th scope="row"><bdi>jira-software</bdi></th><td data-label="Last read"><bdi>14 December 2026, 04:10 UTC</bdi></td><td><bdi></bdi></td></tr>');
+    expect(markup).toContain('<tr data-stale="true" title="This page was not read for two days."><th scope="row"><bdi>jsm</bdi></th><td data-label="Last read"><bdi>11 December 2026, 04:10 UTC</bdi></td><td data-label="Not read on"><bdi>14 December 2026</bdi></td></tr>');
   });
 
   it('never says that nothing changed: with no change to show, the pages and their times are the whole answer', async () => {
@@ -1244,7 +1244,7 @@ describe('what changed at Atlassian', () => {
     expect(markup.replace(/<[^>]+>/g, ' ')).not.toMatch(/no change|nothing|not changed|up to date/i);
     expect(markup).toContain('<table class="frame pages" data-alone="true">');
     expect(markup.match(/<tr data-stale=/g)).toHaveLength(4);
-    expect(markup.match(/<td><bdi>1[14] December 2026, 04:1[01] UTC<\/bdi><\/td>/g)).toHaveLength(4);
+    expect(markup.match(/<td data-label="Last read"><bdi>1[14] December 2026, 04:1[01] UTC<\/bdi><\/td>/g)).toHaveLength(4);
     // The same screen with changes on it does draw them, so the check above looks at the right place.
     const full = await read('watch');
     full.flow.go('watch');

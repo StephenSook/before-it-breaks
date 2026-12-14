@@ -120,7 +120,8 @@ export function Watch({ state, flow, site }: StepProps) {
               <th scope="row">
                 <Yours>{source.name}</Yours>
               </th>
-              <td>
+              {/* In a narrow window the head of the table is gone, so each time carries its own name there. */}
+              <td data-label={WATCH.lastRead}>
                 <Yours>
                   {day(source.lastRead)}, {clock(source.lastRead)}
                 </Yours>
