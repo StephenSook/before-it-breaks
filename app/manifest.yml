@@ -32,6 +32,13 @@ modules:
     - key: daily-watch
       function: watch
       interval: day
+  graph:smartLink:
+    - key: receipt-card
+      name: Before It Breaks receipt
+      icon: https://beforeitbreaks.vercel.app/icon.svg
+      function: resolve-receipt
+      domains: [beforeitbreaks.vercel.app]
+      patterns: ['^https:\/\/beforeitbreaks\.vercel\.app\/r(?:#.*)?$']
   rovo:mcp:
     - key: agent-tools
       name: Before It Breaks
@@ -105,6 +112,8 @@ modules:
           required: true
           description: A JSON list of calls, in the form check-calls gives back.
   function:
+    - key: resolve-receipt
+      handler: dist/index.receiptCard
     # The proofs will run in this one. With 1,024 MB the sealed box starts in half the time.
     - key: page
       handler: dist/index.page

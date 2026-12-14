@@ -164,7 +164,7 @@ describe('the manifest', () => {
 
   it('has the modules and the five tools we planned', () => {
     expect(Object.keys(manifest.modules).sort()).toEqual(
-      ['action', 'consumer', 'function', 'global:fullPage', 'jira:globalPage', 'jira:issuePanel', 'rovo:mcp', 'scheduledTrigger'].sort(),
+      ['action', 'consumer', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel', 'rovo:mcp', 'scheduledTrigger'].sort(),
     );
     expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work']);
   });
