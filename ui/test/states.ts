@@ -138,6 +138,7 @@ export function everyState(): Promise<Reached>[] {
     reach('different-item', 'verdict'),
     ...REASONS.map((reason) => reach(reason, 'verdict')),
     reach('no-access-to-board', 'verdict'),
+    reach('signed-before', 'verdict'),
     reach('slow-down', 'verdict'),
     reach('not-finished', 'verdict', { pass: 0 }),
     reach('not-finished', 'verdict', { pass: 11_000 }),

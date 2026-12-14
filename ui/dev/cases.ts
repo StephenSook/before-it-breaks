@@ -37,6 +37,7 @@ export const CASES = {
   'wrong-question': { shows: 'The old and new code asked different things', row: because('wrong-question', hasAllReads) },
   'not-comparable': { shows: 'An answer that cannot be compared', row: because('not-comparable', hasAllReads) },
   'data-moved': { shows: 'The data moved while we were checking', row: because('data-moved', hasAllReads) },
+  'signed-before': { shows: 'The data moved, and the same question was signed on an earlier day', row: because('data-moved', hasAllReads), before: { result: 'SAME', madeAt: Date.parse('2026-12-11T09:30:00Z') } },
   'our-count-failed': { shows: 'Our own count did not finish', row: because('our-count-failed', (row) => hasAllReads(row) && row.walk !== null) },
   'our-count-disagrees': { shows: 'Our own count and the total differ', row: because('our-count-disagrees', hasAllReads) },
   'need-not-tested': { shows: 'One page only: too small to test the repair', row: because('need-not-tested', (row) => hasAllReads(row) && row.walk !== null) },

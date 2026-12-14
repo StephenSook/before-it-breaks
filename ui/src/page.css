@@ -1132,6 +1132,18 @@ label.call {
   line-height: var(--line-said);
 }
 
+/* A result that was signed on an earlier day: a quiet record under the sentence, with its day. */
+.earlier {
+  color: var(--ink-quiet);
+  font-size: var(--size-lead);
+}
+
+@container page (width > 48rem) {
+  .verdict:has(> .mark-dashed) > .earlier {
+    grid-column: 2;
+  }
+}
+
 /* A verdict that needs a sentence under it gives the sentence its room. */
 .verdict > .mark-solid:has(+ .say) {
   font-size: var(--size-dispute);

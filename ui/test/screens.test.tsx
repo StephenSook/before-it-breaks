@@ -651,3 +651,10 @@ describe('an old call that is off', () => {
     expect(today(html(run))).not.toContain('>Off<');
   });
 });
+
+describe('a result that was signed before', () => {
+  it('stands under a check that could not prove one, always with its day', async () => {
+    expect(html(await reach('signed-before', 'verdict'))).toContain('<p class="earlier"><bdi>Signed on 11 December 2026: same answer.</bdi></p>');
+    expect(html(await reach('data-moved', 'verdict'))).not.toContain('class="earlier"');
+  });
+});

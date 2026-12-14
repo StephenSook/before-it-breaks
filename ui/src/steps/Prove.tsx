@@ -8,7 +8,7 @@ import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { CallsOnly } from './CallsOnly.tsx';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PROVE, STOP, TEST, VERDICT, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -254,6 +254,12 @@ export function Prove({ state, flow, site }: StepProps) {
       <>
         <Mark kind="dashed">{VERDICT['NOT PROVEN']}</Mark>
         <p className="say">{line.say}</p>
+        {/* What was signed before stays true for its own day. It never stands without that day. */}
+        {proof.before ? (
+          <p className="earlier">
+            <Yours>{before(proof.before)}</Yours>
+          </p>
+        ) : null}
       </>
     );
     const canDo = line.next !== 'practice' || site.project !== null ? line.next : 'again';

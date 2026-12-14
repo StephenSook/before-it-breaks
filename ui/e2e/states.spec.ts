@@ -263,6 +263,10 @@ const STATES: Record<string, Reach> = {
   ...Object.fromEntries(REASONS.map((reason): [string, Reach] => [`not-proven-${reason}`, (page) => toVerdict(page, reason)])),
   'not-proven-board-not-open': (page) => toVerdict(page, 'no-access-to-board'),
   'not-proven-slow-down': (page) => toVerdict(page, 'slow-down'),
+  'not-proven-signed-before': async (page) => {
+    await toVerdict(page, 'signed-before');
+    await expect(page.locator('.earlier')).toHaveText('Signed on 11 December 2026: same answer.');
+  },
   'change': (page) => toChange(page),
   'change-patch-saved': async (page) => {
     await toChange(page);

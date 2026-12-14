@@ -22,6 +22,8 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  /** A result of the same question that was signed on an earlier day. It comes back with a check that proves nothing. */
+  before?: { result: 'SAME' | 'DIFFERENT'; madeAt: number };
   /** The spaces that can take practice items, for a page that was opened outside a space. */
   spaces?: Space[];
   /** The sentence the backend sends when the practice items are made and not all counted in time. */
@@ -206,7 +208,8 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         // A repair that was broken on purpose is never signed, and every sentence about it says so first.
         if (planted !== undefined) return { verdict: { ...row.verdict, say: `We broke this repair on purpose. ${row.verdict.say}` }, swap: judged?.verdict ?? row.verdict, planted };
         const signed = row.verdict.result === 'NOT PROVEN' ? {} : { receipt: `pretend-receipt-${row.id}` };
-        return { verdict: row.verdict, swap: judged?.verdict ?? row.verdict, ...signed };
+        const earlier = row.verdict.result === 'NOT PROVEN' && play.before ? { before: { receipt: 'pretend-receipt-before', ...play.before } } : {};
+        return { verdict: row.verdict, swap: judged?.verdict ?? row.verdict, ...signed, ...earlier };
       }),
     makePractice: ({ batchId }) =>
       answer('makePractice', undefined, () => {
