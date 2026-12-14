@@ -191,7 +191,9 @@ export function Prove({ state, flow, site }: StepProps) {
     { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null) },
     { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
     { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost) },
-    ...((getting && !repair ? !call || wantsTotal : repair?.holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
+    // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
+    // calls are compared, because our own function then gives the total back.
+    ...((getting && !repair ? !call || wantsTotal : proof.scope === 'call' || repair?.holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
   const stops = entry?.planFor ?? null;

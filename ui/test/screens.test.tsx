@@ -604,3 +604,23 @@ describe('a stop', () => {
     expect(markup).toContain('>Check another app</button>');
   });
 });
+
+describe('our own count', () => {
+  const frames = (markup: string): string[] => [...markup.matchAll(/<figure[^>]*data-which="(\w+)"/g)].map(([, which]) => which as string);
+
+  it('has its frame also when only the calls are compared, whatever the repair holds', async () => {
+    const run = await reach('refused-X4', 'pick');
+    await run.flow.callsOnly();
+    expect(run.flow.state.repair?.kind).toBe('refused');
+    expect(run.flow.state.proof).toMatchObject({ scope: 'call', countDone: true });
+    expect(frames(html(run))).toEqual(['old', 'swap', 'new', 'walk']);
+    expect(/<figure[^>]*data-which="walk".*?<\/figure>/s.exec(html(run))?.[0]).toContain('<p class="num">4,641</p>');
+  });
+
+  it('has no frame for a check of code whose repair does not hold the total', async () => {
+    const run = await reach('film', 'verdict');
+    const repair = run.flow.state.repair;
+    if (repair?.kind !== 'patched') throw new Error('The film has a repair.');
+    expect(frames(renderToStaticMarkup(<View state={{ ...run.flow.state, repair: { ...repair, holdsTotal: false } }} flow={run.flow} site={run.site} />))).toEqual(['old', 'swap', 'new']);
+  });
+});
