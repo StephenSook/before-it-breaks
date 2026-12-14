@@ -116,8 +116,16 @@ pub fn repair(
         }
         return refuse::bad_file();
     };
-    if f.caller == bib_core::types::CallFactsCaller::Wrapper {
-        return refuse::unsupported();
+    if f.caller == bib_core::types::CallFactsCaller::Wrapper
+        && (!f.unread.is_empty() || !report.skipped.is_empty())
+    {
+        return refuse::no(
+            RefusalId::X5,
+            format!(
+                "Line {} calls a helper. We could not check every caller and its use of the JSON answer.",
+                f.line
+            ),
+        );
     }
     if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {
         return stop;
@@ -126,7 +134,7 @@ pub fn repair(
         return refuse::unsupported();
     };
     let Some((new, recipe)) = recipes::build(files, f, level, entry) else {
-        return refuse::unsupported();
+        return refuse::unmatched(f);
     };
     edit::finish(files, new, catalogue, &report, f, level, recipe)
 }
@@ -157,7 +165,9 @@ pub fn swap_only(files: &[SourceFile], call_id: &str) -> Vec<SourceFile> {
     let Some(f) = report.calls.iter().find(|f| f.id == call_id) else {
         return result;
     };
-    if f.caller == bib_core::types::CallFactsCaller::Wrapper {
+    if f.caller == bib_core::types::CallFactsCaller::Wrapper
+        && (!f.unread.is_empty() || !report.skipped.is_empty())
+    {
         return result;
     }
     let Some(entry) = cat.entries.iter().find(|e| e.id == f.call.entry_id) else {

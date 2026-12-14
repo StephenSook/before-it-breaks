@@ -8,6 +8,14 @@ const sample = ['manifest.yml', 'src/backlog.js'].map(path => ({
   path, text: readFileSync(new URL('../../sample/' + path, import.meta.url), 'utf8'),
 }));
 const source = sample[1]!.text;
+/** A search without a filter. The new call refuses it, so we never write a repair that hides that. */
+const everything = `
+export async function second() {
+  const answer = await api.asUser().requestJira(route\`/rest/api/3/search?jql=ORDER BY created\`);
+  return (await answer.json()).issues;
+}
+`;
+const NO_LIMIT = 'This search has no limit';
 
 async function paste(page: Page, text: string) {
   await page.getByRole('textbox', { name: /paste/i }).evaluate((el, value) => {
@@ -89,7 +97,7 @@ test('show the size during download and recover from a cut off file', async ({ p
 
 test('select the call to repair with the keyboard', async ({ page, site }) => {
   await page.goto(site.origin);
-  const input = source + '\n' + source.slice(source.indexOf('export')).replace('backlogBrief', 'second').replace('fields=summary', 'startAt=3');
+  const input = source + everything;
   await page.getByRole('textbox').fill(input);
   await page.getByRole('button', { name: 'Check my code' }).press('Enter');
   await expect(page.getByRole('heading')).toHaveText('2 retiring calls');
@@ -98,7 +106,7 @@ test('select the call to repair with the keyboard', async ({ page, site }) => {
   const copy = page.getByRole('button', { name: 'Copy patch' });
   await expect(copy).toBeVisible();
   await calls.last().press('Enter');
-  await expect(page.locator('#repair')).toContainText('This code jumps to item 3.');
+  await expect(page.locator('#repair')).toContainText(NO_LIMIT);
   await expect(copy).toHaveCount(0);
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
@@ -147,7 +155,7 @@ test('pasted code stays here, including on the first scan and refusals', async (
   await ready(page);
   const before = site.log.length;
   for (const [name, text, why] of [
-    ['refused', input.replace('fields=summary', 'startAt=3'), 'This code jumps to item 3. The new call cannot jump. We did not change it.'],
+    ['refused', "import api, { route } from '@forge/api';\n" + everything, NO_LIMIT],
     ['unreadable', 'const x = requestJira(foo);', 'We could not read the address'],
     ['invalid', 'this is not code!', 'This file was not checked.'],
     ['none', 'const x = 1;', 'No retiring call found'],

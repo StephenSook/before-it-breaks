@@ -1,10 +1,15 @@
 mod a1;
 mod a10;
+mod a11;
 mod a2;
 mod a3;
 mod a4;
+mod a5;
 mod a7;
+mod a8;
 mod a9;
+mod paging;
+mod w1;
 
 use crate::{edit::Edit, parse::Parsed, *};
 use oxc::{
@@ -12,26 +17,58 @@ use oxc::{
     span::{GetSpan, Span},
 };
 
+pub(super) use a11::can_wrap;
+
+pub(super) struct Recipe {
+    pub id: RecipeId,
+    pub old_shape: bool,
+}
+
 pub(super) fn build(
     files: &[SourceFile],
     f: &CallFacts,
     level: Level,
     entry: &Entry,
-) -> Option<(Vec<SourceFile>, RecipeId)> {
-    if f.call.method != Method::Get
-        || f.reads.is_last
-        || f.params.max_results.kind == MaxKind::FromCaller
-        || f.params.max_results.value == Some(0.into())
-        || files.iter().filter(|x| x.path == f.file).count() != 1
-    {
+) -> Option<(Vec<SourceFile>, Recipe)> {
+    if files.iter().filter(|x| x.path == f.file).count() != 1 {
         return None;
     }
     let mut result = files.to_vec();
     let file = result.iter_mut().find(|x| x.path == f.file)?;
-    let (text, recipe) = parse::with_file(file, |p| plan(p, f, level, entry))??;
+    let (text, recipe) = parse::with_file(file, |p| {
+        if f.unread.is_empty()
+            && let Some((text, id)) = plan(p, f, level, entry)
+        {
+            return Some((
+                text,
+                Recipe {
+                    id,
+                    old_shape: false,
+                },
+            ));
+        }
+        if !can_wrap(f) || f.caller == bib_core::types::CallFactsCaller::Wrapper {
+            return None;
+        }
+        let text = a11::rewrite(p, f, level, entry)?;
+        // A11 is a page fill with a response adapter. The shared contract
+        // has only A10 for page fills. Keep proof requirements separate.
+        Some((
+            text,
+            Recipe {
+                id: if f.params.max_results.value == Some(0.into()) {
+                    RecipeId::A5
+                } else {
+                    RecipeId::A10
+                },
+                old_shape: true,
+            },
+        ))
+    })??;
     file.text = text;
-    if recipe == RecipeId::A2
-        && matches!(f.call.which, Endpoint::V8 | Endpoint::Search)
+    if (recipe.old_shape || matches!(recipe.id, RecipeId::A2 | RecipeId::A5))
+        && level == Level::Cheap
+        && matches!(f.call.which, Endpoint::V6 | Endpoint::V8 | Endpoint::Search)
         && !f.scopes.iter().any(|s| s == "read:jira-work")
         && let Some(manifest) = result.iter_mut().find(|x| parse::is_manifest(x))
     {
@@ -42,13 +79,37 @@ pub(super) fn build(
 
 fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(String, RecipeId)> {
     let call = edit::target(p, &f.id)?;
+    if f.call.path == "/rest/api/3/search/jql" && level == Level::Cheap {
+        return Some((a9::partial(p, call, f)?, RecipeId::A9));
+    }
     let address = edit::address(p, call, entry)?;
+    if f.call.family == Family::WorkflowSearch {
+        if level != Level::Cheap {
+            return None;
+        }
+        return Some((w1::rewrite(p, call, f, address)?, RecipeId::W1));
+    }
+    if f.params.max_results.value == Some(0.into()) {
+        return a5::rewrite(p, call, f, level, entry, address);
+    }
+    if f.call.method == Method::Post {
+        return Some((a8::rewrite(p, call, f, level, address)?, RecipeId::A8));
+    }
+    if f.call.method != Method::Get
+        || (f.reads.is_last && f.r#loop.kind == LoopKind::None)
+        || f.params.max_results.kind == MaxKind::FromCaller
+    {
+        return None;
+    }
     if f.r#loop.kind != LoopKind::None {
         if level != Level::Cheap || f.params.start_at.kind != StartKind::MovesInLoop {
             return None;
         }
+        let replacement = &entry.replacement.as_ref()?.path;
+        let path = address.text.clone();
         return Some((
-            a4::rewrite(p, call, f, address, &entry.replacement.as_ref()?.path)?,
+            a4::rewrite(p, call, f, address, replacement)
+                .or_else(|| paging::rewrite(p, call, f, &path))?,
             RecipeId::A4,
         ));
     }
@@ -75,6 +136,16 @@ fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(S
     let mut edits = vec![];
     let recipe = match (level, f.reads.total) {
         (Level::Cheap, Total::No) if a1::eligible(f) => RecipeId::A1,
+        (Level::Cheap, Total::No)
+            if f.call.family == Family::Search
+                && f.params.fields.kind != FieldsKind::None
+                && f.reads.issues != Issues::No
+                && f.reads.body_escapes == Escape::No
+                && !f.reads.start_at
+                && !f.reads.max_results =>
+        {
+            RecipeId::A1
+        }
         (Level::Cheap, Total::No) if f.call.family == Family::Search => {
             edits.push(a7::fields(p, call, f)?);
             RecipeId::A7
@@ -171,7 +242,9 @@ impl<'a> Context<'a> {
                     | Endpoint::V8
                     | Endpoint::Search
             )
-            || (f.call.family == Family::Search && f.params.fields.kind != FieldsKind::Fixed)
+            || (f.call.family == Family::Search
+                && f.call.method != Method::Post
+                && f.params.fields.kind != FieldsKind::Fixed)
         {
             return None;
         }
