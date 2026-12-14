@@ -246,6 +246,7 @@ export const PRACTICE = {
   notices: 'Jira may send notices to people in this space.',
   space: (board: string, items: number): string => `${board}: ${number(items)} ${plural(items, 'item', 'items')} now`,
   waiting: 'Waiting until Jira counts them all.',
+  before: 'Before',
   ways: { old: 'Old call', new: 'New call', count: "Jira's count", walk: PROVE_OURS },
   wait: 'Wait again',
   finish: 'Finish the practice items',

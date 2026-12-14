@@ -539,3 +539,25 @@ describe('comparing the calls only', () => {
     expect(markup).toContain('>Compare the calls only</button>');
   });
 });
+
+describe('while Jira catches up with new practice items', () => {
+  const ways = (markup: string): string[] => [...markup.matchAll(/<div class="frame way" data-known="(\w+)"><dt>([^<]+)<\/dt><dd><bdi>([^<]+)<\/bdi>/g)].map(([, known, name, value]) => `${name}: ${value} ${known}`);
+
+  it('shows what the list held before and what each way to count says now', async () => {
+    const markup = html(await reach('practice-adding', 'practice', { pass: 0 }));
+    expect(markup).toContain('Made 20 of 60 practice items.');
+    expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 32 true', 'New call: 32 true', 'Jira&#x27;s count: 32 true', 'Counted one by one: - false']);
+  });
+
+  it('says that it waits once all 60 are made, with the count that lags behind', async () => {
+    const markup = html(await reach('practice-lags', 'practice', { pass: 0 }));
+    expect(markup).toMatch(/<h1[^>]*>Waiting until Jira counts them all\.<\/h1>/);
+    expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 72 true', 'New call: 72 true', 'Jira&#x27;s count: 63 true', 'Counted one by one: - false']);
+  });
+
+  it('draws nothing when the backend sent neither', async () => {
+    const run = await reach('practice-adding', 'practice', { pass: 0 });
+    const { batchId, made, ready } = run.flow.state.practice!;
+    expect(renderToStaticMarkup(<View state={{ ...run.flow.state, practice: { batchId, made, ready } }} flow={run.flow} site={run.site} />)).not.toContain('class="ways"');
+  });
+});

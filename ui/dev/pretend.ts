@@ -22,6 +22,8 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  /** Jira does not count the practice items at once: the 60 are made and the ways to count them lag behind. */
+  lags?: boolean;
   /** The day that Jira sends with the old answer. `false` sends none, the way a site with no such header does. */
   sunset?: string | false;
 }
@@ -205,7 +207,10 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
     makePractice: ({ batchId }) =>
       answer('makePractice', undefined, () => {
         practiceMade = Math.min(60, practiceMade + 20);
-        return { batchId: batchId ?? 'batch-1', made: practiceMade, ready: practiceMade === 60 };
+        // The list held 12 items before. The old call and the new one see the new items first, the count comes late.
+        const now = 12 + practiceMade;
+        const seen = { old: now, new: now, count: play.lags ? now - 9 : now, walk: practiceMade === 60 && !play.lags ? now : null };
+        return { batchId: batchId ?? 'batch-1', made: practiceMade, ready: practiceMade === 60 && !play.lags, before: 12, seen };
       }),
     removePractice: ({ batchId }) =>
       answer('removePractice', undefined, () => {

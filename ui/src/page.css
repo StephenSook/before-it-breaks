@@ -681,6 +681,46 @@ label.call {
   margin-bottom: 0;
 }
 
+/* While Jira catches up: what the list held before and what each way to count says now, side by side. */
+.ways {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--plot-gap);
+}
+
+@container page (max-width: 48rem) {
+  .ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.way {
+  --rail: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* A way that has not answered yet is drawn the way a frame of the proof waits. */
+.way[data-known='false'] {
+  --rail: var(--ink-quiet);
+  border-style: dashed;
+  color: var(--ink-quiet);
+}
+
+.way dt {
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
+}
+
+.way dd {
+  font-family: var(--font-display);
+  font-size: var(--size-question);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+}
+
 /* The proof: the answers side by side. On this screen red means wrong and nothing else, so its own parts are light. */
 [data-place='prove'] {
   gap: var(--space-3);

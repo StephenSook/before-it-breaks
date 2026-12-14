@@ -123,6 +123,7 @@ export function everyState(): Promise<Reached>[] {
     reach('too-big', 'pick'),
     reach('one-page', 'practice'),
     reach('practice-adding', 'practice', { pass: 0 }),
+    reach('practice-lags', 'practice', { pass: 0 }),
     reach('too-many-points', 'verdict'),
     reach('refused-typed', 'pick'),
     ...REFUSED.map((refused) => reach(refused, 'pick')),

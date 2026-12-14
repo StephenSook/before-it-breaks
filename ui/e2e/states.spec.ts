@@ -125,6 +125,12 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Add 60 practice items');
     await expect(page.locator('h1')).toHaveText('Made 20 of 60 practice items.');
   },
+  'pick-practice-lags': async (page) => {
+    await toPick(page, 'practice-lags');
+    await press(page, 'Add 60 practice items');
+    await expect(page.locator('h1')).toHaveText('Waiting until Jira counts them all.');
+    await expect(page.locator('.way')).toHaveCount(5);
+  },
   'pick-practice-ready': async (page) => {
     await toPick(page, 'one-page');
     await press(page, 'Add 60 practice items');
