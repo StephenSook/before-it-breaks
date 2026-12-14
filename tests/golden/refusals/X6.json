@@ -1,0 +1,14 @@
+{
+  "id": "X6",
+  "name": "Search with no limit",
+  "files": [
+    {
+      "path": "src/newest.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function newestItems() {\n  const jql = 'order by created DESC';\n  const res = await api.asUser().requestJira(route`/rest/api/3/search?jql=${jql}&fields=summary&maxResults=20`);\n  const { issues } = await res.json();\n  return issues.map((issue) => issue.fields.summary);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X6",
+    "message": "This search has no limit, for example only ORDER BY. The new call refuses it. Add a filter, then scan again."
+  }
+}

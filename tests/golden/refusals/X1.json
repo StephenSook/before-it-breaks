@@ -1,0 +1,22 @@
+{
+  "id": "X1",
+  "name": "Any page, asked for by number from other code",
+  "files": [
+    {
+      "path": "src/page.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function backlogPage(boardId, startAt) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?maxResults=50&startAt=${startAt}`);\n  const page = await res.json();\n  return page.issues.map((issue) => issue.key);\n}\n"
+    },
+    {
+      "path": "src/sample.js",
+      "text": "import { backlogPage } from './page';\n\nexport async function middleRows(boardId, size) {\n  return backlogPage(boardId, Math.floor(size / 2));\n}\n"
+    },
+    {
+      "path": "src/table.js",
+      "text": "import { backlogPage } from './page';\n\n// The page buttons under the table jump straight to any page.\nexport async function openPage(boardId, pageNumber) {\n  return backlogPage(boardId, (pageNumber - 1) * 50);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X1",
+    "message": "Other code can ask this function for any page by number. The new call can only go forward, one page at a time. We did not change it. Change the callers first: src/sample.js:4, src/table.js:5."
+  }
+}
