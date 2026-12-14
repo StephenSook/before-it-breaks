@@ -1,0 +1,108 @@
+import { callOf, countsTotal } from '../flow.ts';
+import { Act, Fact, Screen, Yours } from '../parts.tsx';
+import { entryOf } from '../schedule.ts';
+import type { StepProps } from '../site.ts';
+import { DETAILS, NEXT, PICK, PRACTICE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
+
+/** Before anything is asked: which repair, which board, and what it will cost. Or why we did not change the call. */
+export function Pick({ state, flow, site }: StepProps) {
+  const call = callOf(state);
+  const where = call ? (
+    <>
+      <Yours>{state.appName}</Yours>
+      <Yours>
+        {call.file}:{call.line}
+      </Yours>
+    </>
+  ) : null;
+
+  if (state.repair?.kind === 'refused') {
+    const next = REFUSED_NEXT[state.repair.code];
+    return (
+      <Screen
+        place={`pick:refused:${state.repair.code}`}
+        status={where}
+        ask={PICK.refused}
+        actions={
+          <Act main onPress={() => void flow.next(next)}>
+            {NEXT[next]}
+          </Act>
+        }
+      >
+        <p className="frame say">{state.repair.message}</p>
+      </Screen>
+    );
+  }
+
+  if (state.busy || state.input === null) {
+    const ask = state.busy?.what === 'practice' ? PRACTICE.making(state.practice?.made ?? 0) : state.busy?.what === 'board' ? PICK.looking : PICK.writing;
+    return (
+      <Screen place="pick:waiting" status={where} ask={ask}>
+        {state.busy?.slow ? <p>{STOP.slow}</p> : null}
+      </Screen>
+    );
+  }
+
+  const choice = countsTotal(call);
+  const uses = state.scan?.report.otherUses ?? [];
+  const [lead, label, size] = board(state.input.label, state.input.items, state.input.pointsEstimate);
+  const entry = call ? entryOf(site.entries, call) : undefined;
+  return (
+    <Screen
+      place="pick:ready"
+      status={where}
+      ask={choice ? PICK.ask : PICK.askPlain}
+      actions={
+        <Act main onPress={() => void flow.prove()}>
+          {PICK.go}
+        </Act>
+      }
+      details={
+        <dl>
+          <p>{PICK.asYou}</p>
+          {call ? (
+            <Fact name={DETAILS.oldAddress}>
+              <code>
+                {call.call.method} {call.call.path}
+              </code>
+            </Fact>
+          ) : null}
+          {entry?.replacement ? (
+            <Fact name={DETAILS.newAddress}>
+              <code>
+                {entry.replacement.method} {entry.replacement.path}
+              </code>
+            </Fact>
+          ) : null}
+          <Act onPress={flow.startAgain}>{DETAILS.again}</Act>
+        </dl>
+      }
+    >
+      {choice ? (
+        <fieldset className="choice">
+          <legend className="sr">{PICK.ask}</legend>
+          <label className="frame option">
+            <input type="radio" name="level" checked={state.level === 'cheap'} onChange={() => flow.setLevel('cheap')} />
+            <span>{PICK.fast}</span>
+          </label>
+          <label className="frame option">
+            <input type="radio" name="level" checked={state.level === 'fallback'} onChange={() => flow.setLevel('fallback')} />
+            <span>{PICK.every}</span>
+          </label>
+        </fieldset>
+      ) : null}
+      <p>
+        {lead}{' '}
+        <strong>
+          <Yours>{label}</Yours>
+        </strong>
+        : {size}
+      </p>
+      {uses.length > 0 ? (
+        <p className="quiet">
+          {PICK.uses} {uses.map((use) => USES[use]).join(', ')}.
+        </p>
+      ) : null}
+    </Screen>
+  );
+}

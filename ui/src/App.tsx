@@ -1,23 +1,41 @@
-import { makeInvoke } from '@forge/bridge';
-import { useEffect, useState } from 'react';
+import type { PageCalls } from '@bib/contracts';
+import { useMemo, useSyncExternalStore } from 'react';
+import { Flow, type State } from './flow.ts';
+import { Live } from './parts.tsx';
+import type { PageSite, StepProps } from './site.ts';
+import { Change } from './steps/Change.tsx';
+import { Find } from './steps/Find.tsx';
+import { Hand } from './steps/Hand.tsx';
+import { Open } from './steps/Open.tsx';
+import { Pick } from './steps/Pick.tsx';
+import { Prove } from './steps/Prove.tsx';
+import { Receipt } from './steps/Receipt.tsx';
+import { Stopped } from './steps/Stopped.tsx';
 
-type Backend = { engineVersion: () => { engine: string; commit: string } };
-const backend = makeInvoke<Backend>();
+const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
+  open: Open,
+  find: Find,
+  pick: Pick,
+  prove: Prove,
+  change: Change,
+  receipt: Receipt,
+  hand: Hand,
+};
 
-export function App() {
-  const [line, setLine] = useState('Asking the engine for its version.');
-
-  useEffect(() => {
-    backend('engineVersion').then(
-      ({ engine, commit }) => setLine(`Engine ${engine}, build ${commit}`),
-      () => setLine('The engine did not answer. Reload the page to try again.'),
-    );
-  }, []);
-
+/** One screen for where the person is now. A stop takes the place of the step until they act on it. */
+export function View(props: StepProps) {
+  const Step = props.state.stop ? Stopped : STEPS[props.state.stage];
   return (
-    <main>
-      <h1>Before It Breaks</h1>
-      <p>{line}</p>
-    </main>
+    <>
+      <Step {...props} />
+      <Live said={props.state.said} />
+    </>
   );
+}
+
+/** The page. It talks to the backend only through `calls`. */
+export function App({ calls, site }: { calls: PageCalls; site: PageSite }) {
+  const flow = useMemo(() => new Flow(calls, site), [calls, site]);
+  const state = useSyncExternalStore(flow.subscribe, flow.read);
+  return <View state={state} flow={flow} site={site} />;
 }
