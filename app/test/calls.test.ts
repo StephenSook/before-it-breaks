@@ -4,6 +4,7 @@ import { InputError } from '../src/input/index.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, BEN, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
+import { pretendSpaces } from './help/spaces.ts';
 
 // The calls of the page: what comes in is checked, and what goes out is a result or one plain sentence.
 
@@ -37,6 +38,9 @@ describe('what the page sends', () => {
     ['runStep', [{}, { proofId: ID }, { proofId: ID, which: 'OLD' }, { proofId: ID, which: ['old'] }, { proofId: ID.toUpperCase() + 'A', which: 'old' }, { proofId: { toString: () => ID }, which: 'old' }]],
     ['walkStep', [{}, { proofId: 5 }, { proofId: 'answer:x' }]],
     ['finishProof', [{}, { proofId: null }, { proofId: '' }]],
+    ['practiceSpaces', [null, 5, { projectId: 10001 }, { projectId: '1/../myself' }, { projectId: '' }]],
+    ['makePractice', [{}, { projectId: 10001 }, { projectId: '10001?x=1' }, { projectId: '1'.repeat(20) }, { projectId: '10001', batchId: 'batch' }, { projectId: '10001', batchId: null }]],
+    ['removePractice', [{}, { batchId: 5 }, { batchId: 'practice' }, { batchId: [ID] }]],
   ];
 
   it.each(rows)('%s refuses what it does not understand, before it touches storage or Jira', async (name, inputs) => {
@@ -151,5 +155,47 @@ describe('what the page gets', () => {
     };
     expect(await said(() => calls.startScan(nobody, { source: { kind: 'sample' } }))).toBe(OURS);
     expect(tools.kv.keys()).toEqual([]);
+  });
+});
+
+describe('practice items through the page calls', () => {
+  function open() {
+    const tools = bench(rust);
+    const spaces = pretendSpaces([{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 0 }] }], tools.clock);
+    const ready = { ...tools, ask: spaces.ask };
+    return { tools: ready, spaces, calls: makeCalls({ tools: () => ready, sample: () => structuredClone(sample) }) };
+  }
+
+  it('finds the space, adds, waits, checks the board with them, and removes', async () => {
+    const { calls, spaces } = open();
+    const { spaces: found } = await calls.practiceSpaces(anna, {});
+    expect(found).toEqual([{ projectId: '10001', name: 'Shop', board: 'Shop board', items: 0 }]);
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'sample' } });
+    const input = { scanId, callId: report.calls[0]!.id };
+    expect(await calls.bestInput(anna, input)).toMatchObject({ none: 'empty-site' });
+    let step = await calls.makePractice(anna, { projectId: '10001' });
+    while (!step.ready && step.made < 61) step = await calls.makePractice(anna, { projectId: '10001', batchId: step.batchId });
+    expect(step).toMatchObject({ made: 60, ready: true });
+    expect(await calls.bestInput(anna, input)).toMatchObject({ args: ['1'], items: 60 });
+    expect(await calls.removePractice(anna, { batchId: step.batchId })).toMatchObject({ removed: 60, left: [] });
+    expect(spaces.made.size).toBe(0);
+  });
+
+  it('never says that nothing was changed when something may have been', async () => {
+    const { calls, spaces, tools } = open();
+    const broken = { ...tools, ask: async (request: Parameters<typeof spaces.ask>[0]) => {
+      const answer = await spaces.ask(request);
+      if (request.method === 'POST') throw new TypeError('gone');
+      return answer;
+    } };
+    const bad = makeCalls({ tools: () => broken, sample: () => [] });
+    expect(await said(() => bad.makePractice(anna, { projectId: '10001' }))).toMatch(/Some practice items may be there already/);
+    expect(spaces.made.size).toBe(50);
+    const { mine } = await calls.practiceSpaces(anna, {});
+    const failing = makeCalls({ tools: () => ({ ...tools, store: { ...tools.store, dropOwn: async () => { throw new TypeError('gone'); } } }), sample: () => [] });
+    tools.later(60_000);
+    expect(await said(() => failing.removePractice(anna, { batchId: mine?.batchId }))).toMatch(/Some practice items may still be there/);
+    // A call that only reads may say it.
+    expect(await said(() => failing.startProof(anna, { scanId: ID, callId: 'x', args: ['a'], level: 'cheap', app: '' }))).not.toMatch(/practice/);
   });
 });
