@@ -316,6 +316,9 @@ export interface Verdict {
 // 4. The receipt
 // ---------------------------------------------------------------------------
 
+/** The public page that checks a receipt. The receipt goes after the `#`, so it is never sent to the page's server. */
+export const CHECKER_URL = 'https://beforeitbreaks.vercel.app/r#';
+
 export interface Receipt {
   v: 1;
   keyName: string;
