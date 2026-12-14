@@ -461,18 +461,19 @@ describe('a press on remove while another window still works', () => {
     const steps = [await makePractice(tools, ANNA, { projectId: SHOP.id })];
     steps.push(await makePractice(tools, ANNA, { projectId: SHOP.id }));
     const { batchId } = last(steps);
-    let pressed = false;
-    tools.spaces.before = ({ path }) => {
-      if (!path.includes('maxResults=5000') || pressed) return undefined;
-      pressed = true;
-      void removePractice(tools, ANNA, { batchId });
-      return undefined;
+    // Our own count has its answer, and before the window can write it down everything is removed.
+    const { ask } = tools;
+    let removed = 0;
+    tools.ask = async (request) => {
+      const answer = await ask(request);
+      if (request.path.includes('maxResults=5000')) {
+        tools.ask = ask;
+        ({ removed } = await removePractice(tools, ANNA, { batchId }));
+      }
+      return answer;
     };
-    await makePractice(tools, ANNA, { projectId: SHOP.id, batchId });
-    tools.spaces.before = undefined;
-    await new Promise((done) => setTimeout(done, 50));
-    expect(pressed).toBe(true);
-    expect(tools.spaces.made.size).toBe(0);
+    expect((await makePractice(tools, ANNA, { projectId: SHOP.id, batchId })).ready).toBe(true);
+    expect([removed, tools.spaces.made.size]).toEqual([60, 0]);
     expect((await practiceSpaces(tools, ANNA, { mineOnly: true })).mine).toBeUndefined();
   });
 });
