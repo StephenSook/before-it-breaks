@@ -17,6 +17,8 @@ interface ScreenProps {
   status?: ReactNode;
   /** The one question, or the one answer when there is nothing left to ask. */
   ask: ReactNode;
+  /** A short note beside the question, about how to read the picture. Its place is kept also while it is empty. */
+  aside?: ReactNode;
   children?: ReactNode;
   /** The one main action, then any quiet ones. */
   actions?: ReactNode;
@@ -26,21 +28,44 @@ interface ScreenProps {
   after?: ReactNode;
 }
 
-export function Screen({ place, status, ask, children, actions, details, after }: ScreenProps) {
+export function Screen({ place, status, ask, aside, children, actions, details, after }: ScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
   useEffect(() => {
     setOpen(false);
-    heading.current?.focus();
+    heading.current?.closest('#root')?.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
   }, [place]);
+  useEffect(() => {
+    if (open) document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
+  }, [id, open]);
   return (
-    <main className="screen" data-place={place}>
-      {status ? <p className="status">{status}</p> : null}
-      <h1 className="ask" tabIndex={-1} ref={heading}>
-        {ask}
-      </h1>
+    <main className="screen" data-place={place} onKeyDown={(event) => {
+      if (open && event.key === 'Escape') {
+        setOpen(false);
+        more.current?.focus();
+      }
+    }}>
+      <header className="mast">
+        <svg className="stamp" aria-hidden="true" viewBox="0 0 24 20">
+          <path d="M0 0H15L12 8H0ZM0 12H10L7 20H0ZM19 0H24V8H16ZM14 12H24V20H11Z" />
+        </svg>
+        {status ? <p className="status">{status}</p> : null}
+      </header>
+      {aside === undefined ? (
+        <h1 className="ask" tabIndex={-1} ref={heading}>
+          {ask}
+        </h1>
+      ) : (
+        <div className="head">
+          <h1 className="ask" tabIndex={-1} ref={heading}>
+            {ask}
+          </h1>
+          <p className="aside">{aside}</p>
+        </div>
+      )}
       {children ? <div className="answer">{children}</div> : null}
       {actions || details ? (
         <div className={after ? 'acts acts-inline' : 'acts'}>
@@ -54,16 +79,7 @@ export function Screen({ place, status, ask, children, actions, details, after }
       ) : null}
       {after}
       {details && open ? (
-        <section
-          id={id}
-          className="more"
-          aria-label={DETAILS.open}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
-            setOpen(false);
-            more.current?.focus();
-          }}
-        >
+        <section id={id} className="more frame" aria-label={DETAILS.open}>
           {details}
         </section>
       ) : null}

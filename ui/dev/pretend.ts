@@ -19,6 +19,8 @@ export interface Case {
   tooManyPoints?: boolean;
   fault?: Fault;
   workRefused?: boolean;
+  /** Plays the row as if the board held this many items. Every total moves by the same amount. */
+  board?: number;
 }
 
 const plain = (row: PlayRow): boolean => row.reads.every(({ run }) => run.codeAskedAs === 'user') && row.verdict.scope === 'code';
@@ -42,6 +44,14 @@ function swapReads(golden: Golden, row: PlayRow): Partial<Record<Which, StepResu
   return { ...(swap ? { swap } : {}), ...(swap2 ? { swap2 } : {}) };
 }
 
+/** One read with every total moved down by `by`. A page never holds more rows than the board has items. */
+function moved(read: StepResult, by: number): StepResult {
+  const total = read.run.jiraTotal === undefined ? undefined : read.run.jiraTotal - by;
+  const shown = read.shown === null ? null : read.shown - by;
+  const most = total ?? shown ?? read.run.items;
+  return { ...read, shown, run: { ...read.run, items: Math.min(read.run.items, most), ...(total === undefined ? {} : { jiraTotal: total }) } };
+}
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const never = (): Promise<never> => new Promise(() => {});
 const allow = (): Error => Object.assign(new Error('Authentication required'), { code: 'NEEDS_AUTHENTICATION_ERR' });
@@ -60,7 +70,14 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
   for (const read of row.reads) if (read.run.which !== 'control') reads[read.run.which] ??= read;
   // A row that ends before the second new read has none. Asked again, the same read comes back.
   if (reads.new && !reads.new2) reads.new2 = { ...reads.new, run: { ...reads.new.run, which: 'new2' } };
-  const controls = row.reads.filter(({ run }) => run.which === 'control');
+  let controls = row.reads.filter(({ run }) => run.which === 'control');
+  let walk = row.walk;
+  if (play.board !== undefined) {
+    const by = (reads.old?.shown ?? play.board) - play.board;
+    for (const which of Object.keys(reads) as Which[]) reads[which] = moved(reads[which] as StepResult, by);
+    controls = controls.map((read) => moved(read, by));
+    walk = walk && { ...walk, items: walk.items - by, uniqueIds: walk.uniqueIds - by };
+  }
   let walked = 0;
   let practiceMade = 0;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
@@ -116,6 +133,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
     startScan: ({ source }) =>
       answer('startScan', undefined, () => {
         if (source.kind === 'repo' && /missing|404/.test(source.url)) throw new Error('404');
+        if (source.kind === 'repo' && /busy/.test(source.url)) throw new Error('GitHub is busy, so try again later or upload the folder.');
         return { scanId: 'scan-1', report: report() };
       }),
     getRepair: ({ level }) =>
@@ -139,9 +157,9 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
       }),
     walkStep: () =>
       answer('walkStep', undefined, () => {
-        if (!row.walk) throw new Error(`The golden row ${row.id} has no count of our own.`);
+        if (!walk) throw new Error(`The golden row ${row.id} has no count of our own.`);
         walked += 1;
-        return walked < 3 ? { done: false, items: Math.floor((row.walk.items * walked) / 3) } : { done: true, items: row.walk.uniqueIds };
+        return walked < 3 ? { done: false, items: Math.floor((walk.items * walked) / 3) } : { done: true, items: walk.uniqueIds };
       }),
     finishProof: () =>
       answer('finishProof', undefined, () => {

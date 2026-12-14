@@ -4,6 +4,7 @@ html,
 body {
   height: 100%;
   margin: 0;
+  background: var(--page);
 }
 
 /* Jira never makes our frame taller, so the page scrolls itself. */
@@ -12,13 +13,16 @@ body {
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
-  container-type: inline-size;
+  container-type: size;
+  container-name: page;
   background: var(--page);
   color: var(--ink);
   font-family: var(--font-text);
   font-size: var(--size-body);
   font-weight: var(--weight-text);
   line-height: var(--line-text);
+  letter-spacing: var(--track-text);
+  overflow-wrap: anywhere;
 }
 
 *,
@@ -90,31 +94,72 @@ pre {
 .screen {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--gap);
   max-width: var(--page-width);
-  padding: var(--space-5) var(--space-5) 0;
+  min-height: 100%;
+  margin-inline: auto;
+  padding: var(--gap) var(--gutter) 0;
+}
+
+.mast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--stop);
+}
+
+.stamp {
+  flex: none;
+  width: var(--space-5);
+  height: var(--stamp);
+  fill: var(--go);
 }
 
 .status {
   display: flex;
+  flex: 1;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
-  color: var(--ink-quiet);
   font-family: var(--font-data);
   font-size: var(--size-label);
 }
 
 .ask {
-  max-width: var(--measure);
+  color: var(--go);
   font-family: var(--font-display);
   font-size: var(--size-ask);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--track-caps);
+  word-spacing: var(--word-gap);
+  text-shadow: var(--halo);
+  text-transform: uppercase;
   line-height: var(--line-tight);
   text-wrap: balance;
 }
 
 .ask:focus {
   outline: none;
+}
+
+/* The question with a short note beside it. The note keeps its place while it is empty, so nothing moves when it comes. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-5);
+}
+
+.aside {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  white-space: nowrap;
+}
+
+/* An empty note still has a line of text in it, so the row is the same with and without its words. */
+.aside:empty::before {
+  content: '\a0';
 }
 
 .answer {
@@ -136,9 +181,11 @@ pre {
   font-size: var(--size-label);
 }
 
-/* The action row stays in sight at every frame size, also when the answer is long. */
+/* Keep the action in sight, unless a zoomed frame barely holds the buttons themselves. */
 .acts {
   position: sticky;
+  z-index: var(--depth-control);
+  margin-top: auto;
   bottom: 0;
   display: flex;
   flex-wrap: wrap;
@@ -148,23 +195,32 @@ pre {
   background: var(--page);
 }
 
+@container page (max-height: 20rem) {
+  .acts {
+    position: static;
+  }
+}
+
 /* On the first screen the quiet second way sits below the action, so the action does not stick. */
 .acts-inline {
   position: static;
 }
 
 .act {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--target);
+  min-width: min(100%, var(--target));
+  max-width: 100%;
   min-height: var(--target);
   padding: var(--space-2) var(--space-4);
-  border: var(--edge) solid var(--line);
+  border: var(--edge) solid currentColor;
   border-radius: var(--corner);
   background: var(--page);
-  color: var(--ink);
+  color: var(--stop);
   font: inherit;
+  letter-spacing: inherit;
   font-size: var(--size-body);
   text-align: start;
   cursor: pointer;
@@ -180,19 +236,49 @@ pre {
   font-weight: var(--weight-strong);
 }
 
+.act-main::after {
+  content: '';
+  flex: none;
+  width: var(--size-lead);
+  height: var(--size-body);
+  margin-left: var(--space-5);
+  background: currentColor;
+  clip-path: polygon(0 43%, 78% 43%, 50% 10%, 60% 0, 100% 50%, 60% 100%, 50% 90%, 78% 57%, 0 57%);
+}
+
 .act-more {
   margin-inline-start: auto;
   border-color: transparent;
+  padding-inline-end: 0;
+}
+
+.act-more::before {
+  content: '';
+  width: var(--space-3);
+  height: var(--space-3);
+  margin-right: var(--space-2);
+  background: linear-gradient(currentColor 0 0) center / 100% var(--edge-strong) no-repeat,
+    linear-gradient(currentColor 0 0) center / var(--edge-strong) 100% no-repeat;
+}
+
+.act-more[aria-expanded='true']::before {
+  background-size: 100% var(--edge-strong), 0;
+}
+
+.act:not(.act-main, :disabled):hover {
   text-decoration: underline;
+  text-underline-offset: var(--space-1);
 }
 
 .act:disabled {
   cursor: default;
   border-style: dashed;
+  background: var(--field);
   color: var(--ink-quiet);
 }
 
 .link {
+  max-width: 100%;
   min-height: var(--target);
   padding: 0;
   border: 0;
@@ -215,9 +301,23 @@ pre {
 
 /* A frame holds one thing. */
 .frame {
-  padding: var(--space-3) var(--space-4);
-  border: var(--edge) solid var(--line);
+  --rail: var(--line);
+  position: relative;
+  padding: var(--space-4) var(--gap);
+  border: var(--edge) solid var(--rail);
   border-radius: var(--corner);
+}
+
+.frame::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: var(--pin-offset);
+  --square-ink: linear-gradient(var(--rail) 0 0);
+  background: var(--square-ink) top left, var(--square-ink) top right,
+    var(--square-ink) bottom left, var(--square-ink) bottom right;
+  background-size: var(--pin) var(--pin);
+  background-repeat: no-repeat;
 }
 
 .say {
@@ -226,13 +326,110 @@ pre {
 }
 
 /* The first screen: the person's own app. */
+.screen[data-place='open'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--figure-open);
+  grid-template-rows: auto 1fr auto auto auto;
+  gap: var(--space-4) var(--gap);
+}
+
+[data-place='open'] .mast {
+  grid-column: 1 / -1;
+  text-transform: lowercase;
+}
+
+[data-place='open'] .ask {
+  align-self: end;
+  font-size: var(--size-open);
+}
+
+[data-place='open'] .answer {
+  display: contents;
+}
+
+.fracture {
+  grid-area: 2 / 2 / 5;
+  align-self: center;
+  padding: var(--mat);
+  color: var(--go);
+}
+
+.fracture svg {
+  display: block;
+  width: 100%;
+  background: var(--field);
+  fill: currentColor;
+}
+
+.facet {
+  fill: var(--line);
+}
+
+.acts-inline {
+  margin-top: 0;
+  padding: var(--space-1) 0;
+}
+
 .own {
+  grid-column: 1 / -1;
+  align-self: end;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: var(--measure);
-  margin-top: var(--space-5);
+  padding-block: var(--space-7) var(--space-3);
+  color: var(--stop);
+}
+
+.own input::placeholder {
   color: var(--ink-quiet);
+}
+
+.own.folder {
+  grid-area: 3 / 1 / 5;
+  align-self: start;
+  padding-top: 0;
+  gap: var(--space-4);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+@container (max-width: 46rem) {
+  .screen[data-place='open'] {
+    display: flex;
+  }
+
+  [data-place='open'] .ask {
+    align-self: start;
+    margin-top: auto;
+    font-size: var(--size-open-narrow);
+  }
+
+  [data-place='open'] .act-main {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  [data-place='open'] .answer {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .fracture {
+    flex: none;
+    width: var(--figure-open);
+  }
+
+  .own {
+    align-self: stretch;
+    margin-top: auto;
+    padding-top: var(--space-4);
+  }
+
+  .own input#repo {
+    flex-basis: 100%;
+  }
 }
 
 .own-row {
@@ -275,6 +472,19 @@ pre {
   padding-block: var(--space-1);
 }
 
+label.call {
+  cursor: pointer;
+  scroll-margin-bottom: calc(var(--target-main) + var(--space-7));
+}
+
+.calls .call + .call {
+  border-top: var(--edge) solid var(--line-quiet);
+}
+
+.call:has(:checked) {
+  color: var(--stop);
+}
+
 .call input,
 .option input {
   flex: none;
@@ -292,7 +502,7 @@ pre {
 .choice {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--gap);
 }
 
 .option {
@@ -304,95 +514,394 @@ pre {
 }
 
 .option:has(input:checked) {
-  border-color: var(--go);
-  box-shadow: inset 0 0 0 var(--edge) var(--go);
+  --rail: var(--ink);
+  background: var(--field);
 }
 
-/* The proof: the answers side by side. */
+/* The proof: the answers side by side. On this screen red means wrong and nothing else, so its own parts are light. */
+[data-place='prove'] {
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+
+[data-place='prove'] .mast {
+  color: var(--ink-quiet);
+}
+
+[data-place='prove'] .stamp {
+  fill: var(--ink);
+}
+
+[data-place='prove'] .status bdi:first-child {
+  color: var(--ink);
+}
+
+[data-place='prove'] .ask {
+  color: var(--ink);
+  font-size: var(--size-question);
+  text-shadow: none;
+}
+
+/* Room for the main action from the start, so the verdict above it does not move when the action comes. */
+[data-place='prove'] .acts {
+  min-height: calc(var(--target-main) + var(--space-4) + var(--space-5));
+}
+
+[data-place='prove'] .act:not(.act-main, :disabled) {
+  color: var(--ink);
+}
+
+[data-place='prove'] .act-more:not(:disabled) {
+  color: var(--ink-quiet);
+}
+
+[data-place='prove'] .more {
+  --rail: var(--ink-quiet);
+  background: var(--field-plain);
+}
+
+[data-place='prove'] .answer {
+  gap: 0;
+  flex: 1;
+}
+
+.status bdi:nth-child(2) {
+  color: var(--ink-quiet);
+}
+
 .answers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--answer-min), 1fr));
-  gap: var(--space-3);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--plot-gap);
 }
 
 .answer-box {
+  --value-height: calc(var(--size-number) * var(--line-tight));
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  min-height: calc(var(--size-number) * var(--line-tight) + var(--space-7) + var(--space-5));
+  min-width: 0;
 }
 
 .answer-box figcaption {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-1) var(--space-2);
-  color: var(--ink-quiet);
-  font-size: var(--size-label);
+  align-items: flex-end;
+  align-content: flex-end;
+  min-height: calc(var(--size-caption) * var(--line-text));
+  margin-bottom: var(--space-2);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-text);
 }
 
-.ours {
+.plot {
+  --rail: var(--ink);
+  display: grid;
+  place-items: center;
+  padding: var(--plot-mat);
+  height: var(--plot-height);
+  margin-bottom: var(--space-2);
+  color: var(--ink);
+}
+
+/* Only an answer that is wrong is red: its frame, its corners, its squares, its number and its name. */
+.answer-box[data-wrong='true'] .plot {
+  --rail: var(--go);
+  --square-dim: var(--square-dim-wrong);
+  --square-hollow: var(--square-hollow-wrong);
+  background: var(--field);
+  background-clip: content-box;
+  color: var(--go);
+}
+
+/*
+ * The picture is put on whole screen pixels by the code that draws it, so it has no size of its own here.
+ * It can never be bigger than its frame, also in the moment between a change of size and the next drawing.
+ */
+.plot canvas {
+  position: absolute;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.answer-box[data-state='waiting'] .plot {
+  --rail: var(--ink-quiet);
+  background-image: var(--pending);
+  background-clip: content-box;
   border-style: dashed;
 }
 
-.tag {
-  font-style: italic;
+.answer-box[data-wrong='true'] :is(.num, .word) {
+  color: var(--go);
+}
+
+.answer-box[data-wrong='true'] :is(.sub, figcaption) {
+  color: var(--stop);
+}
+
+/* The number, or the word that stands where a number would. Its room is always the same, so nothing moves when it comes. */
+.value {
+  height: var(--value-height);
+}
+
+.num,
+.none,
+.word {
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
 }
 
 .num,
 .none {
   font-size: var(--size-number);
-  font-weight: var(--weight-strong);
-  line-height: var(--line-tight);
-  font-variant-numeric: tabular-nums;
+}
+
+.answer-box[data-long='true'] .num {
+  font-size: var(--size-number-long);
 }
 
 .none {
-  color: var(--line-quiet);
+  color: var(--ink-quiet);
 }
 
 /* A word where a number would go. It is drawn in another size on purpose, so it is never read as a number. */
 .word {
   font-size: var(--size-word);
-  font-weight: var(--weight-strong);
-  line-height: var(--line-tight);
-  letter-spacing: var(--track-caps);
   text-transform: uppercase;
+  word-spacing: var(--word-gap);
 }
 
+.tag,
 .sub,
 .wait {
   color: var(--ink-quiet);
   font-size: var(--size-label);
 }
 
-/* The verdict: a word and a shape, never colour alone. */
+.wait {
+  color: var(--ink-quiet);
+  text-align: center;
+}
+
+.seconds {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.plot .seconds {
+  display: block;
+  font-size: var(--size-seconds);
+  line-height: normal;
+}
+
+.verdict .wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--size-lead);
+}
+
+.verdict .seconds {
+  font-size: var(--size-seconds);
+}
+
+@container page (max-width: 57rem) {
+  .answer-box figcaption {
+    min-height: var(--target);
+  }
+}
+
+/*
+ * The answers that agree are joined. One light line runs under their numbers, with a pin under each, and goes down
+ * into the verdict, so the verdict says what is the same. It has no pin under an answer that is wrong.
+ * Its room is always there, so nothing moves when the line comes.
+ */
+.join {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--plot-gap);
+  height: var(--join);
+  margin-top: var(--space-2);
+  color: var(--ink);
+}
+
+.join i {
+  position: relative;
+}
+
+.join [data-pin='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc((var(--pin) - var(--edge-strong)) / -2);
+  width: var(--pin);
+  --ink-here: linear-gradient(currentColor 0 0);
+  background: var(--ink-here) top / var(--pin) var(--pin) no-repeat, var(--ink-here) center / var(--edge-strong) 100% no-repeat;
+}
+
+.join [data-rail='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: calc(var(--plot-gap) * -1);
+  height: var(--edge-strong);
+  background: currentColor;
+}
+
+@container page (max-width: 48rem) {
+  [data-place='prove'] {
+    gap: var(--space-2);
+  }
+
+  [data-place='prove'] .status {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+
+  [data-place='prove'] .status bdi:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  [data-place='prove'] .mast {
+    align-items: flex-start;
+  }
+
+  .answer-box {
+    --size-number: var(--size-number-narrow);
+    --size-number-long: var(--size-number-long-narrow);
+    --size-word: var(--size-word-narrow);
+  }
+
+  .plot {
+    height: var(--plot-narrow);
+  }
+
+  .answers {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-3);
+  }
+
+  /* Two rows of answers. The line runs under the second row, and a line beside the board brings in the first answer. */
+  .join i:nth-child(-n + 2) {
+    display: none;
+  }
+
+  .answer-box[data-joined='true']:first-child {
+    position: relative;
+  }
+
+  .answer-box[data-joined='true']:first-child::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--join-out) - (var(--pin) - var(--edge-strong)) / 2);
+    width: var(--pin);
+    top: calc(100% - var(--value-height) / 2 - var(--pin) / 2);
+    bottom: calc((var(--space-3) + var(--space-5) + var(--space-2) + var(--plot-narrow) + var(--space-2) + var(--value-height) + var(--space-2) + var(--join)) * -1);
+    --ink-here: linear-gradient(var(--ink) 0 0);
+    background: var(--ink-here) top / var(--pin) var(--pin) no-repeat, var(--ink-here) center / var(--edge-strong) 100% no-repeat;
+  }
+
+  .join[data-on='true']::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: var(--join-out);
+    width: var(--join-reach);
+    height: var(--edge-strong);
+    background: currentColor;
+  }
+
+  [data-place='prove'] .acts {
+    padding-block: var(--space-2) var(--space-3);
+  }
+}
+
+@container page (24rem <= width <= 48rem) {
+  .answer-box:nth-child(n+3) figcaption {
+    min-height: var(--space-5);
+  }
+}
+
+/* The verdict: a word and a shape, never colour alone. It stands at the foot of its room, where the line comes down to it. */
 .verdict {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  justify-content: flex-end;
   align-items: flex-start;
   gap: var(--space-2);
-  min-height: calc(var(--size-verdict) * var(--line-tight) + var(--space-4));
+}
+
+.verdict::before {
+  content: '';
+  flex: 1;
+  min-height: var(--space-2);
+  width: var(--edge-strong);
+}
+
+.verdict[data-joined='true']::before {
+  background: var(--ink);
 }
 
 .mark {
   display: inline-block;
-  padding: var(--space-1) var(--space-3);
-  border: var(--edge-mark) solid var(--ink);
   font-size: var(--size-verdict);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-display);
   line-height: var(--line-tight);
   letter-spacing: var(--track-caps);
+  word-spacing: var(--word-gap);
   text-transform: uppercase;
 }
 
-.mark-solid {
-  background: var(--ink);
-  color: var(--page);
+.verdict > .mark-solid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.verdict > .mark-solid::after {
+  content: '';
+  height: var(--bars-height);
+  width: var(--bars-width);
+  border-block: var(--bar) solid currentColor;
+}
+
+/* The sentence beside a verdict is read in the film at half size, so it is set larger than other sentences. */
+.verdict .say {
+  font-size: var(--size-said);
+  line-height: var(--line-said);
+}
+
+/* A verdict that needs a sentence under it gives the sentence its room. */
+.verdict > .mark-solid:has(+ .say) {
+  font-size: var(--size-dispute);
+}
+
+.caught {
+  display: block;
+  margin-top: var(--space-2);
+}
+
+.mark-hollow {
+  color: var(--go);
+  font-size: var(--size-dispute);
 }
 
 .mark-dashed {
-  border-style: dashed;
+  font-size: var(--size-dispute);
+  padding: var(--space-1) var(--space-3);
+  border: var(--edge-strong) dashed var(--ink);
 }
 
 .asked {
@@ -404,7 +913,7 @@ pre {
 }
 
 .asked .mark {
-  font-size: var(--size-word);
+  font-size: var(--size-scope);
 }
 
 .difference {
@@ -418,6 +927,67 @@ pre {
 
 .difference dt {
   color: var(--ink-quiet);
+}
+
+@container page (width > 48rem) {
+  .say:has(.caught) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-7);
+    max-width: none;
+    width: 100%;
+  }
+
+  .caught {
+    flex: none;
+    order: -1;
+    margin: 0;
+  }
+
+  .verdict:has(.difference) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-content: end;
+    column-gap: var(--plot-gap);
+  }
+
+  /* Not proven: the reason stands beside the word, so two lines of it still fit above the action. */
+  .verdict:has(> .mark-dashed) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: end;
+    align-items: center;
+    column-gap: var(--space-5);
+  }
+
+  .verdict:has(> .mark-dashed) > .say {
+    grid-column: 2;
+  }
+
+  .verdict:is(:has(.difference), :has(> .mark-dashed))::before {
+    display: none;
+  }
+
+  .difference {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+}
+
+@container page (max-width: 48rem) {
+  .verdict {
+    --size-verdict: var(--size-verdict-narrow);
+    --size-dispute: var(--size-dispute-narrow);
+  }
+
+  .asked {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .difference {
+    align-self: stretch;
+  }
 }
 
 /* The change: today's lines beside the repaired lines. */
@@ -436,7 +1006,7 @@ pre {
 .sides {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--gap);
 }
 
 .side-name {
@@ -446,8 +1016,7 @@ pre {
 }
 
 .side:last-child {
-  border-color: var(--go);
-  box-shadow: inset 0 0 0 var(--edge) var(--go);
+  --rail: var(--ink);
 }
 
 /* The receipt: the square first, the words beside it. */
@@ -484,7 +1053,6 @@ pre {
 .more {
   padding: var(--space-4);
   margin-bottom: var(--space-5);
-  border: var(--edge) solid var(--line-quiet);
   background: var(--field);
   font-size: var(--size-label);
 }
@@ -503,6 +1071,11 @@ pre {
 .more td {
   padding: 0 var(--space-4) var(--space-1) 0;
   vertical-align: top;
+}
+
+.more table {
+  width: 100%;
+  table-layout: fixed;
 }
 
 .more .fact,
@@ -527,15 +1100,138 @@ pre {
   }
 
   .act-more {
-    margin-inline-start: 0;
+    padding-inline: var(--space-1);
+  }
+
+  .more td {
+    display: block;
+  }
+}
+
+.loader {
+  position: relative;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--stop);
+}
+
+.aperture-track {
+  position: absolute;
+  inset: var(--gutter);
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  pointer-events: none;
+}
+
+/* The frame is shut until the bar has gone. Then it opens out to the corner squares, which were there first. */
+.aperture {
+  visibility: hidden;
+  width: 0;
+  height: 0;
+  padding: 0;
+}
+
+.corners {
+  position: absolute;
+  inset: calc(var(--gutter) + var(--edge) + var(--pin-offset));
+  pointer-events: none;
+  --square-ink: linear-gradient(var(--line) 0 0);
+  background: var(--square-ink) top left, var(--square-ink) top right,
+    var(--square-ink) bottom left, var(--square-ink) bottom right;
+  background-size: var(--pin) var(--pin);
+  background-repeat: no-repeat;
+}
+
+.loading-line {
+  visibility: hidden;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-3);
+  width: var(--loader-width);
+  padding: var(--space-4);
+  font-size: var(--size-label);
+}
+
+.percent {
+  color: var(--ink);
+  text-align: right;
+}
+
+.blocks {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--space-1);
+  height: var(--block-height);
+}
+
+.blocks i {
+  flex: 1;
+  border: var(--edge) solid var(--line);
+}
+
+.blocks [data-done='true'] {
+  background: var(--go);
+}
+
+.loader .act {
+  position: absolute;
+  bottom: calc(var(--gutter) + var(--space-4));
+  right: calc(var(--gutter) + var(--space-4));
+}
+
+@container page (max-width: 40rem) {
+  .loading-line {
+    width: calc(100% - var(--space-6));
   }
 }
 
 /* Things arrive once and then stay still. A person who asked for less motion gets none. */
 @media (prefers-reduced-motion: no-preference) {
-  .act {
-    transition:
-      background-color var(--time-tick) var(--ease-in),
-      color var(--time-tick) var(--ease-in);
+  @keyframes reveal {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0); }
+  }
+
+  .ask,
+  .plot canvas {
+    animation: reveal var(--time-reveal) var(--ease-in);
+  }
+
+  @keyframes descend {
+    from { clip-path: inset(0 0 100% 0); }
+    to { clip-path: inset(0); }
+  }
+
+  .verdict .mark {
+    animation: reveal var(--time-state) var(--ease-in);
+  }
+
+  /* The line is drawn the way it is read: along under the answers, down, and then the verdict it leads to. */
+  .join[data-on='true'] {
+    animation: reveal var(--time-state) var(--ease-in);
+  }
+
+  .answer-box[data-joined='true']:first-child::after {
+    animation: descend var(--time-state) var(--ease-in);
+  }
+
+  .verdict[data-joined='true']::before {
+    animation: descend var(--time-tick) var(--ease-in) calc(var(--time-state) - var(--time-pause)) backwards;
+  }
+
+  .verdict[data-joined='true'] .mark {
+    animation-delay: calc(var(--time-state) + var(--time-pause));
+    animation-fill-mode: backwards;
+  }
+
+  .act-main::after {
+    transition: transform var(--time-tick) var(--ease-in) var(--time-tick);
+  }
+
+  .act-main:not(:disabled):is(:hover, :focus-visible)::after {
+    transform: translateX(var(--space-2));
   }
 }

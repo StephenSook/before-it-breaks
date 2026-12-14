@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
+import { loadSquare } from '../src/square.ts';
 import { NEVER, WHY, countWords } from '../src/words.ts';
 import { everyState, reach, type Reached } from './states.ts';
 
@@ -24,6 +25,7 @@ function ourText(markup: string): string {
 
 let states: Reached[] = [];
 beforeAll(async () => {
+  await loadSquare();
   states = await Promise.all(everyState());
 });
 
@@ -78,6 +80,41 @@ describe('the three answers', () => {
     expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
   });
 
+  it('marks as wrong only an answer that is wrong', async () => {
+    const wrong = (markup: string): string[] => [...markup.matchAll(/<figure[^>]*data-which="(\w+)"[^>]*data-wrong="true"/g)].map(([, which]) => which as string);
+    expect(wrong(html(await reach('film', 'verdict')))).toEqual(['swap']);
+    expect(wrong(html(await reach('film', 'hidden')))).toEqual(['swap', 'new']);
+    expect(wrong(html(await reach('different', 'verdict')))).toEqual(['swap', 'new']);
+    expect(wrong(html(await reach('slow', 'verdict', { pass: 0 })))).toEqual([]);
+    expect(html(await reach('film', 'verdict')).match(/data-wrong="false"/g)).toHaveLength(3);
+  });
+
+  it('joins the answers that agree with one line into the verdict, and skips the wrong one', async () => {
+    const joinOf = (markup: string): { on: boolean; pins: boolean[]; rails: boolean[] } => {
+      const join = /<div class="join"[^>]*data-on="(\w+)"[^>]*>(.*?)<\/div>/s.exec(markup);
+      const cells = [...(join?.[2] ?? '').matchAll(/<i data-pin="(\w+)" data-rail="(\w+)">/g)];
+      return { on: join?.[1] === 'true', pins: cells.map(([, pin]) => pin === 'true'), rails: cells.map(([, , rail]) => rail === 'true') };
+    };
+    const same = html(await reach('film', 'verdict'));
+    expect(joinOf(same)).toEqual({ on: true, pins: [true, false, true, true], rails: [true, true, true, false] });
+    expect(same).toContain('<div class="verdict" data-joined="true">');
+    // No line while one item is hidden, for another answer, for a result that is not proven, or before the verdict.
+    const none = { on: false, pins: [false, false, false, false], rails: [false, false, false, false] };
+    for (const run of [reach('film', 'hidden'), reach('different', 'verdict'), reach('data-moved', 'verdict'), reach('our-count-disagrees', 'verdict'), reach('not-finished', 'verdict', { pass: 0 })]) {
+      const markup = html(await run);
+      expect(joinOf(markup), (await run).name).toEqual(none);
+      expect(markup).toContain('<div class="verdict" data-joined="false">');
+    }
+    // Code that asks as the app: the answers agree as the person, so they are joined.
+    expect(joinOf(html(await reach('asks-as-app', 'verdict'))).pins).toEqual([true, false, true, true]);
+  });
+
+  it('labels the time of the check in the status line', async () => {
+    expect(html(await reach('film', 'verdict'))).toContain('<bdi>Checked 15:00 UTC</bdi>');
+    // A screen with no read on it has no time, so it has no label.
+    expect(html(await reach('film', 'pick'))).not.toContain('Checked');
+  });
+
   it('shows a dash before a read comes back, never a number', async () => {
     const markup = html(await reach('not-finished', 'verdict', { pass: 0 }));
     const fresh = /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
@@ -92,9 +129,12 @@ describe('the three answers', () => {
     expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="word">Off</p>');
   });
 
-  it('says approximate on the repaired answer when the repair asks the count call', async () => {
-    const markup = html(await reach('film', 'verdict'));
-    expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('approximate');
+  it('keeps the word approximate off the board, because Details and the change say it with its reason', async () => {
+    const run = await reach('film', 'verdict');
+    expect(run.flow.state.proof?.verdict?.cautions).toContain('count-is-approximate');
+    expect(html(run)).not.toContain('approximate');
+    // The change screen of the same run does say it, so the search above is not blind.
+    expect(html(await reach('film', 'change'))).toContain('Atlassian calls this count approximate.');
   });
 
   it('shows both lines for code that asks as the app', async () => {
@@ -112,12 +152,14 @@ describe('the three answers', () => {
     expect(markup).toMatch(/<dt>Old<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toMatch(/<dt>New<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toContain('>Check again</button>');
-    expect(markup).not.toContain('Hide one item');
+    expect(markup).not.toContain('hide one item');
+    // The same search finds the test's button on a result that has one.
+    expect(html(await reach('film', 'verdict'))).toContain('>Test it: hide one item</button>');
   });
 
   it('shows the hidden item as caught, with the lower number in place of the repaired one', async () => {
     const markup = html(await reach('film', 'hidden'));
-    expect(markup).toContain('We made Jira&#x27;s answers one item short. 4,640. Caught.');
+    expect(markup).toContain('We hid one item from the repaired code. <strong class="mark caught">Caught.</strong>');
     expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,640</p>');
     expect(markup).toContain('>Put it back</button>');
   });
@@ -154,6 +196,14 @@ describe('a file that was not sent because it may hold a key', () => {
 });
 
 describe('the first screen follows the calendar', () => {
+  it('opens on the question, with the retirement fact and a single sample action', async () => {
+    const markup = html(await reach('film', 'open'));
+    expect(markup).toContain('Before It Breaks');
+    expect(markup).toMatch(/<h1[^>]*>Will your Jira app still give the right answer\?<\/h1>/);
+    expect(markup).toContain('class="frame fracture" aria-hidden="true"');
+    expect(markup).toContain('Show me on a sample app');
+  });
+
   it.each([
     ['2027-01-29T23:59:59Z', '8 Jira calls stop working on 30 January 2027.'],
     ['2027-01-30T00:00:00Z', '8 Jira calls are past their date.'],

@@ -65,6 +65,12 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Check');
     await expect(page.locator('h1')).toContainText('We could not read that repository.');
   },
+  'find-repository-busy': async (page) => {
+    await open(page, 'film');
+    await page.getByLabel('Or check your own app').fill('github.com/someone/busy');
+    await press(page, 'Check');
+    await expect(page.locator('h1')).toHaveText('GitHub is busy, so try again later or upload the folder.');
+  },
   'pick': (page) => toPick(page, 'film'),
   'pick-other-uses': (page) => toPick(page, 'other-uses'),
   'pick-backend-failed': (page) => toPick(page, 'backend-failed'),
@@ -115,13 +121,15 @@ const STATES: Record<string, Reach> = {
   },
   'verdict-hidden-item': async (page) => {
     await toVerdict(page, 'film');
-    await press(page, 'Hide one item');
+    await press(page, 'Test it: hide one item');
     await expect(page.locator('.verdict')).toContainText('Caught.');
   },
+  'verdict-small-board': (page) => toVerdict(page, 'small-board'),
+  'verdict-big-board': (page) => toVerdict(page, 'big-board'),
   'verdict-asks-as-app': (page) => toVerdict(page, 'asks-as-app'),
   'verdict-asks-as-app-hidden-item': async (page) => {
     await toVerdict(page, 'asks-as-app');
-    await press(page, 'Hide one item');
+    await press(page, 'Test it: hide one item');
     await expect(page.locator('.verdict')).toContainText('Caught.');
   },
   'verdict-call-only': (page) => toVerdict(page, 'call-only'),

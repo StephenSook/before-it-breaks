@@ -54,7 +54,7 @@ describe('the words', () => {
 
   it('keep the word approximate wherever the count call is named', () => {
     expect(words.PICK.fast).toContain('approximate');
-    expect(words.PROVE.approximate).toBe('approximate');
+    expect(words.DETAILS.approximate).toBe('Jira calls this count approximate.');
     expect(words.CHANGE.approximate).toContain('approximate');
   });
 
@@ -69,7 +69,7 @@ describe('the words', () => {
   it('count words the way the screen rule does: a number alone is not a word', () => {
     expect(countWords('Counted one by one: 4,641.')).toBe(4);
     expect(countWords('  ')).toBe(0);
-    expect(countWords("We made Jira's answers one item short. 4,640. Caught.")).toBe(8);
+    expect(countWords('We hid one item from the repaired code. 4,640. Caught.')).toBe(9);
   });
 });
 
@@ -78,6 +78,7 @@ describe('dates and times', () => {
     expect(day('2027-01-30')).toBe('30 January 2027');
     expect(day('2026-12-13T22:25:05+00:00')).toBe('13 December 2026');
     expect(clock('2026-12-14T15:00:09.000Z')).toBe('15:00 UTC');
+    expect(words.PROVE.checked(clock('2026-12-14T15:00:09.000Z'))).toBe('Checked 15:00 UTC');
   });
 
   it('never promise a date that has passed', () => {

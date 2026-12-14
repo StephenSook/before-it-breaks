@@ -33,8 +33,8 @@ test('the whole path with the keyboard only', async ({ page }) => {
   await page.keyboard.press('ArrowLeft');
   await tabTo(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
-  await tabTo(page, 'Hide one item');
-  await expect(page.locator('.verdict')).toHaveText("We made Jira's answers one item short. 4,640. Caught.");
+  await tabTo(page, 'Test it: hide one item');
+  await expect(page.locator('.verdict')).toHaveText('We hid one item from the repaired code. Caught.');
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,640');
   await page.keyboard.press('Shift+Tab');
   await tabTo(page, 'Put it back');
@@ -65,16 +65,16 @@ test('each result is read out once, in order', async ({ page }) => {
   await press(page, 'Choose the repair');
   await press(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toBeVisible();
-  await press(page, 'Hide one item');
+  await press(page, 'Test it: hide one item');
   await expect(page.locator('.verdict')).toContainText('Caught.');
   expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
     '1 of 3 Jira calls stops working on 30 January 2027. 2 files read.',
     'App today: 4,641.',
-    'Only the address changed: no total, 50 rows.',
+    'New address, no repair: no total, 50 rows.',
     'Repaired: 4,641.',
     'Counted one by one: 4,641.',
     'Same answer.',
-    "We made Jira's answers one item short. 4,640. Caught.",
+    'We hid one item from the repaired code. Caught.',
   ]);
   await expect(page.locator('[aria-live]')).toHaveCount(1);
 });
@@ -83,7 +83,7 @@ test('the three answers, the verdict and the next step fit the tightest frame wi
   await toVerdict(page, 'asks-as-app');
   for (const size of SIZES.slice(0, 3)) {
     await page.setViewportSize(size);
-    for (const part of ['[data-which="old"]', '[data-which="swap"]', '[data-which="new"]', '[data-which="walk"]', '.verdict', '.act-main', 'button:has-text("Hide one item")']) {
+    for (const part of ['[data-which="old"]', '[data-which="swap"]', '[data-which="new"]', '[data-which="walk"]', '.verdict', '.act-main', 'button:has-text("Test it: hide one item")']) {
       await expect(page.locator(part).first(), `${part} at ${size.name}`).toBeInViewport({ ratio: 1 });
     }
     expect(await page.evaluate(() => document.getElementById('root')!.scrollTop)).toBe(0);
@@ -144,6 +144,7 @@ test('Details opens with one press, closes with Escape, and gives the focus back
   await page.getByRole('button', { name: 'Details' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.more')).toContainText('Same answers, played back with 1 item hidden. Jira was not asked again.');
+  await expect(page.locator('.more')).toContainText('Jira calls this count approximate.');
   await expect(page.locator('.more')).toContainText('GET /rest/software/1.0/board/{boardId}/backlog');
   expect((await ourWords(page)).length).toBeGreaterThan(before);
   await page.locator('.more button').last().focus();
@@ -202,6 +203,11 @@ test('a picked folder: keys stay on the computer and the page says so', async ({
   writeFileSync(join(folder, 'node_modules', 'x', 'index.js'), 'module.exports = 1;\n');
 
   await open(page, 'nothing-found');
+  await press(page, 'Pick a folder');
+  await expect(page.locator('input[type="file"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#repo')).toBeFocused();
   await press(page, 'Pick a folder');
   await expect(page.locator('.own')).toContainText('The files go to our app inside Atlassian. We delete our copy after 24 hours.');
   await page.locator('input[type="file"]').setInputFiles(folder);

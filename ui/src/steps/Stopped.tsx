@@ -25,7 +25,7 @@ export function Stopped({ state, flow, site }: StepProps) {
     return (
       <Screen
         place={place}
-        ask={FIND.noRepo}
+        ask={stop.says ?? FIND.noRepo}
         actions={
           <Act main onPress={flow.startAgain}>
             {NEXT['other-app']}

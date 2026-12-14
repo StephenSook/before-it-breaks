@@ -1,0 +1,8 @@
+Archivo (width 62, weight 800) and Geist Mono (variable weight)
+are Latin subsets. Each font is distributed under the SIL Open Font
+License 1.1. See LICENSE-archivo.txt and LICENSE-geist-mono.txt.
+
+GSAP is distributed under the GSAP Standard License.
+https://gsap.com/standard-license/
+
+These licenses are separate from the application's Apache License 2.0.

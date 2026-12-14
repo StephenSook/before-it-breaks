@@ -12,6 +12,8 @@ const REFUSALS = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', '
 
 export const CASES = {
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
+  'small-board': { shows: 'The same proof on a practice board of 60 items', row: film, board: 60 },
+  'big-board': { shows: 'The same proof on a board too big for one square each', row: film, board: 40_000 },
   'asks-as-app': {
     shows: 'Code that asks as the app: two lines',
     row: (row) => row.verdict.result === 'SAME' && row.verdict.cautions.includes('asked-as-you-not-as-the-app'),

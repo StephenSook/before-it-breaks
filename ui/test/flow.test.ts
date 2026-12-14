@@ -7,7 +7,7 @@ import { pretend, type Case } from '../dev/pretend.ts';
 import { NO_REPLY_MS, SLOW_MS, type Timers } from '../src/calls.ts';
 import { Flow, headline, heldBack, reasonOf, type State } from '../src/flow.ts';
 import { KEY_REASON } from '../src/sendable.ts';
-import { PROVE, WHY, why, type NotProven } from '../src/words.ts';
+import { FIND, PROVE, WHY, why, type NotProven } from '../src/words.ts';
 
 const golden = loadGolden();
 const site = { project: { id: '10000', key: 'DEMO' }, entries: catalogue.entries };
@@ -83,7 +83,7 @@ describe('the whole journey on the sample app', () => {
     expect(run.said).toEqual([
       '1 of 3 Jira calls stops working on 30 January 2027. 2 files read.',
       'App today: 4,641.',
-      'Only the address changed: no total, 50 rows.',
+      'New address, no repair: no total, 50 rows.',
       'Repaired: 4,641.',
       'Counted one by one: 4,641.',
       'Same answer.',
@@ -94,7 +94,7 @@ describe('the whole journey on the sample app', () => {
     const { flow, said } = await toVerdict('film');
     await flow.hideOne();
     expect(flow.state.proof?.hidden).toEqual({ short: 4640, caught: true });
-    expect(said.at(-1)).toBe("We made Jira's answers one item short. 4,640. Caught.");
+    expect(said.at(-1)).toBe('We hid one item from the repaired code. Caught.');
     flow.putBack();
     expect(flow.state.proof?.hidden).toBeNull();
   });
@@ -207,6 +207,29 @@ describe('a person who has not allowed the app yet', () => {
 });
 
 describe('states before the proof', () => {
+  it('keeps the whole name on screen and sends only complete characters on the short receipt', async () => {
+    let receiptName = '';
+    const run = start('film', (calls) => ({
+      ...calls,
+      startProof(input) {
+        receiptName = input.app;
+        return calls.startProof(input);
+      },
+    }));
+    const repo = 'year-end-backlog-migration-tool';
+    await run.flow.scan({ kind: 'repo', url: 'https://github.com/example/' + repo, ref: 'main' });
+    expect(run.flow.state.appName).toBe(repo);
+    run.flow.startAgain();
+    const prefix = 'x'.repeat(23);
+    const folder = prefix + '🗂️資料';
+    await run.flow.scan({ kind: 'files', files: [{ path: folder + '/main.ts', text: '' }] });
+    expect(run.flow.state.appName).toBe(folder);
+    await run.flow.toPick();
+    await run.flow.prove();
+    expect(receiptName).toBe(prefix);
+    expect(run.flow.state.appName).toBe(folder);
+  });
+
   it.each(['empty-site', 'one-page', 'too-big'] as const)('%s stops with its own reason', async (none) => {
     const run = start(none);
     await run.flow.scan({ kind: 'sample' });
@@ -246,6 +269,27 @@ describe('states before the proof', () => {
     const run = start('film');
     await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/missing', ref: 'main' });
     expect(run.flow.state.stop).toEqual({ kind: 'no-repo' });
+    expect(run.said.at(-1)).toBe(FIND.noRepo);
+  });
+
+  it('shows the sentence our backend sent for a repository it could not read', async () => {
+    const busy = 'GitHub is busy, so try again later or upload the folder.';
+    const run = start('film', (inner) => ({ ...inner, startScan: () => Promise.reject(new Error(busy)) }));
+    await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/app', ref: 'main' });
+    expect(run.flow.state.stop).toEqual({ kind: 'no-repo', says: busy });
+    expect(run.said.at(-1)).toBe(busy);
+  });
+
+  it.each([
+    ['a bare code', new Error('404')],
+    ['text that is not a sentence', new Error('TypeError: fetch failed\n    at read (index.js:1:1)')],
+    ['page code', new Error('We read <b>nothing</b> at that address.')],
+    ['no error at all', undefined],
+  ])('keeps the fixed line for a repository failure that brings %s', async (_name, error) => {
+    const run = start('film', (inner) => ({ ...inner, startScan: () => Promise.reject(error) }));
+    await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/app', ref: 'main' });
+    expect(run.flow.state.stop).toEqual({ kind: 'no-repo' });
+    expect(run.said.at(-1)).toBe(FIND.noRepo);
   });
 });
 
