@@ -171,3 +171,38 @@ it.each([500, 503, 201])('does not repeat a write after an uncertain %i reply', 
   expect(await press()).toHaveProperty('refused');
   expect(posts).toHaveLength(0);
 });
+
+it('stops before dispatch when the short claim uses up the clock', async () => {
+  const { env, tools, input, posts } = await desk();
+  const { proposalId } = await proposeWork(env, input);
+  const set = tools.kv.set.bind(tools.kv);
+  const spy = vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+    const wrote = await set(k, v, opts);
+    if (k.startsWith('work:claim:')) tools.later(16 * 60_000);
+    return wrote;
+  });
+  expect(await approveWork(env, { proposalId })).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
+  expect(tools.kv.keys().filter(k => /^work:(claim|sent):/.test(k))).toEqual([]);
+  spy.mockRestore();
+  const next = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId: next.proposalId })).toMatchObject({ key });
+});
+
+it('goes directly from the dispatch fence to Jira', async () => {
+  const { env, tools, input, posts } = await desk();
+  const { proposalId } = await proposeWork(env, input);
+  const set = tools.kv.set.bind(tools.kv);
+  const clock = tools.clock;
+  let fenced = false;
+  vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+    fenced = k.startsWith('work:sent:');
+    return set(k, v, opts);
+  });
+  tools.clock = () => {
+    if (fenced && !posts.length) throw new Error('Clock after fence');
+    return clock();
+  };
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+});

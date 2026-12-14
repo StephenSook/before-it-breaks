@@ -247,26 +247,28 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const claim = 'work:claim:' + operation + ':';
   if (await take(kv, claim + (bucket - 1), now) ||
       !await put(kv, claim + bucket, { state: 'in progress', id }, { now, ttlMs: lease, once: true })) throw new Plain(busy);
-  const approvedAt = tools.clock();
-  if (draft.until <= approvedAt || approvedAt >= now + lease) throw invalid();
-  if (!await put(kv, sent, { id, approvedAt }, keep)) throw new Plain(uncertain);
-  if (tools.clock() >= draft.until) throw invalid();
-  // Only this dispatch owns the fence. A refused preview stays spent, but the call can be reviewed again.
-  const release = async () => {
+  const release = async (fenced: boolean) => {
     await kv.delete(claim + bucket);
-    await kv.delete(sent);
+    if (fenced) await kv.delete(sent);
     if ('requestId' in draft.input) await kv.delete('work:decision:' + decisionId(draft.input, id));
   };
+  const body = JSON.stringify({ fields });
+  const approvedAt = tools.clock();
+  if (draft.until <= approvedAt || approvedAt >= now + lease) {
+    await release(false);
+    throw invalid();
+  }
+  if (!await put(kv, sent, { id, approvedAt }, keep)) throw new Plain(uncertain);
   let reply;
   try {
-    reply = await tools.ask({ method: 'POST', path: issue, body: JSON.stringify({ fields }) });
+    reply = await tools.ask({ method: 'POST', path: issue, body });
   } catch (error) {
-    if (wantsAccess(error)) await release();
+    if (wantsAccess(error)) await release(true);
     throw error;
   }
   const refusal = refusedCreate[reply.status];
   if (refusal) {
-    await release();
+    await release(true);
     throw new Plain(refusal);
   }
   if (reply.status !== 201) throw new Plain(uncertain);
