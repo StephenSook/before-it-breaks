@@ -1,0 +1,369 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
+import { CHECKER_URL } from '@bib/contracts';
+import { approveWork, proposeWork, rejectWork, saveRevision } from '../src/deliver/work-item.ts';
+import { ownerOf, startProof } from '../src/proof/check.ts';
+import { receiptWriter } from '../src/receipt.ts';
+import { ANNA, BEN, carryOn, prove, rust, sample, saveApp, shape } from './help/app.ts';
+import { authenticationError } from './help/jira.ts';
+import { desk, key, mail, projectId, reply, token } from './deliver-help.ts';
+
+vi.setConfig({ testTimeout: 90_000 });
+
+it('shows the exact target and history first, stores the key before reading back, never logs private text', async () => {
+  const { env, tools, input, posts, events, fields } = await desk();
+  const { privateKey } = generateKeyPairSync('ed25519');
+  tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
+  const started = await startProof(tools, ANNA, { ...input, app: 'Test', args: ['1'], level: 'cheap' });
+  if (!('proofId' in started)) throw new Error('no proof');
+  const { proofId } = started;
+  await expect(proposeWork(env, { ...input, proofId })).rejects.toThrow(/finish/i);
+  const before = tools.jira.before;
+  tools.jira.before = (request, n) => {
+    const answer = before?.(request, n);
+    if (answer) return answer;
+    if (request.path.includes('board/1/backlog') && !request.path.includes('approximate-count')) {
+      const rows = Array.from({ length: 101 }, (_, i) => ({ id: String(i), key: 'A-' + i, fields: { summary: mail + token } }));
+      const page = { issues: rows.slice(0, request.path.includes('maxResults=5000') ? 101 : 50), maxResults: 50 };
+      return { status: 200, headers: {}, body: JSON.stringify(request.path.includes('/agile/') ? { ...page, total: 101 } : { ...page, isLast: true }) };
+    }
+  };
+  const proof = await carryOn(tools, proofId);
+  expect(proof.verdict.result).toBe('SAME');
+  await saveRevision(env, input.scanId, { kind: 'commit', name: 'abc1234' });
+  const draft = await proposeWork(env, { ...input, proofId });
+  expect(draft.preview).toMatch(/SAME ANSWER on \d+ \w+ \d+ UTC for commit abc1234/);
+  for (const part of ['Space Demo (DEMO)', 'src/backlog.js:5', '/backlog', '2027-01-30', 'header', '2027-01-23', CHECKER_URL, 'approximate', '101', 'Type check: not run by us. Your CI will run it.', 'Ship this to each version your customers still use.', 'count may change']) expect(draft.preview).toContain(part);
+  expect(posts).toHaveLength(0);
+  const set = tools.kv.set.bind(tools.kv);
+  vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+    if (k.startsWith('work:done:')) events.push('saved');
+    return set(k, v, opts);
+  });
+  const press = { proposalId: draft.proposalId };
+  expect(await approveWork({ ...env, person: { ...ANNA, scopes: [] } }, press)).toHaveProperty('refused');
+  const results = await Promise.all([approveWork(env, press), approveWork(env, press)]);
+  expect(results.filter(r => 'key' in r)).toHaveLength(1);
+  expect(results).toContainEqual(expect.objectContaining({ key, say: 'Saved as approved.' }));
+  expect(events).toEqual(['post', 'saved', 'read']);
+  expect(fields).toMatchObject({ project: { id: projectId }, assignee: { id: ANNA.account }, duedate: '2027-01-23' });
+  expect(draft.preview).toContain(String(fields.summary));
+  expect(JSON.stringify(fields.description)).toContain('"href":"' + CHECKER_URL);
+  const retry = await proposeWork(env, { ...input, proofId });
+  expect(await approveWork(env, { proposalId: retry.proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+  expect(tools.jira.log.some(r => r.path.includes('/search'))).toBe(false);
+  for (const word of [mail, token]) expect(JSON.stringify([draft, posts, results, tools.lines])).not.toContain(word);
+});
+
+it('makes a new permission due today and leaves refused repairs actionable', async () => {
+  const { env, tools, input, fields } = await desk(shape('S17').files);
+  const draft = await proposeWork(env, { ...input, level: 'cheap' });
+  expect(draft.preview).toContain('Sites keep the old code');
+  await approveWork(env, { proposalId: draft.proposalId });
+  expect(fields.duedate).toBe(new Date(tools.clock()).toISOString().slice(0, 10));
+  const other = await desk();
+  other.tools.engine = { ...rust, repair: () => ({ kind: 'refused', code: 'X5', message: 'Use a different repair.' }) };
+  const refused = await proposeWork(other.env, other.input);
+  expect(refused.preview).toContain('Use a different repair.');
+  expect(refused.preview).toContain('NOT PROVEN');
+  expect(await approveWork(other.env, { proposalId: refused.proposalId })).toMatchObject({ key });
+});
+
+it('refuses another person, site, space, text, old or cancelled approval and any change of inputs', async () => {
+  const { env, as, input, tools, posts } = await desk();
+  await expect(proposeWork(as(BEN), input)).rejects.toThrow();
+  const { proposalId } = await proposeWork(env, input);
+  const press = { proposalId };
+  for (const other of [BEN, { ...ANNA, site: 'other' }]) {
+    expect(await approveWork(as(other), press)).toHaveProperty('refused');
+  }
+  for (const extra of [{ preview: 'changed' }, { projectId: '98' }, { patch: 'other' }, { account: BEN.account }]) {
+    expect(await approveWork(env, { ...press, ...extra })).toHaveProperty('refused');
+  }
+  expect(await approveWork({ ...env, version: 'next' }, press)).toHaveProperty('refused');
+  await expect(rejectWork(as(BEN), press)).rejects.toThrow();
+  await rejectWork(env, press);
+  expect(await approveWork(env, press)).toHaveProperty('refused');
+  const next = await proposeWork(env, input);
+  tools.later(16 * 60_000);
+  expect(await approveWork(env, { proposalId: next.proposalId })).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
+  const fresh = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId: fresh.proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+});
+
+it('recomputes the repair before sending even when the proposal itself has not changed', async () => {
+  const { env, tools, input, posts } = await desk();
+  const { proposalId } = await proposeWork(env, input);
+  tools.engine = { ...rust, repair: (files, id) => rust.repair(files, id, 'fallback') };
+  expect(await approveWork(env, { proposalId })).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
+  tools.engine = rust;
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+});
+
+it.each(['changed', 'failed', 'lost'] as const)('reports %s without claiming no write or retrying create', async mode => {
+  const d = await desk();
+  d.mode[mode] = true;
+  const { proposalId } = await proposeWork(d.env, d.input);
+  const result = await approveWork(d.env, { proposalId });
+  expect(JSON.stringify(result)).toContain(mode === 'changed' ? 'Saved but different' : 'Could not check');
+  if (mode === 'changed') expect(JSON.stringify(result)).toMatch(/title.*description.*assignee/);
+  d.tools.later(100_000);
+  const again = await proposeWork(d.env, d.input);
+  await approveWork(d.env, { proposalId: again.proposalId });
+  expect(d.posts).toHaveLength(1);
+  for (const word of [mail, token]) expect(JSON.stringify([result, d.tools.lines])).not.toContain(word);
+});
+
+it('recovers a crash before dispatch when the claim runs out, without deleting a newer claim', async () => {
+  const { env, input, posts, tools } = await desk();
+  const { proposalId } = await proposeWork(env, input);
+  const set = tools.kv.set.bind(tools.kv);
+  let crash = true;
+  vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+    if (k.startsWith('work:sent:') && crash) { crash = false; throw new Error(token); }
+    return set(k, v, opts);
+  });
+  expect(await approveWork(env, { proposalId })).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
+  tools.later(100_000);
+  const again = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId: again.proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+});
+
+it('lets Forge ask for access before approval', async () => {
+  const d = await desk();
+  d.tools.jira.before = () => { throw authenticationError(); };
+  await expect(proposeWork(d.env, d.input)).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+  expect(d.posts).toHaveLength(0);
+});
+
+it.each([400, 401, 403, 404, 413, 429, 'access'])('allows a new preview immediately after %s', async status => {
+  const { env, tools, input, posts } = await desk();
+  const { proposalId } = await proposeWork(env, input);
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => {
+    if (req.method !== 'POST') return before?.(req, n);
+    if (status === 'access') throw authenticationError();
+    return reply(Number(status), { message: token });
+  };
+  const result = approveWork(env, { proposalId });
+  if (status === 'access') await expect(result).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+  else expect(await result).toEqual({ refused: status === 400 ? 'Jira did not take it. Pick another space.' : expect.stringMatching(/^Jira /) });
+  expect(tools.kv.keys().some(k => k.startsWith('work:sent:'))).toBe(false);
+  tools.jira.before = before;
+  expect(await approveWork(env, { proposalId })).toHaveProperty('refused');
+  const next = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId: next.proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+});
+
+it.each([500, 503, 201])('does not repeat a write after an uncertain %i reply', async status => {
+  const { env, tools, input, posts } = await desk();
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => req.method === 'POST' ? reply(status, {}) : before?.(req, n);
+  const press = async () => approveWork(env, { proposalId: (await proposeWork(env, input)).proposalId });
+  expect(await press()).toEqual({ refused: expect.stringContaining('Could not check') });
+  tools.jira.before = before;
+  tools.later(90_000);
+  expect(await press()).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
+});
+
+it('stops before dispatch when the short claim uses up the clock', async () => {
+  const { env, tools, input, posts } = await desk();
+  const { proposalId } = await proposeWork(env, input);
+  const set = tools.kv.set.bind(tools.kv);
+  const spy = vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+    const wrote = await set(k, v, opts);
+    if (k.startsWith('work:claim:')) tools.later(16 * 60_000);
+    return wrote;
+  });
+  expect(await approveWork(env, { proposalId })).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
+  expect(tools.kv.keys().filter(k => /^work:(claim|sent):/.test(k))).toEqual([]);
+  spy.mockRestore();
+  const next = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId: next.proposalId })).toMatchObject({ key });
+});
+
+it('goes directly from the dispatch fence to Jira', async () => {
+  const { env, tools, input, posts } = await desk();
+  const { proposalId } = await proposeWork(env, input);
+  const set = tools.kv.set.bind(tools.kv);
+  const clock = tools.clock;
+  let fenced = false;
+  vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+    fenced = k.startsWith('work:sent:');
+    return set(k, v, opts);
+  });
+  tools.clock = () => {
+    if (fenced && !posts.length) throw new Error('Clock after fence');
+    return clock();
+  };
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+});
+
+it.each(['work:done:', 'work:item:'])('keeps the new key through failures saving %s', async prefix => {
+  for (const failures of [1, 2]) {
+    const { env, tools, input, posts } = await desk();
+    const { proposalId } = await proposeWork(env, input);
+    const set = tools.kv.set.bind(tools.kv);
+    let attempts = 0;
+    vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+      if (k.startsWith(prefix) && ++attempts <= failures) throw new Error(token);
+      return set(k, v, opts);
+    });
+    expect(await approveWork(env, { proposalId })).toEqual({ key, say: failures === 1 ? 'Saved as approved.' :
+      'Created ' + key + ', but we could not save our note of it. Keep this key.' });
+    expect(attempts).toBe(2);
+    const retry = await proposeWork(env, input);
+    await approveWork(env, { proposalId: retry.proposalId });
+    expect(posts).toHaveLength(1);
+  }
+});
+
+it('shows earlier work only to a person Jira lets read it, without comparing new text', async () => {
+  const { env, tools, input, as, posts, mode } = await desk();
+  const make = async (person = ANNA, request = input) => {
+    const { proposalId } = await proposeWork(as(person), request);
+    return approveWork(as(person), { proposalId });
+  };
+  expect(await make()).toEqual({ key, say: 'Saved as approved.' });
+  mode.changed = true;
+  const earlier = { key, say: key + ' already covers this call.' };
+  expect(await make()).toEqual(earlier);
+  const scan = await saveApp(tools, BEN, sample);
+  const other = { ...scan, projectId: '123' };
+  expect(await make(BEN, other)).toEqual(earlier);
+  expect(tools.jira.log.at(-1)).toMatchObject({ method: 'GET', path: '/rest/api/3/issue/' + key, query: 'fields=project' });
+  mode.failed = true;
+  const hidden = { refused: 'Somebody else on this site already made a work item for this call.' };
+  expect(await make(BEN, other)).toEqual(hidden);
+  expect(await make(env.person)).toEqual(hidden);
+  expect(posts).toHaveLength(1);
+});
+
+it.each([true, false])('uses the local type name and checks required fields (Task available: %s)', async translated => {
+  const { env, tools, input, fields, posts } = await desk();
+  const before = tools.jira.before;
+  const types = [
+    { name: 'Child', id: '5', subtask: true },
+    { name: 'Needs a team', id: '6', subtask: false },
+    { name: 'Story', id: '7', subtask: false },
+    ...(translated ? [{ name: 'Aufgabe', untranslatedName: 'Task', id: '8', subtask: false }] : []),
+  ];
+  tools.jira.before = (req, n) => {
+    if (req.path.endsWith('/issuetypes')) return reply(200, { issueTypes: types });
+    if (req.path.endsWith('/issuetypes/6')) return reply(200, { fields: [
+      ...['summary', 'description', 'assignee', 'duedate'].map(fieldId => ({ fieldId })),
+      { fieldId: 'team', required: true },
+    ] });
+    return before?.(req, n);
+  };
+  const draft = await proposeWork(env, input);
+  expect(draft.preview).toContain(translated ? 'Aufgabe.' : 'Story.');
+  expect(await approveWork(env, { proposalId: draft.proposalId })).toMatchObject({ key });
+  expect(fields.issuetype).toEqual({ id: translated ? '8' : '7' });
+  types.splice(2);
+  await expect(proposeWork(env, input)).rejects.toThrow(/space/);
+  expect(posts).toHaveLength(1);
+});
+
+it('previews the space name and key and stops on a missing or changed space', async () => {
+  const { env, tools, input, posts } = await desk();
+  const before = tools.jira.before;
+  let space = reply(200, { id: projectId, name: 'Demo', key: 'DEMO' });
+  tools.jira.before = (req, n) => req.path === '/rest/api/3/project/' + projectId ? space : before?.(req, n);
+  const draft = await proposeWork(env, input);
+  expect(draft.preview).toContain('Space Demo (DEMO).');
+  space = reply(200, { id: projectId, name: 'Changed', key: 'DEMO' });
+  expect(await approveWork(env, { proposalId: draft.proposalId })).toHaveProperty('refused');
+  for (space of [reply(403, {}), reply(200, { id: projectId, key: 'DEMO' }), reply(200, { id: '42', name: 'Demo', key: 'DEMO' })]) {
+    await expect(proposeWork(env, input)).rejects.toThrow();
+  }
+  expect(posts).toHaveLength(0);
+});
+
+it.each(['attributes', 'word', 'link'])('checks paragraph text and links after Jira changes %s', async change => {
+  const { env, tools, input } = await desk();
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => {
+    const answer = before?.(req, n);
+    if (!answer || !('body' in answer) || !req.path.includes('?fields=summary')) return answer;
+    const saved = JSON.parse(answer.body) as { fields: { description: {
+      content: { attrs?: object; content: { text: string; marks?: { attrs: { href: string } }[] }[] }[];
+    } } };
+    const paragraphs = saved.fields.description.content;
+    const first = paragraphs[0]!;
+    first.attrs = { localId: '123' };
+    const text = first.content[0]!.text;
+    first.content = [{ text: text.slice(0, 3) }, { text: text.slice(3) + (change === 'word' ? ' edited' : '') }];
+    const link = paragraphs.flatMap(p => p.content).find(t => t.marks)?.marks?.[0];
+    if (!link) throw new Error('No notice');
+    if (change === 'link') link.attrs.href += '#other';
+    return reply(200, saved);
+  };
+  const { proposalId } = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId })).toEqual({ key, say: change === 'attributes' ?
+    'Saved as approved.' : 'Saved but different: description.' });
+});
+
+it('makes links only from our notice, checker and repository parts', async () => {
+  const { env, input, fields } = await desk();
+  const url = 'https://github.com/example/sample';
+  const foreign = 'https://outside.invalid/file';
+  await saveRevision(env, input.scanId, { kind: 'branch', name: 'one\n' + foreign, url });
+  const draft = await proposeWork(env, input);
+  expect(draft.preview).not.toContain('\n' + foreign);
+  await approveWork(env, { proposalId: draft.proposalId });
+  expect(JSON.stringify(fields.description)).toContain('"href":"' + url + '"');
+  expect(JSON.stringify(fields.description)).not.toContain('"href":"' + foreign);
+  const refused = await desk();
+  refused.tools.engine = { ...rust, repair: () => ({ kind: 'refused', code: 'X5', message: 'No\r\n' + foreign + '\u2028line' }) };
+  const preview = await proposeWork(refused.env, refused.input);
+  expect(preview.preview).toContain('No ' + foreign + ' line');
+  await approveWork(refused.env, { proposalId: preview.proposalId });
+  expect(JSON.stringify(refused.fields.description)).not.toContain('"href":"' + foreign);
+  expect(JSON.stringify(refused.fields.description)).toContain('"href":"https://developer.atlassian.com/');
+});
+
+it('reports work in progress when two claims straddle a minute', async () => {
+  const { env, tools, input, posts } = await desk();
+  const first = await proposeWork(env, input);
+  const second = await proposeWork(env, input);
+  let now = Math.ceil(tools.clock() / 60_000) * 60_000 - 1;
+  tools.clock = () => now;
+  const set = tools.kv.set.bind(tools.kv);
+  let winner;
+  let firstClaim = true;
+  vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+    if (firstClaim && k.startsWith('work:claim:')) {
+      firstClaim = false;
+      now++;
+      winner = await approveWork(env, { proposalId: second.proposalId });
+    }
+    return set(k, v, opts);
+  });
+  const loser = await approveWork(env, { proposalId: first.proposalId });
+  expect(winner).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+  expect(loser).toMatchObject({ refused: expect.stringContaining('in progress') });
+});
+
+it('takes no simulated check into a work item and still takes a live one', async () => {
+  const { env, tools, input, posts } = await desk();
+  for (const play410 of [true, false]) {
+    const { proofId } = await prove(tools, { files: sample, args: ['1'], play410 });
+    const { scanId } = (await tools.store.openProof(ownerOf(await tools.store.salt(), ANNA), proofId))!;
+    const draft = proposeWork(env, { ...input, scanId, proofId });
+    if (play410) await expect(draft).rejects.toThrow('This check was simulated. Run a live check first.');
+    else expect((await draft).preview).toContain('Space Demo (DEMO)');
+  }
+  expect(posts).toHaveLength(0);
+});

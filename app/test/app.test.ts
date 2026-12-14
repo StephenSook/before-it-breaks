@@ -16,6 +16,7 @@ interface Module {
   resolver?: { function: string };
   handler?: string;
   tools?: string[];
+  actionVerb?: string;
   name?: string;
   title?: string;
   runtime?: { memoryMB: number };
@@ -56,13 +57,13 @@ describe('the built app', () => {
     expect(answer).toEqual({ engine: '0.1.0', commit: expect.stringMatching(/^[0-9a-f]{7,}(\+changes)?$/) });
   });
 
-  it('says "not built yet" for each of the five tools, in its own name', () => {
+  it('names the missing raw field in every built tool', () => {
     const answers = inForgeFolder(`return {
       'check-calls': await app.checkCalls({}), 'get-repair': await app.getRepair({}), 'check-repair': await app.checkRepair({}),
       'get-proof': await app.getProof({}), 'propose-work': await app.proposeWork({}) }`) as Record<string, unknown>;
     expect(Object.keys(answers)).toHaveLength(5);
     for (const [tool, answer] of Object.entries(answers)) {
-      expect(answer).toEqual({ built: false, say: `${tool} is not built yet. Nothing was done.` });
+      expect(answer).toMatchObject({ tool, known: false, complete: false, say: expect.stringMatching(/_json|proof_id/) });
     }
   });
 
@@ -76,15 +77,13 @@ describe('the built app', () => {
         out[functionKey] = await app.page({ call: { functionKey, payload: {} }, context: {} }).then((answer) => JSON.stringify(answer), (error) => error.message);
       }
       return out;`) as Record<string, string>;
-    const built = ['startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof', 'makePractice', 'removePractice'];
+    const built = [
+      'startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof',
+      'getPatch', 'listSpaces', 'pendingWork', 'reviewWork', 'proposeWork', 'approveWork', 'rejectWork',
+      'openWork', 'checkShipped', 'closeWork', 'makePractice', 'removePractice',
+    ];
     expect(names).toEqual(expect.arrayContaining(built));
-    // The page can show these three, and all of them say that nothing was made.
-    const shown: Record<string, string> = {
-      proposeWork: '{"proposalId":"not-built","preview":"Work items are not built yet. Nothing was made."}',
-      approveWork: '{"refused":"Work items are not built yet. Nothing was made."}',
-      rejectWork: '{"rejected":true}',
-    };
-    for (const name of names) expect(answers[name]).toBe(shown[name] ?? (built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`));
+    for (const name of names) expect(answers[name]).toBe(built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`);
     expect(answers['practiceSpaces']).toBe('Sign in to Jira first. We ask Jira as you.');
     expect(answers['noSuchCall']).toContain('no definition');
   });
@@ -202,6 +201,11 @@ describe('the manifest', () => {
     expect(tag.length).toBeLessThanOrEqual(8);
     expect(description.length).toBeLessThanOrEqual(100);
     expect(keywords.join('').length).toBeLessThanOrEqual(50);
+    expect(modules('rovo:mcp')).toHaveLength(1);
+    for (const { key, actionVerb } of modules('action')) {
+      expect(key.length).toBeLessThan(64);
+      expect(actionVerb).toBe(key === 'propose-work' ? 'CREATE' : 'GET');
+    }
     for (const name of [modules('rovo:mcp')[0]?.name ?? '']) expect(name.length).toBeLessThanOrEqual(30);
   });
 
