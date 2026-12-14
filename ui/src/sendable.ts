@@ -16,9 +16,12 @@ const TOOL_FOLDERS = new Set(['node_modules', 'dist', 'build', 'out', 'target', 
 const BUILT = ['.min.js', '.bundle.js', '.chunk.js'];
 /**
  * Any form of these words in a file's path: secrets.ts, aws-credentials.js, serviceAccount.ts, private_key.mjs.
- * The word "token" is not one of them: tokens.ts is most often colours and spacing, and the text check finds real keys.
+ * The word "token" alone is not one of them: tokens.ts and design-tokens.ts are most often colours and spacing.
+ * It counts next to a word that makes it a credential: accessToken.ts, api-token.js, refresh_tokens.ts.
  */
-const KEY_PATH = /secret|credential|service[-_. ]?account|private[-_. ]?key/i;
+const KEY_PATH = /secret|credential|service[-_. ]?account|private[-_. ]?key|(?:access|api|auth|bearer|refresh|session|bot)[-_. ]?tokens?/i;
+/** "id" next to "token", as a word of its own: id-token.ts, idToken.ts, userIdToken.ts. Never valid-tokens.ts or gridTokens.ts. */
+const ID_TOKEN = /(?:^|[^a-zA-Z])(?:id[-_. ]?[Tt]okens?|ID[-_. ]?TOKENS?)|[a-z]Id[-_. ]?[Tt]okens?/;
 /** File names that are a key or a settings file by their start, whatever ending follows: .env.local.ts, id_ed25519.js. */
 const KEY_FILE = /^(?:\.env(?:\.|$)|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.|_|-|$))/i;
 
@@ -28,12 +31,20 @@ const KEY_TEXT: RegExp[] = [
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
   /\bgh[pousr]_[A-Za-z0-9]{36,}/,
   /\bgithub_pat_[A-Za-z0-9_]{22,}/,
+  /\bglpat-[A-Za-z0-9_-]{20,}/,
+  /\bnpm_[A-Za-z0-9]{36}/,
   /\bAT(?:ATT|CTT|STT)[A-Za-z0-9_\-=]{20,}/,
   /\bxox[abeoprs]-[A-Za-z0-9-]{10,}/,
   /\bAIza[0-9A-Za-z_-]{35}/,
   /\b[sr]k_(?:live|test)_[0-9A-Za-z]{16,}/,
+  /\bsk-(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}/,
+  /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/,
   /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/,
 ];
+
+/** A long text given to a name that says secret, password, apiKey or token. It is a key only if it also looks random. */
+const GIVEN = /(?:secret|passw(?:or)?d|api[-_]?key|token)[A-Za-z0-9_]*["']?\s*[:=]\s*["'`]([A-Za-z0-9+/=_-]{20,})["'`]/gi;
+const looksRandom = (text: string): boolean => (text.match(/\d/g)?.length ?? 0) >= 3 && (text.match(/[A-Za-z]/g)?.length ?? 0) >= 6;
 
 export const isCode = (path: string): boolean => CODE_ENDINGS.some((ending) => path.toLowerCase().endsWith(ending));
 
@@ -44,12 +55,14 @@ export function whyNotByName(path: string, size: number): string | undefined {
   if (!isCode(name) && !ALSO_READ.includes(name)) return 'Not code we read';
   if (parts.slice(0, -1).some((part) => TOOL_FOLDERS.has(part))) return 'A tool folder';
   if (BUILT.some((ending) => name.endsWith(ending))) return 'Built code';
-  if (KEY_FILE.test(name) || KEY_PATH.test(path)) return KEY_REASON;
+  if (KEY_FILE.test(name) || KEY_PATH.test(path) || ID_TOKEN.test(parts.at(-1) ?? '')) return KEY_REASON;
   if (size > FILE_LIMIT_BYTES) return 'Over 200 KB';
   return undefined;
 }
 
 /** Why a file stays behind, judged by what is in it. Nothing when it may be sent. */
 export function whyNotByText(text: string): string | undefined {
-  return KEY_TEXT.some((pattern) => pattern.test(text)) ? KEY_REASON : undefined;
+  if (KEY_TEXT.some((pattern) => pattern.test(text))) return KEY_REASON;
+  for (const [, given] of text.matchAll(GIVEN)) if (looksRandom(given ?? '')) return KEY_REASON;
+  return undefined;
 }

@@ -14,6 +14,14 @@ const SAMPLES: Record<string, string> = {
   'a Google API key': `key=${'AI'}${'za'}${letters(35)}`,
   'a Stripe secret key': `${'sk'}${'_live_'}${letters(24)}`,
   'a signed web token': `${'ey'}${'J'}${letters(20)}.${'ey'}${'J'}${letters(30)}.${letters(40)}`,
+  'a GitLab token': `${'gl'}${'pat-'}${letters(20)}`,
+  'an npm token': `//registry.npmjs.org/:_authToken=${'np'}${'m_'}${letters(36)}`,
+  'a key that starts with sk-': `const key = "${'s'}${'k-'}${letters(48)}";`,
+  'a SendGrid key': `${'S'}${'G.'}${letters(22)}.${letters(43)}`,
+  'a random text given to a secret': `const clientSecret = "${letters(32)}";`,
+  'a random text given to a password': `  password: '${letters(24)}',`,
+  'a random text given to an apiKey': `{ "apiKey": "${letters(40)}" }`,
+  'a random text given to a token': `export const SLACK_TOKEN = \`${letters(28)}\`;`,
 };
 
 describe('what may leave the computer, by name', () => {
@@ -27,6 +35,8 @@ describe('what may leave the computer, by name', () => {
   it.each([
     'src/secret.ts', 'src/secrets.js', 'src/my-secret-store.tsx', 'src/SECRETS.mjs', 'src/credentials.ts', 'src/credential.js', 'src/aws-credentials.cjs',
     'src/service-account.js', 'src/service_account.ts', 'src/serviceAccount.ts', 'src/private-key.ts', 'src/private_key.js', 'src/privateKey.mts',
+    'src/accessToken.ts', 'src/access-tokens.js', 'src/api-token.tsx', 'src/apiToken.ts', 'src/auth_token.js', 'src/authTokens.mjs', 'src/bearerToken.ts', 'src/refresh-token.ts',
+    'src/sessionToken.cjs', 'src/bot_token.js', 'src/idToken.ts', 'src/id-token.ts', 'src/id_tokens.mts', 'src/userIdToken.ts',
     'secret/package.json', 'src/secret.config.ts', '.env.js', 'src/.env.local.ts', '.env.production.mjs', '.ENV.ts', 'id_rsa.js', 'src/id_ed25519.ts', 'id_ecdsa.pub.ts', 'id_dsa.cjs',
   ])('%s stays, because its name may mean a key', (path) => {
     expect(whyNotByName(path, 100)).toBe(KEY_REASON);
@@ -43,9 +53,12 @@ describe('what may leave the computer, by name', () => {
     expect(whyNotByName(path, 100)).toBeTruthy();
   });
 
-  it.each(['src/tokens.ts', 'src/token.js', 'src/design-tokens.tsx', 'src/accessToken.ts', 'src/identity.ts', 'src/environment.ts', 'src/valid_rsa.ts'])('%s is sent: the word alone is no key', (path) => {
-    expect(whyNotByName(path, 100)).toBeUndefined();
-  });
+  it.each(['src/tokens.ts', 'src/token.js', 'src/design-tokens.tsx', 'src/design-tokens.ts', 'theme/tokens.mjs', 'src/gridTokens.ts', 'src/rapid-tokens.ts', 'src/valid-tokens.ts', 'src/tokenizer.ts', 'src/identity.ts', 'src/environment.ts', 'src/valid_rsa.ts'])(
+    '%s is sent: the word alone is no key',
+    (path) => {
+      expect(whyNotByName(path, 100)).toBeUndefined();
+    },
+  );
 
   it('leaves a file over 200 KB behind', () => {
     expect(whyNotByName('src/big.ts', 200_001)).toBe('Over 200 KB');
@@ -90,5 +103,18 @@ describe('what may leave the computer, by what is in it', () => {
 
   it('does not take a short look-alike for a key', () => {
     expect(whyNotByText("const prefix = 'sk_live_';\nconst kind = 'ghp_';\nconst header = 'eyJ';\n")).toBeUndefined();
+    expect(whyNotByText("const task = 'task-12345678901234567890abcdefgh';\nconst kind = 'sk-';\nconst lib = 'npm_';\n")).toBeUndefined();
+  });
+
+  it('does not take plain words given to a secret-like name for a key', () => {
+    const plain = [
+      "const tokenHeader = 'x-atlassian-token-header-name';",
+      "const password = 'correct horse battery staple';",
+      "const passwordHint = 'the-name-of-your-first-teacher';",
+      'const apiKey = process.env.API_KEY;',
+      "const secretName = 'my-app/production/database-url';",
+      'const nextPageToken = page.nextPageToken;',
+    ].join('\n');
+    expect(whyNotByText(plain)).toBeUndefined();
   });
 });
