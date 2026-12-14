@@ -9,6 +9,7 @@
 //! The module imports nothing from the host, so it can't reach the network, files or a clock.
 
 use std::str::Utf8Error;
+mod receipt;
 
 /// The version of the engine, read from the core crate.
 pub fn engine_version() -> &'static str {

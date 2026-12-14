@@ -8,7 +8,7 @@ use crate::types::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use ed25519_dalek::{Signature, VerifyingKey};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use std::collections::BTreeMap;
 
@@ -406,4 +406,35 @@ pub fn inspect(bytes: &[u8], keys: &Keys, now: u64) -> Report {
 
 pub fn check(bytes: &[u8], keys: &Keys, now: u64) -> Check {
     inspect(bytes, keys, now).check
+}
+
+/// The fragment contains only the unpadded base64url of the short bytes.
+pub fn fragment(r: &Receipt) -> Result<String, &'static str> {
+    let bytes = short_encode(r);
+    if bytes.is_empty() {
+        return Err(BROKEN);
+    }
+    Ok(B64.encode(bytes))
+}
+
+pub fn from_fragment(text: &str) -> Result<Vec<u8>, &'static str> {
+    if text.is_empty() || text.len() > (MAX_BYTES * 8).div_ceil(6) {
+        return Err(BROKEN);
+    }
+    B64.decode(text).map_err(|_| BROKEN)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    receipt: String,
+    keys: Keys,
+    now: u64,
+}
+
+/// Shared JSON interface for the app engine and the smaller web module.
+pub fn check_json(input: &str) -> Result<String, &'static str> {
+    let request: Request = serde_json::from_str(input).map_err(|_| BROKEN)?;
+    let bytes = from_fragment(&request.receipt).unwrap_or_default();
+    serde_json::to_string(&inspect(&bytes, &request.keys, request.now)).map_err(|_| BROKEN)
 }
