@@ -36,6 +36,27 @@ const drawn = (page: Page, which: string): Promise<Drawn> =>
     return { colours: [...seen].sort((a, b) => b[1] - a[1]), ...names };
   });
 
+/** How many colours the middle of one frame's picture has in a still of the screen. Sharp squares on black give two. */
+async function coloursOnScreen(page: Page, which: string): Promise<number> {
+  const box = (await page.locator(`[data-which="${which}"] canvas`).boundingBox())!;
+  const clip = { x: Math.ceil(box.x + box.width * 0.2), y: Math.ceil(box.y + box.height * 0.2), width: Math.floor(box.width * 0.6), height: Math.floor(box.height * 0.5) };
+  const still = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const paper = canvas.getContext('2d')!;
+    paper.drawImage(image, 0, 0);
+    const pixels = paper.getImageData(0, 0, image.width, image.height).data;
+    const seen = new Set<number>();
+    for (let i = 0; i < pixels.length; i += 4) seen.add((pixels[i]! << 16) | (pixels[i + 1]! << 8) | pixels[i + 2]!);
+    return seen.size;
+  }, still);
+}
+
 const count = (picture: Drawn, colour: string): number => picture.colours.find(([key]) => key === colour)?.[1] ?? 0;
 const totalOf = async (page: Page): Promise<number> => Number((await page.locator('[data-which="old"] .num').innerText()).replace(/\D/g, ''));
 
@@ -52,12 +73,43 @@ test('one square is one item in all four frames, sharp, at every laptop size', a
       // A square of 2 by 2 pixels for each item, in one colour, and nothing else in the frame.
       expect(picture.colours, `${which} at ${at}`).toEqual([['none', expect.any(Number)], [picture.lit, total * 4]]);
     }
+    // And on the screen itself the squares are not stretched or smeared: light and black, nothing between.
+    for (const which of ['old', 'new', 'walk']) expect(await coloursOnScreen(page, which), `${which} on screen at ${at}`).toBe(2);
     const swap = await drawn(page, 'swap');
     expect(swap.colours.map(([key]) => key).sort(), at).toEqual(['none', swap.lit, swap.dim].sort());
     expect(count(swap, swap.lit), at).toBe(50 * 4);
     expect(count(swap, swap.dim), at).toBe((total - 50) * 4);
   }
 });
+
+for (const ratio of [1.25, 1.5, 2]) {
+  test(`the squares stay whole and one to one on a screen with ${ratio} pixels to the point`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1120, height: 714 }, deviceScaleFactor: ratio });
+    const page = await context.newPage();
+    await toVerdict(page, 'film');
+    const total = await totalOf(page);
+    await expect(page.locator('.aside')).toHaveText('');
+    const picture = await drawn(page, 'old');
+    expect(picture.colours).toHaveLength(2);
+    const side = Math.sqrt(count(picture, picture.lit) / total);
+    expect(Number.isInteger(side), `a square is ${side} screen pixels wide`).toBe(true);
+    // Each picture starts and ends on a whole screen pixel and has exactly that many of its own, so it is never stretched.
+    // A browser keeps places to the 64th of a page pixel, which is up to 0.05 of a screen pixel at these sizes.
+    for (const which of ['old', 'swap', 'new', 'walk']) {
+      const off = await page.locator(`[data-which="${which}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
+        const box = canvas.getBoundingClientRect();
+        const scale = window.devicePixelRatio;
+        const edges = [box.left, box.top, box.right, box.bottom].map((edge) => Math.abs(edge * scale - Math.round(edge * scale)));
+        return [...edges, Math.abs(box.width * scale - canvas.width), Math.abs(box.height * scale - canvas.height)].map((miss) => miss < 0.05);
+      });
+      expect(off, which).toEqual([true, true, true, true, true, true]);
+    }
+    // The test browser lays a page out in page pixels, so only a whole number of screen pixels to the point can be
+    // checked on its screen. A real screen at 1.25 or 1.5 lays out in its own pixels.
+    if (Number.isInteger(ratio)) for (const which of ['old', 'new', 'walk']) expect(await coloursOnScreen(page, which), `${which} on screen`).toBe(2);
+    await context.close();
+  });
+}
 
 test('hiding one item puts out exactly one square and marks its place', async ({ page }) => {
   await toVerdict(page, 'film');

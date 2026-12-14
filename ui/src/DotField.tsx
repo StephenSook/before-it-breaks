@@ -20,15 +20,40 @@ function ring(paper: CanvasRenderingContext2D, x: number, y: number, size: numbe
   paper.fillRect(x + size - line, y + line, line, size - line * 2);
 }
 
+/**
+ * Puts the picture on whole screen pixels inside its frame, and gives its size in them. A frame can start and end
+ * between two pixels, and a picture laid there is stretched and goes soft. So the picture takes the whole pixels
+ * that lie inside the frame's own room, and no others. Where a page pixel is a whole number of screen pixels,
+ * it also starts and ends on whole page pixels, because some browsers place a picture by those.
+ */
+function fit(canvas: HTMLCanvasElement, ratio: number): [number, number] {
+  const frame = canvas.parentElement;
+  if (!frame) return [0, 0];
+  const outer = frame.getBoundingClientRect();
+  const style = getComputedStyle(frame);
+  const px = (value: string): number => Number.parseFloat(value) || 0;
+  const border = { left: px(style.borderLeftWidth), top: px(style.borderTopWidth) };
+  const grid = Number.isInteger(ratio) ? ratio : 1;
+  const up = (edge: number): number => Math.ceil((edge * ratio - 0.01) / grid) * grid;
+  const down = (edge: number): number => Math.floor((edge * ratio + 0.01) / grid) * grid;
+  const left = up(outer.left + border.left + px(style.paddingLeft));
+  const right = down(outer.right - px(style.borderRightWidth) - px(style.paddingRight));
+  const top = up(outer.top + border.top + px(style.paddingTop));
+  const bottom = down(outer.bottom - px(style.borderBottomWidth) - px(style.paddingBottom));
+  // Its place is counted from the inside of the frame's line, where the page counts it too.
+  canvas.style.left = `${left / ratio - outer.left - border.left}px`;
+  canvas.style.top = `${top / ratio - outer.top - border.top}px`;
+  canvas.style.width = `${(right - left) / ratio}px`;
+  canvas.style.height = `${(bottom - top) / ratio}px`;
+  return [right - left, bottom - top];
+}
+
 /** Draws the board and says how many items one square stands for. 0 when there was nothing to draw on. */
 function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: boolean): number {
   const paper = canvas.getContext('2d');
   if (!paper) return 0;
   const ratio = window.devicePixelRatio || 1;
-  // The browser puts a picture on whole screen pixels. The board uses the very same ones, so no square is stretched.
-  const box = canvas.getBoundingClientRect();
-  const width = Math.round(box.right * ratio) - Math.round(box.left * ratio);
-  const height = Math.round(box.bottom * ratio) - Math.round(box.top * ratio);
+  const [width, height] = fit(canvas, ratio);
   if (width <= 0 || height <= 0) return 0;
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
@@ -87,7 +112,7 @@ export function DotField({ total, lit, marked = false, onScale }: FieldProps) {
     draw();
     // A frame that changes size is drawn again as it stands.
     const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
+    if (canvas.parentElement) observer.observe(canvas.parentElement);
     return () => observer.disconnect();
   }, [total, lit, marked, onScale]);
   return <canvas ref={ref} aria-hidden="true" />;
