@@ -9,10 +9,13 @@
 //   `cheap` and `fallback` correct that comment too.
 // - The needs follow from the facts by the rule in `needsFrom` below.
 // - Inserted text copies the file: quotes, semicolons, indent, line endings and the maker's own way to ask Jira.
+import { createHash } from 'node:crypto';
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 import type { Need, SourceFile, Tagged } from '@bib/contracts';
-import { canonical, firstDifference, pretendJira, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
+import { lookup } from '../packages/catalogue/src/index.ts';
+import { type MockOptions, mockDoor } from './mock-jira/index.ts';
+import { canonical, firstDifference, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
 import { type GoldenShape, REASONS, refusal, refusalFiles, refusals, shape, shapeFiles, shapes, verdictRow, verdicts } from './reference/golden-files.ts';
 
 const inOrder = (letter: string, count: number, width: number) => Array.from({ length: count }, (_, i) => `${letter}${String(i + 1).padStart(width, '0')}`);
@@ -26,12 +29,12 @@ const syntaxErrors = (file: SourceFile) =>
   /\.(ts|js)$/.test(file.path) ? (ts.transpileModule(file.text, { fileName: file.path, reportDiagnostics: true, compilerOptions: { allowJs: true, target: ts.ScriptTarget.ES2023 } }).diagnostics ?? []) : [];
 
 describe('the golden files', () => {
-  test('there are 14 shapes, 12 refusals and 49 verdict rows, in order', () => {
+  test('there are 14 shapes, 12 refusals and 112 verdict rows, in order', () => {
     expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 14, 2));
     expect(shapeFiles).toEqual(shapes.map((one) => `${one.id}.json`));
     expect(refusals.map((one) => one.id)).toEqual(inOrder('X', 12, 1));
     expect(refusalFiles).toEqual(refusals.map((one) => `${one.id}.json`));
-    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 49, 2));
+    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 112, 3));
     expect(new Set(verdicts.map((one) => one.name)).size).toBe(verdicts.length);
   });
 
@@ -77,6 +80,8 @@ describe('shapes', () => {
     expect(file?.text).toContain(one.facts.call?.path?.replace(/\{\w+\}.*/, '') ?? 'no path');
     expect(one.files.find(({ path }) => path === one.entry.file)?.text).toMatch(new RegExp(`export (async function|const) ${one.entry.fn}\\b`));
     expect(one.facts.unread).toEqual([]);
+    const { method = '', path = '', entryId } = one.facts.call ?? {};
+    expect(entryId).toBe(one.recipe === 'A9' ? undefined : lookup(method, path)?.id);
   });
 
   test.each(shapes)('$id: the needs follow from the facts', (one) => {
@@ -97,7 +102,7 @@ describe('shapes', () => {
   test('the maker keeps their line endings, byte-order mark and emoji', () => {
     const texts = (id: string) => versions(shapes.find((one) => one.id === id) as GoldenShape).map((files) => files[0]?.text ?? '');
     for (const text of texts('S07')) expect(text.replaceAll('\r\n', '')).not.toMatch(/[\r\n]/);
-    for (const text of texts('S11')) expect(text.startsWith('﻿')).toBe(true);
+    for (const text of texts('S11')) expect(text.startsWith('\ufeff')).toBe(true);
     for (const text of texts('S05')) expect(text).toContain('\u{1F4CB}');
   });
 
@@ -113,16 +118,16 @@ describe('shapes', () => {
 });
 
 // The whole returned value is compared, always. S14 has no old call left, so it is compared with the true list of keys.
-describe('shapes on a pretend Jira', () => {
+describe('shapes on the mock Jira', () => {
   const SIZES = [0, 1, 19, 20, 21, 49, 50, 51, 99, 100, 101, 231, 300, 301, 1234];
-  const run = (one: GoldenShape, files: SourceFile[], jira: Parameters<typeof pretendJira>[0]) => runFiles({ files, entry: one.entry, args: one.args, door: pretendJira(jira).door });
+  const run = (one: GoldenShape, files: SourceFile[], jira: MockOptions) => runFiles({ files, entry: one.entry, args: one.args, door: mockDoor({ ...one.mock, ...jira }) });
   const oldAnswer = async (one: GoldenShape, items: number) => {
     if (one.recipe === 'A9') return exact(JSON.stringify(tag(Array.from({ length: items }, (_, i) => `DEMO-${i + 1}`))));
     const ran = await run(one, one.files, { items });
     if (ran.state !== 'ok') throw new Error(`${one.id} does not run: ${ran.error}`);
     return exact(ran.tagged);
   };
-  const right = async (one: GoldenShape, files: SourceFile[], world: { short?: number; behind?: number }) => {
+  const right = async (one: GoldenShape, files: SourceFile[], world: MockOptions) => {
     const sizes = [];
     for (const items of SIZES) {
       const ran = await run(one, files, { items, ...world });
@@ -137,13 +142,24 @@ describe('shapes on a pretend Jira', () => {
 
   test.each(shapes.filter((one) => one.fallback))('$id: the fallback also holds with short pages and a late count', async (one) => {
     const files = one.fallback ?? [];
-    for (const world of [{}, { short: 30 }, { short: 7 }, { behind: 3 }]) expect(await right(one, files, world)).toEqual(SIZES);
+    for (const mode of ['normal', 'short-page', 'late-count'] as const) expect([mode, await right(one, files, { mode })]).toEqual([mode, SIZES]);
   });
 
   test.each(shapes)('$id: changing only the address is wrong once there is more than one page, except for S01', async (one) => {
     const sizes = await right(one, one.swap, {});
     if (one.id === 'S01') expect(sizes).toEqual(SIZES);
     else expect(sizes.filter((items) => items > 100)).toEqual([]);
+  });
+
+  test('the film case: 4,641, then 50 rows and no total, then 4,641', async () => {
+    const one = shapes.find(({ id }) => id === 'S02') as GoldenShape;
+    const answers = [];
+    for (const files of [one.files, one.swap, one.cheap, one.fallback ?? []]) {
+      const ran = await runFiles({ files, entry: one.entry, args: one.args, door: mockDoor(one.mock) });
+      const value = ran.state === 'ok' ? (untag(JSON.parse(ran.tagged) as Tagged) as { total?: number; issues: unknown[] }) : undefined;
+      answers.push([value?.total, value?.issues.length]);
+    }
+    expect(answers).toEqual([[4641, 50], [undefined, 50], [4641, 50], [4641, 50]]);
   });
 
   test('S02 keeps every name of the old answer, `expand` too, and adds none', async () => {
@@ -164,9 +180,9 @@ describe('shapes on a pretend Jira', () => {
   test('a repair asks as the same person as the maker did', async () => {
     for (const one of shapes) {
       for (const files of [one.files, one.cheap, ...(one.fallback ? [one.fallback] : [])]) {
-        const jira = pretendJira({ items: 120 });
-        await runFiles({ files, entry: one.entry, args: one.args, door: jira.door });
-        expect(new Set(jira.log.map(({ as }) => as))).toEqual(new Set([one.facts.as]));
+        const door = mockDoor({ ...one.mock, items: 120 });
+        await runFiles({ files, entry: one.entry, args: one.args, door });
+        expect(new Set(door.log.map(({ as }) => as))).toEqual(new Set([one.facts.as]));
       }
     }
   });
@@ -193,7 +209,7 @@ describe('refusals', () => {
 });
 
 describe('exact text', () => {
-  const values = [undefined, null, '', 'text', '\u{1F4CB} é', 0, -0, NaN, Infinity, 4641, 1.5, 1e-7, true, false, [], {}, [undefined, null, [1]], new Date('2026-12-13T00:00:00.000Z'), { b: 1, a: { $: 'missing' }, '': [''] }];
+  const values = [undefined, null, '', 'text', '\u{1F4CB} \u00e9', 0, -0, NaN, 4641, 1.5, 1e-7, true, false, [], {}, [undefined, null, [1]], new Date('2026-12-13T00:00:00.000Z'), { b: 1, a: { $: 'missing' }, '': [''] }];
 
   test('a value survives the trip to tagged text and back', () => {
     for (const value of values) {
@@ -205,8 +221,8 @@ describe('exact text', () => {
   });
 
   test('every golden answer survives the same trip', () => {
-    const answers = verdicts.flatMap((row) => row.runs.flatMap((one) => (one.answerText === undefined || row.want.reason === 'not-comparable' ? [] : [one.answerText])));
-    expect(answers.length).toBeGreaterThan(300);
+    const answers = verdicts.flatMap((row) => row.runs.flatMap((one) => (one.answerText === undefined || one.notComparable ? [] : [one.answerText])));
+    expect(answers.length).toBeGreaterThan(500);
     for (const text of answers) expect(JSON.stringify(tag(untag(JSON.parse(text) as Tagged)))).toBe(text);
   });
 
@@ -219,13 +235,14 @@ describe('exact text', () => {
     expect(exact(JSON.stringify(tag({ b: 1, a: 2 })))).toBe(exact(JSON.stringify(tag({ a: 2, b: 1 }))));
     expect(exact(JSON.stringify(tag([1, 2])))).not.toBe(exact(JSON.stringify(tag([2, 1]))));
     // By UTF-8 bytes U+FF61 comes before U+1F600. By JavaScript's own order it would come after.
-    expect(exact('["o",[["\u{1F600}",["z"]],["｡",["z"]]]]')).toBe('["o",[["｡",["z"]],["\u{1F600}",["z"]]]]');
+    expect(exact('["o",[["\u{1F600}",["z"]],["\uff61",["z"]]]]')).toBe('["o",[["\uff61",["z"]],["\u{1F600}",["z"]]]]');
   });
 
   test.each([
     ['["n","9007199254740992"]', 'too big'],
     ['["n","9007199254740993"]', 'too big'],
     ['["x","a function"]', 'a function'],
+    ['["n","Infinity"]', 'not valid'],
     ['["q","?"]', 'do not know'],
     ['["o",[["a",["z"]],["a",["z"]]]]', 'one name twice'],
     ['["s","\\ud800"]', 'broken text'],
@@ -234,7 +251,7 @@ describe('exact text', () => {
     ['4641', 'not valid'],
     ['not json', 'not valid'],
     [`${'["a",['.repeat(5000)}["z"]${']]'.repeat(5000)}`, 'too deep'],
-  ])('%.40s has no exact text', (text, why) => {
+  ])('broken or unknown text %# has no exact text, and says why', (text, why) => {
     const found = canonical(text);
     expect(found.ok ? found.text : found.why).toContain(why);
   });
@@ -248,7 +265,7 @@ describe('exact text', () => {
 });
 
 describe('verdicts', () => {
-  const ask = (row: (typeof verdicts)[number], rules?: typeof RULES) => {
+  const ask = (row: Row, rules?: typeof RULES) => {
     const { result, reason, control, cautions } = verdict(row.pins, row.needs, row.runs, row.walk, rules);
     return { result, reason, control, cautions };
   };
@@ -260,7 +277,7 @@ describe('verdicts', () => {
   test('every reason is in the table, and every SAME caught the hidden item', () => {
     expect(new Set(verdicts.map((row) => row.want.reason))).toEqual(new Set(Object.keys(REASONS)));
     const same = verdicts.filter((row) => row.want.result === 'SAME');
-    expect(same.map((row) => row.id)).toEqual(['V01', 'V02', 'V41', 'V48', 'V49']);
+    expect(same.map((row) => row.id)).toEqual(inOrder('V', 13, 3));
     expect(same.every((row) => row.want.control === 'caught')).toBe(true);
   });
 
@@ -277,28 +294,88 @@ describe('verdicts', () => {
     expect(wrong.length).toBeGreaterThan(0);
   });
 
-  test('a stored hash is never trusted', () => {
-    const [row] = structuredClone(verdicts);
-    if (!row) throw new Error('the table is empty');
-    for (const one of row.runs) one.answerSha256 = '0'.repeat(64);
-    expect(ask(row)).toEqual(row.want);
+  test('every hash in the table is the hash of the exact text, except in the two rows about a wrong one', () => {
+    const hashOf = (text: string) => createHash('sha256').update(exact(text)).digest('hex');
+    const wrong = verdicts.filter((row) => row.runs.some((one) => one.answerText && one.answerSha256 && hashOf(one.answerText) !== one.answerSha256));
+    expect(wrong.map((row) => row.name)).toEqual(['The text of one answer does not give its hash', 'One hash was made before the names were sorted']);
+  });
+
+  // Change one thing in a proof that is SAME. Whatever it is, the word may not stay SAME.
+  test('a good proof with any one part broken is NOT PROVEN', () => {
+    const good = verdicts[0] as Row;
+    const broken = breakEach(good);
+    const still = broken.filter(([, row]) => ask(row).result !== 'NOT PROVEN').map(([name]) => name);
+    expect(ask(good).result).toBe('SAME');
+    expect(broken.length).toBeGreaterThan(120);
+    expect(still).toEqual([]);
   });
 
   test('every sentence is short, plain and has no banned character', () => {
     for (const row of verdicts) {
       const { say } = verdict(row.pins, row.needs, row.runs, row.walk);
       expect(say.length).toBeGreaterThan(20);
-      expect(say).not.toMatch(/[–—‘’“”]/);
+      expect(say).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d]/);
       expect(say).toMatch(/\.$/);
     }
   });
 });
 
+type Row = (typeof verdicts)[number];
+
+/** Copies of one proof, each with one thing wrong, and the name of that thing. */
+function breakEach(good: Row): [string, Row][] {
+  const out: [string, Row][] = [];
+  const add = (name: string, change: (row: Row) => void) => {
+    const row = structuredClone(good);
+    change(row);
+    out.push([name, row]);
+  };
+  const other = 'f'.repeat(64);
+  for (const name of ['attemptId', 'who', 'argsSha256', 'oldExecutedSha256', 'swapExecutedSha256', 'newExecutedSha256', 'sourceSha256', 'patchSha256', 'targetSha256'] as const) {
+    add(`pin ${name} is empty`, ({ pins }) => void (pins[name] = ''));
+  }
+  for (const name of ['now', 'seed', 'unread'] as const) add(`pin ${name}`, ({ pins }) => void (pins[name] += 1));
+  add('nothing to hide', ({ pins }) => void (pins.mustCatch = []));
+  good.runs.forEach((run, i) => {
+    const change = (name: string, how: (one: typeof run) => void) => add(`${run.which}: ${name}`, ({ runs }) => how(runs[i] as typeof run));
+    add(`${run.which} is gone`, ({ runs }) => void runs.splice(i, 1));
+    add(`${run.which} is there twice`, ({ runs }) => void runs.push(structuredClone(run)));
+    for (const name of ['attemptId', 'who', 'argsSha256', 'executedSha256', 'answerSha256'] as const) change(name, (one) => void (one[name] = other));
+    for (const name of ['now', 'seed'] as const) change(name, (one) => void (one[name] += 1));
+    for (const state of ['error', 'cut'] as const) change(state, (one) => void (one.state = state));
+    change('cannot be compared', (one) => void (one.notComparable = 'a Map'));
+    change('a call failed', (one) => void one.failures.push({ role: 'other', path: '/rest/api/3/myself', status: 200, kind: 'bad-body' }));
+    change('a call was refused', (one) => void one.refusals.push({ method: 'GET', path: '//x', reason: 'bad-path', detail: 'Not a path in Jira.' }));
+    if (run.patchSha256) change('patchSha256', (one) => void (one.patchSha256 = other));
+    if (run.which === 'control') {
+      change('inCall', (one) => void (one.hid && (one.hid.inCall = '')));
+      change('tried', (one) => void (one.hid && (one.hid.tried = 0)));
+      change('role', (one) => void (one.hid && (one.hid.role = 'old-call')));
+      change('nothing hidden', (one) => void delete one.hid);
+      change('same answer as new', (one) => void Object.assign(one, { answerText: good.runs[1]?.answerText, answerSha256: good.runs[1]?.answerSha256 }));
+      return;
+    }
+    change('wanted a change', (one) => void one.wantedWrites.push({ method: 'PUT', path: '/rest/api/3/issue/A-1', bodySha256: other }));
+    change('read settings', (one) => void (one.readStorage = true));
+    change('usedOld', (one) => void (one.usedOld = !one.usedOld));
+    change('usedNew', (one) => void (one.usedNew = !one.usedNew));
+    change('another board', (one) => void (one.targetsSha256 = [other]));
+    change('covers nothing', (one) => void (one.covers = []));
+    if (run.which.startsWith('old')) change('no total from Jira', (one) => void delete one.jiraTotal);
+  });
+  for (const name of ['attemptId', 'who', 'targetSha256'] as const) add(`walk ${name}`, ({ walk }) => void (walk && (walk[name] = other)));
+  for (const name of ['failures', 'items', 'uniqueIds'] as const) add(`walk ${name}`, ({ walk }) => void (walk && (walk[name] += 1)));
+  add('walk is gone', (row) => void (row.walk = null));
+  return out;
+}
+
 /** Each need comes from one thing the code does. `not-empty` is always there. */
 function needsFrom(facts: GoldenShape['facts']): Need[] {
   const { reads, loop, call } = facts;
   const needs: Need[] = ['not-empty'];
-  if (reads?.total === 'number' || reads?.total === 'guarded-fallback') needs.push('total-over-one-page');
+  // A call that asks for no items has no page, so its total cannot be mixed up with the length of one.
+  const hasPage = facts.params?.maxResults?.value !== 0;
+  if (hasPage && (reads?.total === 'number' || reads?.total === 'guarded-fallback')) needs.push('total-over-one-page');
   if (loop?.kind !== 'none') needs.push('two-pages');
   if (reads?.total === 'zero-check-only') needs.push('zero-and-some');
   if (reads?.fieldPaths?.length) needs.push('fields-present');

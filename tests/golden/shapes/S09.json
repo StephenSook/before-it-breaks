@@ -16,6 +16,7 @@
       "method": "GET",
       "family": "search",
       "path": "/rest/api/3/search",
+      "entryId": "GET /rest/api/3/search",
       "which": "search"
     },
     "caller": "requestJira",

@@ -24,6 +24,7 @@
       "method": "GET",
       "family": "board-issues",
       "path": "/rest/agile/1.0/sprint/{sprintId}/issue",
+      "entryId": "GET /rest/agile/1.0/sprint/{sprintId}/issue",
       "which": "8"
     },
     "caller": "requestJira",

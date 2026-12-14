@@ -3,10 +3,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import type {
   CallFacts,
+  CallRole,
   CautionId,
   ControlState,
   EntryPoint,
   Family,
+  Hid,
   Need,
   Pins,
   ReasonId,
@@ -57,6 +59,7 @@ export interface GoldenVerdict {
 type Check = (value: unknown, at: string) => string[];
 
 const text: Check = (value, at) => (typeof value === 'string' && value !== '' ? [] : [`${at} must be text`]);
+const anyText: Check = (value, at) => (typeof value === 'string' ? [] : [`${at} must be text`]);
 const flag: Check = (value, at) => (typeof value === 'boolean' ? [] : [`${at} must be true or false`]);
 const count: Check = (value, at) => (Number.isSafeInteger(value) && Number(value) >= 0 ? [] : [`${at} must be a whole number`]);
 const hash: Check = (value, at) => (typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) ? [] : [`${at} must be a SHA-256`]);
@@ -162,6 +165,8 @@ export const shape = exactly<GoldenShape>({
 
 export const refusal = exactly<GoldenRefusal>({ id: refusalId, name: text, files, want: exactly<GoldenRefusal['want']>({ code: refusalId, message: text }) });
 
+const role = oneOf<CallRole>({ 'old-call': true, 'new-call': true, 'count-call': true, other: true });
+const hides = oneOf<Hid['what']>({ item: true, count: true });
 const which = oneOf<Which>({ old: true, swap: true, new: true, old2: true, old3: true, swap2: true, new2: true, control: true });
 
 export const run = exactly<RunRecord>({
@@ -170,15 +175,18 @@ export const run = exactly<RunRecord>({
   executedSha256: hash,
   patchSha256: maybe(hash),
   argsSha256: hash,
+  now: count,
+  seed: count,
   state: oneOf<RunRecord['state']>({ ok: true, error: true, cut: true }),
   answerText: maybe(text),
   answerSha256: maybe(hash),
+  notComparable: maybe(text),
   error: maybe(text),
-  cutWhy: maybe(oneOf<NonNullable<RunRecord['cutWhy']>>({ time: true, calls: true, rate: true, points: true, memory: true })),
+  cutWhy: maybe(oneOf<NonNullable<RunRecord['cutWhy']>>({ time: true, calls: true, rate: true, points: true, memory: true, size: true })),
   who: hash,
   usedOld: flag,
   usedNew: flag,
-  failures: list(exactly<RunRecord['failures'][number]>({ path: text, status: count })),
+  failures: list(exactly<RunRecord['failures'][number]>({ role, path: text, status: count, kind: oneOf({ status: true, 'bad-body': true }) })),
   wantedWrites: list(exactly<RunRecord['wantedWrites'][number]>({ method: text, path: text, bodySha256: hash })),
   refusals: list(
     exactly<RunRecord['refusals'][number]>({
@@ -186,10 +194,12 @@ export const run = exactly<RunRecord>({
       path: text,
       reason: oneOf<RunRecord['refusals'][number]['reason']>({ write: true, 'other-site': true, 'bad-path': true, limit: true, storage: true, 'missing-part': true }),
       detail: text,
+      bodySha256: maybe(hash),
     }),
   ),
   targetsSha256: list(hash),
-  hid: maybe(exactly<NonNullable<RunRecord['hid']>>({ what: oneOf({ 'first-item': true }), inCall: text, itemSha256: hash })),
+  jiraTotal: maybe(count),
+  hid: maybe(exactly<Hid>({ what: hides, inCall: anyText, role, position: count, tried: count, itemSha256: hash })),
   readStorage: flag,
   codeAskedAs: oneOf<RunRecord['codeAskedAs']>({ user: true, app: true, both: true }),
   covers: list(need),
@@ -223,15 +233,18 @@ const pinsFields: { [K in keyof Required<Pins>]: Check } = {
   attemptId: text,
   who: hash,
   argsSha256: hash,
+  now: count,
+  seed: count,
   unread: count,
   scope: oneOf<Pins['scope']>({ code: true, call: true }),
   oldExecutedSha256: hash,
   swapExecutedSha256: hash,
   newExecutedSha256: hash,
   sourceSha256: hash,
-  patchSha256: hash,
+  patchSha256: anyText, // one row leaves it empty on purpose
   targetSha256: hash,
   holdsTotal: flag,
+  mustCatch: list(hides),
 };
 
 export const verdictRow = exactly<GoldenVerdict>({
@@ -241,7 +254,18 @@ export const verdictRow = exactly<GoldenVerdict>({
   needs: list(need),
   runs: list(run),
   walk: orNull(
-    exactly<Walk>({ items: count, uniqueIds: count, idsSha256: hash, pages: count, ended: oneOf<Walk['ended']>({ isLast: true, 'no-token': true, cut: true }), startedAt: time }),
+    exactly<Walk>({
+      attemptId: text,
+      who: hash,
+      targetSha256: hash,
+      failures: count,
+      items: count,
+      uniqueIds: count,
+      idsSha256: hash,
+      pages: count,
+      ended: oneOf<Walk['ended']>({ isLast: true, 'empty-page': true, 'no-token': true, cut: true }),
+      startedAt: time,
+    }),
   ),
   want: exactly<GoldenVerdict['want']>({
     result: oneOf<Result>({ SAME: true, DIFFERENT: true, 'NOT PROVEN': true }),

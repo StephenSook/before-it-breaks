@@ -24,7 +24,7 @@ export const RULES: Rule[];
 /** `rules` is there for one test: take a rule out, and the golden table must notice. */
 export function verdict(pins: Pins, needs: Need[], runs: RunRecord[], walk?: Walk | null, rules?: Rule[]): Verdict;
 
-/** The same shape as the box's door, so a fuller stand-in for Jira can take its place. */
+/** The same shape as the box's door. `mockDoor` in `tests/mock-jira` is one. */
 export type Door = (request: {
   method: string;
   path: string;
@@ -42,11 +42,6 @@ export function runFiles(input: {
   door: Door;
   maxCalls?: number;
 }): Promise<Ran>;
-
-export function pretendJira(options: { items: number; short?: number; behind?: number }): {
-  door: Door;
-  log: { method: string; path: string; as: 'user' | 'app'; status: number }[];
-};
 
 /** The reasons to refuse that this code really has. */
 export function propertiesOf(files: SourceFile[]): RefusalId[];

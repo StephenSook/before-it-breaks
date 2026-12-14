@@ -16,6 +16,7 @@
       "method": "POST",
       "family": "search",
       "path": "/rest/api/3/search",
+      "entryId": "POST /rest/api/3/search",
       "which": "search"
     },
     "caller": "requestJira",

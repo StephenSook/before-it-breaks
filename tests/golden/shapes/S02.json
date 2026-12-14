@@ -20,6 +20,7 @@
       "method": "GET",
       "family": "board-issues",
       "path": "/rest/agile/1.0/board/{boardId}/backlog",
+      "entryId": "GET /rest/agile/1.0/board/{boardId}/backlog",
       "which": "2"
     },
     "caller": "requestJira",
