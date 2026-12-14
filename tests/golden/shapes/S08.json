@@ -73,6 +73,19 @@
   "needs": [
     "not-empty"
   ],
+  "mustCatch": {
+    "cheap": [
+      "count"
+    ],
+    "fallback": [
+      "item"
+    ]
+  },
+  "holdsTotal": true,
+  "offer": [
+    "cheap",
+    "fallback"
+  ],
   "swap": [
     {
       "path": "src/count.ts",
@@ -88,7 +101,7 @@
   "fallback": [
     {
       "path": "src/count.ts",
-      "text": "import api, { route } from '@forge/api';\n\n/** How many items match. The badge shows 0 when Jira sends no number. */\nexport async function countMatches(jql: string): Promise<number> {\n  // The new call has no total, so count every page.\n  let total = 0;\n  let countToken: string | undefined;\n  do {\n    const count = await api.asApp().requestJira(countToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=id&maxResults=5000&nextPageToken=${countToken}`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=id&maxResults=5000`);\n    if (!count.ok) throw new Error(`Issue count failed: ${count.status}`);\n    const page = await count.json();\n    total += page.issues.length;\n    countToken = page.isLast ? undefined : page.nextPageToken;\n  } while (countToken);\n  return total;\n}\n"
+      "text": "import api, { route } from '@forge/api';\n\n/** How many items match. The badge shows 0 when Jira sends no number. */\nexport async function countMatches(jql: string): Promise<number> {\n  // The new call has no total, so count every page.\n  let total = 0;\n  let countToken: string | undefined;\n  do {\n    const count = await api.asApp().requestJira(countToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=id&maxResults=5000&nextPageToken=${countToken}`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=id&maxResults=5000`);\n    if (!count.ok) throw new Error(`Issue count failed: ${count.status}`);\n    const page = await count.json();\n    total += page.issues.length;\n    countToken = page.isLast ? undefined : page.nextPageToken;\n    if (page.isLast === false && !countToken) throw new Error('Jira stopped before the last page');\n  } while (countToken);\n  return total;\n}\n"
     }
   ],
   "args": [
