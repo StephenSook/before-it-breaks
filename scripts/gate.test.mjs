@@ -441,6 +441,24 @@ describe.concurrent('the check script', () => {
     expect((await runGate(root, ['light', '--only', 'nothing'])).code).toBe(2);
   });
 
+  it('finds the browser tests in any folder and stops when one fails', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const asked = ['heavy', '--only', 'browser'];
+    expect(line((await runGate(root, asked)).out, 'browser')).toMatch(/none yet/);
+    write(root, 'page/playwright.config.ts', "export default { testDir: './e2e' };\n");
+    const spec = (sum) => `import { expect, test } from '@playwright/test';\ntest('adds', () => expect(1 + 1).toBe(${sum}));\n`;
+    write(root, 'page/e2e/add.spec.ts', spec(2));
+    await commit(root, 'Add a browser test');
+    const good = await runGate(root, asked);
+    expect(line(good.out, 'browser')).toMatch(/ok +1 test/);
+    expect(good.code).toBe(0);
+    write(root, 'page/e2e/add.spec.ts', spec(3));
+    await commit(root, 'Break the browser test');
+    const bad = await runGate(root, asked);
+    expect(line(bad.out, 'browser')).toMatch(/FAIL.*1 failed/);
+    expect(bad.code).toBe(1);
+  });
+
   it('never saves a part run as a full one', { timeout: ROOM }, async () => {
     const root = fixture();
     const result = await runGate(root, ['light', '--only', 'lint']);
