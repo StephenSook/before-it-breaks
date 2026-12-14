@@ -8,7 +8,8 @@ async function tabTo(page: Page, name: string, enter = true): Promise<void> {
     const focused = await page.evaluate(() => {
       const at = document.activeElement as HTMLElement | null;
       const shown = at?.closest('label') ?? at;
-      return at ? { name: (at.innerText || at.closest('label')?.innerText || (at as HTMLInputElement).labels?.[0]?.innerText || at.getAttribute('aria-label') || '').trim(), outline: getComputedStyle(shown as HTMLElement).outlineStyle, width: getComputedStyle(shown as HTMLElement).outlineWidth } : null;
+      // A control that carries its own name, such as a picture that is one button, is known by that name.
+      return at ? { name: (at.getAttribute('aria-label') || at.innerText || at.closest('label')?.innerText || (at as HTMLInputElement).labels?.[0]?.innerText || '').trim(), outline: getComputedStyle(shown as HTMLElement).outlineStyle, width: getComputedStyle(shown as HTMLElement).outlineWidth } : null;
     });
     if (focused?.name !== name) continue;
     expect(focused.outline, `the focus on "${name}" can be seen`).toBe('solid');
