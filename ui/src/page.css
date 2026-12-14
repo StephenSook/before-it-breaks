@@ -514,14 +514,41 @@ label.call {
   background: var(--field);
 }
 
-/* The proof: the answers side by side. */
+/* The proof: the answers side by side. On this screen red means wrong and nothing else, so its own parts are light. */
 [data-place='prove'] {
   gap: var(--space-4);
   padding-top: var(--space-4);
 }
 
+[data-place='prove'] .mast {
+  color: var(--ink-quiet);
+}
+
+[data-place='prove'] .stamp {
+  fill: var(--ink);
+}
+
+[data-place='prove'] .status bdi:first-child {
+  color: var(--ink);
+}
+
 [data-place='prove'] .ask {
+  color: var(--ink);
   font-size: var(--size-question);
+  text-shadow: none;
+}
+
+[data-place='prove'] .act:not(.act-main, :disabled) {
+  color: var(--ink);
+}
+
+[data-place='prove'] .act-more:not(:disabled) {
+  color: var(--ink-quiet);
+}
+
+[data-place='prove'] .more {
+  --rail: var(--ink-quiet);
+  background: var(--field-plain);
 }
 
 [data-place='prove'] .answer {
@@ -560,11 +587,20 @@ label.call {
 }
 
 .plot {
+  --rail: var(--ink);
   display: grid;
   place-items: center;
   padding: var(--mat);
   height: var(--plot-height);
   margin-bottom: var(--space-3);
+  color: var(--ink);
+}
+
+/* Only an answer that is wrong is red: its frame, its corners, its squares, its number and its name. */
+.answer-box[data-wrong='true'] .plot {
+  --rail: var(--go);
+  --square-dim: var(--square-dim-wrong);
+  --square-hollow: var(--square-hollow-wrong);
   background: var(--field);
   background-clip: content-box;
   color: var(--go);
@@ -578,29 +614,18 @@ label.call {
   min-height: 0;
 }
 
-.ours .plot {
-  --rail: var(--ink);
-  --square-dim: var(--square-dim-ours);
-  --square-hollow: var(--square-hollow-ours);
-  color: var(--ink);
-}
-
 .plot:empty:has(+ .none) {
   --rail: var(--ink-quiet);
   background-image: var(--pending);
-  background-color: var(--page);
+  background-clip: content-box;
   border-style: dashed;
 }
 
-.plot:has(.wait) {
-  --rail: var(--stop);
-}
-
-.answer-box[data-loss='true'] :is(.num, .word) {
+.answer-box[data-wrong='true'] :is(.num, .word) {
   color: var(--go);
 }
 
-.answer-box[data-loss='true'] :is(.sub, figcaption) {
+.answer-box[data-wrong='true'] :is(.sub, figcaption) {
   color: var(--stop);
 }
 
@@ -640,7 +665,7 @@ label.call {
 }
 
 .wait {
-  color: var(--stop);
+  color: var(--ink-quiet);
   text-align: center;
 }
 

@@ -78,6 +78,15 @@ describe('the three answers', () => {
     expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
   });
 
+  it('marks as wrong only an answer that is wrong', async () => {
+    const wrong = (markup: string): string[] => [...markup.matchAll(/<figure[^>]*data-which="(\w+)"[^>]*data-wrong="true"/g)].map(([, which]) => which as string);
+    expect(wrong(html(await reach('film', 'verdict')))).toEqual(['swap']);
+    expect(wrong(html(await reach('film', 'hidden')))).toEqual(['swap', 'new']);
+    expect(wrong(html(await reach('different', 'verdict')))).toEqual(['swap', 'new']);
+    expect(wrong(html(await reach('slow', 'verdict', { pass: 0 })))).toEqual([]);
+    expect(html(await reach('film', 'verdict')).match(/data-wrong="false"/g)).toHaveLength(3);
+  });
+
   it('labels the time of the check in the status line', async () => {
     expect(html(await reach('film', 'verdict'))).toContain('<bdi>Checked 15:00 UTC</bdi>');
     // A screen with no read on it has no time, so it has no label.

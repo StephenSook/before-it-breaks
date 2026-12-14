@@ -34,6 +34,9 @@ function Answer({ label, which, proof, now, instead, wantsTotal, total, onScale 
   const valid = read?.run.state === 'ok' && !off;
   const picture = valid ? shown ?? read.run.items : null;
   const missing = valid && wantsTotal && shown === null;
+  // Wrong: the total is gone, one item is hidden, or the check found that this version gives another answer.
+  const other = (which === 'new' ? proof.verdict : which === 'swap' ? proof.swap : null)?.result === 'DIFFERENT';
+  const wrong = missing || instead != null || (valid && other);
   let value;
   if (proof.asking === which) {
     value = <p className="none" aria-hidden="true">-</p>;
@@ -66,7 +69,7 @@ function Answer({ label, which, proof, now, instead, wantsTotal, total, onScale 
     );
   }
   return (
-    <figure className="answer-box" data-which={which} data-loss={missing || instead != null} data-long={shown != null && number(shown).length > 5}>
+    <figure className="answer-box" data-which={which} data-wrong={wrong} data-long={shown != null && number(shown).length > 5}>
       <figcaption>{label}</figcaption>
       <div className="frame plot">
         {proof.asking === which ? <Asking proof={proof} now={now} /> : null}
@@ -260,7 +263,7 @@ export function Prove({ state, flow, site }: StepProps) {
         <Answer label={PROVE.swap} which="swap" {...common} />
         <Answer label={PROVE.fixed} which="new" {...common} instead={hidden?.short} />
         {repair?.holdsTotal ? (
-          <figure className="answer-box ours" data-which="walk" data-long={proof.counted !== null && number(proof.counted).length > 5}>
+ <figure className="answer-box" data-which="walk" data-wrong="false" data-long={proof.counted !== null && number(proof.counted).length > 5}>
             <figcaption>{PROVE.ours}</figcaption>
             <div className="frame plot">
               {proof.counted !== null ? (
