@@ -184,6 +184,18 @@ fn need_not_tested(p: &Pins, needs: &[Need], reads: &[&RunRecord]) -> bool {
         })
 }
 
+// The original repair and its replay must both stand on their own.
+fn sound(p: &Pins, r: &RunRecord) -> bool {
+    bound(p, r)
+        && !wrong_question(p, r)
+        && r.cut_why.is_none()
+        && !failed(r)
+        && !tried_write(r)
+        && !saved_settings(r)
+        && !not_comparable(r)
+        && has_evidence(r)
+}
+
 fn caught(p: &Pins, new: &RunRecord, r: &RunRecord, kind: HidWhat) -> bool {
     let Some(hid) = &r.hid else { return false };
     let lost = match kind {
@@ -197,14 +209,7 @@ fn caught(p: &Pins, new: &RunRecord, r: &RunRecord, kind: HidWhat) -> bool {
         && hid.tried > 0
         && !hid.in_call.trim().is_empty()
         && !hid.item_sha256.trim().is_empty()
-        && bound(p, r)
-        && !wrong_question(p, r)
-        && r.cut_why.is_none()
-        && !failed(r)
-        && !tried_write(r)
-        && !saved_settings(r)
-        && !not_comparable(r)
-        && has_evidence(r)
+        && sound(p, r)
         && r.answer_sha256 != new.answer_sha256
 }
 
@@ -223,10 +228,8 @@ fn control_state(p: &Pins, runs: &[RunRecord]) -> ControlState {
     if count != p.must_catch.len()
         || !valid_kinds(&p.must_catch)
         || repairs.next().is_some()
-        || !bound(p, new)
-        || failed(new)
-        || not_comparable(new)
-        || !has_evidence(new)
+        || new.hid.is_some()
+        || !sound(p, new)
     {
         return ControlState::NotCaught;
     }

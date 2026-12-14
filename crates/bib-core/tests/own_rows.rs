@@ -914,6 +914,27 @@ const BAD_PROOF: &[fn(&mut Case)] = &[
 ];
 
 #[test]
+fn a_broken_new_read_cannot_support_a_caught_control() {
+    let c = Case::both();
+    assert_eq!(c.check(Why::Same).control, ControlState::Caught);
+    for mutate in BAD_READ {
+        let mut bad = c.clone();
+        mutate(bad.run(Which::New));
+        let v = verdict(&bad.pins, &bad.needs, &bad.runs, bad.walk.as_ref());
+        assert_eq!(v.control, ControlState::NotCaught, "{v:?}");
+    }
+    let mut bad = c.clone();
+    bad.run(Which::New).hid = bad.run(Which::Control).hid.clone();
+    assert_eq!(bad.check(Why::ReadMissing).control, ControlState::NotCaught);
+    let mut bad = c;
+    bad.run(Which::New).requests = 0;
+    assert_eq!(
+        bad.check(Why::WrongQuestion).control,
+        ControlState::NotCaught
+    );
+}
+
+#[test]
 fn each_control_field_and_walk_field_is_checked() {
     let c = Case::both();
     c.check(Why::Same);
