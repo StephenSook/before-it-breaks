@@ -25,7 +25,7 @@ function firstVisit() {
   }
 }
 
-function Loader({ context, fonts, skip }: { context: boolean; fonts: boolean; skip: () => void }) {
+function Loader({ context, fonts }: { context: boolean; fonts: boolean }) {
   const scope = useRef<HTMLDivElement>(null);
   // The catalogue is bundled (40) and the frame has a size (30) before the first render.
   const progress = 70 + (context ? 15 : 0) + (fonts ? 15 : 0);
@@ -44,7 +44,7 @@ function Loader({ context, fonts, skip }: { context: boolean; fonts: boolean; sk
     return () => media.revert();
   }, { scope });
   return (
-    <div className="loader" ref={scope} onClick={skip}>
+    <div className="loader" ref={scope}>
       <div className="aperture-track" aria-hidden="true">
         <div className="aperture frame" />
       </div>
@@ -77,18 +77,20 @@ export async function startPage(element: HTMLElement, calls: PageCalls, site: Pa
     loading = false;
     clearTimeout(timeout);
     window.removeEventListener('keydown', skip);
+    window.removeEventListener('click', skip);
     preference.removeEventListener('change', skip);
     render();
   }
   function render() {
     if (loading && contextReady && fontsReady) return skip();
-    root.render(loading ? <Loader context={contextReady} fonts={fontsReady} skip={skip} /> : (
+    root.render(loading ? <Loader context={contextReady} fonts={fontsReady} /> : (
       <StrictMode><App calls={calls} site={site} /></StrictMode>
     ));
   }
   if (loading) {
     timeout = window.setTimeout(skip, parseFloat(getComputedStyle(element).getPropertyValue('--time-limit')));
     window.addEventListener('keydown', skip);
+    window.addEventListener('click', skip);
     preference.addEventListener('change', skip);
   }
   render();
