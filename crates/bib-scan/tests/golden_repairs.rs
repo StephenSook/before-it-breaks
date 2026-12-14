@@ -32,7 +32,7 @@ fn explain_workflow_refusal_at_the_call() {
     let call = |files: &[_]| scan(files, &cat).calls[0].clone();
     assert!(matches!(
         repair(&files, &call(&files).id, Level::Cheap, &cat),
-        bib_scan::RepairOutcome::Patched(_)
+        bib_scan::RepairOutcome::Patched(p) if p.diff.starts_with("NOT PROVEN.") && p.diff.contains("project workflows")
     ));
     files[0].text = files[0].text.replace("orderBy=name", "expand=transitions");
     let site = call(&files);
@@ -174,6 +174,10 @@ fn golden(id: &str, level: Level, recipe: &str) {
     assert_eq!(out["kind"], "patched", "{id} {key}: {}", out["message"]);
     assert_eq!(out["level"], key);
     assert_eq!(out["recipe"], recipe);
+    assert_eq!(
+        out["diff"].as_str().unwrap().starts_with("NOT PROVEN."),
+        recipe == "A6"
+    );
     assert_eq!(
         out["usesApproximate"],
         recipe == "A2" || (recipe == "A5" && level == Level::Cheap)

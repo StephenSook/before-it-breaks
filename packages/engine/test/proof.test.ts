@@ -121,6 +121,7 @@ it.each([...examples, ...added])('$id $level in the box', async ({ id, recipe, f
   const patch = engine.repair(files, facts.id, level);
   if (patch.kind !== 'patched') throw new Error(id + ': ' + patch.message);
   expect(patch.recipe).toEqual(recipe);
+  expect(patch.diff.startsWith('NOT PROVEN.')).toBe(recipe === 'A6' || recipe === 'W1');
   expect(sha256(patch.diff)).toBe(patch.patchSha256);
   const after = applyPatch(files, patch.diff);
   expect(after).toEqual(patch.files);

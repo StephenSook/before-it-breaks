@@ -229,12 +229,14 @@ pub(crate) fn finish(
     }
     if recipe == RecipeId::A6 {
         needs.push(Need::ZeroAndSome);
+        diff.insert_str(0, "NOT PROVEN. This check needs both an empty result and a result with items. We can test only one input at a time.\n\n");
     }
     if !f.reads.field_paths.is_empty() {
         needs.push(Need::FieldsPresent);
     }
     if recipe == RecipeId::W1 {
         needs.push(Need::ScopeSeen);
+        diff.insert_str(0, "NOT PROVEN. This check needs both global and project workflows. The old call returns only global workflows.\n\n");
     }
     let uses_approximate = recipe == RecipeId::A2
         || (matches!(recipe, RecipeId::A11 | RecipeId::A5) && level == Level::Cheap);
