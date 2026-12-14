@@ -7,7 +7,7 @@ import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
 import { openPull, previewPull, pullState } from '../src/deliver/pull.ts';
-import { count, when } from '../src/deliver/pull-check.ts';
+import { count, readable, when } from '../src/deliver/pull-check.ts';
 import { proposeWork } from '../src/deliver/work-item.ts';
 import { sha256 } from '../src/proof/hash.ts';
 import { startProof } from '../src/proof/check.ts';
@@ -409,4 +409,9 @@ it('writes a count with its separator and a time as a day and a clock in UTC', (
   expect([count(101), count(4641), count(1234567)]).toEqual(['101', '4,641', '1,234,567']);
   expect(when(Date.parse('2026-12-14T18:43:09Z'))).toBe('14 Dec 2026, 18:43 UTC');
   expect(when(Date.parse('2027-01-05T00:07:00+02:00'))).toBe('4 Jan 2027, 22:07 UTC');
+  // The notes of a check: the counts get their separators, and no other line or number is touched.
+  expect(readable('The Jira count is approximate.\nBefore: 4641. After: 4641.\nCounted one by one: 12004641.')).toBe('The Jira count is approximate.\nBefore: 4,641. After: 4,641.\nCounted one by one: 12,004,641.');
+  expect(readable('Before: 7. After: missing.')).toBe('Before: 7. After: missing.');
+  expect(readable('Only 4641 of the call was checked.')).toBe('Only 4641 of the call was checked.');
+  expect(readable('')).toBe('');
 });

@@ -66,7 +66,7 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
   const marker = '<!-- ' + BigInt('0x' + hashParts(['pull', salt, patch.patchSha256])).toString() + ' -->';
   const body = [
     'The original and repaired code gave the same answer on ' + count(items) + ' items on live Jira at ' + when(summary.at) + '.',
-    forAll.notes, 'Receipt: ' + CHECKER_URL + receipt, 'A person must review the change before merging.',
+    readable(forAll.notes), 'Receipt: ' + CHECKER_URL + receipt, 'A person must review the change before merging.',
     marker,
   ].filter(Boolean).join('\n\n');
   return { revision, files, patch, title, body, marker };
@@ -77,6 +77,9 @@ export type Checked = Awaited<ReturnType<typeof checkedPatch>>;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** A count the way a person reads it: `4,641`. */
 export const count = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+/** The notes of a check with each count written that way. Only the two lines that hold counts are touched. */
+export const readable = (notes: string) =>
+  notes.split('\n').map(line => /^(Before|Counted one by one): /.test(line) ? line.replace(/\d+/g, digits => count(Number(digits))) : line).join('\n');
 /** A time the way a person reads it, always in UTC: `14 Dec 2026, 18:43 UTC`. */
 export function when(ms: number) {
   const at = new Date(ms);
