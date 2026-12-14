@@ -2,9 +2,9 @@ import { Worker } from 'node:worker_threads';
 import type { BoxRun, EntryPoint, Limits, Refusal, SourceFile, TapeEntry } from '@bib/contracts';
 import { checkRequest, plainText, Refused, sha256, StopRun, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
 import type { AnswerMessage, AskMessage, Ending, Job } from './engine.ts';
+import { readMessage } from './messages.ts';
 import { MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, tighten } from './limits.ts';
 import { loadParts } from './parts.ts';
-import type { FromWorker } from './worker.ts';
 
 // Our side of the box. It starts the thread, decides what may go out, keeps the tape and ends the run.
 
@@ -45,6 +45,8 @@ const STAND_IN_FOR_WRITES: DoorAnswer = { status: 200, headers: { 'content-type'
 const GRACE_MS = 1_000;
 /** Room for a write in every call, and as much again for everything else. */
 const MAX_REFUSALS = 500;
+
+const REASONS: readonly Refusal['reason'][] = ['write', 'other-site', 'bad-path', 'limit', 'storage', 'missing-part'];
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
@@ -117,7 +119,16 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       reject(error);
     };
     const stop = (stoppedBy: keyof Limits): void => finish({ state: 'stopped', stoppedBy });
-    const refuse = (refusal: Refusal): void => {
+    /** Every refusal comes through here, from the box, from our own check and from the door, and is cleaned here. */
+    const refuse = (given: Refusal): void => {
+      if (!REASONS.includes(given.reason)) return stopStrange();
+      const refusal: Refusal = {
+        method: plainText(given.method, 16),
+        path: plainText(given.path, 300),
+        reason: given.reason,
+        detail: plainText(given.detail, 300),
+        ...(/^[0-9a-f]{64}$/.test(given.bodySha256 ?? '') ? { bodySha256: given.bodySha256 as string } : {}),
+      };
       const { method, path, reason, detail } = refusal;
       // Reading the same missing thing in a loop is one line. Every write counts.
       if (reason !== 'write' && refusals.some((r) => r.reason === reason && r.detail === detail && r.method === method && r.path === path)) return;
@@ -125,6 +136,11 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       log(`REFUSED ${reason}: ${[method, path, detail].filter((part) => part !== '').join(' ')}`);
       // A full list ends the run. To go on and drop the rest would let noise hide a write.
       if (refusals.length >= MAX_REFUSALS) stop('maxCalls');
+    };
+    /** The thread said something it never says. Whatever the reason, its answer is worth nothing. */
+    const stopStrange = (): void => {
+      refuse({ method: '', path: '', reason: 'limit', detail: 'The box said something that we do not know.' });
+      stop('maxCalls');
     };
 
     const wall = setTimeout(() => stop('wallMs'), limits.wallMs);
@@ -220,8 +236,10 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       });
     };
 
-    worker.on('message', (message: FromWorker) => {
+    worker.on('message', (raw: unknown) => {
       if (over) return;
+      const message = readMessage(raw);
+      if (!message || (message.type === 'ask' && message.ask.id !== asked + 1)) return stopStrange();
       lastSign = performance.now();
       used = { cpuMs: Math.max(used.cpuMs, message.cpuMs), peakBytes: Math.max(used.peakBytes, message.peakBytes) };
       switch (message.type) {
@@ -255,6 +273,10 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
 
   if (lines > limits.maxLog) log(`PRINTED ${lines - limits.maxLog} more lines that we did not keep`);
   if (ending.state === 'stopped') log(`STOPPED by ${ending.stoppedBy}`);
-  if (ending.state === 'threw') log(`THREW ${plainText(`${ending.errorName}: ${ending.errorMessage}`, 500)}`);
+  if (ending.state === 'threw') {
+    ending.errorName = plainText(ending.errorName, 100);
+    ending.errorMessage = plainText(ending.errorMessage, 700);
+    log(`THREW ${ending.errorName}: ${ending.errorMessage}`);
+  }
   return { ...ending, tape: [...tape], refusals: [...refusals], ...used };
 }

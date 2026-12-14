@@ -20,8 +20,8 @@ const { Module } = (globalThis as unknown as { WebAssembly: { Module: new (bytes
 let folder: string | undefined;
 let parts: Promise<Parts> | undefined;
 
-/** Says which folder holds the built files. Call it once, before the first run. */
-export function useBoxFolder(path: string): void {
+/** Says which folder holds the built files. Call it once, before the first run. Without a folder the sources are used again. */
+export function useBoxFolder(path: string | undefined): void {
   folder = path;
   parts = undefined;
 }

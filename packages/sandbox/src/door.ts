@@ -53,9 +53,12 @@ export const sha256 = (text: string): string => createHash('sha256').update(text
 
 const short = (text: string, length: number): string => (text.length > length ? `${text.slice(0, length)}...` : text);
 
-/** Text from the maker's code, safe to write down: no control characters, no half characters, not too long. */
+/**
+ * Text from the maker's code, safe to write down: one line, no control characters, nothing that hides or turns letters
+ * around, no half characters, not too long.
+ */
 export function plainText(value: unknown, length: number): string {
-  return short(String(value).slice(0, length + 1).toWellFormed().replace(/\p{Cc}/gu, '?'), length);
+  return short(String(value).slice(0, length + 1).toWellFormed().replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '), length);
 }
 
 export type Checked = { ok: true; request: DoorRequest } | { ok: false; refusal: Refusal };
