@@ -150,6 +150,8 @@ permissions:
           inScopeEUD: true
         - address: codeload.github.com
           inScopeEUD: false
+        - address: bitbucket.org
+          inScopeEUD: false
         - address: developer.atlassian.com
           inScopeEUD: false
         - address: dac-changelogs.services.atlassian.com

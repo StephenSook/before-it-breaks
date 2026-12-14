@@ -112,7 +112,20 @@ describe('the manifest', () => {
   });
 
   it('is for Jira only and asks for no unsafe permission', () => {
-    expect(manifestText).not.toMatch(/confluence|unsafe|bitbucket/i);
+    expect(manifestText).not.toMatch(/confluence|unsafe/i);
+    const asked = [...Object.keys(manifest.modules), ...manifest.permissions.scopes];
+    expect(asked).toContain('jira:globalPage');
+    expect(asked.filter((name) => /bitbucket|compass|manage:|admin/i.test(name))).toEqual([]);
+  });
+
+  it('names every outside address we will need', () => {
+    expect(manifest.permissions.external.fetch.backend.map((b) => b.address).sort()).toEqual([
+      'api.github.com',
+      'bitbucket.org',
+      'codeload.github.com',
+      'dac-changelogs.services.atlassian.com',
+      'developer.atlassian.com',
+    ]);
   });
 
   it('keeps inside the limits for agent tools', () => {

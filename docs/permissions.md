@@ -28,12 +28,13 @@ Every Jira read and write is made as the signed-in person. The app can never see
 |---|---|
 | `api.github.com` | Reads a public repository when you give its address, and opens a pull request when you ask for one |
 | `codeload.github.com` | GitHub sends the files of that public repository from here |
+| `bitbucket.org` | Reads a public Bitbucket repository when you give its address. We only download it |
 | `developer.atlassian.com` | Reads Atlassian's public list of Jira calls, once a day. We send nothing |
 | `dac-changelogs.services.atlassian.com` | Reads Atlassian's public list of changes, once a day. We send nothing |
 
 ## What we don't ask for
 
-- Nothing for Confluence, Bitbucket or any other product.
+- No permission for Confluence, Bitbucket or any other product. From Bitbucket we only download public code, with no account.
 - No permission to manage Jira, its projects or its settings.
 - No unsafe permission for scripts or styles on our pages.
 - The five tools for coding agents need no permission of their own. They take facts about code, never the code.
