@@ -384,6 +384,10 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
       this.headers = new Headers(parse(headers) as Record<string, string>);
       this.#raw = { headers, body };
     }
+    /** For us, after the maker's function has ended: the text of an answer that nobody has read yet. */
+    static rest(value: object): string | null {
+      return #raw in value && !value.#used ? value.#take() : null;
+    }
     get bodyUsed(): boolean {
       return this.#used;
     }
@@ -519,12 +523,39 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     // Each text on its own: a list would ask the maker's code for a `toJSON`.
     return `[${stringify(slice((isObject && read('name')) || 'Error', 100))},${stringify(slice(isObject ? read('message') || whole() : whole(), 600))}]`;
   };
+  /**
+   * Many apps have a small function that gives back Jira's answer itself, and its callers read it. So we read it here, in
+   * the same way for the old and the repaired code, and the whole body is compared. Repair A11 gives back a plain object
+   * with the parts of such an answer. Anything else goes on as it is.
+   */
+  const opened = async (given: unknown): Promise<unknown> => {
+    if (typeof given !== 'object' || given === null) return given;
+    let body = Answer.rest(given);
+    const plain = given as { ok: unknown; status: unknown; text: unknown };
+    const parts = ['ok', 'status', 'statusText', 'headers', 'json', 'text'];
+    if (body === null) {
+      if (hands.kind(given) !== 'Object' || getPrototypeOf(given) !== objectProto) return given;
+      const names = ownKeys(given);
+      if (names.length !== parts.length) return given;
+      for (let i = 0; i < parts.length; i++) if (names[i] !== parts[i]) return given;
+      if (typeof plain.text !== 'function') return given;
+      body = text(await apply(plain.text as () => unknown, given, []));
+    }
+    const { ok, status } = plain;
+    let read: unknown = body;
+    try {
+      read = parse(body);
+    } catch {
+      // Not JSON. Then the text itself is compared.
+    }
+    return { ok, status, body: read };
+  };
   const run = async (namespace: object, name: string, args: string): Promise<void> => {
     let out: string;
     try {
       const fn = (namespace as Record<string, unknown>)[name];
       if (typeof fn !== 'function') throw new NotInTheBox(`The function ${name}`);
-      out = tag(await apply(fn as () => unknown, undefined, parse(args) as unknown[]));
+      out = tag(await opened(await apply(fn as () => unknown, undefined, parse(args) as unknown[])));
     } catch (error) {
       const told = parse(describe(error)) as [string, string];
       hands.done('threw', told[0], told[1]);
