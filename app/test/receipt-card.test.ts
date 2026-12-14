@@ -24,8 +24,8 @@ it('checks six links in order, putting only the result and counts in the title',
     expect(cards.map(c => c.identifier.url)).toEqual(urls);
     const titles = cards.map(c => c.entity?.displayName);
     expect(titles).toEqual([
-      'SAME ANSWER: 4,641 before, 4,641 after.', 'CHANGED AFTER SIGNING', 'NOT SIGNED BY US',
-      'NOT PROVEN', 'SAME ANSWER: 4,641 before, 4,641 after.', 'Open the receipt to check it',
+      'SAME ANSWER: 4,641 = 4,641', 'CHANGED AFTER SIGNING', 'NOT SIGNED BY US',
+      'NOT PROVEN', 'SAME ANSWER: 4,641 = 4,641', 'Open the receipt to check it',
     ]);
     for (const [i, card] of cards.entries()) {
       expect(card.meta).toEqual({ access: 'granted', visibility: 'public' });
