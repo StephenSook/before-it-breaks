@@ -57,6 +57,104 @@ describe('when Jira says slow down', () => {
   });
 });
 
+describe('the points that are booked for a read', () => {
+  const SEARCH = '/rest/api/3/search/jql?jql=x&maxResults=5000';
+  /** A read of a list of 101 items with these points booked, and every booking that it makes on top. */
+  function booking(points: number, room = Infinity) {
+    const jira = pretendJira({ items: 101 });
+    jira.before = ({ path }) => (path === SEARCH ? { status: 200, headers: {}, body: JSON.stringify({ issues: Array.from({ length: 5_000 }, (_, id) => ({ id })) }) } : undefined);
+    const more: number[] = [];
+    const known = about(get(NEW)).targetSha256;
+    const { guard } = guarded({
+      ask: (request) => jira.ask(request),
+      points: 1_000_000,
+      booked: {
+        points,
+        listOf: (target) => (target === known ? 101 : Infinity),
+        more: async (extra) => {
+          if (more.reduce((sum, one) => sum + one, extra) > room) return false;
+          more.push(extra);
+          return true;
+        },
+      },
+    });
+    const pages = async (): Promise<void> => {
+      for (let token: string | undefined = ''; token !== undefined; ) {
+        const { body } = await guard.door(get(`${NEW}?maxResults=50${token === '' ? '' : `&nextPageToken=${token}`}`));
+        token = (JSON.parse(body) as { nextPageToken?: string }).nextPageToken;
+      }
+    };
+    return { jira, guard, more, pages };
+  }
+
+  it('are enough for a list that we know, page by page, so nothing is booked on top', async () => {
+    const { guard, more, pages } = booking(3 + 101);
+    await pages();
+    expect([guard.spent, more]).toEqual([104, []]);
+  });
+
+  it('grow before a question that the estimate did not know', async () => {
+    const { guard, jira, more } = booking(104);
+    jira.before = ((before) => (request, n) => {
+      expect(more).toEqual([5_001 - 104]);
+      return before?.(request, n);
+    })(jira.before);
+    await guard.door(get(SEARCH));
+    expect(guard.spent).toBe(5_001);
+  });
+
+  it('are booked for every question that is on its way, also when all go out at once', async () => {
+    const { guard, more } = booking(104);
+    await Promise.all(Array.from({ length: 3 }, (_, n) => guard.door(get(`${SEARCH}&n=${n}`))));
+    expect(more.reduce((sum, one) => sum + one, 104)).toBeGreaterThanOrEqual(3 * 5_001);
+  });
+
+  it('are booked again when the code reads the same list again', async () => {
+    const { guard, more } = booking(1 + 100);
+    for (const fields of ['a', 'b', 'c']) await guard.door(get(`${NEW}?maxResults=100&fields=${fields}`));
+    expect(guard.spent).toBe(3 * 101);
+    expect(more.reduce((sum, one) => sum + one, 101)).toBeGreaterThanOrEqual(3 * 101);
+  });
+
+  it('end the read when nobody gives more, before Jira is asked', async () => {
+    const { guard, jira } = booking(104, 4_000);
+    expect(await stopped(guard.door(get(SEARCH)))).toBe('stopped');
+    expect([guard.cut, jira.log]).toEqual(['points', []]);
+    // A question that costs little still goes out.
+    expect((await guard.door(get(NEW))).status).toBe(200);
+  });
+
+  it('stay spent for a question that never got an answer, also when it is still waiting at the end', async () => {
+    const { guard, jira } = booking(104);
+    jira.before = ({ path }) => {
+      if (path === SEARCH) throw new Error('The line was cut.');
+    };
+    await expect(guard.door(get(SEARCH))).rejects.toThrow('The line was cut.');
+    expect(guard.spent).toBe(5_001);
+    jira.before = () => new Promise<void>(() => {});
+    void guard.door(get(SEARCH));
+    await new Promise((done) => setTimeout(done, 5));
+    expect(guard.spent).toBe(2 * 5_001);
+  });
+
+  it('are not spent when the person had not allowed the app, because then nothing went out', async () => {
+    const { guard, jira } = booking(104);
+    jira.before = () => {
+      throw authenticationError();
+    };
+    await expect(guard.door(get(SEARCH))).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+    expect(guard.spent).toBe(0);
+  });
+
+  it('count the larger one of two sizes, and a whole page when the size is no size', async () => {
+    for (const [query, most] of [['maxResults=5&maxResults=700', 701], ['maxResults=0', 51], ['maxResults=all', 51], ['maxResults=99999', 5_001], ['x=1', 51]] as const) {
+      const { guard, more } = booking(0);
+      await guard.door(get(`/rest/api/3/project/search?${query}`));
+      expect([query, more[0]]).toEqual([query, Math.max(100, most)]);
+    }
+  });
+});
+
 describe('a read that turns in a circle', () => {
   it('ends when the next address gives the same items again', async () => {
     const { jira, guard } = guarded();

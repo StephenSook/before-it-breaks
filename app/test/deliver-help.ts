@@ -3,6 +3,7 @@ import type { Person } from '../src/proof/check.ts';
 import { ownerOf } from '../src/proof/check.ts';
 import { ANNA, bench, rust, sample, saveApp } from './help/app.ts';
 import type { Delivery } from '../src/deliver/work-item.ts';
+import type { AfterEnd } from '../src/store/kv.ts';
 
 export const projectId = '10240';
 export const key = 'WORK-41';
@@ -10,8 +11,8 @@ export const reply = (status: number, data: unknown) => ({ status, body: JSON.st
 export const mail = 'fixture-only@example.invalid';
 export const token = 'pretend-token-for-log-check';
 
-export async function desk(files = sample) {
-  const tools = bench(rust, { items: 101 });
+export async function desk(files = sample, after?: AfterEnd) {
+  const tools = bench(rust, { items: 101 }, after);
   const scan = await saveApp(tools, ANNA, files);
   const owner = ownerOf(await tools.store.salt(), ANNA);
   const posts: string[] = [];

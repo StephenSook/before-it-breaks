@@ -217,7 +217,7 @@ describe('the day itself, played before it comes', () => {
   });
 
   it('does not count as one of five checks on moving data, and does not start that count again', async () => {
-    const tools = bench(rust);
+    const tools = bench(rust, { items: 101 });
     const { scanId, callId } = await saveApp(tools, ANNA, sample);
     const check = async (play410: boolean) => {
       const started = await startProof(tools, ANNA, { scanId, callId, args: ['1'], level: 'cheap', app: '', play410 });

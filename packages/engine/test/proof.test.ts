@@ -194,7 +194,10 @@ it.each([...examples, ...added])('$id $level in the box', async ({ id, recipe, f
     expect(walk).toMatchObject({ uniqueIds: 103, items: 103, pages: 3 });
   } else if (pinned.holdsTotal) {
     const path = describer.walkPath(asking)!;
-    walk = walkOf(await countOn(startCounting({ ...pinned, path }), { ...options, endsAt: Date.now() + 22_000 }));
+    // Nobody counts the points of an hour here.
+    const { booked, ...free } = options;
+    expect(booked).toBeUndefined();
+    walk = walkOf(await countOn(startCounting({ ...pinned, path }), { ...free, endsAt: Date.now() + 22_000 }));
     expect(walk).toMatchObject({ uniqueIds: items, items, failures: 0 });
     expect(walk.pages).toBeGreaterThanOrEqual(3);
   }

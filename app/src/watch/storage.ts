@@ -1,4 +1,6 @@
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { forgeKv } from '../store/forge.ts';
+import { lock } from '../store/pack.ts';
 import baseline from './baseline.json' with { type: 'json' };
 import type { WatchState } from './daily.ts';
 
@@ -30,7 +32,7 @@ export async function loadWatch(): Promise<WatchState> {
 /** Another run is reading or saving the watch of this site right now. */
 export class Busy extends Error {
   constructor() {
-    super('The watch is busy.');
+    super('The watch is running.');
     this.name = 'Busy';
   }
 }
@@ -39,19 +41,14 @@ export class Busy extends Error {
 // A stopped invocation cannot outlive the lease (the function's limit is five minutes).
 export async function updateWatch(change: (state: WatchState) => Promise<WatchState | null>) {
   const { kvs } = await import('@forge/kvs');
-  try {
-    await kvs.set('watch:running', true, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { unit: 'MINUTES', value: 6 } });
-  } catch (error) {
-    // Another run holds the lock when it is there now. Anything else is a real failure.
-    if (await kvs.get('watch:running') !== undefined) throw new Busy();
-    throw error;
-  }
+  const handBack = await lock(forgeKv, 'watch:running', { ttlMs: 6 * 60_000, now: Date.now() });
+  if (!handBack) throw new Busy();
   try {
     const state = await change(await loadWatch());
     if (!state) return false;
     await kvs.set('watch:state', pack(state));
     return true;
   } finally {
-    await kvs.delete('watch:running');
+    await handBack();
   }
 }

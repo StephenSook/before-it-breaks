@@ -170,10 +170,13 @@ describe('markWatchSeen', () => {
 
   it('says so in one plain sentence while the daily read runs, and leaves that run its lock', async () => {
     save([change(1)]);
-    site.set('watch:running', true);
+    // The lock of a run that started just now, as the shared lock keeps it: this piece of time and the next one.
+    const piece = Math.floor(Date.now() / 360_000);
+    const held = [`watch:running:${piece}`, `watch:running:${piece + 1}`];
+    for (const key of held) site.set(key, true);
     expect(await said(() => ask('markWatchSeen', { id }))).toBe('The daily read is running now. Try again in a few minutes.');
-    expect([statuses(), site.get('watch:running')]).toEqual([['waits for a person'], true]);
-    site.delete('watch:running');
+    expect([statuses(), [...site.keys()].sort()]).toEqual([['waits for a person'], [...held, 'watch:state']]);
+    for (const key of held) site.delete(key);
     expect(await ask('markWatchSeen', { id })).toBe(true);
   });
 });

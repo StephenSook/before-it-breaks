@@ -1,7 +1,7 @@
 import type { BoxRun, CallFacts, EntryPoint, Hid, Limits, Need, Pins, RunRecord, SourceFile, TapeEntry, Which } from '@bib/contracts';
 import { runControls, runInBox, recordingDoor, readOnlyDoor, type Recorded } from '@bib/sandbox';
 import type { AskJira } from '../jira/ask.ts';
-import { guardJira, type Guard } from '../jira/door.ts';
+import { guardJira, type Booked, type Guard } from '../jira/door.ts';
 import { covers } from './covers.ts';
 import type { Describer } from './describe.ts';
 import type { ProofEngine } from './engine.ts';
@@ -22,6 +22,8 @@ export interface ReadInput {
   engine: Pick<ProofEngine, 'canonical'>;
   ask: AskJira;
   points: number;
+  /** What of it is booked already. A played read books nothing. */
+  booked?: Booked;
   /** When this step must be over, on the clock of `clock`. The read and its hidden-item tests share it. */
   endsAt: number;
   clock: () => number;
@@ -65,7 +67,7 @@ interface Around {
 }
 
 /** From what the box says to what the verdict reads. Everything that went wrong is in it, also what the code hid. */
-export function recordOf(box: BoxRun, input: Omit<ReadInput, 'ask' | 'points' | 'endsAt' | 'clock' | 'wait'>, around: Around): RunRecord {
+export function recordOf(box: BoxRun, input: Omit<ReadInput, 'ask' | 'points' | 'booked' | 'endsAt' | 'clock' | 'wait'>, around: Around): RunRecord {
   const { which, files, patchSha256, pins, args, facts, engine } = input;
   const { tape, refusals } = box;
   const tested = tape.filter(({ role }) => role !== 'other');
