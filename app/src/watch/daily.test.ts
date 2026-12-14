@@ -85,7 +85,7 @@ describe('one daily read', () => {
     expect(page(next.state, later)).toMatchObject({ missed: true, lastScheduled: date, lastManual: later });
   });
 
-  it('saves the newest screen of 200 unseen changes and counts those dropped', async () => {
+  it('saves as many of 200 unseen changes as fit, the newest first, and counts those dropped', async () => {
     const old = initialState();
     old.sources.feed!.index = { count: 0, items: {} };
     const notices = Array.from({ length: 200 }, (_, i) => ({
@@ -100,8 +100,11 @@ describe('one daily read', () => {
     expect(saved.length).toBeLessThanOrEqual(220 * 1024);
     const result = unpack(saved);
     expect(result.sources.feed?.index.count).toBe(200);
-    expect(page(result)).toMatchObject({ dropped: 188 });
-    expect(result.changes.map(c => c.key)).toEqual(notices.slice(-12).map(c => c.key));
+    // These notices are long and can't be squeezed, so not all of them fit. The newest stay, and the rest is counted.
+    const kept = result.changes.length;
+    expect(kept).toBeGreaterThan(50);
+    expect(page(result)).toMatchObject({ dropped: 200 - kept });
+    expect(result.changes.map(c => c.key)).toEqual(notices.slice(-kept).map(c => c.key));
     expect(result.changes.every(c => c.status !== 'seen')).toBe(true);
   });
 

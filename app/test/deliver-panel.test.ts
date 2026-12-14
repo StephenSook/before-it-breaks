@@ -246,7 +246,10 @@ it('says who proposed an item from an agent and what the agent read, and never c
   const { env, as } = await desk();
   const facts = { file: 'main.js', line: 4, method: 'GET' as const, path: '/rest/agile/1.0/board/{boardId}/backlog', reads: ['issues', 'total'] };
   const { requestId } = await requestReview(env, [facts]);
-  const { proposalId } = await reviewWork(env, { requestId, index: 0, projectId });
+  const { proposalId, preview, form } = await reviewWork(env, { requestId, index: 0, projectId });
+  expect(preview).toContain('Nothing was checked.');
+  expect(preview).not.toMatch(/Ship it|apply the patch/);
+  expect(form.description.content.map(b => b.type)).toEqual(['paragraph', 'heading', 'orderedList', 'expand', 'expand']);
   expect(await approveWork(env, { proposalId })).toMatchObject({ key });
   const view = ours(await panelOf(env, {}, here));
   const opened = await openWork(env, { key });

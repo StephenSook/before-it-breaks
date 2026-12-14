@@ -1,22 +1,90 @@
 # Before It Breaks
 
-Your app can look fine and still tell your customers the wrong number.
+**Your app can look fine and still tell your customers the wrong number.**
 
-When Atlassian retires a call that your Jira app uses, the new call often looks the same but leaves something out. Change the address, Jira answers "200 OK", and your app can be quietly wrong.
+Atlassian retires old Jira calls. The new call often answers "200 OK" and leaves something out. On our test board the old call says 4,641 items are waiting. The new one sends 50 rows and no total. Nothing turns red. The app is just wrong.
 
-Before It Breaks is a Jira app for people who make Jira apps. It finds those calls in your code and writes the repair. Then it asks your own Jira the same question with the old code and the repaired code, and shows you whether the answers match.
+Before It Breaks is a Jira app for people who make Jira apps. It finds those calls in your code, writes the repair, and then asks your own Jira the same question with the old code and the repaired code. You see whether the answer is the same, and you get a signed receipt that anyone can check.
 
-**Being built now.** What works is listed here only after a test proves it.
+## See it without an account
+
+| | |
+|---|---|
+| Paste a file and see the repair | [beforeitbreaks.vercel.app](https://beforeitbreaks.vercel.app). The engine runs in your browser. Your code stays on your computer |
+| A repair it opened on GitHub | [backlog-brief, pull request 1](https://github.com/StephenSook/backlog-brief/pull/1), opened from inside Jira. Its text holds the receipt link |
+| Checks on a real Jira, request by request | [docs/runs](docs/runs/README.md) |
+
+## How one check works
+
+```mermaid
+flowchart LR
+  code["Your code<br/>pasted, a folder or a public repository"] --> find["Finder<br/>reads the syntax tree, in Rust"]
+  list["Atlassian's own dates<br/>from its API specs and changelog"] --> find
+  find --> repair["Repair<br/>a fixed recipe, no AI"]
+  subgraph jira["Inside your Jira, on Forge"]
+    repair --> box["Sealed box<br/>runs your function, reads only"]
+    box --> old["Old code"]
+    box --> swap["New address, no repair"]
+    box --> new["Repaired code"]
+    own["Our own count<br/>asks for every id"]
+    old --> judge{"Same answer?"}
+    swap --> judge
+    new --> judge
+    own --> judge
+    judge --> hide["Test: hide one item.<br/>Does the check notice?"]
+  end
+  hide --> receipt["Signed receipt"]
+  receipt --> out["After your yes:<br/>a work item, a pull request or a patch"]
+```
+
+The result is one of three words: **SAME ANSWER**, **DIFFERENT ANSWER** or **NOT PROVEN**. Code decides it. No AI model takes part. When something could not be tested, the word is NOT PROVEN and the page says why.
+
+Once a day the app reads Atlassian's lists again and shows what changed since you last looked.
+
+## What we measured
+
+| What | Result | Where it comes from |
+|---|---|---|
+| Public Jira apps that still use a call whose last day has passed | 184 of 926, 1 in 5 | [docs/numbers/public-apps.json](docs/numbers/public-apps.json), made by `scripts/public-apps.mjs` |
+| Public Jira apps that use a call which stops on 30 January 2027 | 17 of 926 | the same file |
+| Our sample app on a real board with 4,641 items | Same answer, 5 of 5, in 11.8 to 15.1 seconds | [docs/runs](docs/runs/README.md) |
+| A repair that we broke on purpose, in three ways | Never called the same, 7 of 7 | the same page |
+| Is the new answer complete, apart from the total? | Yes, to the last character, on two boards and one sprint | [docs/live-facts.md](docs/live-facts.md) |
+
+We can't say how many of those public apps are still in use.
+
+## What it does not do
+
+- It does not repair every call. When it can't, it names the call, the line and the reason, and changes nothing.
+- It reads JavaScript and TypeScript. It does not read code that builds an address while it runs. It lists those places.
+- One check is about one board and one person on one day. The receipt says which call, which code and when.
+- It never changes your code by itself and never merges. A person approves every work item and every pull request.
+
+## What it asks for
+
+Every permission, and the part that uses it: [docs/permissions.md](docs/permissions.md). It reads Jira as you, so it can't see more than you can. Connect a repository: [docs/pull-requests.md](docs/pull-requests.md). Use it from a coding agent: [skills/before-it-breaks](skills/before-it-breaks/SKILL.md).
 
 ## Build and test
 
-You need Node 22.12 or newer and Rust (the version in `rust-toolchain.toml` installs itself).
+You need Node 22.12 or newer and Rust. `rust-toolchain.toml` picks the version.
 
 ```
 npm ci
 node scripts/gate.mjs light
 ```
 
+| Folder | What is in it |
+|---|---|
+| `crates/` | The finder, the repairs, the judge and the receipt, in Rust |
+| `packages/catalogue` | Every retiring call with its dates and the page each date came from |
+| `packages/sandbox` | The sealed box that runs your function |
+| `app/`, `ui/` | The Forge app and its page |
+| `web/` | The public checker. It sends nothing anywhere |
+| `sample/` | The small app we test on. It keeps an old call on purpose |
+| `tests/oracle` | A second checker in Python, written apart, that must agree with the first |
+
+The tests run against a pretend Jira in `tests/mock-jira`. The runs in `docs/runs` are from a real one.
+
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)

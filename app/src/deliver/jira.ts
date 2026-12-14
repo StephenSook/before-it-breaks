@@ -1,4 +1,5 @@
-import { CHECKER_URL } from '@bib/contracts';
+import { isDeepStrictEqual } from 'node:util';
+import type { WorkForm } from './work-calls.ts';
 import type { Tools } from '../proof/check.ts';
 import { Plain } from '../plain.ts';
 import { wantsAccess } from '../jira/ask.ts';
@@ -49,55 +50,53 @@ export async function taskType(tools: Tools, projectId: string, due: boolean) {
   throw new Plain('This space needs different fields. Pick another space.');
 }
 
-export type Part = string | { href: string };
 export const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
-
-type Inline = { type: 'inlineCard'; attrs: { url: string } } |
-  { type: 'text'; text: string; marks?: { type: string; attrs: { href: string } }[] };
-
-function inline(part: Part): Inline {
-  if (typeof part === 'string') return { type: 'text', text: oneLine(part) };
-  const { href } = part;
-  if (href.startsWith(CHECKER_URL) && /^[A-Za-z0-9_-]{390,534}$/.test(href.slice(CHECKER_URL.length))) {
-    return { type: 'inlineCard', attrs: { url: href } };
-  }
-  const text = oneLine(href);
-  return { type: 'text', text, marks: [{ type: 'link', attrs: { href: text } }] };
-}
-
-export function contentOf(lines: Part[]) {
-  const content = lines.filter(Boolean).map(part => ({ type: 'paragraph', content: [inline(part)] }));
-  return { type: 'doc', version: 1, content };
-}
 
 export interface Fields {
   project: { id: string };
   issuetype: { id: string };
   summary: string;
-  description: ReturnType<typeof contentOf>;
+  description: WorkForm['description'];
   assignee: { id: string };
   duedate?: string;
 }
 
-// We send one link or plain text per paragraph. Jira may split the text or add local ids.
+type Node = { type: string; attrs?: object; marks?: unknown[]; text?: string; content?: Node[] };
+
+// Jira may split adjacent text or assign local ids. Keep block order, every mark and every URL.
+function comparable(node: Node): Node {
+  const result = { ...node };
+  if (node.attrs) {
+    const attrs: Record<string, unknown> = { ...node.attrs };
+    delete attrs.localId;
+    if (node.type === 'orderedList' && attrs.order === 1) delete attrs.order;
+    if (node.type === 'tableCell' || node.type === 'tableHeader') {
+      for (const key of ['colspan', 'rowspan']) if (attrs[key] === 1) delete attrs[key];
+    }
+    if (Object.keys(attrs).length) result.attrs = attrs;
+    else delete result.attrs;
+  }
+  if (node.content) {
+    const parts: Node[] = [];
+    for (const child of node.content) {
+      const next = comparable(child);
+      const last = parts.at(-1);
+      if (last?.type === 'text' && next.type === 'text' && typeof last.text === 'string' && typeof next.text === 'string' &&
+          isDeepStrictEqual(last.marks, next.marks) && isDeepStrictEqual(last.attrs, next.attrs)) {
+        last.text += next.text;
+      } else parts.push(next);
+    }
+    result.content = parts;
+  }
+  return result;
+}
+
 function sameDescription(actual: Fields['description'], expected: Fields['description']) {
-  return actual?.content?.length === expected.content.length && expected.content.every((p, index) => {
-    const wanted = p.content[0]!;
-    const parts = actual.content[index]?.content;
-    if (!Array.isArray(parts) || !parts.length) return false;
-    if (wanted.type === 'inlineCard') {
-      return parts.length === 1 && parts[0]?.type === 'inlineCard' && parts[0].attrs?.url === wanted.attrs.url;
-    }
-    const href = wanted.marks?.[0]?.attrs.href;
-    let text = '';
-    for (const part of parts) {
-      if (part.type === 'inlineCard' || typeof part.text !== 'string') return false;
-      const links = part.marks?.filter(mark => mark.type === 'link') ?? [];
-      if (href ? links.length !== 1 || links[0]?.attrs?.href !== href : links.length) return false;
-      text += part.text;
-    }
-    return text === wanted.text;
-  });
+  try {
+    return isDeepStrictEqual(comparable(actual), comparable(expected));
+  } catch {
+    return false;
+  }
 }
 
 export async function verify(tools: Tools, key: string, expected: Fields) {
