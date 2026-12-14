@@ -150,6 +150,28 @@ describe('the practice items', () => {
     expect(tools.spaces.made.size).toBe(0);
   });
 
+  it('ends a step by twelve seconds even if storage stalls before a write', async () => {
+    const tools = world();
+    const { lockBatch } = tools.store;
+    vi.useFakeTimers();
+    try {
+      tools.store.lockBatch = async (...args) => {
+        await new Promise(resolve => setTimeout(resolve, 30_000));
+        return lockBatch(...args);
+      };
+      const outcome = makePractice(tools, ANNA, { projectId: SHOP.id }).then(() => 'made', () => 'stopped');
+      const limit = new Promise<string>(resolve => setTimeout(() => resolve('late'), 12_001));
+      const first = Promise.race([outcome, limit]);
+      await vi.advanceTimersByTimeAsync(30_001);
+      expect(await first).toBe('stopped');
+      expect(posts(tools)).toHaveLength(0);
+      tools.store.lockBatch = lockBatch;
+      expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('starts no part when the slowest one would use up the remaining time', async () => {
     const tools = world();
     let once = true;

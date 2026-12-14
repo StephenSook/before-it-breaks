@@ -22,7 +22,7 @@ const MOST_THERE = 200;
 /** After this we stop waiting by ourselves and say what is late. */
 export const WAIT_MS = 120_000;
 const PAUSE_MS = 2_000;
-/** A setup that asked Jira for items and never wrote down the answer has died by then. A step ends after 25 seconds. */
+/** Allow for an earlier invocation that lost its answer, including older 25 second steps. */
 export const DIED_MS = 30_000;
 /** How far Jira's clock and ours may be apart. */
 const CLOCKS_MS = 60_000;
@@ -31,9 +31,30 @@ const AT_ONCE = 5;
 // Leave one second of the twelve for saving the answer.
 const STEP_MS = 11_000;
 
-/** A late Jira reply must not write anything after the step has ended. */
-function within(tools: Tools, endsAt: number): Tools {
+/** Bound the whole call, even when storage stalls. Only the worker holding a lock can release it. */
+function bounded<Input, Result>(step: (tools: Tools, endsAt: number, person: Person, input: Input) => Promise<Result>) {
+  return async (live: Tools, person: Person, input: Input): Promise<Result> => {
+    const endsAt = live.clock() + STEP_MS;
+    let expired = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        expired = true;
+        reject(new Error('The practice step took too long.'));
+      }, 12_000);
+    });
+    try {
+      return await Promise.race([step(within(live, endsAt, () => expired), endsAt, person, input), limit]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+/** A late Jira reply must not start another request after the step has ended. */
+function within(tools: Tools, endsAt: number, expired = () => false): Tools {
   return { ...tools, ask: async request => {
+    if (expired()) throw new Error('The practice step took too long.');
     const left = endsAt - tools.clock();
     const late = { status: 408, headers: {}, body: '' };
     if (left <= 0) return late;
@@ -231,9 +252,8 @@ async function justMe(tools: Tools, person: Person, key: string): Promise<boolea
  * and the number before the press. It starts from the boards, because many spaces have none. With `mineOnly` it asks Jira
  * nothing and only says whether this person has a setup to finish or remove.
  */
-export async function practiceSpaces(live: Tools, person: Person, { projectId, mineOnly = false }: { projectId?: string; mineOnly?: boolean }): Promise<{ spaces: Space[]; why?: string; mine?: Mine }> {
-  const endsAt = live.clock() + STEP_MS;
-  const tools = within(live, endsAt);
+export const practiceSpaces = bounded(findSpaces);
+async function findSpaces(tools: Tools, endsAt: number, person: Person, { projectId, mineOnly = false }: { projectId?: string; mineOnly?: boolean }): Promise<{ spaces: Space[]; why?: string; mine?: Mine }> {
   const owner = ownerOf(await tools.store.salt(), person);
   const batch = await openBatch(tools, owner);
   const mine = batch ? { mine: { batchId: batch.id, projectId: batch.projectId, name: batch.name, made: (await itemsOf(tools, owner, batch.id)).length, ready: (await tools.store.openOwn(owner, readyName(batch.id))) !== undefined, closing: batch.closing } } : {};
@@ -506,10 +526,9 @@ function lateOnes({ seen, asked }: Counted, expected: number): string {
  * One step of the setup. The page calls it until `ready` is true or `stop` says why it can't go on. Every step writes down
  * what it did before it answers, so a setup that stopped in the middle can be finished or removed.
  */
-export async function makePractice(live: Tools, person: Person, input: { projectId: string; batchId?: string }): Promise<PracticeStep> {
-  const { store, clock } = live;
-  const endsAt = clock() + STEP_MS;
-  const tools = within(live, endsAt);
+export const makePractice = bounded(makeStep);
+async function makeStep(tools: Tools, endsAt: number, person: Person, input: { projectId: string; batchId?: string }): Promise<PracticeStep> {
+  const { store, clock } = tools;
   const owner = ownerOf(await store.salt(), person);
   let batch = await openBatch(tools, owner);
   const stopAt = async (stop: string): Promise<PracticeStep> => ({ batchId: batch?.id ?? '', made: batch ? (await itemsOf(tools, owner, batch.id)).length : 0, ready: false, before: batch?.items ?? 0, seen: null, stop });
@@ -586,14 +605,14 @@ async function removeOne(tools: Tools, { id, key }: Item, ours: (fields: Json) =
 }
 
 /** Removes the items of this setup that nobody has changed, and names each one that it leaves. */
-export async function removePractice(tools: Tools, person: Person, { batchId }: { batchId: string }): Promise<Removed> {
-  const endsAt = tools.clock() + STEP_MS;
+export const removePractice = bounded(removeStep);
+async function removeStep(tools: Tools, endsAt: number, person: Person, { batchId }: { batchId: string }): Promise<Removed> {
   const { store } = tools;
   const owner = ownerOf(await store.salt(), person);
   const release = await store.lockBatch(owner, batchId);
   if (!release) return { batchId, removed: 0, left: [], again: true, stop: COUNTING };
   try {
-    return await removeBatch(within(tools, endsAt), person, owner, batchId, endsAt);
+    return await removeBatch(tools, person, owner, batchId, endsAt);
   } finally {
     await release();
   }
