@@ -22,7 +22,8 @@ describe('a board that changes between the reads', () => {
 
   it('gets five checks in a row, and then a person has to wait', async () => {
     const made = good();
-    const tools = bench(engineFor(made));
+    // A short list, so that all five fit into one hour.
+    const tools = bench(engineFor(made), { items: 101 });
     const { scanId, callId } = await saveApp(tools, ANNA, made.files);
     const begin = () => startProof(tools, ANNA, { scanId, callId, args: ['1'], level: 'cheap', app: '' });
     for (let n = 1; n <= 5; n++) {

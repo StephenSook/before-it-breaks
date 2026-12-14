@@ -2,8 +2,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { CallFacts, EntryPoint, Level, Need, Pins, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
 import { Plain } from '../plain.ts';
 import type { Origin } from '../proof/retired.ts';
+import type { Cost } from '../proof/budget.ts';
 import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
+import { book, settle, type Booking, type Full } from './hour.ts';
 import type { Kv } from './kv.ts';
 import { drop, put, putSqueezed, squeeze, take } from './pack.ts';
 
@@ -63,6 +65,10 @@ export interface Proof {
   /** The address-only version has its own hash, because it is another change. */
   swapPatchSha256: string;
   pointsEstimate: number;
+  /** The same estimate, step by step. Each step may ask for its part, and has to book whatever it needs on top. */
+  cost: Pick<Cost, 'read' | 'newRead' | 'walk'>;
+  /** The list that this estimate is about, and how long Jira said it is. Null when nobody could say before the reads. */
+  list: { targetSha256: string; items: number } | null;
   madeAt: number;
 }
 
@@ -73,6 +79,8 @@ export interface Asked {
   walkPath: string | null;
   /** Where in the answer the total stands. */
   totalAt: string[] | null;
+  /** How long Jira said this list is. Null when it never did. */
+  items: number | null;
 }
 
 export interface Ended {
@@ -83,7 +91,7 @@ export interface Ended {
 }
 
 export type ReadName = Exclude<Which, 'control'>;
-const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 'new2'];
+export const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 'new2'];
 export type Reads = Partial<Record<ReadName, RunRecord>>;
 /** A read and the one number that a person saw for it. The number stays when the answer is gone. */
 export interface Kept {
@@ -173,19 +181,28 @@ export function makeStore(kv: Kv, now: () => number) {
     },
 
     /**
-     * Takes one step of a check, so that nobody else makes it at the same moment. Gives the way to hand it back, or null
-     * while somebody else has it. After 30 seconds a step can be taken again under its next number. A number is never used
+     * Takes one step of a check, so that nobody else makes it at the same moment. Gives the number of this try and the way
+     * to hand it back, or null while somebody else has it. After 30 seconds a step can be taken again under its next number. A number is never used
      * twice, because Forge can keep an old value for two more days, and then "only when it is not there" says no.
      */
-    async claim(id: string, step: string): Promise<(() => Promise<void>) | null> {
+    async claim(id: string, step: string): Promise<{ n: number; handBack: () => Promise<void> } | null> {
       for (let n = 1; n <= MOST_TRIES; n++) {
         const key = keys.claim(id, step, n);
         const there = (await take(kv, key, now())) as { until: number } | undefined;
-        if (there === undefined) return (await put(kv, key, { until: now() + STEP_LIFE_MS }, keep(HOUR, true))) ? () => kv.delete(key) : null;
+        if (there === undefined) return (await put(kv, key, { until: now() + STEP_LIFE_MS }, keep(HOUR, true))) ? { n, handBack: () => kv.delete(key) } : null;
         if (there.until > now()) return null;
       }
       throw new Plain('This read broke off too often. Start a new check.');
     },
+
+    /** True when somebody has taken this step, also when nothing of it was saved. Then nobody can say what it has cost. */
+    async wasClaimed(id: string, step: string): Promise<boolean> {
+      return (await take(kv, keys.claim(id, step, 1), now())) !== undefined;
+    },
+
+    /** Books points of this hour. Gives null, or the sum that has no room left. */
+    book: (booking: Booking, most: Record<Full, number>): Promise<Full | null> => book(kv, now(), booking, most),
+    settle: (id: string, points: number): Promise<void> => settle(kv, now(), id, points),
 
     /** The first read asks the question, and it stays. */
     async saveAsked(id: string, asked: Asked): Promise<void> {

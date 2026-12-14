@@ -28,7 +28,7 @@ export interface Counting {
 /** No new page starts after this. One page of 5,000 takes up to 6.5 seconds on live Jira, and a step has 25. */
 const START_PAGES_MS = 15_000;
 /** Far more than any check that we start. */
-const MAX_PAGES = 400;
+export const MAX_PAGES = 400;
 
 export function startCounting(input: Pick<Counting, 'attemptId' | 'who' | 'path' | 'targetSha256'> & { now: number }): Counting {
   const { now, ...rest } = input;

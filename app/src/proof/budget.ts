@@ -9,6 +9,15 @@ export const START_LIMIT = 10_000;
 /** Reads that come on top, when a difference has to happen twice or a person tries the hidden item again, may take a check up to here. */
 export const HARD_LIMIT = 2 * START_LIMIT;
 
+/**
+ * What one person may ask of Jira in an hour. A check of a list of 4,641 items costs 4,950 points, so this is four of
+ * them. The shared 65,000 start again at the top of each hour in UTC, and so does this:
+ * https://developer.atlassian.com/cloud/jira/platform/rate-limiting/
+ */
+export const PERSON_HOUR = 20_000;
+/** The same for everybody on one site together. Two people can use all of theirs, and 25,000 points stay for other sites. */
+export const SITE_HOUR = 2 * PERSON_HOUR;
+
 /** Jira's page when the code names no size. */
 const PAGE = 50;
 /** One page of 50 took up to 0.85 seconds on live Jira, and 0.6 in the middle. */
@@ -34,6 +43,8 @@ export const walkCost = (items: number): number => items + pagesFor(items, WALK_
 
 export interface Cost {
   points: number;
+  /** One read of the old code, or of the copy with only the address changed. */
+  read: number;
   /** One read of the repaired code. */
   newRead: number;
   walk: number;
@@ -47,5 +58,5 @@ export function costOf(facts: Pick<CallFacts, 'params' | 'loop'>, repair: Pick<P
   const countsPages = repair.holdsTotal && !repair.usesApproximate;
   const newRead = one + (repair.usesApproximate ? 2 : 0) + (countsPages ? walkCost(items) : 0);
   const walk = repair.holdsTotal ? walkCost(items) : 0;
-  return { points: 3 * one + 2 * one + newRead + walk, newRead, walk, tooSlow: pages * PAGE_SECONDS > READ_SECONDS };
+  return { points: 3 * one + 2 * one + newRead + walk, read: one, newRead, walk, tooSlow: pages * PAGE_SECONDS > READ_SECONDS };
 }
