@@ -4,8 +4,7 @@ import { bridgeCalls } from '../../ui/src/calls.ts';
 import { Flow, readsOf } from '../../ui/src/flow.ts';
 import { why } from '../../ui/src/words.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
-import { standInFor } from '../src/proof/stand-in/index.ts';
-import { ANNA, bench, sample } from './help/app.ts';
+import { ANNA, bench, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 
 // The real page's own journey, without a browser, on our real page calls. Only Jira and storage are pretend.
@@ -13,7 +12,7 @@ import { authenticationError } from './help/jira.ts';
 vi.setConfig({ testTimeout: 60_000 });
 
 function open() {
-  const tools = bench(standInFor(sample), { boards: [{ id: 1, name: 'Board one', items: 4641 }, { id: 2, name: 'Board two', items: 7 }, { id: 3, name: 'Board three', items: 'none' }] });
+  const tools = bench(rust, { boards: [{ id: 1, name: 'Board one', items: 4641 }, { id: 2, name: 'Board two', items: 7 }, { id: 3, name: 'Board three', items: 'none' }] });
   const calls = makeCalls({ tools: () => tools, sample: () => structuredClone(sample) });
   // What the bridge does: JSON goes over, JSON comes back.
   const invoke = async (name: string, input: unknown) => JSON.parse(JSON.stringify(await (calls[name as keyof Calls] as (person: () => typeof ANNA, input: unknown) => Promise<unknown>)(() => ANNA, JSON.parse(JSON.stringify(input)))));

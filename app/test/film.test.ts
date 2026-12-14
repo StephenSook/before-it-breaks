@@ -1,13 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { standInFor } from '../src/proof/stand-in/index.ts';
 import { runStep } from '../src/proof/check.ts';
-import { ANNA, bench, engineFor, madeFrom, prove, sample, shape } from './help/app.ts';
+import { ANNA, bench, engineFor, madeFrom, prove, rust, sample, shape } from './help/app.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
 
 describe('the case of the film, from start to end', () => {
   it('our sample app: 4,641, then 50 rows and no total, then 4,641, then our own 4,641', async () => {
-    const tools = bench(standInFor(sample));
+    const tools = bench(rust);
     const { steps, order, counted, verdict, swap, proofId } = await prove(tools, { files: sample, args: ['1'] });
     expect(order).toEqual(['old', 'swap', 'new', 'old2', 'walk', 'old3', 'swap2', 'finish']);
     expect([steps.old?.shown, steps.swap?.shown, steps.new?.shown]).toEqual([4641, null, 4641]);

@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PageCalls } from '@bib/contracts';
 import { makeCalls } from '../src/resolvers/calls.ts';
-import { standInFor } from '../src/proof/stand-in/index.ts';
-import { ANNA, bench, BEN, sample } from './help/app.ts';
+import { ANNA, bench, BEN, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 
 // The calls of the page: what comes in is checked, and what goes out is a result or one plain sentence.
 
-function page(tools = bench(standInFor(sample), { boards: [{ id: 1, name: 'Board one', items: 4641 }] })) {
+function page(tools = bench(rust, { boards: [{ id: 1, name: 'Board one', items: 4641 }] })) {
   return { tools, calls: makeCalls({ tools: () => tools, sample: () => structuredClone(sample) }) };
 }
 const anna = () => ANNA;

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shapes } from '../../tests/reference/golden-files.ts';
 import { applyPatch } from '../src/proof/patch.ts';
-import recorded from '../src/proof/stand-in/sample.json' with { type: 'json' };
-import { diffOf, sample } from './help/app.ts';
+import { diffOf, rust, sample } from './help/app.ts';
 
 describe('the patch', () => {
   const files = [{ path: 'a.js', text: 'one\ntwo\nthree\nfour\n' }, { path: 'b.js', text: 'x\r\ny' }];
@@ -19,9 +18,11 @@ describe('the patch', () => {
   });
 
   it('takes the patch that our own engine wrote', () => {
-    const { cheap } = recorded;
-    const after = applyPatch(sample, cheap.diff);
-    expect(after.find(({ path }) => path === 'src/backlog.js')).toEqual(cheap.files[0]);
+    const repair = rust.repair(sample, rust.scan(sample).calls[0]!.id, 'cheap');
+    if (repair.kind !== 'patched') throw new Error(repair.message);
+    const after = applyPatch(sample, repair.diff);
+    expect(after).toEqual(repair.files);
+    expect(after).not.toEqual(sample);
     expect(after.filter(({ path }) => path !== 'src/backlog.js')).toEqual(sample.filter(({ path }) => path !== 'src/backlog.js'));
   });
 
