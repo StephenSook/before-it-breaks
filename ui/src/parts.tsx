@@ -1,0 +1,128 @@
+// The few pieces every screen is made of. One question, one answer, one action, and the rest behind one click.
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { DETAILS } from './words.ts';
+
+/**
+ * Text that is the person's own: a file name, a board, code from their repo. It is always drawn as plain letters,
+ * kept apart from text that runs the other way, and never counted as our words.
+ */
+export function Yours({ children }: { children: ReactNode }) {
+  return <bdi>{children}</bdi>;
+}
+
+interface ScreenProps {
+  /** Changes when the person lands somewhere new. The heading then takes the focus, so a keyboard starts at the top. */
+  place: string;
+  /** Facts about where we are: the app, the board, the time. Data only. */
+  status?: ReactNode;
+  /** The one question, or the one answer when there is nothing left to ask. */
+  ask: ReactNode;
+  children?: ReactNode;
+  /** The one main action, then any quiet ones. */
+  actions?: ReactNode;
+  /** Everything that is true but not needed to act. Closed until asked for. Escape closes it and gives the focus back. */
+  details?: ReactNode;
+  /** A quiet second way, under the main action. Only the first screen has one. */
+  after?: ReactNode;
+}
+
+export function Screen({ place, status, ask, children, actions, details, after }: ScreenProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  useEffect(() => {
+    setOpen(false);
+    heading.current?.focus();
+  }, [place]);
+  return (
+    <main className="screen" data-place={place}>
+      {status ? <p className="status">{status}</p> : null}
+      <h1 className="ask" tabIndex={-1} ref={heading}>
+        {ask}
+      </h1>
+      {children ? <div className="answer">{children}</div> : null}
+      {actions || details ? (
+        <div className={after ? 'acts acts-inline' : 'acts'}>
+          {actions}
+          {details ? (
+            <button type="button" className="act act-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} ref={more}>
+              {DETAILS.open}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {after}
+      {details && open ? (
+        <section
+          id={id}
+          className="more"
+          aria-label={DETAILS.open}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            setOpen(false);
+            more.current?.focus();
+          }}
+        >
+          {details}
+        </section>
+      ) : null}
+    </main>
+  );
+}
+
+interface ActProps {
+  main?: boolean;
+  onPress?: () => void;
+  submit?: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}
+
+/** A button. `main` is the one thing to do next, and there is at most one on a screen. */
+export function Act({ main = false, onPress, submit = false, disabled = false, children }: ActProps) {
+  return (
+    <button type={submit ? 'submit' : 'button'} className={main ? 'act act-main' : 'act'} onClick={onPress} disabled={disabled}>
+      {children}
+    </button>
+  );
+}
+
+/** One named fact in Details. */
+export function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="fact">
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * A result as a word and a shape, so it never hangs on colour. Solid: it holds. Hollow: it differs.
+ * Dashed: not proven.
+ */
+export function Mark({ kind, children }: { kind: 'solid' | 'hollow' | 'dashed'; children: ReactNode }) {
+  return <strong className={`mark mark-${kind}`}>{children}</strong>;
+}
+
+/** Reads each new result out once. The same words said twice in a row are read twice. */
+export function Live({ said }: { said: { text: string; n: number } }) {
+  return (
+    <p className="sr" role="status" aria-live="polite" aria-atomic="true">
+      <span key={said.n}>{said.text}</span>
+    </p>
+  );
+}
+
+/** Whole seconds since `since`, for a wait that is really happening. It stops when the wait does. */
+export function Seconds({ since, now }: { since: number; now: () => number }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const tick = (): void => setSeconds(Math.max(0, Math.floor((now() - since) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [since, now]);
+  return <bdi className="seconds">{seconds} s</bdi>;
+}

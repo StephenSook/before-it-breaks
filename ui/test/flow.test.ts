@@ -1,0 +1,346 @@
+import { describe, expect, it } from 'vitest';
+import { catalogue } from '@bib/catalogue';
+import type { PageCalls, Which } from '@bib/contracts';
+import { CASES, type CaseName } from '../dev/cases.ts';
+import { loadGolden } from '../dev/golden.ts';
+import { pretend, type Case } from '../dev/pretend.ts';
+import { NO_REPLY_MS, SLOW_MS, type Timers } from '../src/calls.ts';
+import { Flow, headline, heldBack, reasonOf, type State } from '../src/flow.ts';
+import { KEY_REASON } from '../src/sendable.ts';
+import { PROVE, WHY, why, type NotProven } from '../src/words.ts';
+
+const golden = loadGolden();
+const site = { project: { id: '10000', key: 'DEMO' }, entries: catalogue.entries };
+
+/** A clock that only moves when a test moves it. */
+function clock(start = Date.parse('2026-12-14T15:00:00Z')) {
+  let now = start;
+  let ids = 0;
+  const waiting = new Map<number, { at: number; run: () => void }>();
+  const timers: Timers = {
+    now: () => now,
+    set: (run, ms) => (waiting.set((ids += 1), { at: now + ms, run }), ids),
+    clear: (id) => void waiting.delete(id as number),
+  };
+  const pass = (ms: number): void => {
+    now += ms;
+    for (const [id, timer] of [...waiting]) {
+      if (timer.at > now) continue;
+      waiting.delete(id);
+      timer.run();
+    }
+  };
+  return { timers, pass };
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+function start(play: Case | CaseName, calls?: (inner: PageCalls) => PageCalls) {
+  const inner = pretend(golden, typeof play === 'string' ? CASES[play] : play);
+  const time = clock();
+  const flow = new Flow(calls ? calls(inner) : inner, site, time.timers);
+  const said: string[] = [];
+  flow.subscribe(() => {
+    if (flow.state.said.text !== '' && said.at(-1) !== flow.state.said.text) said.push(flow.state.said.text);
+  });
+  return { flow, said, ...time };
+}
+
+async function toVerdict(play: Case | CaseName): Promise<{ flow: Flow; said: string[]; state: State }> {
+  const run = start(play);
+  await run.flow.scan({ kind: 'sample' });
+  await run.flow.toPick();
+  await run.flow.prove();
+  return { ...run, state: run.flow.state };
+}
+
+describe('the whole journey on the sample app', () => {
+  it('reads in the order the person sees, counts for itself, and ends with the verdict and a receipt', async () => {
+    const asked: string[] = [];
+    const run = start('film', (inner) => ({
+      ...inner,
+      runStep: (input) => (asked.push(input.which), inner.runStep(input)),
+      walkStep: (input) => (asked.push('walk'), inner.walkStep(input)),
+      finishProof: (input) => (asked.push('finish'), inner.finishProof(input)),
+    }));
+    await run.flow.scan({ kind: 'sample' });
+    expect(run.flow.state.stage).toBe('find');
+    await run.flow.toPick();
+    expect(run.flow.state.repair?.kind).toBe('patched');
+    expect(run.flow.state.input?.items).toBe(4641);
+    await run.flow.prove();
+    expect(asked).toEqual(['old', 'swap', 'new', 'old2', 'walk', 'walk', 'walk', 'old3', 'swap2', 'finish']);
+    const proof = run.flow.state.proof;
+    expect(proof?.verdict?.result).toBe('SAME');
+    expect(proof?.reads.old?.shown).toBe(4641);
+    expect(proof?.reads.swap?.shown).toBeNull();
+    expect(proof?.reads.swap?.run.items).toBe(50);
+    expect(proof?.reads.new?.shown).toBe(4641);
+    expect(proof?.counted).toBe(4641);
+    expect(proof?.receipt).toBeTruthy();
+    expect(run.said).toEqual([
+      '1 of 3 Jira calls stops working on 30 January 2027. 2 files read.',
+      'App today: 4,641.',
+      'Only the address changed: no total, 50 rows.',
+      'Repaired: 4,641.',
+      'Counted one by one: 4,641.',
+      'Same answer.',
+    ]);
+  });
+
+  it('hides one item and says what was caught, then puts it back', async () => {
+    const { flow, said } = await toVerdict('film');
+    await flow.hideOne();
+    expect(flow.state.proof?.hidden).toEqual({ short: 4640, caught: true });
+    expect(said.at(-1)).toBe("We made Jira's answers one item short. 4,640. Caught.");
+    flow.putBack();
+    expect(flow.state.proof?.hidden).toBeNull();
+  });
+
+  it('says not caught when a hidden item changes nothing', async () => {
+    const run = start('film', (inner) => ({
+      ...inner,
+      runStep: async (input) => {
+        const answer = await inner.runStep(input);
+        // The same repaired read comes back for every test: nothing noticed the loss.
+        return input.which === 'control' ? { ...answer, controls: [answer, answer] } : answer;
+      },
+    }));
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.prove();
+    await run.flow.hideOne();
+    expect(run.flow.state.proof?.hidden).toEqual({ short: null, caught: false });
+    expect(run.said.at(-1)).toBe(PROVE.notCaught);
+  });
+});
+
+describe('every reason for NOT PROVEN', () => {
+  const reasons = Object.keys(WHY).filter((reason) => reason !== 'not-finished') as Exclude<NotProven, 'not-finished'>[];
+
+  it.each(reasons)('%s is shown with its own line and one next step', async (reason) => {
+    const { state } = await toVerdict(reason);
+    expect(state.proof?.verdict?.result).toBe('NOT PROVEN');
+    expect(reasonOf(state.proof!)).toBe(reason);
+    expect(state.proof?.receipt).toBeNull();
+  });
+
+  it('gives every reason a line of its own', () => {
+    const lines = Object.values(WHY).map(({ say }) => say);
+    expect(new Set(lines).size).toBe(lines.length);
+  });
+
+  it("says the board can't be opened when Jira answers 403", async () => {
+    const { state } = await toVerdict('no-access-to-board');
+    expect(why(reasonOf(state.proof!)!, Object.values(state.proof!.reads)).say).toBe("You can't open this board.");
+  });
+
+  it('says so when Jira asks us to slow down', async () => {
+    const { state } = await toVerdict('slow-down');
+    expect(why(reasonOf(state.proof!)!, Object.values(state.proof!.reads)).say).toBe('Jira asked us to slow down. Wait a minute.');
+  });
+
+  it('names the time of the 410 when the old call is gone, and remembers it', async () => {
+    const { state } = await toVerdict('old-call-gone');
+    expect(why('old-call-gone', Object.values(state.proof!.reads)).say).toBe('This site answered 410 at 15:00 UTC. Atlassian has switched this call off here.');
+    expect(state.gone).toBe(true);
+  });
+});
+
+describe('a step that gives no reply', () => {
+  it('ends as NOT PROVEN after 30 seconds, and Check again works at once', async () => {
+    const run = start('not-finished');
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    const proving = run.flow.prove();
+    await settle();
+    expect(run.flow.state.proof?.asking).toBe('new');
+    run.pass(SLOW_MS);
+    expect(run.flow.state.proof?.slow).toBe(true);
+    expect(run.flow.state.proof?.notFinished).toBe(false);
+    run.pass(NO_REPLY_MS - SLOW_MS);
+    await proving;
+    expect(reasonOf(run.flow.state.proof!)).toBe('not-finished');
+    expect(run.flow.state.proof?.verdict).toBeNull();
+    expect(run.said.at(-1)).toBe('Not proven. One step gave no reply in 30 seconds.');
+  });
+
+  it('does not end a read that answers in time', async () => {
+    const { state } = await toVerdict('film');
+    expect(state.proof?.notFinished).toBe(false);
+  });
+});
+
+describe('a person who has not allowed the app yet', () => {
+  it('is never a failure and never NOT PROVEN, and the same step runs again afterwards', async () => {
+    const run = start('allow-access');
+    await run.flow.scan({ kind: 'sample' });
+    expect(run.flow.state.stop).toEqual({ kind: 'allow' });
+    expect(run.flow.state.proof).toBeNull();
+    await run.flow.retry();
+    expect(run.flow.state.stop).toBeNull();
+    expect(run.flow.state.scan?.report.calls).toHaveLength(1);
+  });
+
+  it('is kept apart from a failed read in the middle of a proof', async () => {
+    const run = start('allow-access-in-proof');
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.prove();
+    expect(run.flow.state.stop).toEqual({ kind: 'allow' });
+    expect(run.flow.state.proof?.notFinished).toBe(false);
+    await run.flow.retry();
+    expect(run.flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
+  it('a call that fails for another reason does stop with a failure', async () => {
+    const run = start('backend-failed');
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    expect(run.flow.state.stop).toEqual({ kind: 'failed' });
+    await run.flow.retry();
+    expect(run.flow.state.stop).toBeNull();
+    expect(run.flow.state.input?.items).toBe(4641);
+  });
+});
+
+describe('states before the proof', () => {
+  it.each(['empty-site', 'one-page', 'too-big'] as const)('%s stops with its own reason', async (none) => {
+    const run = start(none);
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    expect(run.flow.state.stop).toEqual({ kind: 'no-input', none });
+  });
+
+  it('adds practice items step by step, then finds a board', async () => {
+    const run = start('one-page');
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.addPractice();
+    expect(run.flow.state.practice).toMatchObject({ made: 60, ready: true });
+    expect(run.flow.state.stop).toBeNull();
+    expect(run.flow.state.input?.items).toBe(60);
+  });
+
+  it('stops before the first read when the check would use too many points', async () => {
+    const run = start('too-many-points');
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.prove();
+    expect(run.flow.state.stop).toEqual({ kind: 'too-many-points', pointsEstimate: 12400, limit: 10000 });
+    expect(run.flow.state.proof).toBeNull();
+  });
+
+  it('shows a refusal with its fixed sentence and asks for no board', async () => {
+    const asked: string[] = [];
+    const run = start('refused-X4', (inner) => ({ ...inner, bestInput: (input) => (asked.push('bestInput'), inner.bestInput(input)) }));
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    expect(run.flow.state.repair).toMatchObject({ kind: 'refused', code: 'X4' });
+    expect(asked).toEqual([]);
+  });
+
+  it('gives a repository we cannot read its own stop', async () => {
+    const run = start('film');
+    await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/missing', ref: 'main' });
+    expect(run.flow.state.stop).toEqual({ kind: 'no-repo' });
+  });
+});
+
+describe('files that were not sent', () => {
+  const held = [{ path: 'src/credentials.ts', why: KEY_REASON }, { path: 'README.md', why: 'Not code we read' }];
+
+  it('are never hidden behind a clean result', async () => {
+    const run = start('nothing-found');
+    await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: '' }] }, held);
+    const { state } = run.flow;
+    expect(headline(state.scan!.report, site.entries, 0, false, heldBack(state.left))).toBe('We did not send 1 file that may hold a key.');
+    expect(run.said.at(-1)).toBe('We did not send 1 file that may hold a key. 14 files read, 2 skipped.');
+    // With every file sent, the same scan does say that nothing stops.
+    expect(headline(state.scan!.report, site.entries, 0, false, 0)).toBe('Nothing in this app stops working.');
+  });
+
+  it('are counted as skipped beside a call that was found', async () => {
+    const run = start('film');
+    await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: '' }] }, held);
+    expect(run.flow.state.left).toEqual(held);
+    expect(run.said.at(-1)).toBe('1 of 3 Jira calls stops working on 30 January 2027. 2 files read, 2 skipped.');
+  });
+});
+
+describe('a held file that the person ticks', () => {
+  const left = [{ path: 'src/credentials.ts', why: KEY_REASON }, { path: 'README.md', why: 'Not code we read' }];
+
+  it('is sent with the rest in a new scan, and is no longer listed as held', async () => {
+    const sent: string[][] = [];
+    const run = start('nothing-found', (inner) => ({
+      ...inner,
+      startScan: (input) => (sent.push(input.source.kind === 'files' ? input.source.files.map(({ path }) => path) : []), inner.startScan(input)),
+    }));
+    await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: 'one' }] }, left, [{ path: 'src/credentials.ts', read: async () => 'two' }]);
+    expect(run.flow.state.held).toEqual(['src/credentials.ts']);
+    await run.flow.sendAnyway(['src/credentials.ts']);
+    expect(sent).toEqual([['src/index.ts'], ['src/index.ts', 'src/credentials.ts']]);
+    expect(run.flow.state.left).toEqual([{ path: 'README.md', why: 'Not code we read' }]);
+    expect(run.flow.state.held).toEqual([]);
+    expect(run.said.at(-1)).toBe('Nothing in this app stops working. 14 files read, 1 skipped.');
+  });
+
+  it('sends nothing when no file is ticked, or the path was never held', async () => {
+    const sent: unknown[] = [];
+    const run = start('nothing-found', (inner) => ({ ...inner, startScan: (input) => (sent.push(input), inner.startScan(input)) }));
+    await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: 'one' }] }, left, [{ path: 'src/credentials.ts', read: async () => 'two' }]);
+    await run.flow.sendAnyway([]);
+    await run.flow.sendAnyway(['README.md', '.env']);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('starting over', () => {
+  it('leaves nothing of the last app on the page when the next one fails to load', async () => {
+    const { flow } = await toVerdict('film');
+    expect(flow.state.proof?.verdict).toBeTruthy();
+    await flow.scan({ kind: 'repo', url: 'https://github.com/someone/missing', ref: 'main' });
+    expect(flow.state.proof).toBeNull();
+    expect(flow.state.repair).toBeNull();
+    expect(flow.state.scan).toBeNull();
+    expect(flow.state.stop).toEqual({ kind: 'no-repo' });
+  });
+
+  it('drops an answer that comes back after the person started over', async () => {
+    let release: (() => void) | undefined;
+    const run = start('film', (inner) => ({
+      ...inner,
+      runStep: async (input) => {
+        if (input.which === ('swap' satisfies Which)) await new Promise<void>((resolve) => (release = resolve));
+        return inner.runStep(input);
+      },
+    }));
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    const proving = run.flow.prove();
+    await settle();
+    run.flow.startAgain();
+    release?.();
+    await proving;
+    expect(run.flow.state.stage).toBe('open');
+    expect(run.flow.state.proof).toBeNull();
+  });
+});
+
+describe('check again', () => {
+  it('starts a new attempt that reads Jira again', async () => {
+    const asked: string[] = [];
+    const run = start('data-moved', (inner) => ({ ...inner, runStep: (input) => (asked.push(input.which), inner.runStep(input)) }));
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.prove();
+    const first = asked.length;
+    expect(run.flow.state.proof?.attempt).toBe(1);
+    await run.flow.next('again');
+    expect(run.flow.state.proof?.attempt).toBe(2);
+    expect(asked.length).toBe(first * 2);
+  });
+});

@@ -1,0 +1,73 @@
+import { Act, Screen, Yours } from '../parts.tsx';
+import type { StepProps } from '../site.ts';
+import { HAND, PRACTICE, STOP } from '../words.ts';
+
+/** Where the result goes next: a Jira work item that a person approves, and the patch file. */
+export function Hand({ state, flow, site }: StepProps) {
+  const { work, practice } = state;
+  const repair = state.repair?.kind === 'patched' ? state.repair : null;
+  const done = work?.at === 'made' || work?.at === 'rejected' || work?.at === 'refused';
+  let main;
+  if (work?.at === 'proposed') {
+    main = (
+      <>
+        <Act main onPress={() => void flow.approveWork()} disabled={state.busy !== null}>
+          {HAND.approve}
+        </Act>
+        <Act onPress={() => void flow.rejectWork()} disabled={state.busy !== null}>
+          {HAND.reject}
+        </Act>
+      </>
+    );
+  } else if (done || site.project === null) {
+    main = (
+      <Act main onPress={flow.startAgain}>
+        {HAND.again}
+      </Act>
+    );
+  } else {
+    main = (
+      <Act main onPress={() => void flow.proposeWork()} disabled={state.busy !== null}>
+        {HAND.work}
+      </Act>
+    );
+  }
+  return (
+    <Screen
+      place={`hand:${work?.at ?? 'start'}`}
+      status={<Yours>{state.appName}</Yours>}
+      ask={HAND.ask}
+      actions={
+        <>
+          {main}
+          {repair ? <Act onPress={() => site.download('before-it-breaks.patch', repair.diff)}>{HAND.patch}</Act> : null}
+          {practice && !practice.removed ? (
+            <Act onPress={() => void flow.removePractice()} disabled={state.busy !== null}>
+              {PRACTICE.remove}
+            </Act>
+          ) : null}
+        </>
+      }
+    >
+      {work === null && site.project === null ? <p>{HAND.noSpace}</p> : null}
+      {work?.at === 'proposed' ? (
+        <p className="frame say">
+          <Yours>{work.preview}</Yours>
+        </p>
+      ) : null}
+      {work?.at === 'made' ? (
+        <p className="lead">
+          {HAND.made[0]} <Yours>{work.key}</Yours>. {HAND.made[1]}
+        </p>
+      ) : null}
+      {work?.at === 'rejected' ? <p className="lead">{HAND.rejected}</p> : null}
+      {work?.at === 'refused' ? (
+        <p className="lead">
+          <Yours>{work.why}</Yours>
+        </p>
+      ) : null}
+      {practice?.removed ? <p className="quiet">{PRACTICE.removed(practice.removed.removed, practice.removed.left)}</p> : null}
+      {state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}
+    </Screen>
+  );
+}

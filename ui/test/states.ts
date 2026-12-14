@@ -1,0 +1,142 @@
+// Every state the page can be in, reached by walking the journey on the pretend backend. No browser needed.
+import { catalogue } from '@bib/catalogue';
+import { CASES, type CaseName } from '../dev/cases.ts';
+import { loadGolden } from '../dev/golden.ts';
+import { pretend } from '../dev/pretend.ts';
+import type { Timers } from '../src/calls.ts';
+import { Flow } from '../src/flow.ts';
+import { KEY_REASON } from '../src/sendable.ts';
+import type { PageSite } from '../src/site.ts';
+
+export const golden = loadGolden();
+
+export type Upto = 'open' | 'find' | 'pick' | 'verdict' | 'hidden' | 'change' | 'saved' | 'receipt' | 'hand' | 'proposed' | 'made' | 'rejected' | 'practice';
+
+export interface Reached {
+  name: string;
+  flow: Flow;
+  site: PageSite;
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+export async function reach(play: CaseName, upto: Upto, options: { now?: string; noSpace?: boolean; pass?: number; held?: boolean } = {}): Promise<Reached> {
+  // A clock that only moves when the test says so, so "slow" and "no reply" can be reached without waiting.
+  let now = Date.parse(options.now ?? '2026-12-14T15:00:00Z');
+  let ids = 0;
+  const waiting = new Map<number, { at: number; run: () => void }>();
+  const timers: Timers = { now: () => now, set: (run, ms) => (waiting.set((ids += 1), { at: now + ms, run }), ids), clear: (id) => void waiting.delete(id as number) };
+  const site: PageSite = { project: options.noSpace ? null : { id: '10000', key: 'DEMO' }, entries: catalogue.entries, now: () => now, open: () => {}, download: () => {} };
+  const flow = new Flow(pretend(golden, CASES[play]), site, timers);
+  const name = `${play}:${upto}${options.now ? `:${options.now.slice(0, 10)}` : ''}${options.noSpace ? ':no-space' : ''}${options.pass ? `:after-${options.pass / 1000}s` : ''}${options.held ? ':key-held-back' : ''}`;
+  const done = { name, flow, site };
+  const order: Upto[] = ['open', 'find', 'pick', 'verdict', 'hidden', 'change', 'saved', 'receipt', 'hand', 'proposed', 'made'];
+  const reaches = (step: Upto): boolean => order.indexOf(upto) >= order.indexOf(step);
+
+  const walk = async (): Promise<void> => {
+    if (upto === 'open') return;
+    if (options.held) await flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: '' }] }, [{ path: 'src/credentials.ts', why: KEY_REASON }]);
+    else await flow.scan({ kind: 'sample' });
+    if (upto === 'find' || flow.state.stop) return;
+    await flow.toPick();
+    if (upto === 'practice') return void (await flow.addPractice());
+    if (upto === 'pick' || flow.state.stop || flow.state.repair?.kind !== 'patched') return;
+    await flow.prove();
+    if (upto === 'verdict' || flow.state.stop) return;
+    if (upto === 'hidden') return flow.hideOne();
+    flow.go('change');
+    if (upto === 'change') return;
+    flow.patchWasSaved();
+    if (upto === 'saved') return;
+    if (reaches('receipt')) flow.go('receipt');
+    if (upto === 'receipt') return;
+    flow.go('hand');
+    if (upto === 'hand') return;
+    await flow.proposeWork();
+    if (upto === 'proposed') return;
+    if (upto === 'rejected') return flow.rejectWork();
+    await flow.approveWork();
+  };
+
+  const walking = walk();
+  if (options.pass !== undefined) {
+    await settle();
+    now += options.pass;
+    for (const [id, timer] of [...waiting]) {
+      if (timer.at > now) continue;
+      waiting.delete(id);
+      timer.run();
+    }
+    await settle();
+    return done;
+  }
+  await walking;
+  return done;
+}
+
+const REASONS = [
+  'not-pinned', 'read-missing', 'read-failed', 'tried-to-change-jira', 'reads-saved-settings', 'old-call-gone', 'wrong-question',
+  'not-comparable', 'data-moved', 'our-count-failed', 'our-count-disagrees', 'need-not-tested', 'control-not-caught', 'difference-not-repeated',
+] as const satisfies CaseName[];
+const REFUSED = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11', 'X12'].map((code) => `refused-${code}` as CaseName);
+
+/** One entry for each state named in the plan, and the screens on the way to them. */
+export function everyState(): Promise<Reached>[] {
+  return [
+    reach('film', 'open'),
+    reach('film', 'open', { now: '2027-01-30T00:00:00Z' }),
+    reach('loading', 'find', { pass: 0 }),
+    reach('loading', 'find', { pass: 11_000 }),
+    reach('loading', 'find', { pass: 31_000 }),
+    reach('allow-access', 'find'),
+    reach('film', 'find'),
+    reach('film', 'find', { now: '2027-02-03T00:00:00Z' }),
+    reach('two-calls', 'find'),
+    reach('many-calls', 'find'),
+    reach('nothing-found', 'find'),
+    reach('no-code', 'find'),
+    reach('files-skipped', 'find'),
+    reach('calls-not-read', 'find'),
+    reach('only-calls-not-read', 'find'),
+    reach('odd-names', 'find'),
+    reach('film', 'find', { held: true }),
+    reach('nothing-found', 'find', { held: true }),
+    reach('film', 'pick'),
+    reach('other-uses', 'pick'),
+    reach('backend-failed', 'pick'),
+    reach('empty-site', 'pick'),
+    reach('empty-site', 'pick', { noSpace: true }),
+    reach('one-page', 'pick'),
+    reach('too-big', 'pick'),
+    reach('one-page', 'practice'),
+    reach('practice-adding', 'practice', { pass: 0 }),
+    reach('too-many-points', 'verdict'),
+    ...REFUSED.map((refused) => reach(refused, 'pick')),
+    reach('film', 'verdict'),
+    reach('asks-as-app', 'verdict'),
+    reach('asks-as-app', 'hidden'),
+    reach('call-only', 'verdict'),
+    reach('different', 'verdict'),
+    ...REASONS.map((reason) => reach(reason, 'verdict')),
+    reach('no-access-to-board', 'verdict'),
+    reach('slow-down', 'verdict'),
+    reach('not-finished', 'verdict', { pass: 0 }),
+    reach('not-finished', 'verdict', { pass: 11_000 }),
+    reach('not-finished', 'verdict', { pass: 31_000 }),
+    reach('allow-access-in-proof', 'verdict'),
+    reach('film', 'hidden'),
+    reach('film', 'change'),
+    reach('film', 'saved'),
+    reach('old-call-gone', 'change'),
+    reach('film', 'receipt'),
+    reach('film', 'hand'),
+    reach('film', 'hand', { noSpace: true }),
+    reach('film', 'proposed'),
+    reach('film', 'made'),
+    reach('film', 'rejected'),
+    reach('work-refused', 'made'),
+    reach('refused-X4', 'hand'),
+  ];
+}

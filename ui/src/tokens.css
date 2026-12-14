@@ -1,0 +1,65 @@
+/*
+ * Every colour, size and space the page uses. Nothing else in ui/ holds a value of its own,
+ * so the look can change here and nowhere else.
+ */
+:root {
+  /* Colour. Each pair below was checked for contrast: ink and quiet ink on page and on field are over 7 to 1. */
+  --page: #ffffff;
+  --field: #f4f4f2;
+  --ink: #111111;
+  --ink-quiet: #4a4a48;
+  --line: #8a8a86;
+  --line-quiet: #d6d6d2;
+  --go: #111111;
+  --go-ink: #ffffff;
+  --stop: #b3261e;
+  --focus: #1f5fd1;
+  --tile: #ffffff;
+  --tile-ink: #000000;
+
+  /* Type. The page sizes follow the frame, never the screen. Nothing is smaller than the label. */
+  --font-text: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: var(--font-text);
+  --font-data: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --size-label: 0.875rem;
+  --size-body: 1rem;
+  --size-action: 1.125rem;
+  --size-lead: 1.25rem;
+  --size-ask: clamp(1.5rem, 3.4cqw, 2.25rem);
+  --size-word: clamp(1.25rem, 2.6cqw, 1.75rem);
+  --size-number: clamp(2rem, 5.4cqw, 3.5rem);
+  --size-verdict: clamp(1.5rem, 3.4cqw, 2.25rem);
+  --line-tight: 1.1;
+  --line-text: 1.5;
+  --weight-text: 400;
+  --weight-strong: 650;
+  --track-caps: 0.04em;
+
+  /* Space, in steps. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --measure: 40rem;
+  --page-width: 67rem;
+  --square: 26.25rem;
+  --field-min: 14rem;
+  --answer-min: 11rem;
+
+  /* Shape. */
+  --target: 2.75rem;
+  --target-main: 3rem;
+  --edge: 1px;
+  --edge-strong: 2px;
+  --edge-mark: 3px;
+  --focus-gap: 2px;
+  --corner: 0;
+
+  /* Motion. Things move once, then the page is still. */
+  --time-tick: 100ms;
+  --time-state: 240ms;
+  --ease-in: cubic-bezier(0.33, 1, 0.68, 1);
+}
