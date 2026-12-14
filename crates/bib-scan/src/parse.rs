@@ -42,34 +42,51 @@ pub(crate) fn within_limits(text: &str) -> bool {
     let mut enclosing = Vec::new();
     let mut operations = 0;
     let mut unary = 0;
-    // Count punctuation even inside comments and literals. Only the full
-    // parser can decide whether a slash starts a comment, string or regex.
-    // Ignore only decorative rule lines. Their hyphens cannot be operators.
+    // Ignore comment decorations, but never let a URL or a quoted
+    // comment marker hide code later on the same line.
+    let mut comment = false;
     let bytes = text
         .split_inclusive('\n')
         .filter(|line| {
-            !line.trim().strip_prefix("//").is_some_and(|s| {
-                s.trim()
-                    .bytes()
-                    .all(|b| matches!(b, b'-' | b'=' | b'/' | b'*'))
-            })
+            let line = line.trim();
+            if comment || line.starts_with("/*") {
+                if let Some((_, tail)) = line.split_once("*/") {
+                    comment = false;
+                    return !tail.trim().is_empty();
+                }
+                comment = true;
+                if line.starts_with(['*', '/']) {
+                    return false;
+                }
+            }
+            !(line.starts_with("//") || line.starts_with("---") && line.ends_with("----"))
         })
         .flat_map(str::bytes);
     let mut word = String::new();
+    let mut prev = b' ';
+    let mut last = b' ';
     for b in bytes {
         if b.is_ascii_alphabetic() || b == b'_' || b == b'$' {
+            prev = b;
+            last = b;
             if word.len() < 16 {
                 word.push(b as char);
             }
             continue;
         }
-        // Consecutive top-level declarations do not nest, even without semicolons.
-        if enclosing.is_empty()
-            && matches!(
-                word.as_str(),
-                "export" | "function" | "const" | "var" | "let" | "class" | "interface"
-            )
-        {
+        // New declarations within a function are siblings too.
+        if matches!(
+            word.as_str(),
+            "export"
+                | "function"
+                | "const"
+                | "var"
+                | "let"
+                | "class"
+                | "interface"
+                | "return"
+                | "throw"
+        ) {
             (operations, unary) = (0, 0);
         }
         if matches!(
@@ -100,19 +117,30 @@ pub(crate) fn within_limits(text: &str) -> bool {
         match b {
             b'(' | b'{' | b'[' => {
                 operations += 1;
-                enclosing.push((operations, unary));
+                // Starting another statement block does not extend the
+                // previous if or method. An object operand still can.
+                let block = b == b'{' && matches!(last, b')' | b'>');
+                enclosing.push((operations, unary, block));
+                (operations, unary) = (0, 0);
             }
             b')' | b'}' | b']' => {
-                if let Some(chain) = enclosing.pop() {
-                    (operations, unary) = chain;
+                if let Some((ops, words, block)) = enclosing.pop() {
+                    (operations, unary) = if block { (0, 0) } else { (ops, words) };
                 }
             }
-            b';' | b',' => {
-                (operations, unary) = enclosing.last().copied().unwrap_or_default();
+            b';' | b',' => (operations, unary) = (0, 0),
+            // A JSX end tag or self-closing tag finishes one child.
+            b'/' if prev == b'<' => (operations, unary) = (0, 0),
+            b'>' if prev == b'/' => {
+                (operations, unary) = (0, 0);
             }
             b'.' | b'?' | b'!' | b'+' | b'-' | b'~' | b'=' | b'*' | b'&' | b'|' | b'<' | b'>'
             | b'/' | b'^' | b'%' | b':' => operations += 1,
             _ => {}
+        }
+        prev = b;
+        if !b.is_ascii_whitespace() {
+            last = b;
         }
         if enclosing.len() > 48 || operations > 192 || unary > 48 {
             return false;
@@ -165,25 +193,53 @@ impl<'a> Parsed<'a> {
 }
 
 pub(crate) fn with_file<T>(file: &SourceFile, run: impl FnOnce(&Parsed<'_>) -> T) -> Option<T> {
-    let kind = source_type(file)?;
+    read_file(file, run).ok()
+}
+
+pub(crate) fn read_file<T>(
+    file: &SourceFile,
+    run: impl FnOnce(&Parsed<'_>) -> T,
+) -> Result<T, String> {
+    let kind = source_type(file).ok_or("X12: We read JavaScript and TypeScript only.")?;
     if !within_limits(&file.text) {
-        return None;
+        return Err("X12: The code nests too deep to read.".into());
     }
+    let broken = |error: &oxc::diagnostics::OxcDiagnostic| {
+        let at = error
+            .labels
+            .iter()
+            .map(|s| s.offset())
+            .max()
+            .unwrap_or_default();
+        let line = 1 + file
+            .text
+            .bytes()
+            .take(at as usize)
+            .filter(|&b| b == b'\n')
+            .count();
+        format!("X12: The code is broken at line {line}.")
+    };
     let arena = Allocator::default();
     let result = Parser::new(&arena, &file.text, kind).parse();
-    if result.fatal_error || !result.diagnostics.is_empty() {
-        return None;
+    if let Some(error) = result.diagnostics.first() {
+        return Err(broken(error));
+    }
+    if result.fatal_error {
+        return Err(format!(
+            "X12: The code is incomplete on line {}.",
+            file.text.lines().count().max(1)
+        ));
     }
     let built = SemanticBuilder::new()
         .with_build_nodes(true)
         .with_check_syntax_error(true)
         .build(&result.program);
-    if !built.diagnostics.is_empty() {
-        return None;
+    if let Some(error) = built.diagnostics.first() {
+        return Err(broken(error));
     }
     let mut starts = vec![0];
     starts.extend(file.text.match_indices('\n').map(|(i, _)| i as u32 + 1));
-    Some(run(&Parsed {
+    Ok(run(&Parsed {
         file,
         sem: built.semantic,
         starts,
@@ -202,7 +258,11 @@ fn reject_recursive_syntax_before_parsing() {
     assert!(within_limits(&format!("const report = {{{fields}}};")));
     assert!(!within_limits(&format!("x{}", "(a,b)".repeat(500))));
     // A URL or a comment marker inside a string cannot hide the rest of a line.
-    for prefix in ["const url='https://example.org';", "const start='/*';"] {
+    for prefix in [
+        "const url='https://example.org';",
+        "const start='/*';",
+        "/* end */",
+    ] {
         assert!(!within_limits(
             &(String::from(prefix) + &"!".repeat(2048) + "x")
         ));

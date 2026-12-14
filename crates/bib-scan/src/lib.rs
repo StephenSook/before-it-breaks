@@ -61,24 +61,27 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     let mut bytes = 0;
     for (index, file) in sorted.into_iter().enumerate() {
         bytes += file.text.len();
-        let why = if index >= 400 || bytes > 1_048_576 || file.text.len() > 204_800 {
-            "File or upload too large."
-        } else if parse::is_manifest(file)
-            || parse::with_file(file, |p| {
+        let result = if file.text.len() > 204_800 {
+            Err("File too large. We read up to 200 KB per file.".into())
+        } else if index >= 400 {
+            Err("Too many files. We read up to 400.".into())
+        } else if bytes > 1_048_576 {
+            Err("Upload too large. We read up to 1 MB in all.".into())
+        } else if parse::is_manifest(file) {
+            Ok(())
+        } else {
+            parse::read_file(file, |p| {
                 links.index(p);
                 readable.push(file);
             })
-            .is_some()
-        {
-            report.files_read += 1;
-            continue;
-        } else {
-            "X12: We read JavaScript and TypeScript only. This file was not checked."
         };
-        report.skipped.push(ScanReportSkipped {
-            path: file.path.clone(),
-            why: why.into(),
-        });
+        match result {
+            Ok(()) => report.files_read += 1,
+            Err(why) => report.skipped.push(ScanReportSkipped {
+                path: file.path.clone(),
+                why,
+            }),
+        }
     }
     for file in readable {
         parse::with_file(file, |p| {
