@@ -1,4 +1,5 @@
 import type { Check } from '../packages/contracts/src/index.ts';
+import { offline } from './offline.ts';
 
 type Report = Check & { message?: string };
 interface Checker {
@@ -10,8 +11,9 @@ interface Checker {
 
 // Only these two fixed resources are fetched. Read the fragment after both arrive.
 async function load() {
+  await offline;
   const options = { credentials: 'omit', redirect: 'error', mode: 'same-origin' } as const;
-  const [wasm, list] = await Promise.all([fetch('/check.wasm', options), fetch('/keys.json', options)]);
+  const [wasm, list] = await Promise.all([fetch('/check.wasm', options), fetch('/keys.json', { ...options, cache: 'no-store' })]);
   if (!wasm.ok || !list.ok) throw Error();
   const keys = await list.json();
   const { instance } = await WebAssembly.instantiate(await wasm.arrayBuffer());
@@ -38,35 +40,82 @@ async function load() {
 }
 
 const output = document.querySelector<HTMLElement>('#result')!;
-function add<K extends keyof HTMLElementTagNameMap>(tag: K, text: string) {
+const notes = document.querySelector<HTMLElement>('#notes')!;
+const button = document.querySelector('button')!;
+const labels = { old: 'App today', new: 'Repaired', counted: 'Counted one by one' };
+type Field = keyof typeof labels;
+
+function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text = '', name = '') {
   const element = document.createElement(tag);
   element.textContent = text;
-  output.append(element);
+  element.className = name;
+  parent.append(element);
   return element;
 }
 
-function show(record: Report) {
+// Only read the name after Rust verified the signature and accepted the record.
+// In version 1 the two flag bytes follow the key name. Text lengths count bytes.
+function appName(receipt: string) {
+  const bytes = Uint8Array.from(atob(receipt.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+  const offset = 2 + bytes[1]! + 2;
+  if (bytes[0] !== 1) throw Error();
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(offset + 1, offset + 1 + bytes[offset]!));
+}
+
+function plot(parent: HTMLElement, value: number | null, top: number) {
+  const frame = add(parent, 'div', '', 'frame field');
+  frame.setAttribute('aria-hidden', 'true');
+  // One scale across the three bars. Keep one square visible for any positive count.
+  const bar = add(frame, 'div', '', 'squares');
+  bar.style.setProperty('--filled', value ? 'max(2px, ' + (value / top * 100) + '%)' : '0%');
+}
+
+function show(record: Report, receipt: string, edit?: Field) {
   const { word, message, madeAt, agedDays, shown, scope, cautions } = record;
-  add('h1', word).id = 'word';
-  if (message) add('p', message);
-  if (madeAt === undefined || !shown) return;
-  if (scope === 'call') add('p', 'One call only.');
-  if (cautions.includes('asked-as-you-not-as-the-app')) {
-    add('p', 'Asked as you: ' + word);
-    add('p', 'Asked as the app: NOT PROVEN');
+  const title = add(output, 'h1', word, 'mark');
+  title.id = 'word';
+  title.dataset.word = word;
+  if (message) add(output, 'p', message, 'lead');
+  if (madeAt === undefined || !shown) {
+    if (word === 'NOT SIGNED BY US') add(output, 'p', 'We do not know the key that signed this receipt.');
+    if (word === 'CHANGED AFTER SIGNING') add(output, 'p', 'The signature does not match this receipt.');
+    return;
   }
+  const row = add(output, 'div', '', 'byline');
+  add(row, 'bdi', appName(receipt) || 'Unnamed app');
   const day = new Date(madeAt).toISOString().slice(0, 10);
-  const age = agedDays === 0 ? 'under a day old' : agedDays + (agedDays === 1 ? ' day old' : ' days old');
-  add('time', day + ' UTC, ' + age).dateTime = day;
-  const approximate = cautions.includes('count-is-approximate');
-  const number = (label: string, value: number | null) => {
-    if (value !== null) add('p', label + ': ' + value.toLocaleString('en-US'));
-  };
-  number('Before', shown.old);
-  number(approximate ? 'After (approximate)' : 'After', shown.new);
-  if (approximate && shown.new === null) add('p', 'The count is approximate.');
-  number('Counted one by one', shown.counted);
-  add('p', 'Unchanged since our app signed it. This does not prove the answer was right.');
+  add(row, 'time', day + ' UTC').dateTime = day;
+  const board = add(output, 'div', '', 'counts');
+  const top = Math.max(...Object.values(shown).map(n => n ?? 0));
+  for (const field of Object.keys(labels) as Field[]) {
+    const figure = add(board, 'figure');
+    const value = shown[field];
+    const wrong = edit === field || (word === 'DIFFERENT ANSWER' && field === 'new');
+    figure.classList.toggle('wrong', wrong);
+    figure.classList.toggle('absent', value === null);
+    if (field === edit) figure.dataset.edited = '';
+    add(figure, 'figcaption', labels[field]);
+    plot(figure, value, top);
+    const number = add(figure, 'strong', value?.toLocaleString('en-US') ?? 'No count', 'num');
+    if (value === null || value >= 100_000) number.classList.add('long');
+    if (field === edit) add(figure, 'span', 'Changed');
+  }
+  button.hidden = !Object.values(shown).some(n => n !== null);
+  button.textContent = edit ? 'Show original' : 'Change one number';
+  if (edit) {
+    add(notes, 'p', 'You changed one number in a copy. The signature no longer matches.');
+    return;
+  }
+  add(notes, 'p', scope === 'call'
+    ? 'We checked one Jira call. Your code was not run.'
+    : 'We compared what the original code and the repair returned for one input, person and time.');
+  if (cautions.includes('asked-as-you-not-as-the-app')) {
+    add(notes, 'p', 'Asked as you: ' + word);
+    add(notes, 'p', 'Asked as the app: NOT PROVEN');
+  }
+  if (cautions.includes('count-is-approximate')) add(notes, 'p', 'Atlassian calls the repaired count approximate.');
+  add(notes, 'p', 'Signed by our app. It shows this receipt was not changed. It does not prove our app is right.');
+  add(notes, 'p', agedDays === 0 ? 'Under a day old.' : agedDays + (agedDays === 1 ? ' day old.' : ' days old.'));
 }
 
 async function start() {
@@ -77,27 +126,39 @@ async function start() {
   const { check, hasKeys } = await load();
   const render = (changeNumber = false) => {
     output.replaceChildren();
+    notes.replaceChildren();
     try {
-      // A 400-byte receipt takes at most 534 characters without padding.
       const hash = location.hash;
-      const record = check(hash.length > 535 ? '' : hash.slice(1), changeNumber);
-      if (!record?.word) throw Error();
-      if (!hasKeys && record.word === 'NOT SIGNED BY US') {
+      const receipt = hash.length > 535 ? '' : hash.slice(1);
+      const original = check(receipt, false);
+      if (!original?.word) throw Error();
+      if (!hasKeys && original.word === 'NOT SIGNED BY US') {
+        button.hidden = true;
         output.textContent = 'No public keys are available to check this receipt.';
         return;
       }
-      show(record);
-      if (changeNumber) {
-        add('p', 'You changed one number in a copy.');
-        add('button', 'Show original').onclick = () => render();
-      } else if (record.shown && Object.values(record.shown).some(n => n !== null)) {
-        add('button', 'Change one number').onclick = () => render(true);
+      const shown = original.shown;
+      const edit = shown && (['new', 'old', 'counted'] as const).find(key => shown[key] !== null);
+      if (changeNumber && edit && shown) {
+        // Rust edits and rechecks a copy. It intentionally returns no data on a bad signature.
+        // Show that edit only over the verified original, never over an incoming bad receipt.
+        const changed = check(receipt, true);
+        if (changed.word !== 'CHANGED AFTER SIGNING') throw Error();
+        const n = shown[edit]!;
+        shown[edit] = n === 0 ? 1 : n - 1;
+        show({ ...original, word: changed.word }, receipt, edit);
+      } else {
+        show(original, receipt);
+        if (!shown) button.hidden = true;
       }
+      button.onclick = () => render(!changeNumber);
     } catch {
+      button.hidden = true;
       output.textContent = 'The checker could not run. Reload this page.';
     }
   };
   window.addEventListener('hashchange', () => render());
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   render();
 }
 

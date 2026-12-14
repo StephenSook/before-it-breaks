@@ -32,6 +32,7 @@ export function liveTools(): Tools {
     store: makeStore(forgeKv, clock),
     engine: engine(),
     catalogue,
+    sample,
     ask: askAsUser,
     clock,
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),

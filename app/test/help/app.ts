@@ -10,6 +10,7 @@ import { nextStep, type Step } from '../../src/proof/choose.ts';
 import { Plain } from '../../src/plain.ts';
 import type { ProofEngine } from '../../src/proof/engine.ts';
 import { filesSha256, sha256 } from '../../src/proof/hash.ts';
+import type { PlantId } from '../../src/proof/planted.ts';
 import { ownerOf } from '../../src/proof/check.ts';
 import { makeStore, runsOf } from '../../src/store/index.ts';
 import { memoryKv } from '../../src/store/kv.ts';
@@ -157,6 +158,7 @@ export function bench(engine: ProofEngine, jira: Pretend = {}): Bench {
     },
     store: makeStore(kv, clock),
     engine,
+    sample: () => sample,
     catalogue,
     ask: (request) => pretend.ask(request),
     clock,
@@ -189,13 +191,14 @@ export interface Options {
   level?: Level;
   person?: Person;
   play410?: boolean;
+  planted?: PlantId;
   /** Runs before each step, so a test can change the world in the middle of a check. */
   before?: (step: Step, proofId: string) => void | Promise<void>;
 }
 
-export async function start(tools: Tools, { files, args, level = 'cheap', person = ANNA, play410 = false }: Options): Promise<string> {
+export async function start(tools: Tools, { files, args, level = 'cheap', person = ANNA, play410 = false, planted }: Options): Promise<string> {
   const { scanId, callId } = await saveApp(tools, person, files);
-  const started = await startProof(tools, person, { scanId, callId, args, level, app: 'a test', play410 });
+  const started = await startProof(tools, person, { scanId, callId, args, level, app: 'a test', play410, ...(planted === undefined ? {} : { planted }) });
   if ('refused' in started) throw new Error(`refused: ${started.pointsEstimate} points`);
   return started.proofId;
 }

@@ -2,15 +2,23 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { beforeAll, expect, test } from 'vitest';
 import { engine, samples } from './samples.ts';
 import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
 
 let data: ReturnType<typeof samples>;
 beforeAll(() => {
-  execFileSync(process.execPath, ['scripts/build-app.mjs', '--only', 'engine'], { stdio: 'inherit' });
+  execFileSync(process.execPath, ['web/build.mjs'], { stdio: 'inherit' });
   data = samples();
 }, 240_000);
+
+test('the download restores every byte of the same Rust engine', () => {
+  const packed = readFileSync('web/dist/engine.bin');
+  const app = readFileSync('app/assets/bib.wasm');
+  expect(packed.length).toBeLessThan(app.length);
+  expect(gunzipSync(packed).equals(app)).toBe(true);
+});
 
 test('signs the exact exported body with a host key', () => {
   const { call, cases, original } = data;
@@ -31,7 +39,6 @@ test('checks good, edited, unknown, dated and conflicting receipts', () => {
 });
 
 test('the small module agrees with the app and can change a copy of one number', () => {
-  execFileSync(process.execPath, ['web/build.mjs'], { stdio: 'inherit' });
   const wasm = readFileSync('web/dist/check.wasm');
   const module = new WebAssembly.Module(wasm);
   expect(WebAssembly.Module.imports(module)).toEqual([]);

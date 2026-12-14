@@ -1,0 +1,190 @@
+@import '../ui/src/tokens.css';
+@import '../ui/src/page.css';
+
+body {
+  margin: auto;
+  max-width: 80rem;
+  height: auto;
+  padding: var(--gap) var(--gutter) var(--space-6);
+  color: var(--ink);
+  font: var(--weight-text) 1rem/1.5 var(--font-data);
+  letter-spacing: var(--track-text);
+  overflow-wrap: anywhere;
+}
+
+[hidden] { display: none; }
+main { container: sheet / inline-size; }
+.mast { margin-bottom: clamp(1.5rem, 5vh, 4rem); }
+.mast span { color: var(--ink-quiet); }
+#word {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15.8cqw;
+  margin-bottom: var(--space-5);
+  text-wrap: balance;
+  line-height: .92;
+}
+#word[data-word='SAME ANSWER']::after {
+  content: '';
+  flex: none;
+  height: var(--bars-height);
+  width: var(--bars-width);
+  border-block: var(--bar) solid;
+}
+#word[data-word='DIFFERENT ANSWER'],
+#word[data-word='NOT SIGNED BY US'],
+#word[data-word='CHANGED AFTER SIGNING'] {
+  color: var(--go);
+  font-size: 13cqw;
+}
+#word[data-word='CHANGED AFTER SIGNING'] { font-size: 10.2cqw; }
+#word[data-word='NOT PROVEN'] { border-bottom: var(--edge-mark) dashed; padding-bottom: var(--space-2); }
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  justify-content: space-between;
+  font-size: var(--size-lead);
+  margin-bottom: var(--space-4);
+}
+time { color: var(--ink-quiet); }
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: var(--gap);
+}
+.counts figure {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+.counts figcaption, .field { grid-column: 1 / -1; }
+.counts figcaption { font-weight: var(--weight-strong); }
+.field {
+  --rail: currentColor;
+  --dim: var(--square-dim);
+  padding: var(--plot-mat);
+}
+.squares {
+  height: clamp(6rem, 50cqw, 24vh);
+  background: linear-gradient(to right, currentColor var(--filled), var(--dim) var(--filled));
+  mask: conic-gradient(from 270deg, black 90deg, transparent 90deg) 0 0 / 4px 4px;
+}
+.counts .num { font-size: min(24cqw, 6rem); }
+.counts .long { font-size: min(16cqw, 4rem); }
+.counts span { font-size: var(--size-label); }
+.wrong { color: var(--stop); }
+.wrong .field, .wrong strong { color: var(--go); --dim: var(--line-quiet); }
+.absent { color: var(--ink-quiet); }
+.absent .field { border-style: dashed; }
+.paper button { margin-top: var(--space-6); }
+footer {
+  border-top: var(--edge) solid var(--line-faint);
+  padding-top: var(--space-4);
+  margin-top: var(--space-6);
+}
+#notes { max-width: 70ch; }
+#notes p { margin-bottom: var(--space-2); }
+@container sheet (max-width: 42rem) {
+  #word { font-size: 25cqw; }
+  #word[data-word='DIFFERENT ANSWER'],
+  #word[data-word='NOT SIGNED BY US'] { font-size: 23cqw; }
+  #word[data-word='CHANGED AFTER SIGNING'] { font-size: 16cqw; }
+  #word[data-word='NOT PROVEN'] { font-size: 20cqw; }
+  .counts { grid-template-columns: 1fr; }
+  .counts figure {
+    position: relative;
+    grid-template-columns: 1fr 44%;
+    grid-template-rows: auto 1fr;
+    gap: 0 var(--space-3);
+  }
+  .counts figcaption { grid-column: 1; font-size: clamp(13px, 4cqw, 1rem); }
+  .counts .num { font-size: min(17cqw, 8vh); }
+  .counts .long { font-size: min(10cqw, 6vh); }
+  .counts span { position: absolute; bottom: 0; right: 1rem; background: var(--page); padding-inline: var(--space-2); }
+  .field { grid-column: 2; grid-row: 1 / 4; align-self: stretch; }
+  .squares { height: auto; position: absolute; inset: var(--plot-mat); }
+  .paper button { width: 100%; justify-content: space-between; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes settle { from { transform: translateY(6px); } }
+  #result { animation: settle var(--time-reveal) var(--ease-in); }
+}
+
+.home { display: flex; flex-direction: column; min-height: calc(100svh - 4rem); }
+#intro {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(33cqw, 45vh);
+  gap: var(--space-7) var(--gap);
+  align-items: center;
+  align-content: center;
+}
+#intro[hidden] { display: none; }
+.question .ask { font-size: min(9.4cqw, 13vh); }
+.question button { margin-top: var(--space-6); }
+.home .fracture { grid-area: 1 / 2; }
+.paste { grid-column: 1 / -1; }
+.paste label { display: block; margin-bottom: var(--space-2); color: var(--stop); }
+.home textarea {
+  display: block;
+  width: 100%;
+  min-height: var(--target-main);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--page);
+  font: inherit;
+  color: var(--ink);
+  resize: vertical;
+}
+.home footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.home a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  min-height: var(--target);
+  text-underline-offset: var(--space-1);
+}
+.home a:hover { color: var(--stop); }
+#loading { max-width: 42ch; margin-block: auto; font-size: var(--size-lead); }
+#findings { flex: 1; }
+#calls, #repair { display: grid; gap: var(--space-4); margin-block: var(--space-5); }
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  align-items: baseline;
+  color: var(--ink);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+}
+.address code { flex: 1 1 40ch; color: var(--ink-quiet); }
+.address .quiet { flex-basis: 100%; }
+button.address { cursor: pointer; }
+button.address:hover, button.address[aria-pressed=true] { background: var(--field); --rail: var(--ink); }
+#repair .act { justify-self: start; }
+#repair .sides { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#repair pre { tab-size: 2; }
+#again { margin-block: var(--space-2); }
+@container sheet (max-width: 42rem) {
+  #intro { grid-template-columns: 1fr; gap: var(--space-5); }
+  .home .fracture { grid-area: 1 / 1; width: min(31cqw, 16svh); }
+  .question .ask { font-size: 14cqw; }
+  .question button { width: 100%; justify-content: space-between; margin-top: var(--space-5); }
+  .home .act-main { padding-inline: var(--space-3); font-size: 1rem; }
+  .home .act-main::after { margin-left: var(--space-2); }
+  .home .side { padding: var(--space-2); }
+  .home .sides { gap: var(--space-3); }
+  .home pre { font-size: 13px; }
+}

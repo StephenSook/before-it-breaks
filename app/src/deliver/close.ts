@@ -66,7 +66,7 @@ async function check(env: Delivery, input: Check, fetchCommit: boolean) {
   const { key, binding } = saved;
   if (actor !== opened.actor || done || 'agent' in binding || !binding.after || !binding.revision.url || binding.proofId === input.proofId) throw again();
   const history = await historyOf(env, input.proofId);
-  if (!history || history.running || history.proof.origin !== 'live' || history.proof.madeAt < opened.at || history.summary.at < history.proof.madeAt ||
+  if (!history || history.running || history.proof.origin !== 'live' || history.proof.planted || history.proof.madeAt < opened.at || history.summary.at < history.proof.madeAt ||
       history.summary.result !== 'SAME' || history.summary.scope !== 'code' || history.summary.cautions.includes('asked-as-you-not-as-the-app')) throw again();
   const { proof, target } = history;
   if (!binding.target || !binding.args || target !== binding.target || proof.pins.argsSha256 !== binding.args ||
