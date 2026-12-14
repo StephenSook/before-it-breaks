@@ -1,4 +1,5 @@
 import type { Check } from '../packages/contracts/src/index.ts';
+import './offline.ts';
 
 type Report = Check & { message?: string };
 interface Checker {
@@ -11,7 +12,7 @@ interface Checker {
 // Only these two fixed resources are fetched. Read the fragment after both arrive.
 async function load() {
   const options = { credentials: 'omit', redirect: 'error', mode: 'same-origin' } as const;
-  const [wasm, list] = await Promise.all([fetch('/check.wasm', options), fetch('/keys.json', options)]);
+  const [wasm, list] = await Promise.all([fetch('/check.wasm', options), fetch('/keys.json', { ...options, cache: 'no-store' })]);
   if (!wasm.ok || !list.ok) throw Error();
   const keys = await list.json();
   const { instance } = await WebAssembly.instantiate(await wasm.arrayBuffer());
@@ -164,6 +165,7 @@ async function start() {
     }
   };
   window.addEventListener('hashchange', () => render());
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   render();
 }
 

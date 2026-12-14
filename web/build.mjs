@@ -1,5 +1,7 @@
 // Build a static folder. No app code, credentials or server are needed.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { icon } from './icons.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -37,6 +39,9 @@ const assets = {
   ...Object.fromEntries(css.outputFiles.map(file => [file.path.slice(out.length + 1), file.contents])),
   'check.wasm': wasm,
   'check.js': js.outputFiles[0].contents,
+  'app.webmanifest': readFileSync(join(web, 'app.webmanifest')),
+  'icon-192.png': icon(192),
+  'icon-512.png': icon(512),
   'index.html': readFileSync(join(web, 'index.html')),
   'keys.json': readFileSync(join(web, 'keys.json')),
   'vercel.json': readFileSync(join(web, 'vercel.json')),
@@ -48,6 +53,15 @@ for (const [name, key] of Object.entries(keys)) {
       Buffer.from(key, 'base64url').toString('base64url') !== key) throw Error('Invalid public key.');
 }
 if (!Object.keys(keys).length) console.warn('No public keys yet. Add the app public keys before publishing.');
+const release = createHash('sha256');
+for (const [name, data] of Object.entries(assets)) release.update(name).update(data);
+const pages = Object.keys(assets).filter(name => name !== 'vercel.json')
+  .map(name => name === 'index.html' ? '/r' : '/' + name);
+const worker = await build({
+  entryPoints: [join(web, 'sw.js')], bundle: true, minify: true, write: false,
+  define: { VERSION: JSON.stringify(release.digest('hex')), PAGES: JSON.stringify(pages) },
+});
+assets['sw.js'] = worker.outputFiles[0].contents;
 mkdirSync(out, { recursive: true });
 for (const [name, data] of Object.entries(assets)) writeFileSync(join(out, name), data);
 console.log(`Built web/dist with ${wasm.length} bytes of WebAssembly.`);

@@ -1,62 +1,66 @@
-import { test, expect, picture, fit } from '../tests/site.ts';
+import { test, expect, picture, fit, ready } from '../tests/site.ts';
 import type { Check } from '../../packages/contracts/src/index.ts';
 
-test('the five words come from Rust and the server sees no receipt', async ({ page, site }) => {
-  const { prefix, cases, call, keys, now, log } = site;
-  const word = page.locator('#word');
-  const body = page.locator('body');
-  const good = cases[0][1];
-  await page.goto(prefix + good);
-  await expect(word).toHaveText('SAME ANSWER');
-  await expect(body).toContainText('4,641');
-  await expect(body).toContainText('Signed by our app. It shows this receipt was not changed. It does not prove our app is right.');
-  await expect(body).toContainText('The receipt stays on your device.');
-  await page.evaluate(() => document.fonts.ready);
-  const count = log.length;
-  for (const [label, receipt, expected] of cases.slice(1)) {
-    expect(call<Check>('check', { receipt, keys, now }).word).toBe(expected);
-    await page.goto(prefix + receipt);
-    await expect(word).toHaveText(expected);
-    if (label === 'old') {
-      await expect(body).toContainText('2024-02-29');
-      await expect(body).toContainText('days old');
+for (const mode of ['online', 'worker']) {
+  test('the server sees no receipt with ' + mode + ' checks', async ({ page, site }) => {
+    if (mode === 'online') await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'serviceWorker'));
+    const { prefix, cases, call, keys, now, log } = site;
+    const word = page.locator('#word');
+    const body = page.locator('body');
+    const good = cases[0][1];
+    await page.goto(prefix + good);
+    await expect(word).toHaveText('SAME ANSWER');
+    await expect(body).toContainText('4,641');
+    await expect(body).toContainText('Signed by our app. It shows this receipt was not changed. It does not prove our app is right.');
+    await expect(body).toContainText('The receipt stays on your device.');
+    await page.evaluate(() => document.fonts.ready);
+    if (mode === 'worker') await ready(page);
+    const count = log.length;
+    for (const [label, receipt, expected] of cases.slice(1)) {
+      expect(call<Check>('check', { receipt, keys, now }).word).toBe(expected);
+      await page.goto(prefix + receipt);
+      await expect(word).toHaveText(expected);
+      if (label === 'old') {
+        await expect(body).toContainText('2024-02-29');
+        await expect(body).toContainText('days old');
+      }
+      if (label === 'conflict') await expect(body).toContainText('this receipt does not add up');
+      if (label === 'cautions') {
+        await expect(body).toContainText('Asked as the app: NOT PROVEN');
+        await expect(body).toContainText('approximate');
+        await expect(body).toContainText('Your code was not run.');
+      }
+      if (label === 'edited' || label === 'other') {
+        await expect(body).not.toContainText('4,641');
+        await expect(body).not.toContainText('Signed by our app.');
+      }
+      await fit(page);
     }
-    if (label === 'conflict') await expect(body).toContainText('this receipt does not add up');
-    if (label === 'cautions') {
-      await expect(body).toContainText('Asked as the app: NOT PROVEN');
-      await expect(body).toContainText('approximate');
-      await expect(body).toContainText('Your code was not run.');
-    }
-    if (label === 'edited' || label === 'other') {
+    for (const bad of [good.slice(0, -1), '!', '', good + 'a']) {
+      await page.goto(prefix + bad);
+      await expect(body).toContainText('broken or cut short');
+      await expect(body).not.toContainText('SAME');
       await expect(body).not.toContainText('4,641');
-      await expect(body).not.toContainText('Signed by our app.');
     }
-    await fit(page);
-  }
-  for (const bad of [good.slice(0, -1), '!', '', good + 'a']) {
-    await page.goto(prefix + bad);
+    expect(log.slice(count).filter(r => r.url !== '/favicon.ico')).toHaveLength(0);
+    for (const url of ['/r', '/check.js', '/check.wasm', '/keys.json']) expect(log.some(r => r.url === url)).toBe(true);
+    site.files.set('/keys.json', Buffer.from('{}'));
+    await page.goto(prefix + good);
+    await expect(word).toHaveText('SAME ANSWER');
+    await page.reload();
+    await expect(body).toContainText('No public keys');
+    await expect(word).toHaveCount(0);
+    await page.goto(prefix + good.slice(0, -1));
     await expect(body).toContainText('broken or cut short');
+    await page.goto(prefix + good);
+    await expect(body).toContainText('No public keys');
+    await page.addInitScript(() => Object.defineProperty(window, 'WebAssembly', { value: undefined }));
+    await page.reload();
+    await expect(body).toContainText('WebAssembly');
+    await expect(word).toHaveCount(0);
     await expect(body).not.toContainText('SAME');
-    await expect(body).not.toContainText('4,641');
-  }
-  expect(log.slice(count).filter(r => r.url !== '/favicon.ico')).toHaveLength(0);
-  for (const url of ['/r', '/check.js', '/check.wasm', '/keys.json']) expect(log.some(r => r.url === url)).toBe(true);
-  site.files.set('/keys.json', Buffer.from('{}'));
-  await page.goto(prefix + good);
-  await expect(word).toHaveText('SAME ANSWER');
-  await page.reload();
-  await expect(body).toContainText('No public keys');
-  await expect(word).toHaveCount(0);
-  await page.goto(prefix + good.slice(0, -1));
-  await expect(body).toContainText('broken or cut short');
-  await page.goto(prefix + good);
-  await expect(body).toContainText('No public keys');
-  await page.addInitScript(() => Object.defineProperty(window, 'WebAssembly', { value: undefined }));
-  await page.reload();
-  await expect(body).toContainText('WebAssembly');
-  await expect(word).toHaveCount(0);
-  await expect(body).not.toContainText('SAME');
-});
+  });
+}
 
 test('edit one count with the keyboard, then restore it in place', async ({ page, site }) => {
   const link = site.prefix + site.signed({});

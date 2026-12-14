@@ -10,7 +10,7 @@ export { expect };
 export const read = (file: string) => readFileSync(new URL('../dist/' + file, import.meta.url));
 const types: Record<string, string> = {
   html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm',
-  json: 'application/json', woff2: 'font/woff2', svg: 'image/svg+xml',
+  json: 'application/json', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json',
 };
 
 // Exercise the published rewrite and policy. Test keys never go in the build.
@@ -68,7 +68,7 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
         expect(request.method).toBe('GET');
         expect(request.body).toBe('');
         expect(request.headers.some(h => /^(cookie|referer)$/i.test(h))).toBe(false);
-        expect(request.url).toMatch(/^\/(?:r|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2)?$/);
+        expect(request.url).toMatch(/^\/(?:r|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon-\d+\.png)?$/);
       }
       const sent = JSON.stringify(site.log);
       for (const [, receipt] of site.cases) expect(sent).not.toContain(receipt.slice(0, 20));
@@ -78,6 +78,10 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
     }
   },
 });
+
+export async function ready(page: Page) {
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true);
+}
 
 export async function picture(page: Page, state: string) {
   // WebKit injects an inline stylesheet for screenshots, blocked by our policy.
