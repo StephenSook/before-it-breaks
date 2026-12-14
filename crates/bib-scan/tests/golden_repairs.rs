@@ -113,3 +113,15 @@ fn fallback() {
         golden(id, Level::Fallback, "A3");
     }
 }
+#[test]
+fn swaps() {
+    for i in 1..=14 {
+        let (files, row) = fixture(&format!("S{i:02}"));
+        let report = scan(&files, &catalogue());
+        let id = &report.calls[0].id;
+        let new = bib_scan::swap_only(&files, id);
+        assert_eq!(serde_json::to_value(&new).unwrap(), row["swap"], "S{i}");
+        assert_eq!(bib_scan::swap_only(&new, id), new);
+        assert_eq!(bib_scan::swap_only(&files, "stale"), files);
+    }
+}

@@ -81,3 +81,31 @@ pub fn repair(
     };
     edit::finish(files, new, catalogue, &report, f, level, recipe)
 }
+
+/// The address-only comparison uses the packaged catalogue. The id includes
+/// the literal call's hash, so a stale position cannot select a different call.
+pub fn swap_only(files: &[SourceFile], call_id: &str) -> Vec<SourceFile> {
+    let mut result = files.to_vec();
+    let Ok(cat) = serde_json::from_str::<Catalogue>(include_str!(
+        "../../../packages/catalogue/data/core.json"
+    )) else {
+        return result;
+    };
+    let report = scan(files, &cat);
+    let Some(f) = report.calls.iter().find(|f| f.id == call_id) else {
+        return result;
+    };
+    let Some(entry) = cat.entries.iter().find(|e| e.id == f.call.entry_id) else {
+        return result;
+    };
+    if result.iter().filter(|file| file.path == f.file).count() == 1
+        && let Some(file) = result.iter_mut().find(|file| file.path == f.file)
+        && let Some(Some(text)) = parse::with_file(file, |p| {
+            let call = edit::target(p, call_id)?;
+            edit::apply(&p.file.text, vec![edit::address(p, call, entry)?])
+        })
+    {
+        file.text = text;
+    }
+    result
+}
