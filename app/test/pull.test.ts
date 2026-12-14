@@ -6,6 +6,7 @@ import { page, startScan } from '../src/deliver/page.ts';
 import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
+import { remember, type Attempt } from '../src/deliver/pull-record.ts';
 import { openPull, previewPull, pullState } from '../src/deliver/pull.ts';
 import { approveWork, proposeWork } from '../src/deliver/work-item.ts';
 import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
@@ -81,6 +82,9 @@ it.each([true, false])('shows a number in public only when our own count was hel
   const { preview } = await previewPull(env, input);
   const numbers = held ? { old: expect.any(Number), new: expect.any(Number), counted: expect.any(Number) } : { old: null, new: null, counted: null };
   expect(signed).toEqual(numbers);
+  const count = held ? ' on 101 items' : '';
+  expect(preview).toContain('Jira repair checked' + count + ': SAME ANSWER\n');
+  expect(preview).toContain('The original and repaired code gave the same answer' + count + ' on live Jira');
   expect([/Before: \d/.test(preview!), /Counted one by one: \d/.test(preview!)]).toEqual([held, held]);
 });
 
@@ -108,6 +112,27 @@ function press(preview: Preview) {
   if (!preview.proposalId || !preview.patch) throw new Error(preview.say);
   return { proposalId: preview.proposalId, patchSha256: preview.patch.patchSha256 };
 }
+
+it('asks for write access only after approval and a fresh repository check', async () => {
+  const { env, input, writes, branches } = await setup(own, site);
+  function grants() {
+    return fetch.mock.calls.flatMap(([url, init]) =>
+      url.endsWith('/access_tokens') ? [JSON.parse(init.body).permissions] : []);
+  }
+  const read = { contents: 'read', pull_requests: 'read' };
+  const write = { contents: 'write', pull_requests: 'write' };
+  const approval = press(await previewPull(env, input));
+  expect(grants()).toEqual([read]);
+  branches.set('main', moved);
+  expect(await openPull(env, approval)).toMatchObject({ refused: expect.stringMatching(/moved/) });
+  expect(grants()).toEqual([read, read]);
+  expect(writes).toHaveLength(0);
+  branches.set('main', base);
+  expect(await openPull(env, approval)).toMatchObject({ number: 1 });
+  expect(grants()).toEqual([read, read, read, write]);
+  expect(await pullState(env, { proofId: input.proofId })).toMatchObject({ number: 1 });
+  expect(grants()).toEqual([read, read, read, write, read]);
+});
 
 it('publishes only the checked bytes with their old modes and a receipt without the maker label', async () => {
   const { env, tools, input, writes, pulls, branches, blobs, original, commits, trees, restart } = await setup();
@@ -187,11 +212,28 @@ it('finds a lost pull after the base moves and the approval expires', async () =
   expect(writes.filter(w => w.endsWith('/pulls'))).toHaveLength(1);
 });
 
+it('keeps attempts for the same patch separate by person and repository, ignoring case', async () => {
+  const { env, input, tools } = await setup();
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 1);
+  const keys = () => tools.kv.keys().filter(key => key.startsWith('pull:attempt:'));
+  expect(keys()).toHaveLength(1);
+  const attempt = await take(env.kv, keys()[0]!, tools.clock()) as Attempt;
+  const copy = (project: string, owner = attempt.owner) =>
+    remember(env, { ...attempt, owner, target: { ...attempt.target, project } });
+  await copy(sampleProject.toUpperCase());
+  expect(keys()).toHaveLength(1);
+  await copy(demoProject);
+  await copy(sampleProject, sha256('another account'));
+  expect(keys()).toHaveLength(3);
+});
+
 it('checks the open patch at GitHub even without the local attempt index', async () => {
-  const { env, input, writes, restart } = await setup(own, site);
+  const { env, input, tools, writes, restart } = await setup(own, site);
   const approval = press(await previewPull(env, input));
   expect(await openPull(env, approval)).toHaveProperty('number', 1);
-  await env.kv.delete('pull:attempt:' + approval.patchSha256);
+  const keys = tools.kv.keys().filter(key => key.startsWith('pull:attempt:'));
+  expect(keys).toHaveLength(1);
+  await env.kv.delete(keys[0]!);
   expect((await previewPull(restart(), input)).say).toMatch(/already.*open/i);
   expect(writes.filter(w => w.endsWith('/pulls'))).toHaveLength(1);
 });

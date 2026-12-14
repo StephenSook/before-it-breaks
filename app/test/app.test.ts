@@ -225,6 +225,19 @@ describe('the manifest', () => {
     for (const name of [modules('rovo:mcp')[0]?.name ?? '']) expect(name.length).toBeLessThanOrEqual(30);
   });
 
+  it('explains who can open a pull request and who must merge it', () => {
+    const guide = readFileSync(root + 'docs/pull-requests.md', 'utf8');
+    expect(guide).toContain('Anyone who can use the app on the Jira site named in `.before-it-breaks`');
+    expect(guide).toContain('A person must always merge it on GitHub.');
+  });
+
+  it('explains what comparing two receipts reveals', () => {
+    const guide = readFileSync(root + 'docs/permissions.md', 'utf8');
+    expect(guide).toContain('whether two receipts came from the same Jira site');
+    expect(guide).toContain('whether the same person ran both checks');
+    expect(guide).toContain('These codes do not identify the site or the person.');
+  });
+
   it('asks for exactly the permissions that docs/permissions.md explains', () => {
     const explained = [...readFileSync(`${root}docs/permissions.md`, 'utf8').matchAll(/^\| `([^`]+)` \| [^|\n]{10,} \|$/gm)].map((row) => row[1]);
     const asked = [...manifest.permissions.scopes, ...manifest.permissions.external.fetch.backend.map((b) => b.address)];

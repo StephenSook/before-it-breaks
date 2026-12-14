@@ -2,6 +2,7 @@ import { Plain } from '../plain.ts';
 import type { Person } from '../proof/check.ts';
 import { getWatch, markWatchSeen } from '../watch/index.ts';
 import type { Fact } from '../watch/sources.ts';
+import { WAITING } from '../watch/size.ts';
 import { Busy } from '../watch/storage.ts';
 import { asInput, atTheEdge, changeIdIn, nothingIn } from './edge.ts';
 
@@ -9,7 +10,7 @@ import { asInput, atTheEdge, changeIdIn, nothingIn } from './edge.ts';
 // each site's storage apart. So the rule here is the rule of every page call: a signed-in person on a Jira site.
 
 /** No more changes than this go to the page at once. The count of the older ones goes with them. */
-const MOST = 200;
+const MOST = WAITING;
 
 type Log = (line: Record<string, string | number>) => void;
 
@@ -38,12 +39,12 @@ export function makeWatchCalls({ read = getWatch, mark = markWatchSeen, log }: W
       atTheEdge(async () => {
         nothingIn(asInput(input));
         onSite(person);
-        const { changes, sources } = await read();
+        const { changes, sources, dropped } = await read();
         const newest = [...changes].sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt));
         log({ step: 'watch', changes: changes.length, waits: changes.filter(({ status }) => status !== 'seen').length });
         return {
           changes: newest.slice(0, MOST).map(({ id, key, source, kind, before, after, words, url, observedAt, status }) => ({ id, key, source, kind, before: shown(before), after: shown(after), words, url, observedAt, status })),
-          more: Math.max(0, newest.length - MOST),
+          more: Math.max(0, newest.length - MOST) + dropped,
           sources: sources.map(({ name, lastRead, failedAt, stale }) => ({ name, lastRead, failedAt, stale })),
         };
       }, log),

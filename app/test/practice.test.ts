@@ -50,6 +50,56 @@ describe('the practice items', () => {
     }
   });
 
+  it('keeps the claim across two presses while the label search is late', async () => {
+    const tools = world();
+    loseReply(tools);
+    tools.spaces.late.search = 5 * WAIT_MS;
+    const press = () => makePractice(tools, ANNA, { projectId: SHOP.id });
+    await expect(press()).rejects.toThrow('dead');
+    tools.later(DIED_MS);
+    const both = await Promise.all([press(), press()]);
+    await press();
+    expect(tools.spaces.made.size).toBe(50);
+    expect(both.some(step => step.stop === 'Jira is still counting. Try again in a minute.')).toBe(true);
+    tools.later(5 * WAIT_MS);
+    expect(last(await setUp(tools))).toMatchObject({ made: 60, ready: true });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('keeps a batch removable until its late items are visible', async () => {
+    const tools = world();
+    loseReply(tools);
+    tools.spaces.late.search = 5 * WAIT_MS;
+    await expect(makePractice(tools, ANNA, { projectId: SHOP.id })).rejects.toThrow('dead');
+    const { mine } = await practiceSpaces(tools, ANNA, { mineOnly: true });
+    const remove = () => removePractice(tools, ANNA, { batchId: mine!.batchId });
+    tools.later(DIED_MS);
+    expect(await remove()).toMatchObject({ again: true, stop: 'Jira is still counting. Try again in a minute.' });
+    tools.later(5 * WAIT_MS);
+    expect(await remove()).toMatchObject({ removed: 50, again: false });
+    expect(tools.spaces.made.size).toBe(0);
+  });
+
+  it('does not forget another window after a refused first part', async () => {
+    const tools = world();
+    tools.spaces.before = ({ method }) => method === 'POST' ? { status: 400, headers: {}, body: '{}' } : undefined;
+    const press = () => makePractice(tools, ANNA, { projectId: SHOP.id });
+    const { dropOwn } = tools.store;
+    tools.store.dropOwn = async (owner, name) => {
+      await dropOwn(owner, name);
+      if (name.endsWith('-part-0')) {
+        tools.store.dropOwn = dropOwn;
+        tools.spaces.before = undefined;
+        await press();
+      }
+    };
+    await press();
+    const { mine } = await practiceSpaces(tools, ANNA, { mineOnly: true });
+    if (mine) await removePractice(tools, ANNA, { batchId: mine.batchId });
+    expect(tools.spaces.made.size).toBe(0);
+    expect(last(await setUp(tools))).toMatchObject({ made: 60, ready: true });
+  });
+
   it('go in with two calls, each with the label, the kind by its id and nobody on it, and the ids are kept after each', async () => {
     const tools = world();
     const steps = await setUp(tools);

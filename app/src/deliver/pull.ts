@@ -10,7 +10,7 @@ import { put, take } from '../store/pack.ts';
 import type { Patch, Preview, PullCalls, Selection } from './pull-calls.ts';
 import { checkedPatch, destination, moved, type Checked } from './pull-check.ts';
 import { available, createBranch, head, inspect, publish, stage, type Target } from './pull-git.ts';
-import { currentPull, exclusive, previous, remember, savePull } from './pull-record.ts';
+import { attemptId, currentPull, exclusive, previous, remember, savePull } from './pull-record.ts';
 import { just, PREVIEW_MS, type Delivery } from './work-item.ts';
 
 type Draft = { input: Selection; owner: string; until: number; branch: string; parent: string; seal: string };
@@ -43,7 +43,7 @@ export async function previewPull(env: Delivery, raw: unknown): Promise<Preview>
     const dest = await destination(env, change);
     const branch = 'bib/' + patch.patchSha256.slice(0, 12) + '-' + randomBytes(2).toString('hex');
     const { target, git } = await inspect(dest, change, branch);
-    await previous(env, git, patch.patchSha256);
+    await previous(env, git, attemptId(ownerOf(salt, env.person), target.project, patch.patchSha256));
     await available(git, dest.sample, change.marker);
     if (await head(git, branch)) throw expired();
     const proposalId = randomUUID();
@@ -77,9 +77,10 @@ export async function openPull(env: Delivery, raw: unknown): ReturnType<PullCall
     if (ready.target.parent !== draft.parent) throw moved();
     if (expected !== seal(env, salt, proposalId, draft, ready.target, change)) throw expired();
     const checkTime = () => { if (env.tools.clock() >= until) throw expired(); };
-    return await exclusive(env, patchSha256, async () => {
+    const id = attemptId(draft.owner, ready.target.project, patchSha256);
+    return await exclusive(env, id, async () => {
       const { git, target } = ready;
-      const found = await previous(env, git, patchSha256, proposalId);
+      const found = await previous(env, git, id, proposalId);
       if (found?.row) return savePull(env, found.prior, found.row);
       await available(git, ready.sample, change.marker);
       checkTime();
@@ -93,15 +94,20 @@ export async function openPull(env: Delivery, raw: unknown): ReturnType<PullCall
             { now, ttlMs: PROOF_MS, once: true })) throw expired();
         }
         if (!await put(env.kv, 'pull:used:' + proposalId, true, { now, ttlMs: PROOF_MS, once: true })) throw expired();
+        checkTime();
         const commit = await stage(ready, change.title);
         attempt = { target, commit, patchSha256, at: now, proposalId, proofId: input.proofId, owner: draft.owner };
         await remember(env, attempt);
         await createBranch(ready, commit, checkTime);
       }
       // A reply can disappear after either POST. Resume an interrupted ref, never send either POST twice.
-      const pull = await publish(ready, attempt.commit, change, async () => {
-        checkTime();
-        if (!await put(env.kv, 'pull:posted:' + proposalId, true, { now, ttlMs: PROOF_MS, once: true })) throw expired();
+      const { commit } = attempt;
+      const pull = await exclusive(env, attemptId(salt, target.project, patchSha256), async () => {
+        await available(git, ready.sample, change.marker);
+        return publish(ready, commit, change, async () => {
+          checkTime();
+          if (!await put(env.kv, 'pull:posted:' + proposalId, true, { now, ttlMs: PROOF_MS, once: true })) throw expired();
+        });
       });
       return savePull(env, attempt, pull);
     });

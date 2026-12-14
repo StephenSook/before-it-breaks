@@ -1,6 +1,6 @@
 import { Plain } from '../plain.ts';
 import type { Kv } from './kv.ts';
-import { put, take } from './pack.ts';
+import { PART, put, putSqueezed, squeeze, take } from './pack.ts';
 
 // How many Jira points the people of this site have booked in this hour. Storage can not add to a number, so of two
 // functions that add at the same moment one would be lost. That is why a list is never changed here: every booking writes
@@ -42,7 +42,10 @@ async function change(kv: Kv, now: number, edit: (all: Booked) => Booked | Full 
     }
     const next = edit(all);
     if (next === null || typeof next === 'string') return next;
-    if (await put(kv, key(n), next, { ...keep, once: true })) {
+    // The write that picks the winner must fit in a single value, even on a site with many people.
+    const text = squeeze(next);
+    if (text.length > PART) return 'site';
+    if (await putSqueezed(kv, key(n), text, { ...keep, once: true })) {
       await put(kv, key('last'), n, keep);
       return null;
     }
@@ -62,10 +65,34 @@ export const book = (kv: Kv, now: number, { id, who, points, free }: Booking, mo
     return { ...all, [id]: [one, (all[id]?.[1] ?? 0) + points] };
   });
 
-/** Writes down what a check did cost, in the place of what it had booked. */
+/** One place per start in the same UTC hour as the points. A failed scan gives only its own place back. */
+export async function start(kv: Kv, now: number, who: string, kind: 'scans' | 'checks') {
+  const prefix = `starts:${who}:${Math.floor(now / HOUR)}:${kind}:`;
+  // The hint is only for speed. A failed or concurrent call can leave a hole on either side of it.
+  const hint = (await take(kv, prefix + 'next', now) as number | undefined) ?? 0;
+  const keep = { now, ttlMs: 2 * HOUR };
+  for (let n = 0; n < 60; n++) {
+    const slot = (hint + n) % 60;
+    const key = prefix + slot;
+    if (await kv.get(key) || !await put(kv, key, true, { ...keep, once: true })) continue;
+    return {
+      keep: () => put(kv, prefix + 'next', slot + 1, keep),
+      release: () => kv.delete(key),
+    };
+  }
+  const minutes = Math.ceil((HOUR - now % HOUR) / 60_000);
+  throw new Plain(`You have used your 60 ${kind} for this hour, so try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
+}
+
+/** Once a booking is settled, only the person's sum stays. A second settlement finds no booking. */
 export async function settle(kv: Kv, now: number, id: string, points: number): Promise<void> {
   await change(kv, now, (all) => {
     const booked = all[id];
-    return booked === undefined || booked[1] === points ? null : { ...all, [id]: [booked[0], points] };
+    if (!booked) return null;
+    const next = { ...all };
+    delete next[id];
+    const key = 'sum:' + booked[0];
+    if (points) next[key] = [booked[0], (all[key]?.[1] ?? 0) + points];
+    return next;
   });
 }

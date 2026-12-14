@@ -4,7 +4,7 @@ import { bestInput } from '../jira/boards.ts';
 import { makePractice, practiceSpaces, removePractice } from '../jira/practice.ts';
 import { Plain } from '../plain.ts';
 import { oneCallOf } from '../proof/call-only.ts';
-import { finishProof, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
+import { finishProof, forSearch, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
 import { appIn, argsIn, asInput, atTheEdge, batchIdIn, callIdIn, levelIn, mineOnlyIn, plantedIn, play410In, projectIdIn, proofIdIn, scanIdIn, scopeIn, sourceIn, whichIn } from './edge.ts';
 
 // The page calls that find, repair and check. Each one checks its input, opens only what belongs to this person, and
@@ -56,14 +56,22 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
     startScan: answer<'startScan'>(async (tools, person, input) => {
       const source = sourceIn(input);
       const started = tools.clock();
-      const { files, found, skipped } = await load(source);
-      const read = tools.engine.scan(files);
-      requireJiraCalls(read);
-      // The files that the engine never got to see count too, so that nothing is left out without a word.
-      const report = { ...read, filesFound: found, skipped: [...skipped, ...read.skipped] };
-      const scanId = await tools.store.saveScan({ owner: ownerOf(await tools.store.salt(), person), files, report }, 'page');
-      tools.log({ step: 'scan', from: source.kind, files: files.length, skipped: report.skipped.length, calls: report.calls.length, unreadable: report.unreadable.length, ms: Math.round(tools.clock() - started) });
-      return { scanId, report };
+      const owner = ownerOf(await tools.store.salt(), person);
+      const place = await tools.store.start(owner, 'scans');
+      try {
+        const { files, found, skipped } = await load(source);
+        const read = tools.engine.scan(files);
+        requireJiraCalls(read);
+        // The files that the engine never got to see count too, so that nothing is left out without a word.
+        const report = { ...read, filesFound: found, skipped: [...skipped, ...read.skipped] };
+        const scanId = await tools.store.saveScan({ owner, files, report }, 'page');
+        await place.keep();
+        tools.log({ step: 'scan', from: source.kind, files: files.length, skipped: report.skipped.length, calls: report.calls.length, unreadable: report.unreadable.length, ms: Math.round(tools.clock() - started) });
+        return { scanId, report };
+      } catch (error) {
+        await place.release();
+        throw error;
+      }
     }),
 
     getRepair: answer<'getRepair'>(async (tools, person, input): Promise<RepairOutcome> => {
@@ -78,14 +86,14 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
       if (scope === 'call') {
         if (!known) throw new Plain('We do not know this call. Scan the app again.');
         const one = oneCallOf(facts, known);
-        const found = await bestInput(tools, known, one.facts, one.entry, { usesApproximate: known.countCall !== undefined, holdsTotal: true });
+        const found = await bestInput(forSearch(tools, scan.owner), known, one.facts, one.entry, { usesApproximate: known.countCall !== undefined, holdsTotal: true });
         tools.log({ step: 'pick', scope, passedOver: found.passedOver, notAsked: found.notAsked, items: 'items' in found ? found.items : 0 });
         return found;
       }
       // The quick repair costs the least, so it is the one to size the list for. `startProof` checks the chosen one again.
       const repair = (['cheap', 'fallback'] as const).map((level) => tools.engine.repair(scan.files, callId, level)).find((one) => one.kind === 'patched');
       if (!entry || !known || repair?.kind !== 'patched') throw new Plain('We have no repair for this call, so there is nothing to check.');
-      const found = await bestInput(tools, known, facts, entry, repair);
+      const found = await bestInput(forSearch(tools, scan.owner), known, facts, entry, repair);
       tools.log({ step: 'pick', passedOver: found.passedOver, notAsked: found.notAsked, items: 'items' in found ? found.items : 0 });
       return found;
     }),

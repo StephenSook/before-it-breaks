@@ -148,6 +148,7 @@ describe('the receipt of a check', () => {
 
   it.each([
     ['two lines', 'one\ntwo', 'one two'],
+    ['hidden direction letters', 'left\u202e\u2066right\u2028one\u2029two', 'left right one two'],
     ['many emoji', '\u{1f600}'.repeat(30), '\u{1f600}'.repeat(24)],
     ['a long name', 'x'.repeat(80), 'x'.repeat(24)],
   ])('takes a name with %s', async (_kind, app, short) => {

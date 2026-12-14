@@ -42,9 +42,12 @@ it('carries the resolved commit from the real scan call to the patch and item', 
 it('shows only my waiting calls across requests, scopes and decisions', async () => {
   const { env, tools, as, owner } = await desk();
   const facts = { file: 'main.js', line: 4, method: 'GET' as const, path: '/rest/agile/1.0/board/{boardId}/backlog', reads: ['issues'] };
-  const [one, two] = await Promise.all([
+  const [one, repeat] = await Promise.all([
     requestReview(env, [facts, { ...facts, line: 5 }]), requestReview(env, [facts]),
   ]);
+  expect(repeat.requestId).toBe(one.requestId);
+  const two = await requestReview(env, [{ ...facts, line: 6 }]);
+  expect(two.requestId).not.toBe(one.requestId);
   const results = tools.kv.keys().filter(key => key.startsWith('work:pending:')).map(key => ({ key }));
   const where = vi.fn().mockReturnThis();
   vi.spyOn(kvs, 'query').mockImplementation(() => {
@@ -67,9 +70,11 @@ it('shows only my waiting calls across requests, scopes and decisions', async ()
   expect(await pendingWork(as({ ...env.person, site: 'elsewhere' }), {})).toEqual([]);
   const first = { requestId: one.requestId, index: 0 };
   const second = { requestId: one.requestId, index: 1 };
-  const remaining = { requestId: two.requestId, index: 0, until: two.until, ...facts };
+  const remaining = { requestId: two.requestId, index: 0, until: two.until, ...facts, line: 6 };
   const all = await pendingWork(page, {});
   expect(all).toHaveLength(3);
+  expect(all.filter(row => row.line === facts.line)).toHaveLength(1);
+  expect(all).toContainEqual(remaining);
   expect(where).toHaveBeenLastCalledWith('key', WhereConditions.beginsWith('work:pending:' + owner + ':'));
   expect(all).toContainEqual({ ...facts, ...first, until: one.until });
   expect(all).toContainEqual({ ...facts, ...second, line: 5, until: one.until });

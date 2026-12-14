@@ -132,10 +132,9 @@ export function guardJira(input: GuardInput): Guard {
   const listIn = ({ role, targetSha256 }: Asking): string => `${role} ${targetSha256}`;
   /** The most that the answer to this question can cost. */
   const mostFor = (request: DoorRequest, asking: Asking): number => {
-    if (!booked) return 0;
     if (asking.role === 'count-call') return 2;
     const size = sizeAsked(request);
-    if (asking.role === 'other') return 1 + size;
+    if (!booked || asking.role === 'other') return 1 + size;
     const [length, had] = [booked.listOf(asking.targetSha256), got.get(listIn(asking)) ?? 0];
     // Code that has the whole list and still asks may be at its start again.
     return 1 + Math.min(size, had < length ? length - had : length);
@@ -168,7 +167,8 @@ export function guardJira(input: GuardInput): Guard {
     }
   };
 
-  const door: Door = async (request) => {
+  let funding: Promise<boolean> | undefined;
+  const read: Door = async (request) => {
     if (spent >= points) return end('points');
     const { method, path, body } = request;
     const asking = about(request);
@@ -177,8 +177,12 @@ export function guardJira(input: GuardInput): Guard {
     const most = mostFor(request, asking);
     while (booked && spent + waiting + most > room) {
       const extra = Math.max(MORE, spent + waiting + most - room);
-      if (!(await booked.more(extra))) return end('points');
-      room += extra;
+      funding ??= booked.more(extra).then(granted => {
+        if (granted) room += extra;
+        return granted;
+      }).finally(() => { funding = undefined; });
+      if (!(await funding)) return end('points');
+      mustBeOpen();
     }
     waiting += most;
     let given: Awaited<ReturnType<typeof askPatiently>>;
@@ -212,6 +216,21 @@ export function guardJira(input: GuardInput): Guard {
       if (from.size > 1 || (from.get(address) ?? 0) > SAME_AGAIN) return end('calls');
     }
     return answer;
+  };
+
+  // A size or a previous count can be stale. Leave room for every outstanding page to be full.
+  // Near the limit wait for real costs before letting one final page cross it.
+  const pending = new Set<Promise<void>>();
+  const door: Door = async request => {
+    while (pending.size && spent + pending.size * (LARGEST_PAGE + 1) >= points) {
+      await Promise.race(pending);
+      mustBeOpen();
+    }
+    const result = read(request);
+    const done = () => { pending.delete(finished); };
+    const finished = result.then(done, done);
+    pending.add(finished);
+    return result;
   };
 
   return {

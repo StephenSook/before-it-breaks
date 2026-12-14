@@ -5,10 +5,10 @@ import type { Origin } from '../proof/retired.ts';
 import type { Cost } from '../proof/budget.ts';
 import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
-import { book, settle, type Booking, type Full } from './hour.ts';
+import { book, settle, start, type Booking, type Full } from './hour.ts';
 import type { Kv } from './kv.ts';
 import { hasPaths, withoutPaths } from './hide.ts';
-import { drop, put, putNew, putSqueezed, squeeze, take } from './pack.ts';
+import { drop, lock, put, putNew, putSqueezed, squeeze, take } from './pack.ts';
 
 // Everything we keep, and for how long. A scan and a proof open only for the person who made them. For anybody else the
 // answer is the same as for something that was never there.
@@ -213,6 +213,8 @@ export function makeStore(kv: Kv, now: () => number) {
       return (await take(kv, keys.claim(id, step, 1), now())) !== undefined;
     },
 
+    start: (who: string, kind: 'scans' | 'checks') => start(kv, now(), who, kind),
+
     /** Books points of this hour. Gives null, or the sum that has no room left. */
     book: (booking: Booking, most: Record<Full, number>): Promise<Full | null> => book(kv, now(), booking, most),
     settle: (id: string, points: number): Promise<void> => settle(kv, now(), id, points),
@@ -280,6 +282,8 @@ export function makeStore(kv: Kv, now: () => number) {
       return costs.reduce<number>((sum, points) => sum + ((points as number | undefined) ?? 0), 0);
     },
 
+    lockBatch: (owner: string, id: string) => lock(kv, `practice:${owner}:${id}`, { now: now(), ttlMs: STEP_LIFE_MS }),
+
     async saveCounting(id: string, counting: Counting): Promise<void> {
       await put(kv, keys.counting(id), counting, keep(ANSWER_MS));
     },
@@ -296,14 +300,16 @@ export function makeStore(kv: Kv, now: () => number) {
     },
 
     /** Keeps the result and deletes every answer. The first difference holds text from Jira, so it is not kept. */
-    async saveEnd(id: string, { verdict, swap, receipt, held }: Omit<Ended, 'at'>): Promise<void> {
+    async saveEnd(id: string, { verdict, swap, receipt, held }: Omit<Ended, 'at'>): Promise<boolean> {
       const bare = (one: Verdict): Verdict => {
         const kept = { ...one };
         delete kept.firstDifference;
         return kept;
       };
-      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
+      const won = await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
+      if (!won) return false;
       await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.askedTexts(id)), drop(kv, keys.counting(id))]);
+      return true;
     },
     async openEnd(id: string): Promise<Ended | undefined> {
       return (await take(kv, keys.end(id), now())) as Ended | undefined;

@@ -180,6 +180,17 @@ describe('a read that turns in a circle', () => {
 });
 
 describe('what a read may cost', () => {
+  it.each([true, false])('allows only one page over the limit with three calls in flight (booked %s)', async (live) => {
+    const { guard, jira } = guarded({
+      points: 60,
+      ...(live ? { booked: { points: 0, listOf: () => 1, more: async () => true } } : {}),
+    });
+    const page = { issues: Array.from({ length: 5_000 }, (_, id) => ({ id })) };
+    jira.before = () => ({ status: 200, headers: {}, body: JSON.stringify(page) });
+    const answers = await Promise.all([1, 2, 3].map(n => stopped(guard.door(get(NEW + '?maxResults=50&n=' + n)))));
+    expect(answers.sort()).toEqual(['answered', 'stopped', 'stopped']);
+    expect([jira.log.length, guard.spent, guard.cut]).toEqual([1, 5_001, 'points']);
+  });
   it('counts 1 for each call and 1 for each item, and stops when nothing is left', async () => {
     const { jira, guard } = guarded({ points: 60 });
     await guard.door(get(NEW));

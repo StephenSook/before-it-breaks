@@ -160,15 +160,20 @@ export async function closeWork(env: Delivery, raw: unknown) {
 
 async function transition(env: Delivery, input: Check, { key, body, path, target }: Awaited<ReturnType<typeof check>>) {
   const { tools, kv } = env;
+  let sent = false;
   try {
     const reply = await tools.ask({ method: 'POST', body, path });
+    sent = true;
     const { current, done } = await item(env, key);
     if (reply.status !== 204) return { key, say: uncertain };
     if (!done || current.fields.status.id !== target) return { key, say: 'Saved but different: status.' };
     await put(kv, 'work:closed:' + key, { ...input, updated: current.fields.updated }, { now: tools.clock(), ttlMs: PROOF_MS });
     return { key, say: 'Saved as approved.' };
   } catch (error) {
-    if (wantsAccess(error)) throw error;
+    if (wantsAccess(error)) {
+      if (!sent) await kv.delete('work:used-close:' + input.proofId);
+      throw error;
+    }
     return { key, say: uncertain };
   }
 }

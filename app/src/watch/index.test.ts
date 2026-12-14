@@ -55,6 +55,39 @@ it('saves a changed public notice, even when a different source fails, once per 
   expect(site.size).toBe(1);
 });
 
+it('rejects unknown notice ids before taking the lock', async () => {
+  const writes = vi.spyOn(site, 'set');
+  try {
+    expect(await markWatchSeen('missing')).toBe(false);
+    expect(writes).not.toHaveBeenCalled();
+    request.mockImplementation(async () => new Response('', { status: 403 }));
+    await watch(event);
+    expect(writes).toHaveBeenCalledWith(expect.stringMatching(/^watch:running:/), true);
+  } finally {
+    writes.mockRestore();
+  }
+});
+
+it('retries a daily read after another writer releases the lock', async () => {
+  const key = 'watch:running:' + Math.floor(Date.now() / 360000);
+  site.set(key, 'busy');
+  const read = site.get.bind(site);
+  const reads = vi.spyOn(site, 'get').mockImplementation(name => {
+    const value = read(name);
+    if (name === key) site.delete(key);
+    return value;
+  });
+  try {
+    request.mockImplementation(async () => new Response('', { status: 403 }));
+    await watch(event);
+    expect(reads).toHaveBeenCalledWith(key);
+    expect(request).toHaveBeenCalledTimes(Object.keys(specifications).length + 1);
+    expect(site.has('watch:state')).toBe(true);
+  } finally {
+    reads.mockRestore();
+  }
+});
+
 it('runs again the next day after a run that died in the middle', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-14T05:00:00Z') });

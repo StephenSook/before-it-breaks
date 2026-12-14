@@ -3,6 +3,7 @@ import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
 import { approveWork, proposeWork, saveRevision } from '../src/deliver/work-item.ts';
 import { put, take } from '../src/store/pack.ts';
 import { BEN, prove, rust, sample } from './help/app.ts';
+import { authenticationError } from './help/jira.ts';
 import { desk, key } from './deliver-help.ts';
 
 const commit = 'a'.repeat(40);
@@ -92,6 +93,22 @@ it('serializes close presses for one item even with different proofs', { timeout
   const replies = await Promise.allSettled([first, second].map(({ closeId }) => closeWork(env, { closeId })));
   expect(posts).toHaveLength(2);
   expect(replies.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+});
+
+it('gives back a close press when Forge asks for access before sending', { timeout: 90_000 }, async () => {
+  const { env, tools, request, posts } = await closable();
+  const { closeId } = await checkShipped(env, await request());
+  const before = tools.jira.before;
+  const error = authenticationError();
+  tools.jira.before = (req, n) => {
+    if (req.method === 'POST') throw error;
+    return before?.(req, n);
+  };
+  await expect(closeWork(env, { closeId })).rejects.toBe(error);
+  expect(posts).toHaveLength(1);
+  tools.jira.before = before;
+  expect(await closeWork(env, { closeId })).toEqual({ key, say: 'Saved as approved.' });
+  expect(posts).toHaveLength(2);
 });
 
 it('reads Jira after a lost close reply without attributing the change or sending again', { timeout: 90_000 }, async () => {
