@@ -2,11 +2,17 @@
 
 export interface Asking {
   /** Sends one question out through the door. */
-  request(as: 'user' | 'app', path: unknown, options: unknown): Promise<unknown>;
+  request(as: 'user' | 'app', path: string, options: unknown): Promise<unknown>;
   /** Writes down what the box does not do, and throws. */
   refuse(reason: 'missing-part', what: string): never;
-  /** The same for a call to anything but Jira. */
-  notJira(address: unknown, options: unknown): never;
+  /** The same for a call to anything but Jira. The address is read inside, where an error can't stop the record. */
+  notJira(address: () => unknown, options: unknown): never;
+  /** Writes down an address that is no route, and goes on. */
+  badPath(address: () => unknown, options: unknown): void;
+  /** A value as text, or a fixed word when reading it throws. */
+  tell(read: () => unknown): string;
+  /** Goes around every function here that refuses or asks, so that a call which fails half way is written down too. */
+  guard<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R;
   /** Writes it down and goes on. */
   note(reason: 'storage', what: string): void;
   /** A value that says what it is as soon as somebody uses it. */
@@ -14,7 +20,7 @@ export interface Asking {
 }
 
 /** Our own stand-ins for the Forge packages, with the documented behaviour of `@forge/api` 8, `@forge/bridge` 7, `@forge/resolver` 2 and `@forge/kvs` 2. */
-export function makeStandIns({ request, refuse, notJira, note, missing }: Asking): Record<string, Record<string, unknown>> {
+export function makeStandIns({ request, refuse, notJira, badPath, note, missing, tell, guard }: Asking): Record<string, Record<string, unknown>> {
   // --- @forge/api -------------------------------------------------------------------------------------------------
   class ReadonlyRoute {
     #value: string;
@@ -59,18 +65,29 @@ export function makeStandIns({ request, refuse, notJira, note, missing }: Asking
     const { pathname, search } = new URL(address);
     return new ReadonlyRoute(`${pathname}${search}`);
   };
-  const safe = (path: unknown): string => {
-    if (isRoute(path)) return path.value;
+  /** The address in a route, read once. Anything else is written down, and then Forge's own error follows. */
+  const safe = (path: unknown, options: unknown): string => {
+    let address: string | undefined;
+    try {
+      if (isRoute(path)) address = `${path.value}`;
+    } catch {
+      address = undefined;
+    }
+    if (address !== undefined) return address;
+    badPath(() => path, options);
     throw new Error("You must create your route using the 'route' export from '@forge/api'.\nSee https://go.atlassian.com/forge-fetch-route for more information.");
   };
 
-  const otherProduct = (path: unknown, options: unknown): never => notJira(safe(path), options);
+  const otherProduct = guard((path: unknown, options: unknown): never => {
+    const address = safe(path, options);
+    return notJira(() => address, options);
+  });
   const askAs = (as: 'user' | 'app', other?: unknown) => ({
-    requestJira: (path: unknown, options: unknown) => {
-      const address = safe(path);
+    requestJira: guard((path: unknown, options: unknown) => {
+      const address = safe(path, options);
       // We can ask only as the person who is signed in.
       return other === undefined ? request(as, address, options) : refuse('missing-part', 'asUser with an account id');
-    },
+    }),
     requestConfluence: otherProduct,
     requestBitbucket: otherProduct,
     requestGraph: missing('requestGraph'),
@@ -81,7 +98,7 @@ export function makeStandIns({ request, refuse, notJira, note, missing }: Asking
   });
   const asUser = (accountId?: unknown) => askAs('user', accountId);
   const asApp = () => askAs('app');
-  const fetch = (address: unknown, options: unknown): never => notJira(isRoute(address) ? address.value : address, options);
+  const fetch = guard((address: unknown, options: unknown): never => notJira(() => (isRoute(address) ? address.value : address), options));
   // Without asUser() Forge does not ask as the signed-in person, so we count it as the app.
   const { requestJira, requestConfluence, requestBitbucket } = askAs('app');
 
@@ -156,10 +173,10 @@ export function makeStandIns({ request, refuse, notJira, note, missing }: Asking
 
   // --- @forge/bridge ----------------------------------------------------------------------------------------------
   const bridge = {
-    requestJira: (target: unknown, options: unknown) => {
+    requestJira: guard((target: unknown, options: unknown) => {
       if (typeof target !== 'string') return refuse('missing-part', 'requestJira from @forge/bridge with something other than a path');
       return request('user', target, options);
-    },
+    }),
   };
 
   // --- @forge/resolver --------------------------------------------------------------------------------------------
@@ -209,7 +226,7 @@ export function makeStandIns({ request, refuse, notJira, note, missing }: Asking
     const used = (what: string): void => note('storage', what);
     const store = (place: string) => {
       const at = (key: unknown): string => `${place}${String(key)}`;
-      const says = (verb: string, key?: unknown): void => used(key === undefined ? `${verb} ${place}`.trim() : `${verb} ${at(key)}`);
+      const says = (verb: string, ...key: unknown[]): void => used(key.length === 0 ? `${verb} ${place}`.trim() : `${verb} ${tell(() => at(key[0]))}`);
       const chain = (verb: string, ends: Record<string, () => Promise<unknown>>): unknown => {
         says(verb);
         const self: unknown = new Proxy({}, {
@@ -218,36 +235,25 @@ export function makeStandIns({ request, refuse, notJira, note, missing }: Asking
         return self;
       };
       const many = async () => ({ successfulKeys: [], failedKeys: [] });
+      // Written down before anything else, outside the promise: a promise keeps an error to itself.
+      const act = (verb: string, work: (key: unknown, value: unknown) => Promise<unknown>) =>
+        guard((key?: unknown, value?: unknown) => {
+          says(verb, key);
+          return work(key, value);
+        });
+      const all = (verb: string) => guard(() => (says(verb), many()));
       return {
-        async get(key: unknown) {
-          says('get', key);
-          return saved.get(at(key));
-        },
-        async set(key: unknown, value: unknown) {
-          says('set', key);
-          saved.set(at(key), value);
-        },
-        async delete(key: unknown) {
-          says('delete', key);
-          saved.delete(at(key));
-        },
-        async getSecret(key: unknown) {
-          says('getSecret', key);
-          return saved.get(`secret ${at(key)}`);
-        },
-        async setSecret(key: unknown, value: unknown) {
-          says('setSecret', key);
-          saved.set(`secret ${at(key)}`, value);
-        },
-        async deleteSecret(key: unknown) {
-          says('deleteSecret', key);
-          saved.delete(`secret ${at(key)}`);
-        },
-        batchGet: () => (says('batchGet'), many()),
-        batchSet: () => (says('batchSet'), many()),
-        batchDelete: () => (says('batchDelete'), many()),
-        query: () => chain('query', { getMany: async () => ({ results: [] }), getOne: async () => undefined }),
-        transact: () => chain('transact', { execute: async () => undefined }),
+        get: act('get', async (key) => saved.get(at(key))),
+        set: act('set', async (key, value) => void saved.set(at(key), value)),
+        delete: act('delete', async (key) => void saved.delete(at(key))),
+        getSecret: act('getSecret', async (key) => saved.get(`secret ${at(key)}`)),
+        setSecret: act('setSecret', async (key, value) => void saved.set(`secret ${at(key)}`, value)),
+        deleteSecret: act('deleteSecret', async (key) => void saved.delete(`secret ${at(key)}`)),
+        batchGet: all('batchGet'),
+        batchSet: all('batchSet'),
+        batchDelete: all('batchDelete'),
+        query: guard(() => chain('query', { getMany: async () => ({ results: [] }), getOne: async () => undefined })),
+        transact: guard(() => chain('transact', { execute: async () => undefined })),
       };
     };
     const condition = (name: string) => (...values: unknown[]) => ({ condition: name, values });
@@ -258,7 +264,7 @@ export function makeStandIns({ request, refuse, notJira, note, missing }: Asking
       ['exists', 'notExists', 'doesNotExist', 'contains', 'notContains', 'doesNotContain', 'notEqualTo', 'isNotEqualTo'].map((name) => [name, condition(name)]));
     const root = store('');
     return {
-      kvs: { ...root, entity: (name: unknown) => store(`${String(name)}/`) },
+      kvs: { ...root, entity: (name: unknown) => store(`${tell(() => name)}/`) },
       WhereConditions: where,
       FilterConditions: { ...where, ...filter },
       Sort: { ASC: 'ASC', DESC: 'DESC' },

@@ -47,7 +47,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const { limits } = setup;
   // Taken now, before any of the maker's code has run.
   const { parse, stringify } = JSON;
-  const { apply } = Reflect;
+  const { apply, getOwnPropertyDescriptor: describeOwn } = Reflect;
   const { defineProperty, hasOwn, keys, entries, create } = Object;
   const text = String;
   const later = Promise;
@@ -63,33 +63,69 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   class NotInTheBox extends Error {
     override name = 'NotInTheBox';
   }
-  const note = (reason: Refusal['reason'], what: string): void => hands.refuse(reason, slice(what, 300), '', '');
-  /** A call to anything but Jira. */
-  const notJira = (address: unknown, options: unknown): never => {
-    const method = (options as { method?: unknown } | undefined)?.method;
-    hands.refuse('other-site', 'Only calls to Jira go out.', method === undefined ? 'GET' : slice(text(method), 12), slice(text(address), 300));
-    throw new NotInTheBox(`${slice(text(address), 300)} is not Jira. Other sites are not in the sealed box`);
+  // Every refusal is written down, whatever the maker's code does to stop it. Reading a detail can run that code, so each
+  // detail is read inside a try. And the code can call us when there is hardly any stack left, and catch the error. So
+  // every function of ours that it can call is behind `guard`: `owing` goes up first, and comes down only when the call
+  // did its work or a record was made. What is still owed at the end, `tick` writes down.
+  let owing = 0;
+  let recorded = 0;
+  const guard = <A extends unknown[], R>(fn: (...args: A) => R) =>
+    (...args: A): R => {
+      owing++;
+      const before = recorded;
+      try {
+        const out = apply(fn, undefined, args) as R;
+        owing--;
+        return out;
+      } catch (error) {
+        if (recorded !== before) owing--;
+        throw error;
+      }
+    };
+  const record = (reason: Refusal['reason'], detail: string, method: string, path: string): void => {
+    hands.refuse(reason, slice(detail, 300), slice(method, 20), slice(path, 300));
+    recorded++;
   };
+  const tell = (read: () => unknown): string => {
+    try {
+      return text(read());
+    } catch {
+      return 'unreadable';
+    }
+  };
+  const note = (reason: Refusal['reason'], what: string): void => record(reason, what, '', '');
   const refuse = (reason: Refusal['reason'], what: string): never => {
     note(reason, what);
     throw new NotInTheBox(`${slice(what, 300)} is not in the sealed box`);
   };
+  /** Writes down a call that does not go out. */
+  const refuseCall = (reason: 'other-site' | 'bad-path', detail: string, address: () => unknown, options: unknown): void => {
+    const method = tell(() => {
+      const wanted = (options as { method?: unknown } | null | undefined)?.method;
+      return wanted === undefined ? 'GET' : wanted;
+    });
+    record(reason, detail, method, tell(address));
+  };
+  const notJira = (address: () => unknown, options: unknown): never => {
+    refuseCall('other-site', 'Only calls to Jira go out.', address, options);
+    throw new NotInTheBox('A call to anything but Jira is not in the sealed box');
+  };
+  const badPath = (address: () => unknown, options: unknown): void => refuseCall('bad-path', 'The address was not made with the route tag.', address, options);
   const missing = (what: string): unknown => {
-    const no = (name?: string | symbol) => refuse('missing-part', name === undefined ? what : `${what}.${text(name)}`);
+    const no = (name?: string | symbol): never => refuse('missing-part', name === undefined ? what : `${what}.${text(name)}`);
+    const named = guard((_: object, name: string | symbol): never => no(name));
+    const whole = guard((): never => no());
+    // Every way to use a value. Only `typeof` and passing it on say nothing.
     return new Proxy(function () {}, {
-      apply: () => no(),
-      construct: () => no(),
-      // `await` and the engine itself look for these on everything, so they say nothing about the maker's code.
-      get: (_, name) => (typeof name === 'symbol' || name === 'then' ? undefined : no(name)),
-      set: (_, name) => no(name),
-      has: (_, name) => (typeof name === 'symbol' ? false : no(name)),
+      apply: whole, construct: whole, get: named, set: named, has: named, deleteProperty: named, defineProperty: named, getOwnPropertyDescriptor: named,
+      ownKeys: whole, getPrototypeOf: whole, setPrototypeOf: whole, isExtensible: whole, preventExtensions: whole,
     });
   };
   /** A global that Node has and the box has not. It names itself as soon as somebody looks, also with `typeof`. */
   const missingGlobal = (name: string): void => {
     defineProperty(globals, name, {
       configurable: true,
-      get: () => refuse('missing-part', name),
+      get: guard(() => refuse('missing-part', name)),
       set: (value: unknown) => defineProperty(globals, name, { value, writable: true, configurable: true }),
     });
   };
@@ -192,7 +228,13 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
       const timer = timers[id] as Timer;
       if (next === undefined || timer.due < next.due || (timer.due === next.due && timer.turn < next.turn)) next = timer;
     }
-    if (next === undefined) return false;
+    if (next === undefined) {
+      if (owing > 0) {
+        owing = 0;
+        record('missing-part', 'a call that was made with no stack left', '', '');
+      }
+      return false;
+    }
     delete timers[next.id];
     clock = next.due;
     if (next.every) {
@@ -224,23 +266,30 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   // --- The outside, as far as the box has one -----------------------------------------------------------------------
   // We don't know the app's own settings, so reading one is written down. Asking for it still gives `undefined`, as Node does.
   const env = new Proxy({ NODE_ENV: 'production' } as Record<string, string>, {
-    get: (target, name) => {
+    get: guard((target, name) => {
       if (typeof name === 'symbol' || hasOwn(target, name)) return target[name as string];
       note('missing-part', `process.env.${name}`);
       return undefined;
-    },
-    has: (target, name) => {
+    }),
+    has: guard((target, name) => {
       if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
       return hasOwn(target, name);
-    },
-    ownKeys: () => refuse('missing-part', 'the list of process.env'),
+    }),
+    getOwnPropertyDescriptor: guard((target, name) => {
+      if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
+      return describeOwn(target, name);
+    }),
+    ownKeys: guard(() => refuse('missing-part', 'the list of process.env')),
   });
-  give('process', new Proxy({ env }, {
-    get: (target, name) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name as 'env'] : refuse('missing-part', `process.${name}`)),
-    has: (target, name) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`)),
-    set: (_, name) => refuse('missing-part', `setting process.${text(name)}`),
-    defineProperty: (_, name) => refuse('missing-part', `setting process.${text(name)}`),
-    ownKeys: () => refuse('missing-part', 'the list of process'),
+  // Code asks for this name to see if it runs in Node.
+  give('process', new Proxy({ env, [Symbol.toStringTag]: 'process' }, {
+    get: guard((target, name) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name as 'env'] : refuse('missing-part', `process.${name}`))),
+    getOwnPropertyDescriptor: guard((target, name) =>
+      typeof name === 'symbol' || hasOwn(target, name) ? describeOwn(target, name) : refuse('missing-part', `process.${name}`)),
+    has: guard((target, name) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`))),
+    set: guard((_, name) => refuse('missing-part', `setting process.${text(name)}`)),
+    defineProperty: guard((_, name) => refuse('missing-part', `setting process.${text(name)}`)),
+    ownKeys: guard(() => refuse('missing-part', 'the list of process')),
   }));
   give('global', globalThis);
   for (const name of [
@@ -254,16 +303,17 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     // Not globals in a module, but code that was written for another loader looks for them.
     'require', 'module', 'exports', '__filename', '__dirname',
   ]) missingGlobal(name);
-  give('fetch', (address: unknown, options: unknown) => later.reject(failure(() => notJira(address, options))));
-  const failure = (fn: () => never): unknown => {
+  give('fetch', guard((address: unknown, options: unknown) => {
+    const before = recorded;
     try {
-      return fn();
+      return notJira(() => address, options);
     } catch (error) {
-      return error;
+      if (recorded === before) throw error;
+      return later.reject(error);
     }
-  };
+  }));
   parts.addUrls(globals);
-  parts.addLanguages(globals, hands.intl, hands.compare, missing);
+  parts.addLanguages(globals, hands.intl, hands.compare, missing, (what) => refuse('missing-part', what));
 
   // --- Asking Jira --------------------------------------------------------------------------------------------------
   class Headers {
@@ -326,7 +376,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     }
   }
   for (const name of ['arrayBuffer', 'blob', 'body', 'bytes', 'formData', 'redirected', 'type', 'url']) {
-    defineProperty(Answer.prototype, name, { configurable: true, get: () => refuse('missing-part', `${name} of an answer`) });
+    defineProperty(Answer.prototype, name, { configurable: true, get: guard(() => refuse('missing-part', `${name} of an answer`)) });
   }
 
   // These say nothing that changes what Jira answers us. The door sends its own.
@@ -343,24 +393,40 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   type Waiting = { resolve: (answer: Answer) => void; reject: (error: unknown) => void };
   const waiting = create(null) as Record<number, Waiting>;
   let asked = 0;
-  const request = async (as: 'user' | 'app', path: unknown, given: unknown): Promise<unknown> => {
+  /** Reads the maker's request. Each of these lines can run the maker's code, and that may throw. */
+  const readRequest = (given: unknown) => {
     const options = (given ?? {}) as Record<string, unknown>;
     // Each part is read once, so a value that changes when it is read twice gains nothing.
     const { method, headers, body, ...rest } = options;
     for (const name of keys(rest)) if (rest[name] !== undefined) refuse('missing-part', `the request option ${name}`);
     checkHeaders(headers);
     if (body !== undefined && body !== null && typeof body !== 'string') refuse('missing-part', 'a request body that is not text');
-    const verb = method === undefined ? 'GET' : text(method);
-    const address = text(path);
-    const content = (body ?? null) as string | null;
+    return { verb: method === undefined ? 'GET' : `${method as string}`, content: (body ?? null) as string | null };
+  };
+  const request = (as: 'user' | 'app', address: string, given: unknown): Promise<unknown> => {
+    const before = recorded;
+    let read: ReturnType<typeof readRequest>;
+    try {
+      read = readRequest(given);
+    } catch (error) {
+      // Our own refusals are written down already. Anything else came from the maker's code.
+      if (recorded === before) note('missing-part', 'a request that we could not read');
+      return later.reject(recorded === before + 1 && error instanceof NotInTheBox ? error : new NotInTheBox('A request that we could not read'));
+    }
+    const { verb, content } = read;
     if (verb.length + address.length + (content === null ? 0 : content.length) > limits.maxRequestBytes) halt('maxRequestBytes');
     if (++asked > limits.maxCalls) halt('maxCalls');
     const id = asked;
-    return new later((resolve, reject) => {
+    let sent = false;
+    const answered = new later((resolve, reject) => {
       waiting[id] = { resolve, reject };
       // One character more than is allowed is enough for the host to see that it is too long.
       hands.ask(id, apply(cut, verb, [0, setup.maxMethod + 1]) as string, apply(cut, address, [0, setup.maxPath + 1]) as string, as, content);
+      sent = true;
     });
+    // A promise keeps an error to itself, so a question that did not leave is told here.
+    if (!sent) throw new NotInTheBox('A request that we could not send');
+    return answered;
   };
   const answer: Controls['answer'] = (id, kind, status, headers, body) => {
     const { resolve, reject } = waiting[id] as Waiting;
@@ -405,6 +471,6 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     }
     hands.done('ok', out, '');
   };
-  const standIns = parts.makeStandIns({ request, notJira, refuse, note, missing });
+  const standIns = parts.makeStandIns({ request, notJira, badPath, refuse, note, missing, tell, guard });
   return { standIns, names: () => stringify(entries(standIns).map(([name, all]) => [name, keys(all)])), run, answer, tick, describe };
 }

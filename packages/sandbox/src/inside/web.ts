@@ -197,6 +197,7 @@ export function addLanguages(
   ask: (job: string) => string,
   compareText: (collator: string, a: string, b: string) => number,
   missing: (what: string) => unknown,
+  refuse: (what: string) => never,
 ): void {
   const { parse, stringify } = JSON;
   const optionNames = ['localeMatcher', 'calendar', 'numberingSystem', 'hour12', 'hourCycle', 'timeZone', 'weekday', 'era', 'year', 'month', 'day',
@@ -222,7 +223,7 @@ export function addLanguages(
   };
   /** Numbers go over as text, so -0, NaN and Infinity arrive as they are. */
   const number = (value: unknown): string => {
-    if (typeof value === 'bigint') return missing('Intl with a BigInt') as string;
+    if (typeof value === 'bigint') return refuse('Intl with a BigInt');
     const n = Number(value);
     return n === 0 && 1 / n < 0 ? '-0' : String(n);
   };
@@ -310,7 +311,7 @@ export function addLanguages(
   own(Number.prototype, 'toLocaleString', function (this: unknown, given?: unknown, settings?: unknown) {
     return call('NumberFormat', 'format', locale(given), options(settings), [number(valueOf.call(this))]);
   });
-  own(BigInt.prototype, 'toLocaleString', () => missing('BigInt.toLocaleString'));
+  own(BigInt.prototype, 'toLocaleString', () => refuse('BigInt.toLocaleString'));
   const textOf = (self: unknown, name: string): string => {
     if (self === undefined || self === null) throw new TypeError(`String.prototype.${name} called on null or undefined`);
     return String(self);

@@ -13,7 +13,7 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
 /** What the box itself may refuse. Everything else is ours to say. */
-const FROM_BOX: readonly unknown[] = ['other-site', 'storage', 'missing-part'];
+const FROM_BOX: readonly unknown[] = ['other-site', 'bad-path', 'storage', 'missing-part'];
 
 function readEnding(value: unknown): Ending | undefined {
   if (!isObject(value)) return undefined;

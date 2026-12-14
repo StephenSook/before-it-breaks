@@ -98,6 +98,7 @@ describe('a message from the thread that is not as it should be', () => {
     ['no refusal in a refusal', "{ type: 'refuse', ...used }"],
     ['a question with no path', "{ type: 'ask', ask: { id: 1, method: 'GET', as: 'user', body: null }, ...used }"],
     ['a question from nobody', "{ type: 'ask', ask: { id: 1, method: 'GET', path: '/rest/', as: 'admin', body: null }, ...used }"],
+    ['a question with a path that was not cut', "{ type: 'ask', ask: { id: 1, method: 'GET', path: '/rest/'.padEnd(9000, 'x'), as: 'user', body: null }, ...used }"],
     ['a question with a wrong number', "{ type: 'ask', ask: { id: 7, method: 'GET', path: '/rest/', as: 'user', body: null }, ...used }"],
     ['an end we do not know', "{ type: 'end', ending: { state: 'SAME' }, ...used }"],
     ['an end with no answer', "{ type: 'end', ending: { state: 'ok' }, ...used }"],
@@ -110,5 +111,117 @@ describe('a message from the thread that is not as it should be', () => {
     expect(run.state).toBe('stopped');
     expect(run.tagged).toBeUndefined();
     expect(logs).toContain('REFUSED limit: The box said something that we do not know.');
+  });
+});
+
+describe('a refusal is written down no matter what', () => {
+  const JIRA = 'api.asUser()';
+  const HERE = 'route`/rest/api/3/myself`';
+  const throws = '{ toString() { throw new Error("mine"); }, get length() { throw new Error("mine"); } }';
+  const revoked = '(() => { const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); return proxy; })()';
+  const revokedFn = '(() => { const { proxy, revoke } = Proxy.revocable(function () {}, {}); revoke(); return proxy; })()';
+  const angry = 'new Proxy({}, { get() { throw new Error("mine"); }, ownKeys() { throw new Error("mine"); }, getPrototypeOf() { throw new Error("mine"); }, has() { throw new Error("mine"); } })';
+
+  // Each one is caught and hidden by the code. Without a line in the record the answer could still count.
+  it.each([
+    ['fetch, with an address that throws', `await fetch(${throws})`, 'other-site'],
+    ['fetch, with an address that is a symbol', "await fetch(Symbol('a'))", 'other-site'],
+    ['fetch, with a revoked Proxy for an address', `await fetch(${revoked})`, 'other-site'],
+    ['fetch, with a getter for the verb that throws', "await fetch('https://a.example', { get method() { throw new Error('mine'); } })", 'other-site'],
+    ['fetch, with a verb that throws', `await fetch('https://a.example', { method: ${throws} })`, 'other-site'],
+    ['fetch, with a Proxy for the options', `await fetch('https://a.example', ${angry})`, 'other-site'],
+    ['fetch, with a revoked Proxy for the options', `await fetch('https://a.example', ${revoked})`, 'other-site'],
+    ['api.fetch, with an address that throws', `await api.fetch(${throws})`, 'other-site'],
+    ['api.fetch, with a Proxy for an address', `await api.fetch(${angry})`, 'other-site'],
+    ['api.fetch, with a revoked Proxy for the options', `await api.fetch('https://a.example', ${revoked})`, 'other-site'],
+    ['another product, with options that throw', `await ${JIRA}.requestConfluence(${HERE}, ${angry})`, 'other-site'],
+    ['another product, with a path that is no route', `await ${JIRA}.requestConfluence(${throws})`, 'bad-path'],
+    ['Jira, with a path that is no route', `await ${JIRA}.requestJira('/rest/api/3/myself')`, 'bad-path'],
+    ['Jira, with a path that throws', `await ${JIRA}.requestJira(${throws})`, 'bad-path'],
+    ['Jira, with a Proxy for a path', `await ${JIRA}.requestJira(${angry})`, 'bad-path'],
+    ['Jira, with a revoked Proxy for a path', `await ${JIRA}.requestJira(${revoked})`, 'bad-path'],
+    ['Jira, with a route whose value throws', `await ${JIRA}.requestJira(Object.defineProperty(${HERE}, 'value', { get() { throw new Error('mine'); } }))`, 'bad-path'],
+    ['Jira, with a trusted route that holds an object that throws', `await ${JIRA}.requestJira(assumeTrustedRoute(${throws}))`, 'bad-path'],
+    ['Jira, with a getter for the verb that throws', `await ${JIRA}.requestJira(${HERE}, { get method() { throw new Error('mine'); } })`, 'missing-part'],
+    ['Jira, with a verb that throws', `await ${JIRA}.requestJira(${HERE}, { method: ${throws} })`, 'missing-part'],
+    ['Jira, with a verb that is a symbol', `await ${JIRA}.requestJira(${HERE}, { method: Symbol('a') })`, 'missing-part'],
+    ['Jira, with a getter for the body that throws', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', get body() { throw new Error('mine'); } })`, 'missing-part'],
+    ['Jira, with headers that throw', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', headers: ${angry} })`, 'missing-part'],
+    ['Jira, with a list of headers that throws half way', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', headers: (function* () { yield ['accept', 'a']; throw new Error('mine'); })() })`, 'missing-part'],
+    ['Jira, with a Proxy for the options', `await ${JIRA}.requestJira(${HERE}, ${angry})`, 'missing-part'],
+    ['Jira, with a revoked Proxy for the options', `await ${JIRA}.requestJira(${HERE}, ${revoked})`, 'missing-part'],
+    ['Jira, with an error of our own kind thrown by the code', `await ${JIRA}.requestJira(${HERE}, { get method() { try { Buffer; } catch (e) { throw new e.constructor('mine'); } } })`, 'missing-part'],
+    ['Jira from the page package, with a path that throws', `await bridge.requestJira(${throws})`, 'missing-part'],
+    ['saved settings, with a key that throws', `await kvs.get(${throws})`, 'storage'],
+    ['saved settings, with a symbol for a key', "await kvs.set(Symbol('a'), 1)", 'storage'],
+    ['saved settings, with a revoked Proxy for a key', `await kvs.getSecret(${revoked})`, 'storage'],
+    ['saved settings, with a table name that throws', `await kvs.entity(${throws}).get('a')`, 'storage'],
+    ['a missing part, spread into a list', '[...webTrigger]', 'missing-part'],
+    ['a missing part, put into text', '`${webTrigger}`', 'missing-part'],
+    ['a missing part, asked for its names', 'Object.keys(webTrigger)', 'missing-part'],
+    ['a missing part, spread into an object', '({ ...webTrigger })', 'missing-part'],
+    ['a missing part, asked what it is', 'webTrigger instanceof Array', 'missing-part'],
+    ['a missing part, asked for one name', "Object.getOwnPropertyDescriptor(webTrigger, 'getUrl')", 'missing-part'],
+    ['a missing part, waited for', 'await webTrigger', 'missing-part'],
+    ['a missing part, with a symbol', 'webTrigger[Symbol.iterator]', 'missing-part'],
+    ['a class made from a missing part', 'class Mine extends webTrigger {}', 'missing-part'],
+    ['a setting, asked for without reading it', "Object.getOwnPropertyDescriptor(process.env, 'TEAM')", 'missing-part'],
+    ['a setting, asked for with in', "'TEAM' in process.env", 'missing-part'],
+    ['all settings', '({ ...process.env })', 'missing-part'],
+    ['a part of the process, asked for without reading it', "Object.getOwnPropertyDescriptor(process, 'exit')", 'missing-part'],
+    ['a number in words with a BigInt', "new Intl.NumberFormat('en').format(5n)", 'missing-part'],
+    ['a BigInt in words', '(5n).toLocaleString()', 'missing-part'],
+  ])('%s', async (_name, code, reason) => {
+    const before = "import { webTrigger } from '@forge/api'; import { kvs } from '@forge/kvs'; import * as bridge from '@forge/bridge';";
+    const { run, sent, logs } = await box(fn(`try { ${code}; } catch {} return { total: 4641 };`, before));
+    expect(run.tagged).toBe('["o",[["total",["n","4641"]]]]');
+    expect(run.refusals.map((refusal) => refusal.reason)).toContain(reason);
+    expect(logs.some((line) => line.startsWith(`REFUSED ${reason}`))).toBe(true);
+    expect(sent).toEqual([]);
+    expect(JSON.stringify(run)).not.toContain(revokedFn);
+  });
+
+  it('is written down when the code calls with hardly any stack left and hides the error', async () => {
+    // Goes as deep as it can, then tries again a little higher each time, and calls once at that depth.
+    const code = (call: string) => fn(`
+      let deepest = 0;
+      const measure = (n) => { deepest = n; measure(n + 1); };
+      try { measure(0); } catch {}
+      let hidden = 0;
+      const dig = (n, to) => {
+        if (n < to) return dig(n + 1, to);
+        try { ${call}?.catch?.(() => {}); } catch { hidden = 1; }
+      };
+      dig(0, deepest - args[0]);
+      return 1;`, "import { webTrigger } from '@forge/api'; import { kvs } from '@forge/kvs';");
+    for (const call of ["fetch('https://a.example')", "api.fetch('https://a.example')", "kvs.get('a')", "webTrigger.getUrl('a')", "jira.requestJira('/rest/api/3/myself')"]) {
+      // At the very edge the engine can't even start our function. Two steps higher it can, and from there on every try counts.
+      for (const up of [4, 5, 6, 7, 8, 9, 10, 12, 16, 24]) {
+        const { run, value } = await box(code(call).replace('let deepest', 'const jira = api.asUser();\n      let deepest'), { args: [up] });
+        expect({ call, up, value, recorded: run.refusals.length > 0 }).toEqual({ call, up, value: 1, recorded: true });
+      }
+    }
+  }, 60_000);
+
+  it.each([
+    ['a getter', "{ get method() { return n++ === 0 ? 'GET' : 'DELETE'; } }"],
+    ['a toString', "{ method: { toString: () => (n++ === 0 ? 'GET' : 'DELETE') } }"],
+    ['a Proxy', "new Proxy({}, { get: (_, name) => (name === 'method' ? (n++ === 0 ? 'GET' : 'DELETE') : undefined), ownKeys: () => ['method'], getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true, value: 'DELETE' }) })"],
+  ])('reads a verb that changes once, and uses that one value: %s', async (_name, options) => {
+    const code = (first: number) => fn(`let n = ${first}; await api.asUser().requestJira(route\`/rest/api/3/myself\`, ${options}); return n;`);
+    const read = await box(code(0));
+    expect(read.value).toBe(1);
+    expect(read.sent.map((request) => request.method)).toEqual(['GET']);
+    const write = await box(code(1));
+    expect(write.value).toBe(2);
+    expect(write.sent).toEqual([]);
+    expect(write.run.refusals).toMatchObject([{ method: 'DELETE', reason: 'write' }]);
+  });
+
+  it('reads a path that changes once, and uses that one value', async () => {
+    const code = fn(`let n = 0; await api.asUser().requestJira(Object.defineProperty(route\`/rest/a\`, 'value', { get: () => (n++ === 0 ? '/rest/api/3/myself' : 'https://other.example') })); return n;`);
+    const { value, sent } = await box(code);
+    expect(value).toBe(1);
+    expect(sent.map((request) => request.path)).toEqual(['/rest/api/3/myself']);
   });
 });
