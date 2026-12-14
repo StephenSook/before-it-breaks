@@ -6,11 +6,11 @@ modules:
         function: facts-512
       title: Live facts 512 (throwaway)
   global:fullPage:
-    - key: live-facts-1024
+    - key: live-facts-big
       resource: page
       resolver:
         function: facts-1024
-      routePrefix: live-facts-1024
+      routePrefix: live-facts-big
       title: Live facts 1024 (throwaway)
   function:
     - key: facts-512
