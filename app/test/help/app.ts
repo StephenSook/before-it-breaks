@@ -162,7 +162,8 @@ export function bench(engine: ProofEngine, jira: Pretend = {}): Bench {
     catalogue,
     ask: (request) => pretend.ask(request),
     clock,
-    wait: async () => {},
+    // Short, but a real pause, so that a window that waits lets the other one work.
+    wait: () => new Promise((done) => setTimeout(done, 5)),
     log: (line) => lines.push(line),
   };
 }

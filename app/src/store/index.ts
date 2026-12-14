@@ -21,6 +21,10 @@ export const ANSWER_MS = 30 * MINUTE;
 /** The result of a check, without any answer in it. */
 export const PROOF_MS = 90 * DAY;
 const SALT_MS = 365 * DAY;
+/** A step ends by itself after 22 seconds, and Forge ends our function after 25. A step that is older than this has died. */
+const STEP_LIFE_MS = 30_000;
+/** Each try may ask Jira for everything that the step needs, so a step that dies again and again is not started for ever. */
+const MOST_TRIES = 5;
 
 export const MAX_FILES = 400;
 export const MAX_FILE_BYTES = 200_000;
@@ -128,6 +132,7 @@ export function makeStore(kv: Kv, now: () => number) {
     answer: (id: string, name: ReadName) => `answer:${id}:${name}`,
     shows: (id: string) => `proof:${id}:shows`,
     counting: (id: string) => `answer:${id}:counting`,
+    claim: (id: string, step: string, n: number) => `claim:${id}:${step}:${n}`,
     tries: (question: string) => `tries:${question}`,
     own: (owner: string, name: string) => `own:${owner}:${name}`,
   };
@@ -163,6 +168,21 @@ export function makeStore(kv: Kv, now: () => number) {
     async openProof(owner: string, id: string): Promise<Proof | undefined> {
       const proof = (await take(kv, keys.proof(id), now())) as Proof | undefined;
       return proof?.owner === owner ? proof : undefined;
+    },
+
+    /**
+     * Takes one step of a check, so that nobody else makes it at the same moment. Gives the way to hand it back, or null
+     * while somebody else has it. After 30 seconds a step can be taken again under its next number. A number is never used
+     * twice, because Forge can keep an old value for two more days, and then "only when it is not there" says no.
+     */
+    async claim(id: string, step: string): Promise<(() => Promise<void>) | null> {
+      for (let n = 1; n <= MOST_TRIES; n++) {
+        const key = keys.claim(id, step, n);
+        const there = (await take(kv, key, now())) as { until: number } | undefined;
+        if (there === undefined) return (await put(kv, key, { until: now() + STEP_LIFE_MS }, keep(HOUR, true))) ? () => kv.delete(key) : null;
+        if (there.until > now()) return null;
+      }
+      throw new Plain('This read broke off too often. Start a new check.');
     },
 
     /** The first read asks the question, and it stays. */

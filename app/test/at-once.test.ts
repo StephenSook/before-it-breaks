@@ -1,0 +1,118 @@
+import { describe, expect, it, vi } from 'vitest';
+import { finishProof, runStep, walkStep } from '../src/proof/check.ts';
+import { ANNA, bench, carryOn, engineFor, start, type Bench } from './help/app.ts';
+import { authenticationError } from './help/jira.ts';
+import { good, told } from './help/small.ts';
+
+// What one person can ask of Jira by asking for the same thing many times at once.
+
+vi.setConfig({ testTimeout: 120_000 });
+
+/** A check of the small app that is ready for its first read. */
+async function ready(): Promise<{ tools: Bench; proofId: string; asked: () => number }> {
+  const made = good();
+  const tools = bench(engineFor(made));
+  const proofId = await start(tools, { files: made.files, args: ['1'] });
+  const before = tools.jira.log.length;
+  return { tools, proofId, asked: () => tools.jira.log.length - before };
+}
+const many = <T>(run: () => Promise<T>): Promise<T[]> => Promise.all(Array.from({ length: 8 }, run));
+/** A wait that moves the clock, for a window that waits for somebody who never answers. */
+const patient = (tools: Bench): Bench => ({ ...tools, wait: async (ms) => tools.later(ms) });
+
+describe('the same step, asked for many times at once', () => {
+  it('a read asks Jira once, and every window gets that one answer', async () => {
+    const { tools, proofId, asked } = await ready();
+    const answers = await many(() => runStep(tools, ANNA, { proofId, which: 'old' }));
+    expect(asked()).toBe(1);
+    for (const answer of answers) expect(answer).toEqual(answers[0]);
+    expect(answers[0]?.shown).toBe(4641);
+    expect(told(await carryOn(tools, proofId))).toEqual(['SAME', 'same']);
+  });
+
+  it('our own count reads each page once', async () => {
+    const { tools, proofId, asked } = await ready();
+    await runStep(tools, ANNA, { proofId, which: 'old' });
+    const before = asked();
+    const answers = await many(() => walkStep(tools, ANNA, { proofId }));
+    expect(asked() - before).toBe(1);
+    expect(answers).toEqual(Array.from({ length: 8 }, () => ({ done: true, items: 4641, origin: 'live' })));
+  });
+
+  it('a count of many steps goes on from page to page, and no page is read twice', async () => {
+    const { tools, proofId } = await ready();
+    await runStep(tools, ANNA, { proofId, which: 'old' });
+    // Small pages, and only one of them in each step.
+    const pages: string[] = [];
+    tools.jira.before = ({ path }) => {
+      const at = Number(new URLSearchParams(path.split('?')[1]).get('nextPageToken') ?? 0);
+      pages.push(String(at));
+      tools.later(15_000);
+      const issues = Array.from({ length: 1_000 }, (_, n) => ({ id: String(at + n) }));
+      return { status: 200, headers: {}, body: JSON.stringify({ issues, isLast: at === 3_000, ...(at === 3_000 ? {} : { nextPageToken: String(at + 1_000) }) }) };
+    };
+    const seen: number[] = [];
+    for (let done = false; !done; ) {
+      const [one, two] = await Promise.all([walkStep(tools, ANNA, { proofId }), walkStep(tools, ANNA, { proofId })]);
+      expect(one).toEqual(two);
+      seen.push(one!.items);
+      done = one!.done;
+    }
+    expect([seen, pages]).toEqual([[1_000, 2_000, 3_000, 4_000], ['0', '1000', '2000', '3000']]);
+  });
+});
+
+describe('a step whose function died', () => {
+  it('is running for 30 seconds, and then it can be made again, also while storage still has the old note', async () => {
+    const { tools, proofId, asked } = await ready();
+    // Two functions that took the read and were never heard of again.
+    for (let n = 0; n < 2; n++) {
+      expect(await tools.store.claim(proofId, 'old')).not.toBeNull();
+      await expect(runStep(patient(tools), ANNA, { proofId, which: 'old' })).rejects.toThrow('This read is running.');
+      expect(asked()).toBe(0);
+      tools.later(30_000);
+    }
+    expect(tools.kv.keys().filter((key) => key.startsWith('claim:'))).toHaveLength(2);
+    expect((await runStep(tools, ANNA, { proofId, which: 'old' })).shown).toBe(4641);
+    expect(asked()).toBe(1);
+  });
+
+  it('is not started for ever', async () => {
+    const { tools, proofId, asked } = await ready();
+    for (let n = 0; n < 5; n++) {
+      expect(await tools.store.claim(proofId, 'old')).not.toBeNull();
+      tools.later(30_000);
+    }
+    await expect(runStep(tools, ANNA, { proofId, which: 'old' })).rejects.toThrow('This read broke off too often. Start a new check.');
+    expect(asked()).toBe(0);
+  });
+
+  it('can be made again at once when the person had not allowed the app, because nothing was read', async () => {
+    const { tools, proofId } = await ready();
+    tools.jira.before = () => {
+      throw authenticationError();
+    };
+    await expect(runStep(tools, ANNA, { proofId, which: 'old' })).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+    tools.jira.before = undefined;
+    expect((await runStep(tools, ANNA, { proofId, which: 'old' })).shown).toBe(4641);
+  });
+});
+
+it('a call that is slow before its read still makes it', async () => {
+  const { tools, proofId } = await ready();
+  const { engine } = tools;
+  const slow = { ...patient(tools), engine: { ...engine, swapOnly: (...given: Parameters<typeof engine.swapOnly>) => (tools.later(4_000), engine.swapOnly(...given)) } };
+  expect((await runStep(slow, ANNA, { proofId, which: 'old' })).shown).toBe(4641);
+});
+
+it('a check that ends while a window is about to read asks Jira nothing more', async () => {
+  const { tools, proofId, asked } = await ready();
+  // The window looked before the end was written, and takes the read after it.
+  const claim = tools.store.claim.bind(tools.store);
+  const store = { ...tools.store, claim: async (...given: Parameters<typeof claim>) => {
+    await finishProof(tools, ANNA, { proofId });
+    return claim(...given);
+  } };
+  await expect(runStep({ ...tools, store }, ANNA, { proofId, which: 'old' })).rejects.toThrow('This check is finished.');
+  expect(asked()).toBe(0);
+});
