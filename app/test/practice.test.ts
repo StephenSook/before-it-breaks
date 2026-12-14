@@ -41,6 +41,28 @@ async function setUp(tools: World, projectId = SHOP.id, person: Person = ANNA, m
 const last = (steps: PracticeStep[]): PracticeStep => steps.at(-1) as PracticeStep;
 
 describe('the practice items', () => {
+  it('prefers an empty one-person space with one board, even after five others', async () => {
+    const spaces = Array.from({ length: 7 }, (_, n) => ({
+      id: String(n + 1), name: 'Team ' + n, boards: [{ id: n + 1, name: 'Board', items: 0 }],
+    }));
+    spaces[1]!.boards.push({ id: 20, name: 'Other', items: 0 });
+    const tools = world(...spaces);
+    tools.spaces.before = ({ path }) => {
+      const project = /^\/rest\/api\/3\/project\/(\d+)$/.exec(path)?.[1];
+      if (project) return { status: 200, headers: {}, body: JSON.stringify({ id: project, key: 'P' + project, name: 'Space', projectTypeKey: 'software', simplified: project === '7' }) };
+      if (path.includes('/user/permission/search')) {
+        const key = new URLSearchParams(path.split('?')[1]).get('projectKey');
+        if (key === 'P3') return { status: 403, headers: {}, body: '{}' };
+        const people = key === 'P2' || key === 'P7' ? [ANNA] : [ANNA, BEN];
+        return { status: 200, headers: {}, body: JSON.stringify(people.map(p => ({ accountType: 'atlassian', accountId: p.account }))) };
+      }
+    };
+    const result = await practiceSpaces(tools, ANNA, {});
+    expect(result.spaces[0]?.projectId).toBe('7');
+    expect(result.spaces.map(one => one.projectId)).toContain('3');
+    expect(posts(tools)).toEqual([]);
+  });
+
   it('are 60 different titles that read like real work', () => {
     expect(TITLES).toHaveLength(60);
     expect(new Set(TITLES).size).toBe(60);

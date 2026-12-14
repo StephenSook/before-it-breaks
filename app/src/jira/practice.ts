@@ -26,7 +26,26 @@ export const DIED_MS = 30_000;
 const CLOCKS_MS = 60_000;
 const MOST_SPACES = 5;
 const AT_ONCE = 5;
-const STEP_MS = 20_000;
+// Leave one second of the twelve for saving the answer.
+const STEP_MS = 11_000;
+
+/** A late Jira reply must not write anything after the step has ended. */
+function within(tools: Tools, endsAt: number): Tools {
+  return { ...tools, ask: async request => {
+    const left = endsAt - tools.clock();
+    const late = { status: 408, headers: {}, body: '' };
+    if (left <= 0) return late;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        tools.ask(request),
+        new Promise<typeof late>(resolve => { timer = setTimeout(() => resolve(late), left); }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  } };
+}
 
 const BACKLOG = 'GET /rest/agile/1.0/board/{boardId}/backlog';
 
@@ -141,7 +160,7 @@ async function ask(tools: Tools, method: string, path: string, endsAt: number, b
 type Found = Omit<Batch, 'id' | 'label' | 'closing'>;
 
 /** Everything that must be true of a space before one item may go in. The first thing that is not comes back as a sentence. */
-async function look(tools: Tools, projectId: string, endsAt: number): Promise<Found | { no: string }> {
+async function look(tools: Tools, projectId: string, endsAt: number): Promise<(Found & { key: string; single: boolean }) | { no: string }> {
   const get = (path: string) => ask(tools, 'GET', path, endsAt);
   const space = await get(`/rest/api/3/project/${projectId}`);
   if (space.status === 429) return { no: BUSY };
@@ -179,9 +198,22 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<Fo
     const has = (field: string): boolean => fields.some(({ fieldId }) => fieldId === field);
     const ours = new Set(['summary', 'project', 'issuetype', 'labels', 'reporter']);
     const wants = fields.filter(({ required, hasDefaultValue, fieldId }) => required === true && hasDefaultValue !== true && !ours.has(String(fieldId)));
-    if (status === 200 && has('summary') && has('labels') && wants.length === 0) return { projectId, name, ...board, typeId: type.id, bare: has('assignee') };
+    if (status === 200 && has('summary') && has('labels') && wants.length === 0) return { projectId, name, ...board, key: String(space.body.key ?? ''), single: rowsIn(boards.body.values).length === 1 && boards.body.isLast !== false, typeId: type.id, bare: has('assignee') };
   }
   return { no: 'Every kind of work item in this space needs fields that only you can fill in. Pick another one.' };
+}
+
+// A preference only. Jira can hide people or restrict this search. Never store the list.
+async function justMe(tools: Tools, person: Person, key: string): Promise<boolean> {
+  try {
+    const answer = await tools.ask({ method: 'GET', path: `/rest/api/3/user/permission/search?projectKey=${encodeURIComponent(key)}&permissions=BROWSE_PROJECTS&maxResults=50` });
+    if (answer.status !== 200) return false;
+    const people = rowsIn(JSON.parse(answer.body)).filter(row => row.accountType === 'atlassian');
+    return people.length === 1 && people[0]?.accountId === person.account;
+  } catch (error) {
+    if (wantsAccess(error)) throw error;
+    return false;
+  }
 }
 
 /**
@@ -189,9 +221,10 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<Fo
  * and the number before the press. It starts from the boards, because many spaces have none. With `mineOnly` it asks Jira
  * nothing and only says whether this person has a setup to finish or remove.
  */
-export async function practiceSpaces(tools: Tools, person: Person, { projectId, mineOnly = false }: { projectId?: string; mineOnly?: boolean }): Promise<{ spaces: Space[]; why?: string; mine?: Mine }> {
+export async function practiceSpaces(live: Tools, person: Person, { projectId, mineOnly = false }: { projectId?: string; mineOnly?: boolean }): Promise<{ spaces: Space[]; why?: string; mine?: Mine }> {
+  const endsAt = live.clock() + STEP_MS;
+  const tools = within(live, endsAt);
   const owner = ownerOf(await tools.store.salt(), person);
-  const endsAt = tools.clock() + STEP_MS;
   const batch = await openBatch(tools, owner);
   const mine = batch ? { mine: { batchId: batch.id, projectId: batch.projectId, name: batch.name, made: (await itemsOf(tools, owner, batch.id)).length, ready: (await tools.store.openOwn(owner, readyName(batch.id))) !== undefined, closing: batch.closing } } : {};
   if (mineOnly) return { spaces: [], ...mine };
@@ -202,15 +235,23 @@ export async function practiceSpaces(tools: Tools, person: Person, { projectId, 
     const places = rowsIn(body.values).map(({ location }) => inside(location));
     ids = [...new Set(places.flatMap(({ projectId: id, projectTypeKey }) => (whole(Number(id)) && projectTypeKey !== 'service_desk' ? [String(id)] : [])))];
   }
-  const spaces: Space[] = [];
+  const choices: { space: Space; rank: number }[] = [];
   let why: string | undefined;
-  for (let at = 0; at < ids.length && spaces.length < MOST_SPACES && tools.clock() < endsAt; at += AT_ONCE) {
-    for (const found of await Promise.all(ids.slice(at, at + AT_ONCE).map((id) => look(tools, id, endsAt)))) {
-      if ('no' in found) why ??= found.no;
-      else spaces.push({ projectId: found.projectId, name: found.name, board: found.board, items: found.items });
+  for (let at = 0; at < ids.length && tools.clock() + 1_000 < endsAt; at += AT_ONCE) {
+    const options = await Promise.all(ids.slice(at, at + AT_ONCE).map(async id => {
+      const found = await look(tools, id, endsAt);
+      if ('no' in found) return found;
+      const { projectId, name, board, items, single, key } = found;
+      const solo = ids.length > 1 && key !== '' && await justMe(tools, person, key);
+      return { space: { projectId, name, board, items }, rank: (solo ? 2 : 0) + Number(single) };
+    }));
+    for (const option of options) {
+      if ('no' in option) why ??= option.no;
+      else choices.push(option);
     }
   }
-  spaces.sort((a, b) => a.items - b.items);
+  choices.sort((a, b) => Number(a.space.items > 0) - Number(b.space.items > 0) || b.rank - a.rank || a.space.items - b.space.items);
+  const spaces = choices.map(choice => choice.space);
   return { spaces: spaces.slice(0, MOST_SPACES), ...(spaces.length === 0 ? { why: why ?? 'You have no board yet. Make a space with a backlog first.' } : {}), ...mine };
 }
 
