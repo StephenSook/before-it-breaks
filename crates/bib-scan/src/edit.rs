@@ -223,6 +223,9 @@ pub(crate) fn finish(
     if holds_total && f.params.max_results.value != Some(0.into()) {
         needs.push(Need::TotalOverOnePage);
     }
+    if recipe == RecipeId::A4 {
+        needs.push(Need::TwoPages);
+    }
     if !f.reads.field_paths.is_empty() {
         needs.push(Need::FieldsPresent);
     }

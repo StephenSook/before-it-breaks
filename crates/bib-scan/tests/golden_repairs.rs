@@ -85,9 +85,7 @@ fn cheap() {
 #[test]
 fn do_not_guess() {
     let cat = catalogue();
-    for id in [
-        "S04", "S05", "S06", "S07", "S08", "S10", "S11", "S12", "S13", "S14",
-    ] {
+    for id in ["S08", "S10", "S11", "S12", "S14"] {
         let (files, _) = fixture(id);
         let r = scan(&files, &cat);
         for level in [Level::Cheap, Level::Fallback] {
@@ -248,5 +246,34 @@ fn no_epic_totals_only_count_pages() {
         assert!(code.contains(&format!("{path}?fields=status&maxResults=5000")));
         assert!(code.contains("total += page.issues.length"));
         assert!(!code.contains("approximate-count") && !code.contains("parent = null"));
+    }
+}
+
+#[test]
+fn token_loops() {
+    for id in ["S04", "S05", "S06", "S07", "S13"] {
+        golden(id, Level::Cheap, "A4");
+    }
+}
+
+#[test]
+fn loops_with_other_uses_of_the_offset_are_not_rewritten() {
+    let cat = catalogue();
+    for (id, before, after) in [
+        ("S04", "return keys;", "return [startAt, keys];"),
+        ("S05", "let start = 0;", "let start = 100;"),
+        ("S06", "issue.key", "startAt + issue.key"),
+        ("S06", "return out", "return out.slice(0, startAt)"),
+        ("S07", "let total = 0;", "let total = 0; let nextPageToken;"),
+        ("S13", "load(0)", "load(25)"),
+    ] {
+        let (mut files, _) = fixture(id);
+        assert!(files[0].text.contains(before));
+        files[0].text = files[0].text.replace(before, after);
+        let report = scan(&files, &cat);
+        assert!(
+            bib_scan::offer(&files, &report.calls[0].id, &cat).is_empty(),
+            "{id}"
+        );
     }
 }

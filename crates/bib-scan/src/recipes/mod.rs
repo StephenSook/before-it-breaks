@@ -2,6 +2,7 @@ mod a1;
 mod a10;
 mod a2;
 mod a3;
+mod a4;
 mod a9;
 
 use crate::{edit::Edit, parse::Parsed, *};
@@ -16,9 +17,7 @@ pub(super) fn build(
     level: Level,
     entry: &Entry,
 ) -> Option<(Vec<SourceFile>, RecipeId)> {
-    if f.r#loop.kind != LoopKind::None
-        || f.call.method != Method::Get
-        || f.params.start_at.kind != StartKind::None
+    if f.call.method != Method::Get
         || f.reads.is_last
         || f.params.max_results.kind == MaxKind::FromCaller
         || f.params.max_results.value == Some(0.into())
@@ -43,6 +42,18 @@ pub(super) fn build(
 fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(String, RecipeId)> {
     let call = edit::target(p, &f.id)?;
     let address = edit::address(p, call, entry)?;
+    if f.r#loop.kind != LoopKind::None {
+        if level != Level::Cheap || f.params.start_at.kind != StartKind::MovesInLoop {
+            return None;
+        }
+        return Some((
+            a4::rewrite(p, call, f, address, &entry.replacement.as_ref()?.path)?,
+            RecipeId::A4,
+        ));
+    }
+    if f.params.start_at.kind != StartKind::None {
+        return None;
+    }
     if matches!(
         f.fallback_value.as_deref(),
         Some("return [];" | "return []")

@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { shapes, verdicts } from '../../../tests/reference/golden-files.ts';
 import { runInBox } from '../../sandbox/src/index.ts';
-import { canonical } from '../../../tests/reference/index.mjs';
+import { mockDoor } from '../../../tests/mock-jira/index.ts';
+import { canonical, runFiles, untag } from '../../../tests/reference/index.mjs';
 import { loadEngine, openEngine } from '../src/index.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -53,7 +54,7 @@ describe('the engine in WebAssembly', () => {
       expect(report.entries[id]).toEqual(row.entry);
       expect(engine.swapOnly(files, id)).toEqual(row.swap);
       expect(engine.toJs(files).some((file) => file.path === row.entry.file)).toBe(true);
-      if (['S08', 'S10', 'S12', 'S14', 'S04', 'S05', 'S06', 'S07', 'S11', 'S13'].includes(row.id)) continue;
+      if (['S08', 'S10', 'S12', 'S14', 'S11'].includes(row.id)) continue;
       expect(engine.offer(files, id)).toEqual(row.offer);
       expect(engine.repair(files, id)).toMatchObject({ kind: 'patched', files: row[row.offer[0]!] });
     }
@@ -64,6 +65,27 @@ describe('the engine in WebAssembly', () => {
       const answer = engine.canonical(tagged);
       if (expected.ok) expect(answer).toEqual(expected);
       else expect(answer).toEqual({ ok: false, why: expect.any(String) });
+    }
+  });
+
+  it('follows short pages up to the cap and stops on a missing token', async () => {
+    const engine = await loadEngine();
+    const loops = shapes.filter(({ recipe }) => recipe === 'A4');
+    expect(loops.map(({ id }) => id)).toEqual(['S04', 'S05', 'S06', 'S07', 'S13']);
+    for (const { id, files, entry, args, mock } of loops) {
+      const call = engine.scan(files).calls[0]!;
+      const patch = engine.repair(files, call.id, 'cheap');
+      if (patch.kind !== 'patched') throw new Error(id + ' refused');
+      for (const pageSize of [70, 90]) {
+        const options = { ...mock, items: 400, pageSize };
+        const input = { files: patch.files, entry, args };
+        const good = await runFiles({ ...input, door: mockDoor(options) });
+        if (good.state !== 'ok') throw new Error(good.error);
+        const answer = untag(JSON.parse(good.tagged)) as { rows?: unknown[] };
+        expect(answer.rows ?? answer).toHaveLength(id === 'S07' ? 300 : 400);
+        const lost = await runFiles({ ...input, door: mockDoor({ ...options, mode: 'lost-token', afterCalls: 1 }) });
+        expect(lost).toMatchObject({ state: 'threw', error: 'Error: Jira stopped before the last page' });
+      }
     }
   });
 
