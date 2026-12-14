@@ -1,0 +1,39 @@
+{
+  "commitEmails": {
+    "author": ["188732960+StephenSook@users.noreply.github.com"],
+    "committer": ["188732960+StephenSook@users.noreply.github.com", "noreply@github.com"]
+  },
+  "floors": {
+    "banned-characters": 50,
+    "private-words": 50,
+    "commit-messages": 1,
+    "commit-emails": 1,
+    "secrets": 1,
+    "types": 13,
+    "lint": 20,
+    "rust-style": 4,
+    "rust-lint": 4,
+    "rust-tests": 0,
+    "unit": 112,
+    "build": 1,
+    "npm-audit": 300,
+    "clean-tree": 1
+  },
+  "auditAllow": [
+    {
+      "package": "@forge/react",
+      "reason": "Atlassian's own package. Its newest version still brings in an old prosemirror-view, and only Atlassian can change that.",
+      "date": "2026-12-14"
+    },
+    {
+      "package": "@forge/bridge",
+      "reason": "Atlassian's own package. Its newest version still brings in an old prosemirror-view, and only Atlassian can change that.",
+      "date": "2026-12-14"
+    },
+    {
+      "package": "@forge/manifest",
+      "reason": "Atlassian's own package. It comes in with @forge/api and @forge/bridge, and its newest version still brings in an old css-what and glob.",
+      "date": "2026-12-14"
+    }
+  ]
+}

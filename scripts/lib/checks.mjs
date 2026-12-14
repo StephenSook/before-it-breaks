@@ -1,0 +1,382 @@
+// The checks, in the order they run. Each one gives back how many things it
+// looked at and a list of problems. No problems and a count at or over the
+// floor means ok. A check that throws could not run, and that is a failure.
+import fs from 'node:fs';
+import path from 'node:path';
+import { unallowed } from './audit.mjs';
+import { forgeScript, git, npmScript, packageScript } from './run.mjs';
+import { findBanned, helperMarks, readPrivateList } from './text.mjs';
+
+const PROPERTY_TS = '**/*.prop.test.*';
+const short = (sha) => sha.slice(0, 7);
+const slashes = (file) => file.replaceAll('\\', '/');
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const skips = (count) => `${count} skipped, and a skipped test proves nothing`;
+
+/** Shows the first few of a long list. The log holds all of them. */
+function some(items, max = 5) {
+  const rest = items.length - max;
+  return items.slice(0, max).join(', ') + (rest > 0 ? `, and ${rest} more` : '');
+}
+
+/** Says why a program's exit code is a failure, or nothing. */
+function exitProblem(result) {
+  if (result.problem) return [result.problem];
+  return result.exitCode === 0 ? [] : [`exit code ${result.exitCode}`];
+}
+
+const absent = (note) => ({ absent: note });
+const has = (ctx, file) => fs.existsSync(path.join(ctx.root, file));
+const namesUnder = async (ctx, pattern) => (await ctx.repo.files()).filter((file) => pattern.test(file.name));
+
+// ---- Text ----
+
+async function bannedCharacters(ctx) {
+  const files = (await ctx.repo.files()).filter((file) => !file.binary);
+  const found = files.flatMap((file) => [
+    ...(findBanned(file.name).length ? [`${file.name} (its name)`] : []),
+    ...findBanned(file.text).map((line) => `${file.name}:${line}`),
+  ]);
+  ctx.note(found.join('\n'));
+  return { count: files.length, unit: 'files', problems: found.length ? [`long dash or curly quote at ${some(found)}`] : [] };
+}
+
+function readLists(ctx) {
+  return ['quiet', 'names'].map((name) => {
+    const file = path.join(ctx.root, '.private', `${name}.txt`);
+    if (!fs.existsSync(file)) throw new Error(`.private/${name}.txt is missing, so nobody looked for private words`);
+    const list = readPrivateList(name, fs.readFileSync(file, 'utf8'));
+    if (list.size === 0) throw new Error(`.private/${name}.txt is empty, so nobody looked for private words`);
+    return list;
+  });
+}
+
+/** The lines each commit added, with the file they went into. A page that was taken out again is still public. */
+async function addedText(ctx, range) {
+  const shown = ['--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--diff-merges=first-parent'];
+  const text = await git(ctx.root, ['-c', 'core.quotepath=off', 'log', '-p', ...shown, '--format=%x00%H', ...range]);
+  const parts = [];
+  for (const entry of text.split(/^\0/m).filter(Boolean)) {
+    const [sha, ...lines] = entry.split('\n');
+    let part;
+    for (const line of lines) {
+      const header = /^diff --git .* "?b\/(.*?)"?$/.exec(line);
+      if (header) {
+        part = { sha, file: header[1], text: `${header[1]}\n` };
+        parts.push(part);
+      } else if (part && line.startsWith('+')) part.text += `${line.slice(1)}\n`;
+    }
+  }
+  return parts;
+}
+
+/** Private words and their lists never leave this computer. This says where one is, not which. */
+async function privateWords(ctx) {
+  if (ctx.hosted) return { notHere: 'needs the private list' };
+  const lists = readLists(ctx);
+  const files = await ctx.repo.files();
+  const { range, list: commits } = await ctx.repo.commits();
+  const added = await addedText(ctx, range);
+  const found = new Set();
+  for (const list of lists) {
+    const add = (place) => found.add(`${place} (${list.name} list)`);
+    const in_ = (text) => list.find(text).length > 0;
+    if ([ctx.repo.branch, ...ctx.refs].some(in_)) add('branch name');
+    for (const file of files) {
+      if (in_(file.name)) add(`the name of ${file.name}`);
+      for (const line of list.find(file.text)) add(`${file.name}:${line}`);
+    }
+    for (const commit of commits) if (in_(commit.message)) add(`commit ${short(commit.sha)} message`);
+    for (const part of added) if (in_(part.text)) add(`commit ${short(part.sha)} ${part.file}`);
+  }
+  const places = [...found];
+  ctx.note(places.join('\n'));
+  return { count: files.length, unit: 'files', problems: places.length ? [`private text at ${some(places, 8)}`] : [] };
+}
+
+// ---- Commits ----
+
+async function commitMessages(ctx) {
+  const { list } = await ctx.repo.commits();
+  const found = list.flatMap((commit) => {
+    const what = helperMarks(commit.message);
+    if (findBanned(commit.message).length) what.push('a long dash or curly quote');
+    return what.map((text) => `commit ${short(commit.sha)} has ${text}`);
+  });
+  ctx.note(found.join('\n'));
+  return { count: list.length, unit: 'commits', problems: found.length ? [some(found)] : [] };
+}
+
+async function commitEmails(ctx) {
+  const { author, committer } = ctx.config.commitEmails;
+  const { list } = await ctx.repo.commits();
+  const found = list
+    .filter((commit) => !author.includes(commit.author) || !committer.includes(commit.committer))
+    .map((commit) => short(commit.sha));
+  ctx.note(found.join('\n'));
+  const problems = found.length ? [`${plural(found.length, 'commit')} with another email address: ${some(found)}`] : [];
+  return { count: list.length, unit: 'commits', problems };
+}
+
+/** Looks at the text each commit added, so a key that was taken out again is still found. */
+async function secrets(ctx) {
+  const { range, list } = await ctx.repo.commits();
+  const report = ctx.file('secrets.json');
+  const quiet = ['--no-banner', '--no-color', '--redact', '--ignore-gitleaks-allow'];
+  const save = ['--report-format', 'json', '--report-path', report];
+  // A merge can hold text of its own, so read what it changed too.
+  const scope = ['--diff-merges=first-parent', ...range];
+  const result = await ctx.program('gitleaks', ['git', ...quiet, ...save, `--log-opts=${scope.join(' ')}`, '.']);
+  if (result.problem) return { count: 0, unit: 'commits', problems: [result.problem] };
+  const found = fs.existsSync(report) ? readJson(report) : [];
+  const places = found.map((leak) => `${leak.File}:${leak.StartLine} in commit ${short(leak.Commit)} (${leak.RuleID})`);
+  const problems = places.length ? [`${plural(places.length, 'key')} at ${some(places)}`] : exitProblem(result);
+  // An empty commit holds no text. Every other one must have been read.
+  const named = await git(ctx.root, ['log', '--format=%x00', '--name-only', ...scope]);
+  const withText = named.split('\0').filter((part) => part.trim()).length;
+  const read = Number(/(\d+) commits scanned/.exec(ctx.readLog())?.[1] ?? 0);
+  if (read < withText) problems.push(`could not run to the end: read ${read} of ${withText} commits`);
+  return { count: list.length, unit: 'commits', problems };
+}
+
+// ---- TypeScript ----
+
+async function types(ctx) {
+  const tsc = packageScript(ctx.root, 'typescript/bin/tsc');
+  const result = await ctx.node(tsc, ['-p', 'tsconfig.json', '--noEmit', '--listFiles', '--pretty', 'false']);
+  const lines = ctx.readLog().split(/\r?\n/).map(slashes);
+  const mistakes = lines.filter((line) => /error TS\d+:/.test(line)).map((line) => line.split(': error')[0]);
+  const root = `${slashes(ctx.root).toLowerCase()}/`;
+  const own = lines.filter((line) => line.toLowerCase().startsWith(root) && !line.includes('/node_modules/'));
+  const problems = mistakes.length ? [`${plural(mistakes.length, 'mistake')}: ${some(mistakes)}`] : exitProblem(result);
+  return { count: own.length, unit: 'files', problems };
+}
+
+async function lint(ctx) {
+  const report = ctx.file('lint.json');
+  const eslint = packageScript(ctx.root, 'eslint/bin/eslint.js');
+  const result = await ctx.node(eslint, ['.', '--max-warnings', '0', '--format', 'json', '--output-file', report]);
+  if (!fs.existsSync(report)) return { count: 0, unit: 'files', problems: [...exitProblem(result), 'no report was written'] };
+  const files = readJson(report);
+  const found = files.flatMap((file) => {
+    const name = slashes(path.relative(ctx.root, file.filePath));
+    return file.messages.map((message) => `${name}:${message.line ?? 1} ${message.ruleId ?? 'could not be read'}`);
+  });
+  ctx.note(found.join('\n'));
+  const problems = found.length ? [`${plural(found.length, 'problem')}: ${some(found)}`] : exitProblem(result);
+  return { count: files.length, unit: 'files', problems };
+}
+
+/** Runs Vitest and reads its own report. A test that did not run is a problem. */
+async function vitest(ctx, args) {
+  const report = ctx.file(`${ctx.name}.json`);
+  const strict = ['--allowOnly=false', '--passWithNoTests=false'];
+  const save = ['--reporter=default', '--reporter=json', `--outputFile.json=${report}`];
+  const script = packageScript(ctx.root, 'vitest/vitest.mjs');
+  const result = await ctx.node(script, ['run', ...strict, ...save, ...args], { env: { CI: 'true' } });
+  const files = fs.existsSync(report) ? readJson(report).testResults : [];
+  const tests = files.flatMap((file) => file.assertionResults);
+  const broken = files.filter((file) => file.status === 'failed' && !file.assertionResults.some((test) => test.status === 'failed'));
+  const failed = tests.filter((test) => test.status === 'failed').map((test) => test.title);
+  const passed = tests.filter((test) => test.status === 'passed').length;
+  const count = passed + failed.length;
+  const problems = [];
+  if (/unexpected \.only/i.test(ctx.readLog())) problems.push('a test is marked only');
+  if (failed.length) problems.push(`${failed.length} failed: ${some(failed, 3)}`);
+  if (tests.length > count) problems.push(skips(tests.length - count));
+  if (broken.length && !problems.length) problems.push(`could not run: ${some(broken.map((file) => slashes(path.relative(ctx.root, file.name))))}`);
+  if (count === 0) problems.push('0 tests ran');
+  if (!problems.length || result.problem) problems.push(...exitProblem(result));
+  return { count, unit: 'tests', problems };
+}
+
+const unit = (ctx) => vitest(ctx, ['--exclude', PROPERTY_TS]);
+
+async function propertyTests(ctx) {
+  const files = await namesUnder(ctx, /\.prop\.test\.\w+$/);
+  return files.length ? vitest(ctx, ['.prop.test.']) : absent('no *.prop.test.* file yet');
+}
+
+// ---- Rust ----
+
+const NO_RUST = 'no Cargo.toml here';
+const RUST_TEST = /#\[(?:\w+::)?test\]|\bproptest!/;
+const RUST_PROPERTY = /\bfn prop_\w+/;
+const rustFiles = (ctx) => namesUnder(ctx, /\.rs$/);
+
+async function rustStyle(ctx) {
+  if (!has(ctx, 'Cargo.toml')) return absent(NO_RUST);
+  const result = await ctx.program('cargo', ['fmt', '--all', '--check']);
+  const problems = result.exitCode === 1 ? ['run cargo fmt --all'] : exitProblem(result);
+  return { count: (await rustFiles(ctx)).length, unit: 'files', problems };
+}
+
+async function rustLint(ctx) {
+  if (!has(ctx, 'Cargo.toml')) return absent(NO_RUST);
+  const result = await ctx.program('cargo', ['clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings']);
+  const found = Array.from(ctx.readLog().matchAll(/^\s+--> (\S+?):(\d+):\d+$/gm), (match) => `${slashes(match[1])}:${match[2]}`);
+  const problems = exitProblem(result);
+  if (problems.length && found.length) problems.push(some([...new Set(found)]));
+  return { count: (await rustFiles(ctx)).length, unit: 'files', problems };
+}
+
+async function cargoTests(ctx, args, env = {}) {
+  const result = await ctx.program('cargo', args, { env });
+  const log = ctx.readLog();
+  const total = { passed: 0, failed: 0, ignored: 0 };
+  for (const [, passed, failed, ignored] of log.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored;/gm)) {
+    total.passed += Number(passed);
+    total.failed += Number(failed);
+    total.ignored += Number(ignored);
+  }
+  const problems = [];
+  const names = Array.from(log.matchAll(/^test (.+?) \.\.\. FAILED$/gm), (match) => match[1]);
+  if (total.failed) problems.push(`${total.failed} failed: ${some(names, 3)}`);
+  if (total.ignored) problems.push(skips(total.ignored));
+  if (!problems.length || result.problem) problems.push(...exitProblem(result));
+  return { count: total.passed + total.failed, unit: 'tests', problems };
+}
+
+async function rustTests(ctx) {
+  if (!has(ctx, 'Cargo.toml')) return absent(NO_RUST);
+  const outcome = await cargoTests(ctx, ['test', '--workspace', '--locked', '--no-fail-fast']);
+  if (outcome.count > 0) return outcome;
+  // Nothing ran. That is fine only while no Rust test is written, and it is not a pass.
+  if ((await rustFiles(ctx)).some((file) => RUST_TEST.test(file.text))) outcome.problems.push('0 tests ran');
+  return outcome.problems.length ? outcome : absent('the crates build, and no Rust test is written yet');
+}
+
+async function rustPropertyTests(ctx) {
+  if (!(await rustFiles(ctx)).some((file) => RUST_PROPERTY.test(file.text))) return absent('no Rust test named prop_* yet');
+  const outcome = await cargoTests(ctx, ['test', '--workspace', '--locked', '--release', 'prop_'], { PROPTEST_CASES: '20000' });
+  if (outcome.count === 0) outcome.problems.push('0 tests ran');
+  return outcome;
+}
+
+// ---- Forge, builds and the rest ----
+
+/** Forge needs a sign-in even to lint. Windows keeps it for the person, and an older window may not have it yet. */
+async function forgeSignIn(ctx) {
+  const env = {};
+  for (const name of ['FORGE_EMAIL', 'FORGE_API_TOKEN']) {
+    if (process.env[name] || process.platform !== 'win32') continue;
+    const value = await ctx.windowsSetting(name);
+    if (value) env[name] = value;
+  }
+  return env;
+}
+
+async function forgeLint(ctx) {
+  if (!has(ctx, 'app/manifest.yml')) return absent('no app/manifest.yml yet');
+  if (ctx.hosted) return { notHere: 'needs a Forge sign-in, so it runs before each push instead' };
+  const where = { cwd: path.join(ctx.root, 'app'), env: await forgeSignIn(ctx) };
+  // A changed permission makes the next deploy a new major version. That needs a yes at deploy time, not here.
+  const result = await ctx.node(forgeScript(), ['lint', '--non-interactive', '--approve', 'MAJOR_VERSION_RULE'], where);
+  const log = ctx.readLog();
+  const found = Array.from(log.matchAll(/^\d+:\d+\s+(?:error|warning|approval)\s+(.*)$/gm), (match) => match[1].trim());
+  const problems = [];
+  if (/not logged in/i.test(log)) problems.push('Forge is not signed in');
+  if (found.length) problems.push(some(found, 2));
+  if (!problems.length || result.problem) problems.push(...exitProblem(result));
+  if (!problems.length && !/^No issues found/m.test(log)) problems.push('Forge did not say "No issues found"');
+  return { count: 1, unit: 'manifest', problems };
+}
+
+async function build(ctx) {
+  const builds = [];
+  if (has(ctx, 'crates/bib-wasm/Cargo.toml')) {
+    const args = ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown', '-p', 'bib-wasm'];
+    builds.push(['bib-wasm', () => ctx.program('cargo', args)]);
+  }
+  const lock = readJson(path.join(ctx.root, 'package-lock.json'));
+  for (const place of Object.keys(lock.packages).filter((name) => name && !name.includes('node_modules/'))) {
+    if (!readJson(path.join(ctx.root, place, 'package.json')).scripts?.build) continue;
+    builds.push([place, () => ctx.node(npmScript(), ['run', 'build', '--workspace', place])]);
+  }
+  if (!builds.length) return absent('nothing to build yet');
+  const problems = [];
+  for (const [name, start] of builds) problems.push(...exitProblem(await start()).map((text) => `${name}: ${text}`));
+  return { count: builds.length, unit: 'builds', problems };
+}
+
+async function secondChecker(ctx) {
+  if (!has(ctx, 'tests/oracle')) return absent('no tests/oracle yet');
+  const python = process.platform === 'win32' ? 'python' : 'python3';
+  const result = await ctx.program(python, ['-I', '-B', '-m', 'unittest', 'discover', '-v', '-s', 'tests/oracle', '-p', 'test_*.py']);
+  const log = ctx.readLog();
+  const count = Number(/^Ran (\d+) tests?/m.exec(log)?.[1] ?? 0);
+  const skipped = Number(/\bskipped=(\d+)/.exec(log)?.[1] ?? 0);
+  const problems = exitProblem(result);
+  if (skipped) problems.push(skips(skipped));
+  if (count === 0) problems.push('0 tests ran');
+  return { count, unit: 'tests', problems };
+}
+
+async function browser(ctx) {
+  if (!has(ctx, 'playwright.config.ts')) return absent('no playwright.config.ts yet');
+  const report = ctx.file('browser.json');
+  const env = { CI: 'true', PLAYWRIGHT_JSON_OUTPUT_FILE: report };
+  const script = packageScript(ctx.root, '@playwright/test/cli.js');
+  const result = await ctx.node(script, ['test', '--forbid-only', '--reporter=list,json'], { env });
+  if (!fs.existsSync(report)) return { count: 0, unit: 'tests', problems: [...exitProblem(result), 'no report was written'] };
+  const { expected, unexpected, flaky, skipped } = readJson(report).stats;
+  const count = expected + unexpected + flaky;
+  const problems = [];
+  if (unexpected) problems.push(`${unexpected} failed`);
+  if (flaky) problems.push(`${flaky} passed only on a second try`);
+  if (skipped) problems.push(skips(skipped));
+  if (count === 0) problems.push('0 tests ran');
+  if (!problems.length || result.problem) problems.push(...exitProblem(result));
+  return { count, unit: 'tests', problems };
+}
+
+async function audit(ctx) {
+  const allow = ctx.config.auditAllow;
+  const whole = (entry) => entry.package && entry.reason && /^\d{4}-\d{2}-\d{2}$/.test(entry.date ?? '');
+  if (!allow.every(whole)) throw new Error('each auditAllow entry needs a package, a reason and a date');
+  const report = ctx.file('audit.json');
+  const result = await ctx.node(npmScript(), ['audit', '--json'], { out: report });
+  if (result.problem) return { count: 0, unit: 'packages', problems: [result.problem] };
+  const found = readJson(report);
+  if (!found.vulnerabilities || !found.metadata) throw new Error(`could not run: npm audit gave no report, exit code ${result.exitCode}`);
+  const names = allow.map((entry) => entry.package);
+  const open = unallowed(found, readJson(path.join(ctx.root, 'package-lock.json')), names);
+  const all = Object.keys(found.vulnerabilities).length;
+  return {
+    count: found.metadata.dependencies.total,
+    unit: 'packages',
+    problems: open.length ? [`${plural(open.length, 'package')} with a new advisory: ${some(open)}`] : [],
+    ...(all ? { note: `${all} known, all through ${names.join(', ')}` } : {}),
+  };
+}
+
+/** Last on purpose: it also catches a file that the checks or a build changed. */
+async function cleanTree(ctx) {
+  const changed = (await ctx.repo.changed()).map((entry) => entry.slice(3));
+  ctx.note(changed.join('\n'));
+  return { count: 1, unit: 'tree', problems: changed.length ? [`${plural(changed.length, 'file')} not committed: ${some(changed)}`] : [] };
+}
+
+/** Quick ones first. Light runs the plain ones. Heavy runs them all. `exact` is for one exact commit. */
+export const CHECKS = [
+  { name: 'banned-characters', run: bannedCharacters },
+  { name: 'private-words', run: privateWords },
+  { name: 'commit-messages', run: commitMessages },
+  { name: 'commit-emails', run: commitEmails },
+  { name: 'secrets', run: secrets },
+  { name: 'types', run: types },
+  { name: 'lint', run: lint },
+  { name: 'rust-style', run: rustStyle },
+  { name: 'rust-lint', run: rustLint },
+  { name: 'rust-tests', run: rustTests },
+  { name: 'forge-lint', run: forgeLint },
+  { name: 'unit', run: unit },
+  { name: 'build', run: build, heavy: true },
+  { name: 'property', run: propertyTests, heavy: true },
+  { name: 'rust-property', run: rustPropertyTests, heavy: true },
+  { name: 'second-checker', run: secondChecker, heavy: true },
+  { name: 'browser', run: browser, heavy: true },
+  { name: 'npm-audit', run: audit, heavy: true },
+  { name: 'clean-tree', run: cleanTree, exact: true },
+];

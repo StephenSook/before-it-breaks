@@ -1,0 +1,353 @@
+// Tests for the check script. Each bad case has a clean twin in the same test,
+// so a check that does nothing can't pass here.
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { unallowed } from './lib/audit.mjs';
+import { cleanEnv } from './lib/run.mjs';
+import { findBanned, readPrivateList } from './lib/text.mjs';
+
+const scripts = path.dirname(fileURLToPath(import.meta.url));
+const gate = path.join(scripts, 'gate.mjs');
+const modules = path.join(scripts, '..', 'node_modules');
+const EMAIL = '1+tester@users.noreply.github.com';
+const DASH = String.fromCodePoint(0x2014);
+const ROOM = 120_000;
+
+// Everything these tests plant is put together here, so this file holds no real match.
+const fakeKey = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_');
+const trailer = ['Co-Authored', 'By: Some Helper <helper@example.com>'].join('-');
+
+let top;
+let template;
+let made = 0;
+
+/** At most four child runs at once, so this stays quick without filling the memory. */
+let free = 4;
+const waiting = [];
+async function slot(work) {
+  if (free === 0) await new Promise((go) => waiting.push(go));
+  else free -= 1;
+  try {
+    return await work();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else free += 1;
+  }
+}
+
+function run(command, args, cwd, env = {}) {
+  return new Promise((resolve) => {
+    const base = cleanEnv();
+    delete base.GITHUB_ACTIONS; // these runs stand for a builder's computer, also when the tests run hosted
+    if (env.PATH) for (const name of Object.keys(base)) if (name.toUpperCase() === 'PATH') delete base[name];
+    const full = { ...base, ...env };
+    execFile(command, args, { cwd, env: full, windowsHide: true, maxBuffer: 1 << 26 }, (error, stdout, stderr) => {
+      resolve({ code: error ? (error.code ?? 'signal') : 0, out: `${stdout}${stderr}` });
+    });
+  });
+}
+
+const runGate = (cwd, args, env) => slot(() => run(process.execPath, [gate, ...args], cwd, env));
+
+async function git(cwd, ...args) {
+  const result = await run('git', args, cwd);
+  if (result.code !== 0) throw new Error(`git ${args.join(' ')} gave ${result.code}: ${result.out}`);
+  return result.out.trim();
+}
+
+function write(root, file, text) {
+  const full = path.join(root, file);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, text);
+}
+
+const commit = async (root, message, email = EMAIL) => {
+  await git(root, 'add', '-A');
+  await git(root, '-c', `user.email=${email}`, 'commit', '-q', '--allow-empty', '-m', message);
+};
+
+const floors = { types: 1, lint: 1, unit: 1, 'banned-characters': 1, 'private-words': 1 };
+const config = (more = {}) =>
+  JSON.stringify({ commitEmails: { author: [EMAIL], committer: [EMAIL] }, floors, auditAllow: [], ...more });
+
+const passing = `import { expect, it } from 'vitest';
+import { add } from './add.ts';
+it('adds', () => expect(add(1, 2)).toBe(3));
+`;
+
+beforeAll(async () => {
+  top = fs.mkdtempSync(path.join(os.tmpdir(), 'bib-gate-'));
+  template = path.join(top, 'template');
+  fs.mkdirSync(template);
+  await git(template, 'init', '-q', '-b', 'main');
+  await git(template, 'config', 'user.name', 'Tester');
+  await git(template, 'config', 'user.email', EMAIL);
+  await git(template, 'config', 'core.autocrlf', 'false');
+  await git(template, 'config', 'commit.gpgsign', 'false');
+  write(template, '.gitignore', 'node_modules\n.private/\n.gate/\n');
+  write(template, '.gitattributes', '* text=auto eol=lf\n');
+  write(template, 'package.json', '{ "name": "tiny", "private": true, "type": "module" }\n');
+  write(template, 'gate.config.json', config());
+  write(
+    template,
+    'tsconfig.json',
+    '{ "compilerOptions": { "strict": true, "noEmit": true, "module": "esnext", "moduleResolution": "bundler", "target": "es2023", "skipLibCheck": true, "allowImportingTsExtensions": true, "types": [] }, "include": ["src/add.ts"] }\n',
+  );
+  write(template, 'eslint.config.js', "export default [{ files: ['src/*.js'], rules: { 'no-undef': 'error' } }];\n");
+  write(template, 'vitest.config.js', "export default { test: { include: ['src/**/*.test.ts'] } };\n");
+  write(template, 'src/add.ts', 'export const add = (a: number, b: number): number => a + b;\n');
+  write(template, 'src/plain.js', 'export const one = 1;\n');
+  write(template, 'src/add.test.ts', passing);
+  write(template, '.private/quiet.txt', '~zebrafinch\n');
+  write(template, '.private/names.txt', 'Quokka Works\n');
+  await commit(template, 'Start');
+  await git(template, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  await git(template, 'switch', '-q', '-c', 'work/one');
+  write(template, 'notes.md', 'A plain note.\n');
+  await commit(template, 'Add a note');
+}, ROOM);
+
+/** A fresh copy of the tiny repo, with this repo's installed packages linked in. */
+function fixture() {
+  made += 1;
+  const root = path.join(top, `repo-${made}`);
+  fs.cpSync(template, root, { recursive: true });
+  fs.symlinkSync(modules, path.join(root, 'node_modules'), 'junction');
+  return root;
+}
+
+afterAll(() => {
+  // Take the links away first, so nothing can follow them into the real folder.
+  for (const name of fs.readdirSync(top)) {
+    const link = path.join(top, name, 'node_modules');
+    if (fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(link);
+  }
+  fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+const line = (out, name) => out.split('\n').find((text) => text.startsWith(`${name} `)) ?? '';
+
+describe.concurrent('the check script', () => {
+  it('passes a clean repo, prints a line for each check and saves the evidence', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const result = await runGate(root, ['light']);
+    expect(result.out).toContain('PASSED');
+    expect(result.code).toBe(0);
+    const sha = await git(root, 'rev-parse', 'HEAD');
+    const saved = JSON.parse(fs.readFileSync(path.join(root, '.gate', `${sha}.json`), 'utf8'));
+    expect(saved.sha).toBe(sha);
+    expect(saved.light).toMatchObject({ passed: true, clean: true, partial: false });
+    const unit = saved.light.checks.find((check) => check.name === 'unit');
+    expect(unit).toMatchObject({ status: 'ok', count: 1, floor: 1 });
+    expect(unit.commands[0]).toMatchObject({ exitCode: 0 });
+    expect(fs.existsSync(path.join(root, '.gate', sha, 'unit.log'))).toBe(true);
+    for (const check of saved.light.checks) expect(line(result.out, check.name), check.name).not.toBe('');
+    expect(saved.light.checks.map((check) => check.name)).toEqual(
+      expect.arrayContaining(['types', 'lint', 'unit', 'banned-characters', 'commit-messages', 'commit-emails', 'secrets', 'private-words']),
+    );
+  });
+
+  // The clean twin of these five is the test above: the same repo, with one passing test.
+  const unitCases = [
+    ['a failing unit test', passing.replace('toBe(3)', 'toBe(4)'), /1 failed.*adds/],
+    ['a run with no tests', 'export {};\n', /0 tests ran/],
+    ['a test file that breaks', `import './nowhere.ts';\n${passing}`, /could not run: src\/add\.test\.ts.*0 tests ran/],
+    ['a test marked only', passing.replace('it(', 'it.only('), /marked only/],
+    ['a skipped test', `${passing}it.skip('later', () => {});\n`, /1 skipped/],
+  ];
+  for (const [what, text, reason] of unitCases) {
+    it(`stops on ${what}`, { timeout: ROOM }, async () => {
+      const root = fixture();
+      write(root, 'src/add.test.ts', text);
+      const bad = await runGate(root, ['light', '--only', 'unit']);
+      expect(line(bad.out, 'unit')).toContain('FAIL');
+      expect(line(bad.out, 'unit')).toMatch(reason);
+      expect(bad.code).toBe(1);
+    });
+  }
+
+  it('stops when fewer tests ran than the floor says', { timeout: ROOM }, async () => {
+    const root = fixture();
+    write(root, 'gate.config.json', config({ floors: { ...floors, unit: 2 } }));
+    const bad = await runGate(root, ['light', '--only', 'unit']);
+    expect(line(bad.out, 'unit')).toMatch(/FAIL.*the floor is 2/);
+    expect(bad.code).toBe(1);
+  });
+
+  it('stops on a type mistake and on a lint mistake', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const good = await runGate(root, ['light', '--only', 'types,lint']);
+    expect(good.code).toBe(0);
+    write(root, 'src/add.ts', 'export const add = (a: number, b: number): string => a + b;\n');
+    write(root, 'src/plain.js', 'export const one = nowhere;\n');
+    const bad = await runGate(root, ['light', '--only', 'types,lint']);
+    expect(line(bad.out, 'types')).toMatch(/FAIL.*src\/add\.ts/);
+    expect(line(bad.out, 'lint')).toMatch(/FAIL.*src\/plain\.js/);
+    expect(bad.code).toBe(1);
+  });
+
+  it('stops on a long dash in a tracked file and in a new file', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const good = await runGate(root, ['light', '--only', 'banned-characters']);
+    expect(good.code).toBe(0);
+    write(root, 'notes.md', `One\nTwo ${DASH} three\n`);
+    const tracked = await runGate(root, ['light', '--only', 'banned-characters']);
+    expect(tracked.out).toMatch(/FAIL.*notes\.md:2/);
+    expect(tracked.code).toBe(1);
+    write(root, 'notes.md', 'One\n');
+    write(root, 'new.md', `${DASH}\n`);
+    const fresh = await runGate(root, ['light', '--only', 'banned-characters']);
+    expect(fresh.out).toMatch(/FAIL.*new\.md:1/);
+    expect(fresh.code).toBe(1);
+  });
+
+  it('stops on a planted key, in a push and in the full history', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const good = await runGate(root, ['light', '--only', 'secrets']);
+    expect(good.code).toBe(0);
+    write(root, 'src/key.txt', `token = "${fakeKey}"\n`);
+    await commit(root, 'Add a file');
+    fs.rmSync(path.join(root, 'src/key.txt'));
+    await commit(root, 'Take it out again');
+    for (const mode of ['light', 'heavy']) {
+      const bad = await runGate(root, [mode, '--only', 'secrets']);
+      expect(line(bad.out, 'secrets')).toMatch(/FAIL.*src\/key\.txt/);
+      expect(bad.out).not.toContain(fakeKey);
+      expect(bad.code).toBe(1);
+    }
+  });
+
+  it('stops on a helper trailer and on a private email address', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const only = ['light', '--only', 'commit-messages,commit-emails'];
+    const good = await runGate(root, only);
+    expect(good.code).toBe(0);
+    await commit(root, `Change one thing\n\n${trailer}`);
+    await commit(root, 'Change one more thing', 'real.person@example.com');
+    const bad = await runGate(root, only);
+    expect(line(bad.out, 'commit-messages')).toMatch(/FAIL.*co-author line/);
+    expect(line(bad.out, 'commit-emails')).toMatch(/FAIL.*1 commit/);
+    expect(bad.out).not.toContain('real.person');
+    expect(bad.code).toBe(1);
+  });
+
+  it('stops on a private word in a file, a message, an old commit and a branch name', { timeout: ROOM }, async () => {
+    const only = ['light', '--only', 'private-words'];
+    const inFile = fixture();
+    const good = await runGate(inFile, only);
+    expect(line(good.out, 'private-words')).toMatch(/ ok /);
+    expect(good.code).toBe(0);
+    write(inFile, 'new.md', 'one\ntwo ZebraFinches\nquokka works\nsquokka worksheet\n');
+    const bad = await runGate(inFile, only);
+    expect(bad.out).toContain('new.md:2 (quiet list)');
+    expect(bad.out).toContain('new.md:3 (names list)');
+    expect(bad.out).not.toContain('new.md:4');
+    expect(bad.out.toLowerCase()).not.toContain('zebrafinch');
+    expect(bad.code).toBe(1);
+
+    const inHistory = fixture();
+    write(inHistory, 'old.md', 'zebrafinch\n');
+    await commit(inHistory, 'Add a page');
+    fs.rmSync(path.join(inHistory, 'old.md'));
+    await commit(inHistory, 'Take out the zebrafinch page');
+    await git(inHistory, 'switch', '-q', '-c', 'work/zebrafinch');
+    const old = await runGate(inHistory, only);
+    expect(old.out).toMatch(/commit [0-9a-f]{7} old\.md \(quiet list\)/);
+    expect(old.out).toMatch(/commit [0-9a-f]{7} message \(quiet list\)/);
+    expect(old.out).toContain('branch name (quiet list)');
+    expect(old.code).toBe(1);
+  });
+
+  it('stops when a private list is missing here, and says so in hosted checks', { timeout: ROOM }, async () => {
+    const root = fixture();
+    fs.rmSync(path.join(root, '.private/names.txt'));
+    const only = ['light', '--only', 'private-words'];
+    const here = await runGate(root, only);
+    expect(line(here.out, 'private-words')).toMatch(/FAIL.*names\.txt is missing/);
+    expect(here.code).toBe(1);
+    const hosted = await runGate(root, only, { GITHUB_ACTIONS: 'true' });
+    expect(line(hosted.out, 'private-words')).toMatch(/not run here.*needs the private list/);
+    expect(line(hosted.out, 'private-words')).not.toMatch(/ ok /);
+    expect(hosted.code).toBe(0);
+    write(root, '.private/names.txt', '# nothing yet\n');
+    const empty = await runGate(root, only);
+    expect(line(empty.out, 'private-words')).toMatch(/FAIL.*names\.txt is empty/);
+    expect(empty.code).toBe(1);
+  });
+
+  it('stops when a tool or the main branch is missing, and on a mode it does not know', { timeout: ROOM }, async () => {
+    const root = fixture();
+    // A folder list that holds Git and nothing else, so the key finder can't be found.
+    const where = await run(process.platform === 'win32' ? 'where' : 'which', ['git'], root);
+    const folder = fs.mkdtempSync(path.join(top, 'tools-'));
+    const real = where.out.split(/\r?\n/)[0];
+    const gitFolder = process.platform === 'win32' ? path.dirname(real) : folder;
+    if (gitFolder === folder) fs.symlinkSync(real, path.join(folder, 'git'));
+    expect(fs.readdirSync(gitFolder).filter((name) => name.startsWith('gitleaks'))).toEqual([]);
+    const noTool = await runGate(root, ['light', '--only', 'secrets'], { PATH: gitFolder });
+    expect(line(noTool.out, 'secrets')).toMatch(/FAIL.*could not run: ENOENT/);
+    expect(noTool.code).toBe(1);
+    await git(root, 'update-ref', '-d', 'refs/remotes/origin/main');
+    const noMain = await runGate(root, ['light', '--only', 'commit-messages']);
+    expect(noMain.out).toMatch(/origin\/main/);
+    expect(noMain.code).toBe(1);
+    expect((await runGate(root, ['quick'])).code).toBe(2);
+    expect((await runGate(root, ['light', '--only', 'nothing'])).code).toBe(2);
+  });
+
+  it('never saves a part run as a full one', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const result = await runGate(root, ['light', '--only', 'lint']);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain('PART RUN');
+    const sha = await git(root, 'rev-parse', 'HEAD');
+    expect(fs.existsSync(path.join(root, '.gate', `${sha}.json`))).toBe(false);
+  });
+});
+
+describe('the parts', () => {
+  it('finds each banned character and leaves plain text alone', () => {
+    for (const code of [0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d]) {
+      expect(findBanned(`one\ntwo ${String.fromCodePoint(code)}`)).toEqual([2]);
+    }
+    expect(findBanned('a - b, "c" and \'d\'\n')).toEqual([]);
+  });
+
+  it('reads the three line forms of a private list and refuses a broken one', () => {
+    const list = readPrivateList('quiet', '# note\n~part\nwhole word\nre:ab+c\n');
+    expect(list.find('xPARTx').length).toBe(1);
+    expect(list.find('a Whole Word.').length).toBe(1);
+    expect(list.find('a whole wordy').length).toBe(0);
+    expect(list.find('1\n2\nABBC')).toEqual([3]);
+    expect(() => readPrivateList('quiet', 'fine\nre:(\n')).toThrow(/line 2/);
+  });
+
+  it('allows an advisory only when every way in goes through an allowed package', () => {
+    const lock = {
+      packages: {
+        '': { workspaces: ['app'], devDependencies: { tool: '1' } },
+        app: { dependencies: { vendor: '1' } },
+        'node_modules/app': { resolved: 'app', link: true },
+        'node_modules/vendor': { dependencies: { weak: '1' } },
+        'node_modules/tool': { dependencies: {} },
+        'node_modules/weak': {},
+      },
+    };
+    const advisory = { url: 'https://example.com/advisory' };
+    const weak = { name: 'weak', nodes: ['node_modules/weak'], via: [advisory] };
+    const vendor = { name: 'vendor', nodes: ['node_modules/vendor'], via: ['weak'] };
+    const report = { vulnerabilities: { weak, vendor } };
+    expect(unallowed(report, lock, ['vendor'])).toEqual([]);
+    expect(unallowed(report, lock, [])).toEqual(['weak']);
+    vendor.via.push(advisory);
+    expect(unallowed(report, lock, ['vendor'])).toEqual(['vendor']);
+    vendor.via.pop();
+    lock.packages['node_modules/tool'].dependencies.weak = '1';
+    expect(unallowed(report, lock, ['vendor'])).toEqual(['weak']);
+  });
+});
