@@ -226,3 +226,49 @@ run('/rest/api/3/search');"#,
             .contains("whole address")
     );
 }
+
+#[test]
+fn find_options_and_tagged_routes_in_clients() {
+    let (files, cat) = input(
+        r#"import { jiraFetch, executeJiraRequest } from './http';
+const old = '/rest/api/3/search';
+const run = (site, path) => https.request({host:site, path, method:'GET'}, done);
+run(domain, old);
+function send(url) { return axios({url, method:'POST'}); }
+send(old);
+async function ask(url) {
+  const response = await api.asUser().requestJira(route`${url}`);
+  return response.json();
+}
+ask(old);
+jiraFetch(old);
+executeJiraRequest(context, old, {method:'POST'});
+const page = async path => fetch(new URL(path, site).href);
+page(old);
+const endpoint = (path) => fetch(base + path + '?fields=id');
+endpoint(old);
+const log = path => fetch('/proxy?url=' + path);
+log(old);
+const next = path => fetch(base + path + '/jql');
+next(old);
+jiraFetch('/other', {body:old});
+fetch('/other', {url:old});"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only
+            .iter()
+            .map(|c| (c.line, c.method.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (4, "GET"),
+            (6, "POST"),
+            (11, "GET"),
+            (12, "GET"),
+            (13, "POST"),
+            (15, "GET"),
+            (17, "GET")
+        ]
+    );
+    assert!(r.calls.is_empty());
+}

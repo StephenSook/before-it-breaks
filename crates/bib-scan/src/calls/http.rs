@@ -151,12 +151,11 @@ pub(super) fn forwarded<'a>(
     bindings: &Bindings,
 ) -> Option<(Owner<'a>, Client)> {
     let (direct, receiver, _) = request(p, c);
-    let verb = match direct {
-        "fetch" | "request" | "got" | "axios" | "requestJira" => method(p, c.arguments.get(1)),
-        "get" | "post" | "put" | "delete" | "patch" if receiver.is_some_and(|r| client(p, r)) => {
-            direct.to_ascii_uppercase()
-        }
-        _ => return None,
+    let (target, verb) = if direct == "requestJira" {
+        (arg(&c.arguments, 0)?, method(p, c.arguments.get(1)))
+    } else {
+        let request = request_parts(p, c, direct, receiver)?;
+        (request.target, request.verb)
     };
     let nodes = p.sem.nodes();
     let (id, binding, params) =
@@ -167,7 +166,20 @@ pub(super) fn forwarded<'a>(
                 AstKind::ArrowFunctionExpression(a) => Some((id, None, &a.params)),
                 _ => None,
             })?;
-    let target = p.resolve(arg(&c.arguments, 0)?);
+    let mut target = p.resolve(target);
+    // Look through the URL object and a fixed query, but never drop a
+    // path suffix. A suffix like /jql changes which call this is.
+    if let Expression::StaticMemberExpression(m) = target
+        && m.property.name == "href"
+    {
+        target = p.resolve(&m.object);
+    }
+    if let Expression::BinaryExpression(b) = target
+        && b.operator.as_str() == "+"
+        && matches!(p.resolve(&b.right), Expression::StringLiteral(s) if s.value.as_str().is_some_and(|v|v.starts_with('?')))
+    {
+        target = p.resolve(&b.left);
+    }
     let (key, prefix) = match target {
         Expression::BinaryExpression(b) if b.operator.as_str() == "+" => (
             &b.right,
@@ -178,6 +190,13 @@ pub(super) fn forwarded<'a>(
             let mut prefix = address(p, target, bindings, 8)?;
             prefix.truncate(prefix.rfind('{')?);
             (key, prefix)
+        }
+        Expression::TaggedTemplateExpression(t)
+            if name(&t.tag) == "route"
+                && t.quasi.expressions.len() == 1
+                && t.quasi.quasis.iter().all(|q| q.value.raw.is_empty()) =>
+        {
+            (t.quasi.expressions.first()?, String::new())
         }
         Expression::CallExpression(t)
             if matches!(name(&t.callee), "assumeTrustedRoute" | "route" | "URL") =>
@@ -249,16 +268,34 @@ impl Client {
     }
 }
 
-pub(super) fn external<'a>(
+struct Request<'a> {
+    target: &'a Expression<'a>,
+    verb: String,
+    base: Option<&'a Expression<'a>>,
+}
+
+fn request_parts<'a>(
     p: &Parsed<'a>,
     c: &'a CallExpression<'a>,
     direct: &str,
     receiver: Option<&'a Expression<'a>>,
-    bindings: &Bindings,
-    cat: &Catalogue,
-) -> Option<ReportedCall> {
+) -> Option<Request<'a>> {
     let first = arg(&c.arguments, 0)?;
-    let factory = matches!(p.resolve(&c.callee), Expression::CallExpression(call) if matches!(name(&call.callee),"create"|"extend"|"defaults") && client(p,&c.callee));
+    let factory = matches!(p.resolve(&c.callee), Expression::CallExpression(call)
+        if matches!(name(&call.callee),"create"|"extend"|"defaults") && client(p,&c.callee));
+    let helper = matches!(
+        direct,
+        "makeRequest"
+            | "jiraRequest"
+            | "fetchJira"
+            | "jiraFetch"
+            | "executeJiraRequest"
+            | "agileFetch"
+            | "fetchJson"
+            | "fetchJSON"
+            | "getJson"
+            | "getJSON"
+    );
     let mut verb = match direct {
         "get" | "post" | "put" | "patch" | "delete" | "del"
             if receiver.is_some_and(|r| client(p, r)) =>
@@ -269,9 +306,8 @@ pub(super) fn external<'a>(
                 direct.to_ascii_uppercase()
             })
         }
-        _ if factory => None,
-        "fetch" | "axios" | "request" | "got" | "makeRequest" | "jiraRequest" | "fetchJira"
-        | "fetchJson" => None,
+        _ if factory || helper => None,
+        "fetch" | "axios" | "request" | "got" => None,
         _ if receiver.is_none()
             && matches!(
                 package(p, &c.callee),
@@ -286,7 +322,9 @@ pub(super) fn external<'a>(
     };
     let mut target = first;
     let mut options = arg(&c.arguments, 1);
-    if let Some(url) = property(p, first, &["url", "uri", "path"]) {
+    if direct != "fetch"
+        && let Some(url) = property(p, first, &["url", "uri", "path"])
+    {
         target = url;
         options = Some(first);
     } else if verb.is_none()
@@ -297,10 +335,42 @@ pub(super) fn external<'a>(
         if matches!(method.as_str(), "GET" | "POST" | "PUT" | "DELETE" | "PATCH") {
             verb = Some(method);
             target = second;
+        } else if helper
+            && matches!(
+                p.resolve(first),
+                Expression::Identifier(_) | Expression::ThisExpression(_)
+            )
+        {
+            // Some helpers take a site or context before the URL.
+            if matches!(
+                p.resolve(second),
+                Expression::StringLiteral(_)
+                    | Expression::TemplateLiteral(_)
+                    | Expression::TaggedTemplateExpression(_)
+            ) {
+                target = second;
+                options = arg(&c.arguments, 2);
+            }
         }
     }
     let verb =
         verb.unwrap_or_else(|| options.map_or_else(|| "GET".into(), |o| options_method(p, o)));
+    let base = options
+        .and_then(|o| base(p, o))
+        .or_else(|| receiver.and_then(|r| base(p, r)))
+        .or_else(|| if factory { base(p, &c.callee) } else { None });
+    Some(Request { target, verb, base })
+}
+
+pub(super) fn external<'a>(
+    p: &Parsed<'a>,
+    c: &'a CallExpression<'a>,
+    direct: &str,
+    receiver: Option<&'a Expression<'a>>,
+    bindings: &Bindings,
+    cat: &Catalogue,
+) -> Option<ReportedCall> {
+    let Request { target, verb, base } = request_parts(p, c, direct, receiver)?;
     if let Expression::ConditionalExpression(choice) = p.resolve(target) {
         return [&choice.consequent, &choice.alternate]
             .into_iter()
@@ -318,10 +388,7 @@ pub(super) fn external<'a>(
     let mut url = address(p, target, bindings, 10)?;
     if !url.contains("://")
         && !url.contains("/rest/")
-        && let Some(prefix) = options
-            .and_then(|o| base(p, o))
-            .or_else(|| receiver.and_then(|r| base(p, r)))
-            .or_else(|| if factory { base(p, &c.callee) } else { None })
+        && let Some(prefix) = base
         && let Some(root) = address(p, prefix, bindings, 10)
     {
         url = format!(
