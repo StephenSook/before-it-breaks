@@ -5,7 +5,7 @@ import type { AnswerMessage, AskMessage, Ending, Job } from './engine.ts';
 import { readMessage } from './messages.ts';
 import { tighten } from './limits.ts';
 import { loadParts } from './parts.ts';
-import { answerBytes, MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, MAX_CALLS_AT_ONCE, questionBytes } from './sizes.ts';
+import { answerBytes, MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, MAX_CALLS_AT_ONCE, MAX_REFUSALS, questionBytes } from './sizes.ts';
 
 // Our side of the box. It starts the thread, decides what may go out, keeps the tape and ends the run.
 
@@ -44,8 +44,6 @@ export interface BoxInput {
 const STAND_IN_FOR_WRITES: DoorAnswer = { status: 200, headers: { 'content-type': 'application/json' }, body: '{}' };
 /** The engine stops itself at `cpuMs`. Inside one of its own long loops it can't, so we end the thread a little later. */
 const GRACE_MS = 1_000;
-/** Room for a write in every call, and as much again for everything else. */
-const MAX_REFUSALS = 500;
 
 const REASONS: readonly Refusal['reason'][] = ['write', 'other-site', 'bad-path', 'limit', 'storage', 'missing-part'];
 
@@ -269,6 +267,7 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
           if (++lines <= limits.maxLog) log(`PRINTED ${plainText(message.text, 1_000)}`);
           break;
         case 'end':
+          lines = message.lines;
           if (message.ending.tagged !== undefined && Buffer.byteLength(message.ending.tagged) > limits.maxResultBytes) stop('maxResultBytes');
           else finish(message.ending);
           break;

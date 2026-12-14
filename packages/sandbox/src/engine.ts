@@ -6,7 +6,7 @@ import { start, type Setup } from './inside/start.ts';
 import { makeTagger } from './inside/tagger.ts';
 import { addLanguages, addUrls } from './inside/web.ts';
 import { makeLanguages } from './intl.ts';
-import { ANSWER_HEADERS, MAX_METHOD, MAX_PATH, questionBytes } from './sizes.ts';
+import { ANSWER_HEADERS, MAX_LANGUAGE_TEXT, MAX_METHOD, MAX_PATH, MAX_REFUSALS, MAX_UNCAUGHT, questionBytes } from './sizes.ts';
 
 // One QuickJS machine for one run. It knows nothing about Jira, Forge or who is signed in. Every function the box can
 // call is in `hands` below. They take and give text and numbers, never an object of ours, and they never throw: the
@@ -52,7 +52,8 @@ export interface Outside {
   ask(message: AskMessage): void;
   refuse(refusal: Refusal): void;
   line(text: string): void;
-  end(ending: Ending): void;
+  /** `lines` is how many the code printed. Only the first of them were given to `line`. */
+  end(ending: Ending, lines: number): void;
 }
 
 export interface Running {
@@ -97,7 +98,16 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   const stop = (limit: keyof Limits): void => {
     stoppedBy ??= limit;
   };
-  const refuse = (reason: Refusal['reason'], detail: string, method = '', path = ''): void => outside.refuse({ method, path, reason, detail });
+  let lines = 0;
+  const told = new Set<string>();
+  /** The same refusal again is not sent again. When the record is full the run ends, and nothing more is sent. */
+  const refuse = (reason: Refusal['reason'], detail: string, method = '', path = ''): void => {
+    const key = JSON.stringify([reason, detail, method, path]);
+    if (told.has(key) || told.size >= MAX_REFUSALS) return;
+    told.add(key);
+    outside.refuse({ method, path, reason, detail });
+    if (told.size >= MAX_REFUSALS) stop('maxCalls');
+  };
 
   /** Promises that failed with nobody to catch them. Node ends the program then, so it can't count as an answer. */
   const uncaught = new Map<number, { promise: JSValueHandle; error: JSValueHandle }>();
@@ -148,7 +158,8 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
       try {
         const id = promise.identity;
         if (!handled) {
-          uncaught.set(id, { promise: promise.dup(), error: error.dup() });
+          if (uncaught.size >= MAX_UNCAUGHT) stop('memBytes');
+          else uncaught.set(id, { promise: promise.dup(), error: error.dup() });
           return;
         }
         const known = uncaught.get(id);
@@ -213,29 +224,40 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
     vm.setProp(hands, name, handle);
     handle.dispose();
   };
-  const text = (handle: JSValueHandle | undefined): string => (handle === undefined || !handle.isString ? '' : handle.toString());
-  hand('line', (line) => outside.line(text(line)));
-  hand('refuse', (reason, detail, method, path) => refuse(text(reason) as Refusal['reason'], text(detail), text(method), text(path)));
-  hand('stop', (limit) => stop(text(limit) as keyof Limits));
+  /**
+   * Text from the box. Its length is read before it is copied. Our own code in the box has cut it already, so a longer one
+   * means that the box is no longer ours, and then the run is worth nothing.
+   */
+  const text = (handle: JSValueHandle | undefined, most: number): string => {
+    if (handle === undefined || !handle.isString) return '';
+    if (handle.getProp('length').consume((length) => length.toNumber()) > most) throw new Error('longer than the box ever sends');
+    return handle.toString();
+  };
+  hand('line', (line) => {
+    if (lines++ < limits.maxLog) outside.line(text(line, 1_010));
+  });
+  hand('refuse', (reason, detail, method, path) => refuse(text(reason, 20) as Refusal['reason'], text(detail, 310), text(method, 30), text(path, 310)));
+  hand('stop', (limit) => stop(text(limit, 20) as keyof Limits));
   hand('ask', (id, method, path, as, body) => {
-    // The box has cut and counted these already. This is the second time, before anything is copied to the host.
+    // The box has cut and counted these already. `text` checks each length again before it copies anything.
     const ask: AskMessage = {
       id: id?.toNumber() ?? 0,
-      method: text(method).slice(0, MAX_METHOD + 1),
-      path: text(path).slice(0, MAX_PATH + 1),
-      as: text(as) === 'user' ? 'user' : 'app',
-      body: body?.isString ? text(body) : null,
+      method: text(method, MAX_METHOD + 1),
+      path: text(path, MAX_PATH + 1),
+      as: text(as, 4) === 'user' ? 'user' : 'app',
+      body: body?.isString ? text(body, limits.maxRequestBytes) : null,
     };
     if (questionBytes(ask) > limits.maxRequestBytes) return stop('maxRequestBytes');
     waiting++;
     outside.ask(ask);
   });
   hand('done', (state, first, message) => {
-    result ??= text(state) === 'ok' ? { state: 'ok', tagged: text(first) } : { state: 'threw', errorName: text(first), errorMessage: text(message) };
+    result ??= text(state, 5) === 'ok' ? { state: 'ok', tagged: text(first, limits.maxResultBytes) } : { state: 'threw', errorName: text(first, 110), errorMessage: text(message, 610) };
   });
   hand('kind', (value) => vm.newString(value === undefined ? '' : value.isProxy ? 'Proxy' : (value.className ?? 'thing with no name')));
-  hand('intl', (question) => vm.newString(languages.ask(text(question))));
-  hand('compare', (collator, a, b) => vm.newNumber(languages.compare(text(collator), text(a), text(b))));
+  // As JSON one character can take six.
+  hand('intl', (question) => vm.newString(languages.ask(text(question, MAX_LANGUAGE_TEXT * 6 + 100_000))));
+  hand('compare', (collator, a, b) => vm.newNumber(languages.compare(text(collator, 100_000), text(a, MAX_LANGUAGE_TEXT), text(b, MAX_LANGUAGE_TEXT))));
 
   const failed = (errorName: string, errorMessage: string): Ending => ({ state: 'threw', errorName, errorMessage });
   const brokeDown = (): Ending => failed('BoxBroke', 'The sealed box broke while this code ran.');
@@ -275,7 +297,7 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
         broken = true;
       }
     }
-    outside.end(broken ? brokeDown() : stoppedBy ? { state: 'stopped', stoppedBy } : ending);
+    outside.end(broken ? brokeDown() : stoppedBy ? { state: 'stopped', stoppedBy } : ending, lines);
   };
 
   /** Runs everything that is ready. The library's own loop would never end when a promise keeps starting another. */
@@ -332,7 +354,7 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   // Our own parts first. The maker's code has not been read yet, so nothing here can be changed by it.
   enter(() => {
     const open = vm.evalCode(PRELUDE, 'sealed-box');
-    const setup = vm.newString(JSON.stringify({ seed: job.seed, limits, maxPath: MAX_PATH, maxMethod: MAX_METHOD, answerHeaders: ANSWER_HEADERS } satisfies Setup));
+    const setup = vm.newString(JSON.stringify({ seed: job.seed, limits, maxPath: MAX_PATH, maxMethod: MAX_METHOD, answerHeaders: ANSWER_HEADERS, maxText: MAX_LANGUAGE_TEXT } satisfies Setup));
     controls = vm.callFunction(open, vm.undefined, hands, setup);
     hands.dispose();
     const names = JSON.parse(vm.callFunction(controls.getProp('names'), vm.undefined).toString()) as [string, string[]][];

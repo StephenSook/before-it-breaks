@@ -80,7 +80,7 @@ describe('a message from the thread that is not as it should be', () => {
     for (const [part, name] of Object.entries(files)) await copyFile(need.resolve(`quickjs-wasi/${name}`), join(folder, BOX_FILES[part as keyof typeof files]));
     await writeFile(
       join(folder, BOX_FILES.worker),
-      `import { parentPort } from 'node:worker_threads';\nconst used = { cpuMs: 1, peakBytes: 1 };\nconst end = { type: 'end', ending: { state: 'ok', tagged: '["n","4641"]' }, ...used };\nfor (const message of [${messages}, end]) parentPort.postMessage(message);\nsetInterval(() => {}, 1000);`,
+      `import { parentPort } from 'node:worker_threads';\nconst used = { cpuMs: 1, peakBytes: 1 };\nconst end = { type: 'end', ending: { state: 'ok', tagged: '["n","4641"]' }, lines: 0, ...used };\nfor (const message of [${messages}, end]) parentPort.postMessage(message);\nsetInterval(() => {}, 1000);`,
     );
     useBoxFolder(folder);
     return box(fn('return 1;'));
@@ -100,9 +100,10 @@ describe('a message from the thread that is not as it should be', () => {
     ['a question from nobody', "{ type: 'ask', ask: { id: 1, method: 'GET', path: '/rest/', as: 'admin', body: null }, ...used }"],
     ['a question with a path that was not cut', "{ type: 'ask', ask: { id: 1, method: 'GET', path: '/rest/'.padEnd(9000, 'x'), as: 'user', body: null }, ...used }"],
     ['a question with a wrong number', "{ type: 'ask', ask: { id: 7, method: 'GET', path: '/rest/', as: 'user', body: null }, ...used }"],
-    ['an end we do not know', "{ type: 'end', ending: { state: 'SAME' }, ...used }"],
-    ['an end with no answer', "{ type: 'end', ending: { state: 'ok' }, ...used }"],
-    ['a limit we do not know', "{ type: 'end', ending: { state: 'stopped', stoppedBy: 'luck' }, ...used }"],
+    ['an end we do not know', "{ type: 'end', ending: { state: 'SAME' }, lines: 0, ...used }"],
+    ['an end with no answer', "{ type: 'end', ending: { state: 'ok' }, lines: 0, ...used }"],
+    ['a limit we do not know', "{ type: 'end', ending: { state: 'stopped', stoppedBy: 'luck' }, lines: 0, ...used }"],
+    ['an end that does not say how many lines there were', "{ type: 'end', ending: { state: 'ok', tagged: '[\"z\"]' }, ...used }"],
     ['a time that is no number', "{ type: 'ready', cpuMs: 'a', peakBytes: 1 }"],
     ['a kind we do not know', "{ type: 'hello', ...used }"],
     ['nothing', 'null'],

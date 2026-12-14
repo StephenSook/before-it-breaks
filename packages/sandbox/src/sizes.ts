@@ -8,6 +8,12 @@ export const MAX_METHOD = 16;
 export const MAX_ANSWER_BYTES = 10_000_000;
 /** All answers of one run together. */
 export const MAX_ANSWERS_BYTES = 40_000_000;
+/** Refusals in one record. Room for a write in every call, and as much again for everything else. A full record ends the run. */
+export const MAX_REFUSALS = 500;
+/** Promises that failed with nobody to catch them, at the same moment. One is enough to end a run. */
+export const MAX_UNCAUGHT = 1_000;
+/** Characters in one question about a language, like a text to compare. */
+export const MAX_LANGUAGE_TEXT = 200_000;
 /** Calls to Jira that run at the same time. */
 export const MAX_CALLS_AT_ONCE = 4;
 

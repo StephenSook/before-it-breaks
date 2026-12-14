@@ -198,6 +198,7 @@ export function addLanguages(
   compareText: (collator: string, a: string, b: string) => number,
   missing: (what: string) => unknown,
   refuser: (what: string) => () => never,
+  maxText: number,
 ): void {
   const { parse, stringify } = JSON;
   const optionNames = ['localeMatcher', 'calendar', 'numberingSystem', 'hour12', 'hourCycle', 'timeZone', 'weekday', 'era', 'year', 'month', 'day',
@@ -209,7 +210,9 @@ export function addLanguages(
   const locale = (given: unknown): string[] => {
     if (given === undefined) return [];
     if (given === null) throw new TypeError('Cannot convert undefined or null to object');
-    return typeof given === 'string' ? [given] : Array.from(given as ArrayLike<unknown>, (one) => String(one));
+    const all = typeof given === 'string' ? [given] : Array.from(given as ArrayLike<unknown>, (one) => String(one));
+    for (const one of all) if (one.length > 100) throw new RangeError('Incorrect locale information provided');
+    return all;
   };
   const options = (given: unknown): Record<string, unknown> => {
     const out: Record<string, unknown> = { __proto__: null };
@@ -217,7 +220,11 @@ export function addLanguages(
     if (given === null) throw new TypeError('Cannot convert undefined or null to object');
     for (const name of optionNames) {
       const value = (given as Record<string, unknown>)[name];
-      if (value !== undefined) out[name] = typeof value === 'number' || typeof value === 'boolean' ? value : String(value);
+      if (value === undefined) continue;
+      const plain = typeof value === 'number' || typeof value === 'boolean' ? value : String(value);
+      // No real value is this long, and Node throws the same kind of error for a value that is not real.
+      if (typeof plain === 'string' && plain.length > 100) throw new RangeError(`Value out of range for Intl options property ${name}`);
+      out[name] = plain;
     }
     return out;
   };
@@ -228,7 +235,14 @@ export function addLanguages(
     const n = Number(value);
     return n === 0 && 1 / n < 0 ? '-0' : String(n);
   };
+  const tooLong = refuser(`Intl with more than ${maxText} characters`);
+  const measure = (args: string[]): void => {
+    let size = args.length;
+    for (let i = 0; i < args.length; i++) size += (args[i] as string).length;
+    if (size > maxText) tooLong();
+  };
   const call = (type: string, method: string, locales: string[], settings: Record<string, unknown>, args: string[]): unknown => {
+    measure(args);
     const reply = parse(ask(stringify({ __proto__: null, type, method, locales, options: settings, args }))) as { value?: unknown; error?: string; message?: string };
     if (reply.error !== undefined) throw reply.error === 'RangeError' ? new RangeError(reply.message) : new TypeError(reply.message);
     return reply.value;
@@ -238,6 +252,7 @@ export function addLanguages(
   /** Sorting asks this thousands of times, so it skips the long way. The host answers NaN when something is wrong with the question. */
   const compare = (a: string, b: string, locales: string[], settings: Record<string, unknown> | undefined): number => {
     const collator = settings === undefined && locales.length === 0 ? '' : stringify([locales, settings ?? {}]);
+    measure([a, b]);
     const order = compareText(collator, a, b);
     return order === order ? order : (call('Collator', 'compare', locales, settings ?? {}, [a, b]) as number);
   };

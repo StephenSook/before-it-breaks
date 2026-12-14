@@ -23,6 +23,7 @@ export interface Setup {
   maxMethod: number;
   /** The headers of an answer that get through to here. */
   answerHeaders: readonly string[];
+  maxText: number;
 }
 
 export interface Parts {
@@ -326,7 +327,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     }
   }));
   parts.addUrls(globals);
-  parts.addLanguages(globals, hands.intl, hands.compare, missing, (what) => guard('missing-part', () => refuse('missing-part', what)));
+  parts.addLanguages(globals, hands.intl, hands.compare, missing, (what) => guard('missing-part', () => refuse('missing-part', what)), setup.maxText);
 
   // --- Asking Jira --------------------------------------------------------------------------------------------------
   const known = create(null) as Record<string, unknown>;
