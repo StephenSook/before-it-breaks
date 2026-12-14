@@ -221,7 +221,8 @@ export function headline(report: ScanReport, entries: Entry[], now: number, gone
   const date = dates.size === 1 ? only : null;
   const passed = hasPassed(date, now);
   // A call that was switched off early is not past its date, and it does not wait for that date either.
-  return found(stopping.length, stopping.length + report.otherAtlassianCalls, gone && !passed ? null : date, passed);
+  const all = report.calls.length + report.reportOnly.length + report.otherAtlassianCalls;
+  return found(stopping.length, all, gone && !passed ? null : date, passed);
 }
 
 const START: State = {

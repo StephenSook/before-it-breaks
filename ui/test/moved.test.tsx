@@ -15,6 +15,7 @@ it('separates calls already moved from those that stop', async () => {
   const draw = () => renderToStaticMarkup(<View state={state} flow={flow} site={site} />);
   const title = 'Already moved, and the total is gone';
   expect(draw()).toContain(title);
+  expect(draw()).toContain(`1 of ${report.otherAtlassianCalls + 2} Jira calls`);
   expect(draw().indexOf(title)).toBeLessThan(draw().indexOf('list.js'));
   report.calls = [moved];
   state.callId = moved.id;

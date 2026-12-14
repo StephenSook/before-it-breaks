@@ -184,23 +184,24 @@ function Found({ state, flow, site }: StepProps) {
     >
       {[retiring, moved].map((calls, index) => calls.length === 0 ? null : (
         <Fragment key={index}>
-        {index === 1 && mixed ? <p className="named-why">{MOVED.title}</p> : null}
-        {report.calls.length === 1 && chosen ? <Lines file={chosen.file} line={chosen.line} code={`${chosen.call.method} ${chosen.call.path}`} /> : (
-        <fieldset className="frame calls">
-          <legend className="sr">{index === 1 ? MOVED.title : FIND.pick}</legend>
-          {calls.map((call) => (
-            <label key={call.id} className="call">
-              <input type="radio" name="call" checked={call.id === state.callId} onChange={() => flow.choose(call.id)} />
-              <Yours>
-                {call.file}:{call.line}
-              </Yours>
-              <code>
-                {call.call.method} {call.call.path}
-              </code>
-              {call.alreadyMoved ? null : <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>}
-            </label>
-          ))}
-        </fieldset>)}
+          {index === 1 && mixed ? <p className="named-why">{MOVED.title}</p> : null}
+          {report.calls.length === 1 && chosen ? <Lines file={chosen.file} line={chosen.line} code={`${chosen.call.method} ${chosen.call.path}`} /> : (
+            <fieldset className="frame calls">
+              <legend className="sr">{index === 1 ? MOVED.title : FIND.pick}</legend>
+              {calls.map((call) => (
+                <label key={call.id} className="call">
+                  <input type="radio" name="call" checked={call.id === state.callId} onChange={() => flow.choose(call.id)} />
+                  <Yours>
+                    {call.file}:{call.line}
+                  </Yours>
+                  <code>
+                    {call.call.method} {call.call.path}
+                  </code>
+                  {call.alreadyMoved ? null : <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>}
+                </label>
+              ))}
+            </fieldset>
+          )}
         </Fragment>
       ))}
       {grouped.map(([why, calls]) => (
