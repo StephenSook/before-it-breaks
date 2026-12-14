@@ -24,8 +24,17 @@ pub(crate) fn unsupported() -> RepairOutcome {
     )
 }
 
-pub(crate) fn unmatched(f: &CallFacts) -> RepairOutcome {
+pub(crate) fn unmatched(f: &CallFacts, level: Level) -> RepairOutcome {
     use bib_core::types::CallFactsCaller as Caller;
+    if level == Level::Cheap
+        && matches!(f.call.which, Endpoint::V4 | Endpoint::V7)
+        && matches!(f.reads.total, Total::Number | Total::GuardedFallback)
+    {
+        return no(
+            RefusalId::X5,
+            "The filter parent = null can miss items with no epic. Count the items on each page instead.",
+        );
+    }
     let why = if f.r#loop.kind != LoopKind::None {
         "reads pages in a loop. We cannot match its startAt step and stop test to a full page walk."
     } else if f.call.family == Family::WorkflowSearch {

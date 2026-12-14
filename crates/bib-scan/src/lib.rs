@@ -149,7 +149,7 @@ pub fn repair(
         return refuse::unsupported();
     };
     let Some((new, recipe)) = recipes::build(files, f, level, entry) else {
-        return refuse::unmatched(f);
+        return refuse::unmatched(f, level);
     };
     edit::finish(files, new, catalogue, &report, f, level, recipe)
 }
