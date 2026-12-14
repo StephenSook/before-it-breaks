@@ -87,15 +87,6 @@ pub(crate) fn check(
             format!("This code jumps to item {n}. The new call cannot jump. We did not change it."),
         ));
     }
-    if f.route == Route::NotReadable {
-        return Some(no(
-            RefusalId::X4,
-            format!(
-                "We could not read the address of this call ({}:{}). We did not check it and did not change it.",
-                f.file, f.line
-            ),
-        ));
-    }
     if search && (params.jql.bounded == Bounded::No || params.jql.kind == JqlKind::None) {
         return Some(no(
             RefusalId::X6,

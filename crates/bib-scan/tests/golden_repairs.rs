@@ -10,17 +10,26 @@ fn refusal_words() {
         let report = scan(&files, &cat);
         if n == 12 {
             assert_eq!(report.skipped.len(), 2);
+        } else if n == 4 {
+            assert_eq!(report.unreadable.len(), 1);
+            assert!(report.calls.is_empty());
         } else {
             assert!(!report.calls.is_empty(), "X{n}");
         }
         for id in report
             .calls
             .iter()
-            .map(|f| f.id.as_str())
-            .chain((n == 12).then_some(""))
+            .map(|f| f.id.clone())
+            .chain(
+                report
+                    .unreadable
+                    .iter()
+                    .map(|u| format!("{}:{}", u.file, u.line)),
+            )
+            .chain((n == 12).then_some(String::new()))
         {
             for level in [Level::Cheap, Level::Fallback] {
-                let result = serde_json::to_value(repair(&files, id, level, &cat)).unwrap();
+                let result = serde_json::to_value(repair(&files, &id, level, &cat)).unwrap();
                 assert_eq!(result["kind"], "refused");
                 assert_eq!(result["code"], row["want"]["code"], "X{n}");
                 assert_eq!(result["message"], row["want"]["message"], "X{n}");

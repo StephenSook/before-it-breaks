@@ -89,6 +89,14 @@ pub fn repair(
 ) -> RepairOutcome {
     let report = scan(files, catalogue);
     let Some(f) = report.calls.iter().find(|f| f.id == call_id) else {
+        // Unresolved calls have a location but no catalogue id or family.
+        if let Some(u) = report
+            .unreadable
+            .iter()
+            .find(|u| format!("{}:{}", u.file, u.line) == call_id)
+        {
+            return refuse::no(RefusalId::X4, u.why.clone());
+        }
         return refuse::bad_file();
     };
     if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {

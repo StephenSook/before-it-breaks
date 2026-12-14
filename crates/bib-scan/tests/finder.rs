@@ -66,3 +66,78 @@ fn scan_is_independent_of_upload_order() {
         serde_json::to_vec(&scan(&files, &cat)).unwrap()
     );
 }
+
+#[test]
+fn jira_calls_cannot_disappear_behind_a_binding() {
+    use bib_core::types::CallFactsAs::{App, Unknown, User};
+    let text = r#"import {requestJira as ask} from '@forge/bridge';
+const client=api.asApp();
+const rj=client.requestJira;
+const {requestJira: read}=client;
+const key='requestJira';
+const path='/rest/agile/1.0/sprint/42/issue';
+client.requestJira(path);
+rj(path);
+read(path);
+api.asUser()['requestJira'](path);
+client[key](path);
+ask(path);
+requestJira(path);
+client.requestJira(path, {method:'POST'});
+client.requestJira('/rest/software/1.0/sprint/42/issue');"#;
+    let r = scan(
+        &[SourceFile {
+            path: "a.js".into(),
+            text: text.into(),
+        }],
+        &catalogue(),
+    );
+    assert!(r.skipped.is_empty());
+    assert_eq!(
+        r.calls.iter().map(|c| (c.line, c.r#as)).collect::<Vec<_>>(),
+        [
+            (7, App),
+            (8, App),
+            (9, App),
+            (10, User),
+            (11, App),
+            (12, User),
+            (13, Unknown)
+        ]
+    );
+    assert_eq!(r.other_atlassian_calls, 2);
+    assert!(r.unreadable.is_empty());
+}
+
+#[test]
+fn list_each_unresolved_call_once_at_its_own_line() {
+    let text = r#"import {requestJira as ask} from '@forge/api';
+let path='/rest/api/3/myself';
+if (board) path='/rest/agile/1.0/board/42/backlog';
+ask(path);
+api.asApp().requestJira(makePath(id));
+api.asUser().requestJira(route`/rest/api/3/${resource}`);
+api.asUser()[method](path);
+api.asUser().requestConfluence(space());
+fetch(`https://sample.atlassian.net/${part}`);
+api.asApp().requestJira('/rest/agile/1.0/board/42/backlog');
+fetch('https://example.org/');"#;
+    let r = scan(
+        &[SourceFile {
+            path: "a.js".into(),
+            text: text.into(),
+        }],
+        &catalogue(),
+    );
+    assert_eq!(r.calls.len(), 1);
+    assert_eq!(r.calls[0].line, 10);
+    assert_eq!(
+        r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(),
+        [4, 5, 6, 7, 8, 9]
+    );
+    assert!(
+        r.unreadable
+            .iter()
+            .all(|u| u.file == "a.js" && !u.why.is_empty())
+    );
+}

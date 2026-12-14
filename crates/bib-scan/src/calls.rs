@@ -2,7 +2,7 @@ use crate::{parse::Parsed, *};
 use bib_core::types::{
     CallFactsCall, CallFactsCaller as Caller, CallFactsLoop, CallFactsParams,
     CallFactsParamsFields, CallFactsParamsJql, CallFactsParamsMaxResults, CallFactsParamsStartAt,
-    CallFactsReads, CallFactsRefusalFacts, EntryStatus, OtherUse,
+    CallFactsReads, CallFactsRefusalFacts, EntryStatus, OtherUse, ScanReportUnreadable,
 };
 use oxc::{
     ast::{AstKind, ast::*},
@@ -179,6 +179,55 @@ pub(crate) fn id(p: &Parsed<'_>, c: &CallExpression<'_>) -> String {
     )
 }
 
+fn request<'a>(
+    p: &Parsed<'a>,
+    c: &'a CallExpression<'a>,
+) -> (&'a str, Option<&'a Expression<'a>>, Identity) {
+    let callee = p.resolve(&c.callee);
+    let mut receiver = callee.get_member_expr().map(|m| m.object());
+    let mut product = name(callee);
+    let mut who = Identity::Unknown;
+    match callee {
+        Expression::Identifier(i) => match p.decl(i) {
+            Some(AstKind::ImportSpecifier(s)) => {
+                product = s.imported.name().as_str();
+                if p.sem.nodes().ancestor_kinds(s.node_id.get()).any(|n| matches!(n,AstKind::ImportDeclaration(d) if matches!(d.source.value.as_str(),Some("@forge/api"|"@forge/bridge")))){
+                    who=Identity::User;
+                }
+            }
+            Some(AstKind::VariableDeclarator(d))
+                if let BindingPattern::ObjectPattern(o) = &d.id =>
+            {
+                if let Some(prop) = o.properties.iter().find(|prop| {
+                    prop.value
+                        .get_identifier_name()
+                        .is_some_and(|n| n == i.name)
+                }) {
+                    if let PropertyKey::StaticIdentifier(key) = &prop.key {
+                        product = key.name.as_str();
+                    }
+                    receiver = d.init.as_ref();
+                }
+            }
+            _ => {}
+        },
+        Expression::ComputedMemberExpression(m) => {
+            if let Expression::StringLiteral(key) = p.resolve(&m.expression) {
+                product = key.value.as_str().unwrap_or_default();
+            }
+        }
+        _ => {}
+    }
+    if let Some(r) = receiver {
+        who = if name(p.resolve(r)) == "bridge" {
+            Identity::User
+        } else {
+            identity(p, r, 0)
+        };
+    }
+    (product, receiver, who)
+}
+
 pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) {
     let mut writes = std::collections::HashSet::new();
     let nodes = p.sem.nodes();
@@ -200,37 +249,42 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
         let AstKind::CallExpression(c) = node.kind() else {
             continue;
         };
-        let callee = p.resolve(&c.callee);
-        let receiver = callee.get_member_expr().map(|m| m.object());
-        let mut product = name(callee);
-        if let Expression::Identifier(i) = callee
-            && let Some(AstKind::ImportSpecifier(s)) = p.decl(i)
-        {
-            product = s.imported.name().as_str();
-        }
+        let (product, receiver, who) = request(p, c);
+        let unreadable = || ScanReportUnreadable {
+            file: p.file.path.clone(),
+            line: p.line(c.span.start) as u64,
+            why: format!(
+                "We could not read the address of this call ({}:{}). We did not check it and did not change it.",
+                p.file.path,
+                p.line(c.span.start)
+            ),
+        };
         if receiver.is_some_and(|r| name(r) == "storage") {
             report.other_uses.push(OtherUse::Storage);
         }
         match product {
-            "requestConfluence" | "requestBitbucket" | "requestGraph" => {
-                report.other_atlassian_calls += 1;
+            "requestConfluence" | "requestBitbucket" | "requestGraph" | "requestJira" | "fetch" => {
+            }
+            "" if receiver.is_some() && who != Identity::Unknown => {
+                report.unreadable.push(unreadable());
                 continue;
             }
-            "requestJira" | "fetch" => {}
             _ => continue,
         }
-        let (mut kind, url) = route(p, c.arguments.first().and_then(Argument::as_expression));
+        let (kind, url) = route(p, c.arguments.first().and_then(Argument::as_expression));
         let (address, query) = url.split_once('?').unwrap_or((&url, ""));
         let path = address
             .split_once("://")
             .and_then(|(_, rest)| rest.find('/').map(|n| &rest[n..]))
             .unwrap_or(address);
-        if product == "fetch" && !path.starts_with("/rest/") {
-            if !address.contains(".atlassian.net/") {
-                report.other_uses.push(OtherUse::OtherSites);
-                continue;
-            }
-            report.other_atlassian_calls += 1;
+        if product == "fetch"
+            && !path.starts_with("/rest/")
+            && !address.contains(".atlassian.net/")
+            && !address.contains("api.atlassian.com/")
+            && !address.is_empty()
+            && !address.starts_with('{')
+        {
+            report.other_uses.push(OtherUse::OtherSites);
             continue;
         }
         let verb = method(p, c);
@@ -247,7 +301,11 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             report.other_uses.push(OtherUse::Writes);
             writes.insert(scope);
         }
-        let unreadable = !path.starts_with('/') || verb == "?" || address.starts_with('{');
+        if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
+            report.unreadable.push(unreadable());
+            continue;
+        }
+        let jira = matches!(product, "requestJira" | "fetch");
         let entry = cat
             .entries
             .iter()
@@ -255,7 +313,8 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
                 e.family.is_some()
                     && e.status != EntryStatus::Withdrawn
                     && e.status != EntryStatus::Unknown
-                    && (e.method == verb || verb == "?")
+                    && jira
+                    && e.method == verb
                     && (matches_path(&e.path, path)
                         || (e
                             .replacement
@@ -264,20 +323,30 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
                             && query.split('&').any(|q| q.starts_with("startAt="))))
             })
             .max_by_key(|e| e.path.split('/').filter(|s| !s.starts_with('{')).count());
-        if entry.is_none() && !unreadable {
-            report.other_atlassian_calls += 1;
+        let Some((entry, family)) = entry.and_then(|e| e.family.map(|family| (e, family))) else {
+            // A template for an unknown resource may select a retiring route.
+            // A recognized replacement with a variable id is still readable.
+            let known = matches_path("/rest/api/3/issue/{id}", path)
+                || matches_path("/rest/api/2/issue/{id}", path)
+                || cat.entries.iter().any(|e| {
+                    matches_path(&e.path, path)
+                        || e.replacement
+                            .as_ref()
+                            .is_some_and(|r| matches_path(&r.path, path))
+                });
+            if path.contains('{') && !known {
+                report.unreadable.push(unreadable());
+            } else {
+                report.other_atlassian_calls += 1;
+            }
             continue;
-        }
-        let mut unread = Vec::new();
-        if unreadable {
-            kind = Route::NotReadable;
-            unread.push("address".into());
-        }
-        let (caller, who) = match (product, receiver) {
-            ("fetch", _) => (Caller::Fetch, Identity::Unknown),
-            (_, None) => (Caller::BridgeRequestJira, Identity::User),
-            (_, Some(r)) if name(r) == "bridge" => (Caller::BridgeRequestJira, Identity::User),
-            (_, Some(r)) => (Caller::RequestJira, identity(p, r, 0)),
+        };
+        let caller = match product {
+            "fetch" => Caller::Fetch,
+            _ if receiver.is_none_or(|r| name(p.resolve(r)) == "bridge") => {
+                Caller::BridgeRequestJira
+            }
+            _ => Caller::RequestJira,
         };
         let mut facts = CallFacts {
             id: id(p, c),
@@ -289,10 +358,10 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
                 } else {
                     Method::Get
                 },
-                family: entry.and_then(|e| e.family).unwrap_or(Family::BoardIssues),
+                family,
                 path: path.into(),
-                entry_id: entry.map(|e| e.id.clone()).unwrap_or_default(),
-                which: entry.map_or(Endpoint::Search, which),
+                entry_id: entry.id.clone(),
+                which: which(entry),
             },
             caller,
             r#as: who,
@@ -334,10 +403,9 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             },
             fallback_value: None,
             scopes: vec![],
-            unread,
+            unread: vec![],
             refusal_facts: CallFactsRefusalFacts {
-                writes_then_searches: entry.is_some_and(|e| e.family == Some(Family::Search))
-                    && writes.contains(&scope),
+                writes_then_searches: family == Family::Search && writes.contains(&scope),
                 also_data_center: server,
                 connect_sign_in: connect,
             },
