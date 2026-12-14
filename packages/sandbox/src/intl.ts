@@ -1,6 +1,8 @@
 // The host's half of `Intl`. One plain question in, one plain answer out. It takes only the names below, and it never
 // hands an object of ours to the box.
 
+import { MAX_LANGUAGE_TEXT } from './sizes.ts';
+
 interface Job {
   type: string;
   method: string;
@@ -19,7 +21,6 @@ const METHODS: Record<string, readonly string[]> = {
   Date: ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'],
   String: ['toLocaleUpperCase', 'toLocaleLowerCase'],
 };
-const MAX_TEXT = 1_000_000;
 const MAX_KEPT = 50;
 
 export interface Languages {
@@ -49,7 +50,9 @@ export function makeLanguages(): Languages {
     if (locales.length > 20 || locales.some((one) => !/^[A-Za-z0-9-]{1,100}$/.test(one))) {
       throw new RangeError('Incorrect locale information provided');
     }
-    if (args.reduce((n, arg) => n + arg.length, 0) > MAX_TEXT) throw new RangeError('The text is too long for the sealed box');
+    // The box has checked these lengths, so a longer one never gets here from our own code.
+    if (args.reduce((n, arg) => n + arg.length, args.length) > MAX_LANGUAGE_TEXT + 10) throw new RangeError('The text is too long for the sealed box');
+    if (Object.values(options).some((value) => String(value).length > 100)) throw new RangeError('The option is too long for the sealed box');
     const places = locales.length > 0 ? locales : ['en-US'];
     // Forge runs in UTC. This computer may not.
     const dated = type === 'Date' || type === 'DateTimeFormat' ? { timeZone: 'UTC', ...options } : options;

@@ -1,7 +1,7 @@
 /// <reference lib="es2024.string" />
 import { createHash } from 'node:crypto';
 import type { Limits, Refusal } from '@bib/contracts';
-import { MAX_PATH } from './sizes.ts';
+import { ANSWER_HEADERS, MAX_PATH } from './sizes.ts';
 
 // The door is the only way out of the box. This file holds the rule for what may go through it.
 
@@ -61,9 +61,35 @@ export function plainText(value: unknown, length: number): string {
   return short(String(value).slice(0, length + 1).toWellFormed().replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '), length);
 }
 
+/** An answer with only what the code may see, or nothing when it is no answer at all. */
+export function cleanAnswer(given: DoorAnswer | null | undefined): DoorAnswer | null {
+  if (!Number.isInteger(given?.status) || typeof given?.body !== 'string') return null;
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(given.headers ?? {})) {
+    if (typeof value === 'string' && ANSWER_HEADERS.includes(name.toLowerCase())) headers[name.toLowerCase()] = value;
+  }
+  return { status: given.status, headers, body: given.body };
+}
+
+/**
+ * A redirect names another address, and for a file that is often another host. To follow it would carry the person's
+ * sign-in to a place that this check has never seen. So it counts as a call to another site. The real door must not follow
+ * one by itself either: it asks with `redirect: 'manual'`.
+ */
+export function refuseRedirect({ method, path }: DoorRequest, status: number): Refusal | null {
+  if (status < 300 || status > 399) return null;
+  return { method, path: plainText(path, 300), reason: 'other-site', detail: 'Jira sent us to another address.' };
+}
+
 export type Checked = { ok: true; request: DoorRequest } | { ok: false; refusal: Refusal };
 
-/** Decides about one request. It trusts nothing in it. It changes nothing but the letter case of GET and how a query is written. */
+/**
+ * Decides about one request. It trusts nothing in it. It changes nothing but the letter case of GET and how a query is written.
+ *
+ * Any read under /rest/ may go out, on purpose. The code belongs to the maker and asks as the maker, in the maker's own
+ * Jira, so it sees nothing that the maker could not open. A list of allowed reads would only refuse honest apps. What it
+ * may not do is change something, reach another site or be sent to one.
+ */
 export function checkRequest(raw: DoorRequest): Checked {
   const { method, path, body } = raw;
   const no = (reason: 'write' | 'bad-path', detail: string): Checked => ({
@@ -153,7 +179,13 @@ export function readOnlyDoor(inner: Door): ReadOnlyDoor {
       refusals.push(checked.refusal);
       throw new Refused(checked.refusal);
     }
-    return inner(checked.request);
+    const answer = await inner(checked.request);
+    const redirect = refuseRedirect(checked.request, answer.status);
+    if (redirect) {
+      refusals.push(redirect);
+      throw new Refused(redirect);
+    }
+    return answer;
   };
   return Object.assign(door, { refusals });
 }
