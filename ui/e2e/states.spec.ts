@@ -267,6 +267,14 @@ const STATES: Record<string, Reach> = {
     await toVerdict(page, 'signed-before');
     await expect(page.locator('.earlier')).toHaveText('Signed on 11 December 2026: same answer.');
   },
+  'played-the-day-it-stops': async (page) => {
+    await toVerdict(page, 'film');
+    await press(page, 'Details');
+    await press(page, 'Play the day it stops');
+    await expect(page.getByRole('note')).toHaveText('Simulated. No live request.');
+    await expect(page.locator('.verdict')).toContainText('On that day the old call answers 410.');
+    await expect(page.locator('[data-which="old"] .word')).toHaveText('Off');
+  },
   'change': (page) => toChange(page),
   'change-patch-saved': async (page) => {
     await toChange(page);

@@ -658,3 +658,15 @@ describe('a result that was signed before', () => {
     expect(html(await reach('data-moved', 'verdict'))).not.toContain('class="earlier"');
   });
 });
+
+describe('the day the call stops, played before it comes', () => {
+  it('asks Jira nothing and says so on the screen, with the old call off', async () => {
+    const run = await reach('film', 'verdict');
+    await run.flow.playSwitchOff();
+    expect(run.flow.state.proof).toMatchObject({ origin: 'simulated', receipt: null });
+    const markup = html(run);
+    expect(markup).toContain('<p class="label" role="note">Simulated. No live request.</p>');
+    expect(markup).toContain('On that day the old call answers 410.');
+    expect(markup).not.toMatch(/This site|Show the receipt/);
+  });
+});

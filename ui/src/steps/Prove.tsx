@@ -8,7 +8,7 @@ import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { CallsOnly } from './CallsOnly.tsx';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PROVE, STOP, TEST, VERDICT, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -467,6 +467,8 @@ export function Prove({ state, flow, site }: StepProps) {
           <Fact name={DETAILS.points}>
             <Yours>{number(proof.pointsEstimate)}</Yours>
           </Fact>
+          {/* The day after the date, played before it comes. Jira is asked nothing, and every screen then says so. */}
+          {verdict !== null && proof.origin === 'live' && proof.planted === null ? <Act onPress={() => void flow.playSwitchOff()}>{PLAY.go}</Act> : null}
           <Act onPress={flow.startAgain}>{DETAILS.again}</Act>
         </dl>
       }

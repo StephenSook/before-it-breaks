@@ -96,6 +96,8 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
   let { row, reads, controls, walk } = load(base);
   /** A fault that the person put into the repair of the sample. The backend plays a row that such a repair gives. */
   let planted: Plant | undefined;
+  /** True while the day after the date is played. No read of it is a question to Jira, and each says so. */
+  let played = false;
   const broken: Record<Plant, (row: PlayRow) => boolean> = {
     'lost-row': (one) => /\[0\]/.test(one.verdict.firstDifference?.path ?? '') && one.reads.some(({ run, shown }) => run.which === 'new' && shown !== null),
     'page-length': (one) => one.verdict.firstDifference?.path === 'total' && /^\d+$/.test(one.verdict.firstDifference.new),
@@ -182,17 +184,20 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       answer('startProof', undefined, () => {
         walked = 0;
         planted = (asked as { planted?: Plant }).planted;
-        const found = planted === undefined ? base : golden.rows.find(broken[planted]);
+        played = (asked as { play410?: boolean }).play410 === true;
+        const gone = (one: PlayRow): boolean => one.verdict.reason === 'old-call-gone' && ['old', 'new', 'old2', 'old3'].every((which) => one.reads.some(({ run }) => run.which === which));
+        const found = played ? golden.rows.find(gone) : planted === undefined ? base : golden.rows.find(broken[planted]);
         if (!found) throw new Error(`No golden row shows the fault ${planted}.`);
         ({ row, reads, controls, walk } = load(found));
-        return play.tooManyPoints ? { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 } : { proofId: `proof-${row.id}${planted ?? ''}`, pointsEstimate: points };
+        if (play.tooManyPoints) return { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 };
+        return { proofId: `proof-${row.id}${planted ?? ''}${played ? 'played' : ''}`, pointsEstimate: played ? 0 : points, ...(played ? { origin: 'simulated' as const } : {}) };
       }),
     runStep: ({ which }) =>
       answer('runStep', which, () => {
         const read = which === 'control' ? reads.new : reads[which];
         if (!read) throw new Error(`The golden row ${row.id} has no ${which} read.`);
         const sunset = play.sunset ?? '2027-01-30';
-        const mark = planted === undefined ? {} : { planted };
+        const mark = { ...(planted === undefined ? {} : { planted }), ...(played ? { origin: 'simulated' as const } : {}) };
         if (which === 'old' && sunset !== false) return { ...read, ...mark, sunset };
         return which === 'new' || which === 'control' ? { ...read, ...mark, controls } : { ...read, ...mark };
       }),
@@ -207,7 +212,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         const judged = golden.rows.find((other) => other.verdict.reason === 'different-twice' && other.reads.some(({ run, shown }) => run.which === 'new' && shown === null));
         // A repair that was broken on purpose is never signed, and every sentence about it says so first.
         if (planted !== undefined) return { verdict: { ...row.verdict, say: `We broke this repair on purpose. ${row.verdict.say}` }, swap: judged?.verdict ?? row.verdict, planted };
-        const signed = row.verdict.result === 'NOT PROVEN' ? {} : { receipt: `pretend-receipt-${row.id}` };
+        const signed = row.verdict.result === 'NOT PROVEN' || played ? {} : { receipt: `pretend-receipt-${row.id}` };
         const earlier = row.verdict.result === 'NOT PROVEN' && play.before ? { before: { receipt: 'pretend-receipt-before', ...play.before } } : {};
         return { verdict: row.verdict, swap: judged?.verdict ?? row.verdict, ...signed, ...earlier };
       }),

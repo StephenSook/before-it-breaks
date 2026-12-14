@@ -139,6 +139,7 @@ export function everyState(): Promise<Reached>[] {
     ...REASONS.map((reason) => reach(reason, 'verdict')),
     reach('no-access-to-board', 'verdict'),
     reach('signed-before', 'verdict'),
+    reach('film', 'verdict').then(async (run) => (await run.flow.playSwitchOff(), { ...run, name: 'film:played' })),
     reach('slow-down', 'verdict'),
     reach('not-finished', 'verdict', { pass: 0 }),
     reach('not-finished', 'verdict', { pass: 11_000 }),
