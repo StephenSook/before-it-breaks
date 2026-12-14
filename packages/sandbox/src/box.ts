@@ -213,7 +213,7 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
         if (error instanceof Refused) return deny(error.refusal);
         if (error instanceof StopRun) return stop(error.limit);
         // Forge shows its "Allow access" button only when this error reaches it, so it leaves here as it came.
-        if (error instanceof Error && error.name === 'NEEDS_AUTHENTICATION_ERR') return fail(error);
+        if ((error as Error | undefined)?.name === 'NEEDS_AUTHENTICATION_ERR') return fail(error as Error);
         log(`FAILED ${request.method} ${plainText(request.path, 300)}`);
       } finally {
         done();
