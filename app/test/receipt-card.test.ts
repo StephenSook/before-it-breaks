@@ -67,6 +67,11 @@ it('uses the receipt mark on the Jira panel', () => {
   expect(icon).toContain('d="' + mark + '"');
 });
 
+it('names the icon resource on the Jira global page', () => {
+  const { modules } = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
+  expect(modules['jira:globalPage'][0].icon).toBe('resource:icons;icon.svg');
+});
+
 it('matches only the public receipt route, including a missing fragment', () => {
   const { modules } = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
   const [module] = modules['graph:smartLink'];
