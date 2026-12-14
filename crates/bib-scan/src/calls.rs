@@ -87,6 +87,26 @@ fn identity(p: &Parsed<'_>, e: &Expression<'_>, depth: u8) -> &'static str {
 }
 
 fn route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (&'static str, String) {
+    let Some(e) = arg.map(|e| p.resolve(e)) else {
+        return ("not-readable", String::new());
+    };
+    if let Expression::ConditionalExpression(c) = e {
+        let a = literal_route(p, Some(&c.consequent));
+        let b = literal_route(p, Some(&c.alternate));
+        if a == b
+            || (a.0 == b.0
+                && a.1.strip_prefix(&b.1).is_some_and(|tail| {
+                    tail.starts_with("&nextPageToken=") || tail.starts_with("?nextPageToken=")
+                }))
+        {
+            return b;
+        }
+        return ("not-readable", String::new());
+    }
+    literal_route(p, Some(e))
+}
+
+fn literal_route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (&'static str, String) {
     let Some(mut e) = arg.map(|e| p.resolve(e)) else {
         return ("not-readable", String::new());
     };

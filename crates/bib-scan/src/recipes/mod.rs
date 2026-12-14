@@ -1,5 +1,7 @@
 mod a1;
+mod a10;
 mod a2;
+mod a3;
 
 use crate::{edit::Edit, parse::Parsed, *};
 use oxc::{
@@ -53,6 +55,20 @@ fn plan(
             a2::count(&mut ctx, entry)?;
             edits.extend(ctx.edits);
             "A2"
+        }
+        (Level::Fallback, "no" | "number" | "guarded-fallback")
+            if a1::eligible(f) || f.reads.total != "no" =>
+        {
+            let mut ctx = Context::new(p, call, f, &address)?;
+            a10::fill(&mut ctx, call)?;
+            let id = if f.reads.total == "no" {
+                "A10"
+            } else {
+                a3::count(&mut ctx);
+                "A3"
+            };
+            edits.extend(ctx.edits);
+            id
         }
         _ => return None,
     };
@@ -240,6 +256,13 @@ impl<'a> Context<'a> {
         Some(ctx)
     }
 
+    fn token_type(&self) -> &'static str {
+        if parse::source_type(self.p.file).is_some_and(|k| k.is_typescript()) {
+            ": string | undefined"
+        } else {
+            ""
+        }
+    }
     fn size(&self) -> u32 {
         self.f.params.max_results.value.unwrap_or(50)
     }

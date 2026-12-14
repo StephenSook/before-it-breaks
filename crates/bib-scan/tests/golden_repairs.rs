@@ -106,3 +106,10 @@ fn new_permission() {
     assert!(diff.contains("read:jira-work") && diff.contains("approve"));
     assert!(scan(&files, &cat).calls.is_empty());
 }
+#[test]
+fn fallback() {
+    golden("S01", Level::Fallback, "A10");
+    for id in ["S02", "S03", "S09"] {
+        golden(id, Level::Fallback, "A3");
+    }
+}
