@@ -272,6 +272,8 @@ export const DETAILS = {
   readOn: 'Read on',
   noSource: 'We have no words from Atlassian for this call.',
   skipped: 'Files we skipped',
+  held: 'Tick a file to send it after all.',
+  sendTicked: 'Send the ticked files',
   unreadable: 'Calls we could not read',
   cost: 'Cost',
   points: 'Jira points, estimated',

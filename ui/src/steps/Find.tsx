@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { headline, heldBack } from '../flow.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
@@ -6,6 +7,7 @@ import { DETAILS, FIND, STOP, clock, counted, day, notSent } from '../words.ts';
 
 /** What the scan found: how many calls stop and where, with every file accounted for. */
 export function Find({ state, flow, site }: StepProps) {
+  const [ticked, setTicked] = useState<string[]>([]);
   if (state.scan === null) return <Screen place="find:reading" ask={FIND.reading} status={<Yours>{state.appName}</Yours>}>{state.busy?.slow ? <p>{STOP.slow}</p> : null}</Screen>;
 
   const { report } = state.scan;
@@ -55,14 +57,33 @@ export function Find({ state, flow, site }: StepProps) {
           {skipped.length > 0 ? (
             <Fact name={DETAILS.skipped}>
               <ul>
-                {skipped.map(({ path, why }) => (
-                  <li key={path}>
-                    <Yours>
-                      {path}: {why}
-                    </Yours>
-                  </li>
-                ))}
+                {skipped.map(({ path, why }) =>
+                  state.held.includes(path) ? (
+                    <li key={path}>
+                      <label className="call">
+                        <input type="checkbox" checked={ticked.includes(path)} onChange={() => setTicked(ticked.includes(path) ? ticked.filter((one) => one !== path) : [...ticked, path])} />
+                        <Yours>
+                          {path}: {why}
+                        </Yours>
+                      </label>
+                    </li>
+                  ) : (
+                    <li key={path}>
+                      <Yours>
+                        {path}: {why}
+                      </Yours>
+                    </li>
+                  ),
+                )}
               </ul>
+              {state.held.length > 0 ? (
+                <>
+                  <p>{DETAILS.held}</p>
+                  <Act onPress={() => void flow.sendAnyway(ticked)} disabled={ticked.length === 0}>
+                    {DETAILS.sendTicked}
+                  </Act>
+                </>
+              ) : null}
             </Fact>
           ) : null}
           {report.unreadable.length > 0 ? (
@@ -104,6 +125,7 @@ export function Find({ state, flow, site }: StepProps) {
               <code>
                 {call.call.method} {call.call.path}
               </code>
+              <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>
             </label>
           ))}
         </fieldset>
@@ -115,4 +137,3 @@ export function Find({ state, flow, site }: StepProps) {
     </Screen>
   );
 }
-              <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>

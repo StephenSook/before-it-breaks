@@ -1,9 +1,10 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
 import type { BestInput, CallFacts, Entry, Level, PageCalls, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Timers } from './calls.ts';
+import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
-import { CHANGE, FIND, HAND, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
+import { CHANGE, FIND, HAND, OPEN, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
 
 export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand';
 
@@ -61,6 +62,8 @@ export interface State {
   scan: { scanId: string; report: ScanReport } | null;
   /** Files the browser kept on this computer, for example keys and tool folders. */
   left: { path: string; why: string }[];
+  /** Paths among them that the person can still send after reading the reason. */
+  held: string[];
   callId: string | null;
   level: Level;
   repair: RepairOutcome | null;
@@ -109,6 +112,7 @@ const START: State = {
   appName: '',
   scan: null,
   left: [],
+  held: [],
   callId: null,
   level: 'cheap',
   repair: null,
@@ -152,6 +156,9 @@ export class Flow {
   state: State = START;
   private listeners = new Set<() => void>();
   private again: (() => Promise<void>) | null = null;
+  /** The files of the last folder that went, and the ones that stayed for a key. Kept to send a ticked file after all. */
+  private sent: ScanSource | null = null;
+  private heldFiles: Held[] = [];
   /** Goes up whenever the person starts over, so an answer that comes back late is dropped. */
   private round = 0;
 
@@ -212,12 +219,16 @@ export class Flow {
   startAgain = (): void => {
     this.round += 1;
     this.again = null;
+    this.sent = null;
+    this.heldFiles = [];
     this.set({ ...START, gone: this.state.gone, practice: this.state.practice, said: this.state.said });
   };
 
-  scan = async (source: ScanSource, left: { path: string; why: string }[] = []): Promise<void> => {
+  scan = async (source: ScanSource, left: { path: string; why: string }[] = [], held: Held[] = []): Promise<void> => {
     this.startAgain();
-    this.set({ stage: 'find', appName: appNameOf(source), left });
+    this.sent = source;
+    this.heldFiles = held;
+    this.set({ stage: 'find', appName: appNameOf(source), left, held: held.map(({ path }) => path) });
     const round = this.round;
     this.set({ busy: { what: 'scan', slow: false } });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what: 'scan', slow: true } }), SLOW_MS);
@@ -231,13 +242,28 @@ export class Flow {
         this.again = null;
         this.set({ stop: { kind: 'no-repo' } });
         this.say(FIND.noRepo);
-      } else this.stopWith(answer, () => this.scan(source, left));
+      } else this.stopWith(answer, () => this.scan(source, left, held));
       return;
     }
     const { report } = answer.value;
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null });
     const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
     this.say(`${line} ${counted(report.filesRead, report.skipped.length + left.length, report.unreadable.length)}`);
+  };
+
+  /**
+   * Sends files that stayed behind for a key after all, because the person ticked them. A false alarm must never
+   * block a scan. Everything is scanned again, with those files in it.
+   */
+  sendAnyway = async (paths: string[]): Promise<void> => {
+    const source = this.sent;
+    const ticked = this.heldFiles.filter(({ path }) => paths.includes(path));
+    if (source?.kind !== 'files' || ticked.length === 0) return;
+    const files = [...source.files];
+    for (const { path, read } of ticked) files.push({ path, text: await read() });
+    if (files.reduce((sum, { text }) => sum + text.length, 0) > FOLDER_LIMIT_BYTES) return this.say(OPEN.tooBig);
+    const goes = new Set(ticked.map(({ path }) => path));
+    await this.scan({ kind: 'files', files }, this.state.left.filter(({ path }) => !goes.has(path)), this.heldFiles.filter(({ path }) => !goes.has(path)));
   };
 
   choose = (callId: string): void => this.set({ callId });

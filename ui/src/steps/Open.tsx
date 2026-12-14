@@ -28,7 +28,7 @@ export function Open({ state, flow, site }: StepProps) {
     const picked = Array.from(list, (file) => ({ path: file.webkitRelativePath || file.name, size: file.size, text: () => file.text() }));
     const read = await readFolder(picked);
     if (!read.ok) return setProblem(read.problem === 'too-big' ? OPEN.tooBig : OPEN.noCode);
-    void flow.scan({ kind: 'files', files: read.files }, read.left);
+    void flow.scan({ kind: 'files', files: read.files }, read.left, read.held);
   };
 
   return (

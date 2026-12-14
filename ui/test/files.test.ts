@@ -19,6 +19,7 @@ describe('picking a folder', () => {
         { path: 'app/node_modules/x/index.js', why: 'A tool folder' },
         { path: 'app/src/credentials.ts', why: KEY_REASON },
       ],
+      held: [{ path: 'app/src/credentials.ts', read: expect.any(Function) }],
     });
     for (const closed of [env, vendor, named]) expect(closed.text).not.toHaveBeenCalled();
     expect(code.text).toHaveBeenCalledOnce();
@@ -28,8 +29,22 @@ describe('picking a folder', () => {
     const block = `${'-'.repeat(5)}BEGIN PRIVATE ${'KEY'}${'-'.repeat(5)}`;
     const leaky = { path: 'app/src/config.ts', size: 100, text: vi.fn(async () => `export const key = \`${block}\`;`) };
     const read = await readFolder([leaky, file('app/src/index.ts')]);
-    expect(read).toEqual({ ok: true, files: [{ path: 'app/src/index.ts', text: '// app/src/index.ts' }], left: [{ path: 'app/src/config.ts', why: KEY_REASON }] });
+    expect(read).toEqual({
+      ok: true,
+      files: [{ path: 'app/src/index.ts', text: '// app/src/index.ts' }],
+      left: [{ path: 'app/src/config.ts', why: KEY_REASON }],
+      held: [{ path: 'app/src/config.ts', read: expect.any(Function) }],
+    });
     expect(JSON.stringify(read)).not.toContain('BEGIN');
+  });
+
+  it('lets the person send a held file after all, and only a file held for a key', async () => {
+    const named = file('app/src/credentials.ts');
+    const read = await readFolder([named, file('app/.env'), file('app/node_modules/x/index.js'), file('app/src/index.ts')]);
+    if (!read.ok) throw new Error('the folder was not read');
+    expect(read.held.map(({ path }) => path)).toEqual(['app/src/credentials.ts']);
+    expect(named.text).not.toHaveBeenCalled();
+    expect(await read.held[0]?.read()).toBe('// app/src/credentials.ts');
   });
 
   it('says there is no code when the only code file holds a key', async () => {

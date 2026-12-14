@@ -270,6 +270,34 @@ describe('files that were not sent', () => {
   });
 });
 
+describe('a held file that the person ticks', () => {
+  const left = [{ path: 'src/credentials.ts', why: KEY_REASON }, { path: 'README.md', why: 'Not code we read' }];
+
+  it('is sent with the rest in a new scan, and is no longer listed as held', async () => {
+    const sent: string[][] = [];
+    const run = start('nothing-found', (inner) => ({
+      ...inner,
+      startScan: (input) => (sent.push(input.source.kind === 'files' ? input.source.files.map(({ path }) => path) : []), inner.startScan(input)),
+    }));
+    await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: 'one' }] }, left, [{ path: 'src/credentials.ts', read: async () => 'two' }]);
+    expect(run.flow.state.held).toEqual(['src/credentials.ts']);
+    await run.flow.sendAnyway(['src/credentials.ts']);
+    expect(sent).toEqual([['src/index.ts'], ['src/index.ts', 'src/credentials.ts']]);
+    expect(run.flow.state.left).toEqual([{ path: 'README.md', why: 'Not code we read' }]);
+    expect(run.flow.state.held).toEqual([]);
+    expect(run.said.at(-1)).toBe('Nothing in this app stops working. 14 files read, 1 skipped.');
+  });
+
+  it('sends nothing when no file is ticked, or the path was never held', async () => {
+    const sent: unknown[] = [];
+    const run = start('nothing-found', (inner) => ({ ...inner, startScan: (input) => (sent.push(input), inner.startScan(input)) }));
+    await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: 'one' }] }, left, [{ path: 'src/credentials.ts', read: async () => 'two' }]);
+    await run.flow.sendAnyway([]);
+    await run.flow.sendAnyway(['README.md', '.env']);
+    expect(sent).toHaveLength(1);
+  });
+});
+
 describe('starting over', () => {
   it('leaves nothing of the last app on the page when the next one fails to load', async () => {
     const { flow } = await toVerdict('film');
