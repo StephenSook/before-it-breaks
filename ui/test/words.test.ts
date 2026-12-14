@@ -92,6 +92,10 @@ describe('the scan result', () => {
     expect(found(stops, all, '2027-01-30', false)).toBe(line);
   });
 
+  it('gives no date when the calls do not share one', () => {
+    expect(found(12, 14, null, false)).toBe('12 of 14 Jira calls are being retired.');
+  });
+
   it('counts every file: read, skipped, and calls we could not read', () => {
     expect(counted(1, 0, 0)).toBe('1 file read.');
     expect(counted(12, 3, 0)).toBe('12 files read, 3 skipped.');

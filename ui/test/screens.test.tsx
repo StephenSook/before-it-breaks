@@ -162,6 +162,14 @@ describe('the first screen follows the calendar', () => {
   });
 });
 
+  it('puts no single date over calls with different dates, and shows each call its own', async () => {
+    const markup = html(await reach('many-calls', 'find'));
+    expect(markup).toContain('12 of 14 Jira calls are being retired.');
+    expect(markup).toContain('<bdi>30 January 2027</bdi>');
+    expect(markup).toContain('<bdi>1 May 2025</bdi>');
+    expect(html(await reach('two-calls', 'find'))).toContain('2 of 4 Jira calls stop working on 30 January 2027.');
+  });
+
 describe('the look lives in one file', () => {
   const page = readFileSync(join(src, 'page.css'), 'utf8').replace(/\/\*.*?\*\//gs, '');
 

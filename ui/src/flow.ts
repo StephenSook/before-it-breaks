@@ -96,7 +96,9 @@ export function headline(report: ScanReport, entries: Entry[], now: number, gone
     if (held > 0) return notSent(held);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
   }
-  const date = entryOf(entries, first)?.planFor ?? null;
+  // One date in the headline only when every call found shares it. If not, each row shows its own.
+  const dates = new Set(report.calls.map((call) => entryOf(entries, call)?.planFor ?? null));
+  const date = dates.size === 1 ? (entryOf(entries, first)?.planFor ?? null) : null;
   return found(report.calls.length, report.calls.length + report.otherAtlassianCalls, date, gone || hasPassed(date, now));
 }
 

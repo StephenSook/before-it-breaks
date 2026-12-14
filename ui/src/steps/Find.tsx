@@ -115,3 +115,4 @@ export function Find({ state, flow, site }: StepProps) {
     </Screen>
   );
 }
+              <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>
