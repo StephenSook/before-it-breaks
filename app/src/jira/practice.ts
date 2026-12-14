@@ -116,8 +116,9 @@ interface Batch extends Space {
   label: string;
   /** True when the items can be made with nobody on them. */
   bare: boolean;
-  /** The only thing that ever changes in it. After the press that removes, nobody adds anything. */
+  /** After the press that removes, nobody adds anything. */
   closing: boolean;
+  cleanup?: { remaining: Item[]; kept: Left[] };
 }
 
 /** One of the calls that add items. `items` is missing while nobody knows what became of it. */
@@ -584,20 +585,20 @@ async function removeOne(tools: Tools, { id, key }: Item, ours: (fields: Json) =
 
 /** Removes the items of this setup that nobody has changed, and names each one that it leaves. */
 export async function removePractice(tools: Tools, person: Person, { batchId }: { batchId: string }): Promise<Removed> {
+  const endsAt = tools.clock() + STEP_MS;
   const { store } = tools;
   const owner = ownerOf(await store.salt(), person);
   const release = await store.lockBatch(owner, batchId);
   if (!release) return { batchId, removed: 0, left: [], again: true, stop: COUNTING };
   try {
-    return await removeBatch(tools, person, owner, batchId);
+    return await removeBatch(within(tools, endsAt), person, owner, batchId, endsAt);
   } finally {
     await release();
   }
 }
 
-async function removeBatch(tools: Tools, person: Person, owner: string, batchId: string): Promise<Removed> {
+async function removeBatch(tools: Tools, person: Person, owner: string, batchId: string, endsAt: number): Promise<Removed> {
   const { store, clock } = tools;
-  const endsAt = clock() + STEP_MS;
   const batch = await openBatch(tools, owner);
   if (batch?.id !== batchId) return { batchId, removed: 0, left: [], again: false, stop: NOT_THERE };
   // From here on no window adds another item.
@@ -608,31 +609,42 @@ async function removeBatch(tools: Tools, person: Person, owner: string, batchId:
   const lostParts = parts.filter(({ items, lost }) => !items || lost);
   const saved = parts.flatMap(({ items }) => items ?? []);
   const ids = new Set(saved.map(({ id }) => id));
-  const found = await withLabel(tools, batch, endsAt);
-  if (lostParts.length) {
-    const wait = { batchId, removed: 0, left: [], again: true, stop: COUNTING };
-    if (!found) return wait;
-    const visible = new Set([...ids, ...found.map(item => item.id)]);
-    const expected = parts.reduce((sum, part) => sum + titlesOf(part).length, 0);
-    if (visible.size < expected) {
-      const count = await countAll(tools, batch, saved, endsAt);
-      if (!count.agreed || count.seen.walk !== batch.items + visible.size ||
-        lostParts.some(part => !part.items && clock() - part.askedAt < WAIT_MS)) return wait;
-    }
+  // Leave time to remove confirmed ids even if the label search never answers.
+  const searchEnd = Math.min(endsAt, clock() + 3_000);
+  let found: Labelled[] | null;
+  try {
+    found = await withLabel(within(tools, searchEnd), batch, searchEnd);
+  } catch (error) {
+    if (wantsAccess(error)) throw error;
+    found = null;
+  }
+  const expected = parts.reduce((sum, part) => sum + titlesOf(part).length, 0);
+  const visible = new Set([...ids, ...(found ?? []).map(item => item.id)]);
+  const uncertain = lostParts.length > 0 && (!found || visible.size < expected);
+  if (uncertain && !batch.cleanup && lostParts.some(part => clock() - part.askedAt < WAIT_MS)) {
+    return { batchId, removed: 0, left: [], again: true, stop: COUNTING };
   }
   const looked = found === null ? [] : surelyOurs(found, ids, lostParts, person);
   const sure = new Set(looked.map(({ id }) => id));
   const rest = (found ?? []).filter(({ id }) => !ids.has(id) && !sure.has(id));
+  const remaining = batch.cleanup && new Set(batch.cleanup.remaining.map(item => item.id));
   const work = [
     // Jira gave us these ids when it made the items. Nothing else is needed to know that they are ours.
     ...saved.map((item) => ({ item, ours: () => true, counts: true })),
     ...looked.map((item) => ({ item, ours: (fields: Json) => lostParts.some((part) => canBeFrom(part, person, fields)), counts: true })),
     // Copies, and whatever else carries the label. They are only looked at, so that we can name them.
     ...rest.map(({ id, key }) => ({ item: { id, key }, ours: () => false, counts: false })),
-  ];
+  ].filter(({ item }) => !remaining || remaining.has(item.id));
 
   let removed = 0;
-  const left: Left[] = [];
+  const left: Left[] = [...(batch.cleanup?.kept ?? [])];
+  // A previously found item that disappeared from search is no longer safe to delete.
+  for (const item of batch.cleanup?.remaining ?? []) {
+    if (!work.some(row => row.item.id === item.id)) left.push({ ...item, why: NOT_SURE, again: false });
+  }
+  if (uncertain && !batch.cleanup) {
+    left.push({ id: batch.label, key: batch.label, why: 'We could not confirm every item. Search Jira for this label before you start again.', again: false });
+  }
   while (work.length > 0) {
     const some = work.splice(0, AT_ONCE);
     // Each look and delete takes about a second. What does not fit stays for the next press.
@@ -644,16 +656,14 @@ async function removeBatch(tools: Tools, person: Person, owner: string, batchId:
       else if (some[n]?.counts) removed += 1;
     }
   }
-  // Items that nobody wrote down can only be found by the search. Without its answer we can't say that we are done.
-  const keep = new Set(left.filter((one) => one.again).map(({ id }) => id));
-  const again = keep.size > 0;
+  const retry = left.filter(one => one.again).map(({ id, key }) => ({ id, key }));
+  const again = retry.length > 0;
   tools.log({ step: 'practice-remove', removed, left: left.length, again });
   if (!again) await forget(tools, owner, batchId);
   else {
-    for (const part of parts) {
-      const items = [...(part.items ?? []), ...(part === lostParts[0] ? looked : [])].filter(({ id }) => keep.has(id));
-      await store.saveOwn(owner, partName(batchId, part.n), { ...part, ...(part.items || found ? { items, lost: lostParts.includes(part) } : {}) } satisfies Part);
-    }
+    // Keep the original replies intact. A match from search must pass the same checks on every press.
+    const cleanup = { remaining: retry, kept: left.filter(one => !one.again) };
+    await store.saveOwn(owner, BATCH, { ...batch, closing: true, cleanup } satisfies Batch);
   }
   return { batchId, removed, left: left.map(({ key, why }) => ({ key, why })), again };
 }

@@ -79,6 +79,46 @@ describe('the practice items', () => {
     expect((await press()).made).toBeGreaterThan(0);
   });
 
+  it.each([1, -1])('can clean up after a lost reply when the board moves by %i', async change => {
+    const board = { id: 22, name: 'Work', items: 3 };
+    const tools = world({ ...SHOP, boards: [board] });
+    const { ask } = tools;
+    let lose = true;
+    tools.ask = async request => {
+      if (request.method === 'POST' && lose) {
+        lose = false;
+        throw new Error('No answer');
+      }
+      return ask(request);
+    };
+    const press = () => makePractice(tools, ANNA, { projectId: SHOP.id });
+    await expect(press()).rejects.toThrow('No answer');
+    board.items += change;
+    tools.later(WAIT_MS + 1);
+    const confirmed = tools.spaces.made.size;
+    const step = await press();
+    expect(step.stop).toMatch(/remove/i);
+    expect(step.made).toBe(confirmed);
+    const done = await removePractice(tools, ANNA, step);
+    expect(done).toMatchObject({ removed: confirmed, again: false });
+    expect(done.left).toContainEqual({ key: expect.stringMatching(/^before-it-breaks-/), why: expect.stringMatching(/could not confirm/i) });
+    expect(tools.spaces.made.size).toBe(0);
+    expect(last(await setUp(tools))).toMatchObject({ made: 60, ready: true });
+  });
+
+  it('can remove the known parts directly after the search stops answering', async () => {
+    const tools = world();
+    loseReply(tools);
+    await expect(makePractice(tools, ANNA, { projectId: SHOP.id })).rejects.toThrow('dead');
+    const { mine } = await practiceSpaces(tools, ANNA, { mineOnly: true });
+    tools.spaces.before = ({ path }) => path.includes('/search/jql') ? { status: 503, headers: {}, body: '{}' } : undefined;
+    tools.later(WAIT_MS + 1);
+    const done = await removePractice(tools, ANNA, mine!);
+    expect(done).toMatchObject({ removed: 20, again: false, left: [{ key: expect.stringMatching(/^before-it-breaks-/) }] });
+    expect(tools.spaces.made.size).toBe(10);
+    expect((await practiceSpaces(tools, ANNA, { mineOnly: true })).mine).toBeUndefined();
+  });
+
   it('keeps both accepted parts when Jira refuses the first one', async () => {
     const tools = world();
     let once = true;
