@@ -197,7 +197,7 @@ export const PROVE = {
   askTotal: 'How many items are in this backlog?',
   askPlain: 'Do the old code and the new code agree?',
   old: 'App today',
-  swap: 'Only the address changed',
+  swap: 'New address, no repair',
   fixed: 'Repaired',
   approximate: 'approximate',
   noTotal: 'No total',

@@ -83,7 +83,7 @@ describe('the whole journey on the sample app', () => {
     expect(run.said).toEqual([
       '1 of 3 Jira calls stops working on 30 January 2027. 2 files read.',
       'App today: 4,641.',
-      'Only the address changed: no total, 50 rows.',
+      'New address, no repair: no total, 50 rows.',
       'Repaired: 4,641.',
       'Counted one by one: 4,641.',
       'Same answer.',
