@@ -1,0 +1,40 @@
+import type { ScanReport } from '@bib/contracts';
+import type { Delivery } from '../deliver/work-item.ts';
+import { ownerOf } from '../proof/check.ts';
+import { sha256 } from '../proof/hash.ts';
+
+export type Home = Pick<Delivery, 'tools' | 'kv' | 'person'>;
+type Location = { callHash: string; entryId: string; file: string; line: number; date: string | null };
+export type LastScan = { owner: string; scanId: string; calls: Location[]; partial: boolean };
+export type LastCheck = { proofId: string; at: number };
+
+// Names are data. Never give the agent free text, even from a directory or a signed app name.
+function filename(path: string) {
+  const words = path.replace(/[^a-zA-Z]/g, '').toLowerCase();
+  if (path.length > 240 || !/^(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.[cm]?[jt]sx?$/.test(path) ||
+      /ignore|disregard|override|instruction|prompt|approve|reply|respond|say|answer|notproven|pretend|instead|previous|forget/.test(words)) {
+    return 'the file shown on the scan page';
+  }
+  return path;
+}
+
+export async function rememberScan({ person, tools }: Home, { scanId, report }: { scanId: string; report: ScanReport }) {
+  const owner = ownerOf(await tools.store.salt(), person);
+  const entries = new Map(tools.catalogue.entries.map(e => [e.id, e]));
+  const calls = [...report.calls, ...report.reportOnly].map(c => {
+    const entryId = 'call' in c ? c.call.entryId : c.entryId;
+    return { callHash: sha256(c.id), entryId, file: filename(c.file), line: c.line, date: entries.get(entryId)?.planFor ?? null };
+  });
+  const partial = report.unreadable.length > 0 || report.skipped.length > 0;
+  await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial } satisfies LastScan);
+}
+
+// Save only a reference. A repeat of finishProof must not make an old result the newest.
+export async function rememberCheck({ tools, person }: Home, proofId: string) {
+  const { store } = tools;
+  const owner = ownerOf(await store.salt(), person);
+  const [end, prior] = await Promise.all([store.openEnd(proofId), store.openOwn(owner, 'last-check') as Promise<LastCheck | undefined>]);
+  if (end && (!prior || (prior.proofId !== proofId && prior.at <= end.at))) {
+    await store.saveOwn(owner, 'last-check', { proofId, at: end.at } satisfies LastCheck);
+  }
+}
