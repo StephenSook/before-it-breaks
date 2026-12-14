@@ -93,7 +93,19 @@ pub(super) fn rewrite(
         return None;
     }
     let src = &p.file.text;
-    let name = (1..100)
+    // The parser decodes escaped identifiers. Include references too,
+    // so the new top-level function cannot capture a global.
+    let used: std::collections::HashSet<_> = p
+        .sem
+        .nodes()
+        .iter()
+        .filter_map(|node| match node.kind() {
+            AstKind::BindingIdentifier(i) => Some(i.name.as_str()),
+            AstKind::IdentifierReference(i) => Some(i.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    let name = (1..=used.len() + 1)
         .map(|i| {
             if i == 1 {
                 "withOldShape".into()
@@ -101,7 +113,7 @@ pub(super) fn rewrite(
                 format!("withOldShape{i}")
             }
         })
-        .find(|s: &String| !src.contains(s))?;
+        .find(|s: &String| !used.contains(s.as_str()))?;
     let options = call
         .arguments
         .get(1)

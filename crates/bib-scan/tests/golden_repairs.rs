@@ -3,6 +3,25 @@ use bib_scan::{Level, repair, scan};
 use common::{catalogue, fixture};
 
 #[test]
+fn adapter_avoids_existing_names_including_escaped_identifiers() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("X1");
+    let source = files
+        .iter_mut()
+        .find(|f| f.text.contains("requestJira"))
+        .unwrap();
+    source
+        .text
+        .push_str("\nconst withOldShape = 1, withOldSh\\u0061pe2 = 2;\n");
+    let id = &scan(&files, &cat).calls[0].id;
+    let bib_scan::RepairOutcome::Patched(patch) = repair(&files, id, Level::Cheap, &cat) else {
+        panic!("a free name is available")
+    };
+    assert!(patch.diff.contains("function withOldShape3("));
+    assert!(patch.diff.contains("withOldShape3(new URLSearchParams("));
+}
+
+#[test]
 fn explain_workflow_refusal_at_the_call() {
     let cat = catalogue();
     let rows: Vec<serde_json::Value> =
