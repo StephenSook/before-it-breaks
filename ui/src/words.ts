@@ -57,6 +57,13 @@ export const WHY: Record<NotProven, { say: string; next: Next }> = {
 const failedWith = (reads: StepResult[], status: number): StepResult | undefined =>
   reads.find(({ run }) => run.failures.some((failure) => failure.status === status));
 
+/** The old call answered nothing but 404 or 401, the way a call does that is gone, or a board that this person can't open. */
+const oldIsSilent = (reads: StepResult[]): boolean => {
+  const olds = reads.filter(({ run }) => run.which.startsWith('old'));
+  const calls = (run: StepResult['run']) => run.failures.filter(({ role }) => role === 'old-call');
+  return olds.length > 0 && olds.every(({ run }) => run.items === 0 && calls(run).length > 0 && calls(run).every(({ status }) => status === 404 || status === 401));
+};
+
 /**
  * The line for this result. The reason gives the general line. What the reads show can make it exact:
  * a board the person can't open, Jira asking us to slow down, a read that ran out of time or points.
@@ -70,6 +77,12 @@ export function why(reason: NotProven, reads: StepResult[]): { say: string; next
   if (reason !== 'read-missing' && reason !== 'read-failed') return line;
   const cut = reads.find(({ run }) => run.state === 'cut')?.run.cutWhy;
   if (failedWith(reads, 429) || cut === 'rate') return { say: 'Jira asked us to slow down. Wait a minute.', next: 'again' };
+  if (oldIsSilent(reads)) {
+    // Only items from the new call show that this person can open the board. Then it is the old call that is silent.
+    const news = reads.filter(({ run }) => run.which === 'new' || run.which === 'new2');
+    if (news.some(({ run }) => run.state === 'ok' && run.failures.length === 0 && run.items > 0)) return { say: 'This old call no longer answers.', next: 'change' };
+    if (news.some(({ run }) => run.failures.some(({ role, status }) => role === 'new-call' && status === 404))) return { say: "You can't open this board.", next: 'again' };
+  }
   if (failedWith(reads, 403)) return { say: "You can't open this board.", next: 'again' };
   if (cut === 'time') return { say: 'Jira took too long to answer.', next: 'again' };
   if (cut === 'points') return { say: 'This check would use too many Jira points.', next: 'practice' };

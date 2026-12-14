@@ -51,20 +51,26 @@ it('shows "Allow access" to a person who has never allowed the app, and goes on 
 });
 
 it.each([
-  ['forbidden', "You can't open this board."],
-  ['rate-limited', 'Jira asked us to slow down. Wait a minute.'],
-  ['gone', 'Atlassian has switched this call off here.'],
-] as const)('%s in the middle has its own line on the page', async (mode, line) => {
+  [403, '/rest/agile/1.0/board/1/', /^You can't open this board\.$/],
+  [429, '/rest/agile/1.0/board/1/', /^Jira asked us to slow down\. Wait a minute\.$/],
+  [410, '/rest/agile/1.0/board/1/', /^This site answered 410 at \d\d:\d\d UTC\. Atlassian has switched this call off here\.$/],
+  [404, '/rest/agile/1.0/board/1/', /^This old call no longer answers\.$/],
+  [401, '/rest/agile/1.0/board/1/', /^This old call no longer answers\.$/],
+  // The new call says the same, so it is the board and not the call.
+  [404, '/1.0/board/1/', /^You can't open this board\.$/],
+  [500, '/rest/agile/1.0/board/1/', /^A read failed, so there is nothing to compare\.$/],
+] as const)('%i from %s has its own line on the page, and the backend says no more than that', async (status, place, line) => {
   const { tools, flow } = open();
   await flow.scan({ kind: 'sample' });
   await flow.toPick();
-  tools.jira.before = ({ path }) => {
-    if (!path.startsWith('/rest/agile/1.0/board/1/backlog')) return undefined;
-    const status = { forbidden: 403, 'rate-limited': 429, gone: 410 }[mode];
-    return { status, headers: {}, body: '{}' };
-  };
+  tools.jira.before = ({ path }) => (path.includes(place) ? { status, headers: {}, body: '{}' } : undefined);
   await flow.prove();
   const proof = flow.state.proof!;
   expect(proof.verdict?.result).toBe('NOT PROVEN');
-  expect(why(proof.verdict!.reason as Parameters<typeof why>[0], readsOf(proof)).say).toContain(line);
+  const { say } = why(proof.verdict!.reason as Parameters<typeof why>[0], readsOf(proof));
+  expect(say).toMatch(line);
+  // Both sides work it out by themselves, and they must never say different things about the call.
+  const claim = /switched this call off here|no longer answers/;
+  expect(claim.exec(proof.verdict!.say)?.[0]).toBe(claim.exec(say)?.[0]);
+  expect(flow.state.gone).toBe(status === 410);
 });
