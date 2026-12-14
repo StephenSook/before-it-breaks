@@ -88,7 +88,7 @@ const calls = {
   listSpaces: pageCall(listSpaces), pendingWork: pageCall(pendingWork), reviewWork: pageCall(reviewWork),
   proposeWork: pageCall(proposeWork), approveWork: pageCall(approveWork), rejectWork: pageCall(rejectWork),
   openWork: pageCall(openWork), checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
-} satisfies Partial<{ [K in keyof PageCalls]: (request: Request<Parameters<PageCalls[K]>[0]>) => ReturnType<PageCalls[K]> }>;
+} satisfies { [K in Exclude<keyof PageCalls, keyof Calls> | 'startScan']: (request: Request<Parameters<PageCalls[K]>[0]>) => ReturnType<PageCalls[K]> };
 const deliver = makeResolver(calls);
 
 // Check the remaining page calls before forwarding them to their own handlers.
@@ -97,7 +97,7 @@ const fields = {
   startProof: ['scanId', 'callId', 'args', 'level', 'app', 'scope', 'play410'], runStep: ['proofId', 'which'],
   walkStep: ['proofId'], finishProof: ['proofId'], makePractice: ['projectId', 'batchId'], removePractice: ['batchId'],
   practiceSpaces: ['projectId', 'mineOnly'],
-} satisfies Record<Exclude<keyof PageCalls | keyof Calls, keyof typeof calls>, string[]>;
+} satisfies Record<Exclude<keyof Calls, keyof typeof calls>, string[]>;
 
 export const page: typeof other = async (...args) => {
   const { functionKey, payload } = args[0].call;
