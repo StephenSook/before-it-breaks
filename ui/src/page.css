@@ -13,7 +13,7 @@ body {
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
-  container-type: inline-size;
+  container-type: size;
   container-name: page;
   background: var(--page);
   color: var(--ink);
@@ -161,7 +161,7 @@ pre {
   font-size: var(--size-label);
 }
 
-/* The action row stays in sight at every frame size, also when the answer is long. */
+/* Keep the action in sight, unless a zoomed frame barely holds the buttons themselves. */
 .acts {
   position: sticky;
   z-index: var(--depth-control);
@@ -173,6 +173,12 @@ pre {
   gap: var(--space-3);
   padding: var(--space-4) 0 var(--space-5);
   background: var(--page);
+}
+
+@container page (max-height: 20rem) {
+  .acts {
+    position: static;
+  }
 }
 
 /* On the first screen the quiet second way sits below the action, so the action does not stick. */
