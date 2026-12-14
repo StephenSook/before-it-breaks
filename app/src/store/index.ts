@@ -8,7 +8,7 @@ import type { Counting } from '../proof/walk.ts';
 import { book, settle, start, type Booking, type Full } from './hour.ts';
 import type { Kv } from './kv.ts';
 import { hasPaths, withoutPaths } from './hide.ts';
-import { drop, put, putNew, putSqueezed, squeeze, take } from './pack.ts';
+import { drop, lock, put, putNew, putSqueezed, squeeze, take } from './pack.ts';
 
 // Everything we keep, and for how long. A scan and a proof open only for the person who made them. For anybody else the
 // answer is the same as for something that was never there.
@@ -281,6 +281,8 @@ export function makeStore(kv: Kv, now: () => number) {
       const costs = await Promise.all(Array.from({ length: MOST_SHOWS }, (_, n) => take(kv, keys.show(id, n + 1), now())));
       return costs.reduce<number>((sum, points) => sum + ((points as number | undefined) ?? 0), 0);
     },
+
+    lockBatch: (owner: string, id: string) => lock(kv, `practice:${owner}:${id}`, { now: now(), ttlMs: STEP_LIFE_MS }),
 
     async saveCounting(id: string, counting: Counting): Promise<void> {
       await put(kv, keys.counting(id), counting, keep(ANSWER_MS));

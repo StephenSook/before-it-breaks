@@ -119,6 +119,7 @@ const partName = (id: string, n: number): string => `practice-${id}-part-${n}`;
 const REFUSED = [400, 401, 403, 404, 413, 429];
 
 const NOT_THERE = 'We could not find these practice items. They may be gone already, or somebody else made them.';
+const COUNTING = 'Jira is still counting. Try again in a minute.';
 const BUSY = 'Jira is busy. Try again in a minute.';
 
 const inside = (value: unknown): Json => (typeof value === 'object' && value !== null ? (value as Json) : {});
@@ -240,12 +241,17 @@ async function withLabel(tools: Tools, { projectId, label }: Batch, endsAt: numb
   const found: Labelled[] = [];
   for (let token = '', pages = 0; pages < 5; pages++) {
     const { status, body } = await ask(tools, 'GET', `${path}${token === '' ? '' : `&nextPageToken=${encodeURIComponent(token)}`}`, endsAt);
-    if (status !== 200) return null;
-    for (const row of rowsIn(body.issues)) for (const item of itemsIn([row])) found.push({ ...item, fields: inside(row.fields) });
+    if (status !== 200 || !Array.isArray(body.issues)) return null;
+    for (const row of rowsIn(body.issues)) {
+      const item = itemsIn([row])[0];
+      if (!item) return null;
+      found.push({ ...item, fields: inside(row.fields) });
+    }
+    if (body.isLast === true) return found;
     token = typeof body.nextPageToken === 'string' ? body.nextPageToken : '';
-    if (body.isLast === true || token === '') break;
+    if (!token) return null;
   }
-  return found;
+  return null;
 }
 
 /**
@@ -277,31 +283,48 @@ async function addPart(tools: Tools, person: Person, owner: string, batch: Batch
   const { store, clock } = tools;
   const name = partName(batch.id, n);
   const there = await openPart(tools, owner, batch.id, n);
-  if (there) {
-    // Somebody asked and never wrote the answer down: another window that is still at it, or one that died.
-    if (clock() - there.askedAt < DIED_MS) return 'busy';
-    const found = await withLabel(tools, batch, endsAt);
-    if (found === null) return 'busy';
-    const saved = new Set((await itemsOf(tools, owner, batch.id)).map(({ id }) => id));
-    if (!found.some(({ id, fields }) => !saved.has(id) && titlesOf(n).includes(String(fields.summary)))) {
-      // Nothing arrived. The claim is opened again, and the next step makes this part.
-      await store.dropOwn(owner, name);
+  if (there?.items) return there.items;
+  if (there && clock() - there.askedAt < DIED_MS) return 'busy';
+  const askedAt = clock();
+  if (!there && !(await store.saveOwn(owner, name, { n, askedAt } satisfies Part, true))) return 'busy';
+
+  const release = await store.lockBatch(owner, batch.id);
+  if (!release) return 'busy';
+  try {
+    const still = await openBatch(tools, owner);
+    if (still?.id !== batch.id || still.closing) {
+      if (!there) await store.dropOwn(owner, name);
       return 'busy';
     }
-    // Something did arrive, so this part is never made a second time, also when we are not sure of every item.
-    const items = surelyOurs(found, saved, [there], person);
-    await store.saveOwn(owner, name, { n, askedAt: there.askedAt, items, lost: true } satisfies Part);
-    return items;
+    if (there) {
+      // The first look may predate a different window's recovery. Never drop or replace that window's claim.
+      const current = await openPart(tools, owner, batch.id, n);
+      if (!current || current.askedAt !== there.askedAt) return 'busy';
+      if (current.items) return current.items;
+      const found = await withLabel(tools, batch, endsAt);
+      if (!found) return { no: COUNTING };
+      const saved = await itemsOf(tools, owner, batch.id);
+      const ids = new Set(saved.map(item => item.id));
+      if (found.some(item => !ids.has(item.id))) {
+        const items = surelyOurs(found, ids, [there], person);
+        await store.saveOwn(owner, name, { ...there, items, lost: true } satisfies Part);
+        return items;
+      }
+      // Search can trail the board. A retry needs both the complete label search and the unchanged board.
+      const count = await countAll(tools, batch, saved, endsAt);
+      if (!count.agreed || count.seen.walk !== batch.items + saved.length) return { no: COUNTING };
+      if (clock() - there.askedAt < WAIT_MS) return 'busy';
+      await store.saveOwn(owner, name, { n, askedAt } satisfies Part);
+    }
+    return await sendPart(tools, owner, batch, n, askedAt, endsAt);
+  } finally {
+    await release();
   }
+}
 
-  const askedAt = clock();
-  if (!(await store.saveOwn(owner, name, { n, askedAt } satisfies Part, true))) return 'busy';
-  // The claim is there now, so a press on remove waits for it. One that came just before has closed the setup already.
-  const still = await openBatch(tools, owner);
-  if (still?.id !== batch.id || still.closing) {
-    await store.dropOwn(owner, name);
-    return 'busy';
-  }
+async function sendPart(tools: Tools, owner: string, batch: Batch, n: number, askedAt: number, endsAt: number) {
+  const { store } = tools;
+  const name = partName(batch.id, n);
   const issueUpdates = titlesOf(n).map((summary) => ({
     fields: { project: { id: batch.projectId }, issuetype: { id: batch.typeId }, summary, labels: [LABEL, batch.label], ...(batch.bare ? { assignee: null } : {}) },
   }));
@@ -316,8 +339,10 @@ async function addPart(tools: Tools, person: Person, owner: string, batch: Batch
   const items = itemsIn(given.body.issues);
   if (items.length === 0 && !REFUSED.includes(given.status)) return { no: 'Jira gave no clear answer while it made the practice items. Wait half a minute, then go on or remove them.' };
   if (items.length === 0) {
+    // Keep the first claim until its batch is gone. A competing press cannot inherit a half-forgotten batch.
+    if (n === 0 && given.status !== 429) await store.dropOwn(owner, BATCH);
     await store.dropOwn(owner, name);
-    return given.status === 429 ? { no: BUSY } : { no: 'Jira did not take these practice items.', refused: true };
+    return given.status === 429 ? { no: BUSY } : { no: 'Jira did not take these practice items.', refused: true as const };
   }
   // Jira names each item that it made and each one that it refused. If some are in neither list, they may be there.
   const lost = items.length + rowsIn(given.body.errors).length < issueUpdates.length;
@@ -408,10 +433,7 @@ export async function makePractice(tools: Tools, person: Person, input: { projec
     if (added === 'busy') await tools.wait(PAUSE_MS);
     else if ('no' in added) {
       // Nothing is in this space, so nothing holds the person here.
-      if (added.refused && items.length === 0) {
-        await forget(tools, owner, batchId);
-        batch = undefined;
-      }
+      if (added.refused && n === 0) batch = undefined;
       return stopAt(added.refused ? `${added.no} ${batch ? 'Remove the ones that are there' : 'Pick another space'}.` : added.no);
     }
     else items.push(...added);
@@ -468,8 +490,19 @@ async function removeOne(tools: Tools, { id, key }: Item, ours: (fields: Json) =
 
 /** Removes the items of this setup that nobody has changed, and names each one that it leaves. */
 export async function removePractice(tools: Tools, person: Person, { batchId }: { batchId: string }): Promise<Removed> {
-  const { store, clock } = tools;
+  const { store } = tools;
   const owner = ownerOf(await store.salt(), person);
+  const release = await store.lockBatch(owner, batchId);
+  if (!release) return { batchId, removed: 0, left: [], again: true, stop: COUNTING };
+  try {
+    return await removeBatch(tools, person, owner, batchId);
+  } finally {
+    await release();
+  }
+}
+
+async function removeBatch(tools: Tools, person: Person, owner: string, batchId: string): Promise<Removed> {
+  const { store, clock } = tools;
   const endsAt = clock() + STEP_MS;
   const batch = await openBatch(tools, owner);
   if (batch?.id !== batchId) return { batchId, removed: 0, left: [], again: false, stop: NOT_THERE };
@@ -482,6 +515,17 @@ export async function removePractice(tools: Tools, person: Person, { batchId }: 
   const saved = parts.flatMap(({ items }) => items ?? []);
   const ids = new Set(saved.map(({ id }) => id));
   const found = await withLabel(tools, batch, endsAt);
+  if (lostParts.length) {
+    const wait = { batchId, removed: 0, left: [], again: true, stop: COUNTING };
+    if (!found) return wait;
+    const visible = new Set([...ids, ...found.map(item => item.id)]);
+    const expected = parts.reduce((sum, part) => sum + (SIZES[part.n] ?? 0), 0);
+    if (visible.size < expected) {
+      const count = await countAll(tools, batch, saved, endsAt);
+      if (!count.agreed || count.seen.walk !== batch.items + visible.size ||
+        lostParts.some(part => !part.items && clock() - part.askedAt < WAIT_MS)) return wait;
+    }
+  }
   const looked = found === null ? [] : surelyOurs(found, ids, lostParts, person);
   const sure = new Set(looked.map(({ id }) => id));
   const rest = (found ?? []).filter(({ id }) => !ids.has(id) && !sure.has(id));
@@ -507,9 +551,8 @@ export async function removePractice(tools: Tools, person: Person, { batchId }: 
     }
   }
   // Items that nobody wrote down can only be found by the search. Without its answer we can't say that we are done.
-  const unseen = found === null && lostParts.length > 0;
   const keep = new Set(left.filter((one) => one.again).map(({ id }) => id));
-  const again = keep.size > 0 || unseen;
+  const again = keep.size > 0;
   tools.log({ step: 'practice-remove', removed, left: left.length, again });
   if (!again) await forget(tools, owner, batchId);
   else {
