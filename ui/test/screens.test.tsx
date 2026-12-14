@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
+import { faultsOf } from '../src/flow.ts';
 import { Act, Screen } from '../src/parts.tsx';
 import { loadSquare } from '../src/square.ts';
 import { FIND, NEVER, TEST, WHY, countWords, number } from '../src/words.ts';
@@ -22,6 +23,98 @@ function ourText(markup: string): string {
     .replace(/&#x27;/g, "'")
     .replace(/&amp;/g, '&');
 }
+
+it('shows the refusal beside the only repair', async () => {
+  const { flow, site } = await reach('film', 'pick');
+  const state = flow.state;
+  const repair = state.repair;
+  if (repair?.kind !== 'patched') throw new Error('Missing repair');
+  const fallback = { ...repair, level: 'fallback' as const };
+  const cheap = { kind: 'refused' as const, code: 'X5' as const, message: 'Count each page instead.' };
+  const pick = renderToStaticMarkup(<View state={{ ...state, repair: fallback, options: { cheap, fallback }, level: 'fallback' }} flow={flow} site={site} />);
+  expect(pick).toContain(cheap.message);
+  expect(pick).not.toContain('name="level"');
+});
+
+it('offers the matching fault for each question', async () => {
+  const run = await reach('film', 'verdict', { sample: true });
+  const scan = run.flow.state.scan!;
+  const first = scan.report.calls[0]!;
+  const extra = { ...first, id: 'second', file: 'src/no-epic.js', call: { ...first.call, which: '4' as const } };
+  const both = { ...scan, report: { ...scan.report, calls: [first, extra] } };
+  const selected = { ...run.flow.state, scan: both, callId: extra.id };
+  const found = renderToStaticMarkup(<View state={{ ...selected, stage: 'find' }} flow={run.flow} site={run.site} />);
+  expect(found).toContain('How much work has no epic?');
+  const proof = renderToStaticMarkup(<View state={selected} flow={run.flow} site={run.site} />);
+  expect(proof).toContain('How much work has no epic?');
+  expect(proof).toContain('Break the repair');
+  expect(proof).not.toContain('The short way counts');
+  expect(faultsOf(selected)).toEqual(['parent-null']);
+  expect(faultsOf(run.flow.state)).toEqual(['lost-row', 'page-length', 'other-board']);
+});
+
+it('shows the scan headline on the way to the first answer without asking for a choice', async () => {
+  const { flow, site } = await reach('two-calls', 'pick');
+  const getting = renderToStaticMarkup(<View state={{ ...flow.state, auto: true }} flow={flow} site={site} />);
+  expect(getting).toMatch(/<h1[^>]*>2 of 4 Jira calls/);
+  expect(getting).not.toContain('Choose the repair');
+});
+
+it('keeps thirteen verdicts beside the right files in a personal app', async () => {
+  const { flow, site } = await reach('many-calls', 'find');
+  const scan = flow.state.scan!;
+  const first = scan.report.calls[0]!;
+  const calls = [...scan.report.calls, { ...first, id: 'last', file: 'src/last.ts' }];
+  expect(calls).toHaveLength(13);
+  const results = new Map(calls.map(({ id }, i) => [id, i === 0 ? 'DIFFERENT' : i === 12 ? 'NOT PROVEN' : 'SAME'] as const));
+  const state = { ...flow.state, sample: false, results, scan: { ...scan, report: { ...scan.report, calls } } };
+  const page = renderToStaticMarkup(<View state={state} flow={flow} site={site} />);
+  const rows = page.match(/<label class="call">.*?<\/label>/gs)!;
+  expect(rows).toHaveLength(13);
+  expect(rows[0]).toContain('Different answer');
+  expect(rows.slice(1, 12).every((row) => row.includes('Same answer'))).toBe(true);
+  expect(rows[12]).toContain('src/last.ts');
+  expect(rows[12]).toContain('Not proven');
+  expect(countWords(ourText(page))).toBeLessThanOrEqual(40);
+});
+
+it('offers the next check on the verdict, handover and made screens, until both calls have a result', async () => {
+  const run = await reach('two-calls', 'verdict');
+  const { flow } = run;
+  const check = () => {
+    const page = html(run);
+    expect(page.match(/>Check the next call</g)).toHaveLength(1);
+    expect(countWords(ourText(page))).toBeLessThanOrEqual(40);
+  };
+  check();
+  flow.go('hand');
+  check();
+  await flow.proposeWork();
+  expect(html(run)).not.toContain('Check the next call');
+  await flow.approveWork();
+  expect(html(run)).toContain('Made');
+  check();
+  await flow.nextCall();
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  expect(html(run)).not.toContain('Check the next call');
+  flow.go('hand');
+  expect(html(run)).not.toContain('Check the next call');
+  flow.go('find');
+  expect(html(run).match(/>Same answer</g)).toHaveLength(2);
+});
+
+it.each([24, 31, 0])('says what the short filter counted in this run (%i)', async (shown) => {
+  const { flow, site } = await reach('film', 'verdict', { sample: true });
+  await flow.plant('page-length');
+  const proof = flow.state.proof!;
+  expect(proof.verdict?.result).toBe('DIFFERENT');
+  const reads = { ...proof.reads, new: { ...proof.reads.new!, shown } };
+  const state = { ...flow.state, proof: { ...proof, planted: 'parent-null' as const, reads } };
+  const page = renderToStaticMarkup(<View state={state} flow={flow} site={site} />);
+  expect(page).toContain(`The short way counts ${shown}.`);
+  expect(page).toContain('Different answer');
+  expect(countWords(ourText(page))).toBeLessThanOrEqual(40);
+});
 
 let states: Reached[] = [];
 beforeAll(async () => {

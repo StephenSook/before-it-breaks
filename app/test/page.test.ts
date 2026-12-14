@@ -5,7 +5,7 @@ import { Flow, labelsOf, offersCalls, readsOf, typedInputs } from '../../ui/src/
 import { PLAY, why } from '../../ui/src/words.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, rust, sample } from './help/app.ts';
-import { authenticationError } from './help/jira.ts';
+import { authenticationError, pretendJira } from './help/jira.ts';
 import { pretendSpaces, type PretendSpace } from './help/spaces.ts';
 
 // The real page's own journey, without a browser, on our real page calls. Only Jira and storage are pretend.
@@ -22,10 +22,75 @@ function open({ files = sample, spaces }: { files?: typeof sample; spaces?: Pret
   return { tools, shops, flow: new Flow(bridgeCalls(invoke), { project: null, entries: catalogue.entries }) };
 }
 
+function twoQuestions() {
+  const { tools, flow } = open();
+  const noEpic = pretendJira({ items: 1086 });
+  tools.ask = async (request) => {
+    const url = new URL(request.path, 'https://example.invalid');
+    if (url.pathname.endsWith('/issue/approximate-count') && url.searchParams.get('jql') === 'parent = null') return { status: 200, headers: {}, body: '{"count":24}' };
+    if (url.pathname.includes('/board/1/epic/none/')) return noEpic.ask(request);
+    return tools.jira.ask(request);
+  };
+  return { tools, flow, noEpic };
+}
+
+it('checks the backlog in one press, then checks work without an epic on the same board', async () => {
+  const { flow, noEpic } = twoQuestions();
+  const heard = new Set<string>();
+  flow.subscribe(() => heard.add(flow.state.said.text));
+  await flow.sample();
+  expect(heard).toContain('2 of 4 Jira calls stop working on 30 January 2027. 6 files read.');
+  expect(flow.state.stage).toBe('prove');
+  const first = flow.state.proof!;
+  expect([first.reads.old?.shown, first.reads.swap?.shown, first.reads.new?.shown, first.counted]).toEqual([4641, null, 4641, 4641]);
+  expect(first.verdict?.result).toBe('SAME');
+  expect(noEpic.log).toHaveLength(0);
+
+  await flow.nextCall();
+  expect(flow.state).toMatchObject({ stage: 'prove', level: 'fallback', input: { items: 1086 } });
+  const second = flow.state.proof!;
+  expect(second.proofId).not.toBe(first.proofId);
+  expect([second.reads.old?.shown, second.reads.swap?.shown, second.reads.new?.shown, second.counted]).toEqual([1086, null, 1086, 1086]);
+  expect(second.verdict?.result).toBe('SAME');
+  expect(second.swap?.result).toBe('DIFFERENT');
+  await flow.plant('parent-null');
+  expect(heard).toContain('parent = null: 24.');
+  expect(flow.state.proof).toMatchObject({ planted: 'parent-null', verdict: { result: 'DIFFERENT' }, reads: { new: { shown: 24 }, new2: { shown: 24 } }, counted: 1086 });
+});
+
+it('offers just the working repair for each sample question in the finder', async () => {
+  const { flow, tools, noEpic } = twoQuestions();
+  await flow.scan({ kind: 'sample' });
+  expect(flow.state.stage).toBe('find');
+  expect(tools.jira.log).toHaveLength(0);
+  expect(noEpic.log).toHaveLength(0);
+  const calls = flow.state.scan!.report.calls;
+  flow.choose(calls.find(({ call }) => call.which === '4')!.id);
+  await flow.toPick();
+  expect(flow.state.level).toBe('fallback');
+  expect(flow.state.input?.items).toBe(1086);
+  expect(flow.state.options?.cheap).toMatchObject({ kind: 'refused', message: expect.stringContaining('parent = null') });
+  flow.setLevel('cheap');
+  expect(flow.state.level).toBe('fallback');
+  await flow.prove();
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  await flow.hideOne();
+  expect(flow.state.proof?.hidden).toMatchObject({ tests: [{ what: 'item', shown: 1085, caught: true }] });
+  await flow.plant('parent-null');
+  expect(flow.state.proof?.verdict?.result).toBe('DIFFERENT');
+  expect(flow.state.proof?.reads.new?.shown).toBe(24);
+  flow.choose(calls[0]!.id);
+  await flow.toPick();
+  expect(flow.state.level).toBe('cheap');
+  expect(flow.state.options?.fallback.kind).toBe('refused');
+  flow.setLevel('fallback');
+  expect(flow.state.level).toBe('cheap');
+});
+
 it('finds, picks the board, proves, and hides one item again', async () => {
   const { tools, flow } = open();
   await flow.scan({ kind: 'sample' });
-  expect(flow.state.said.text).toBe('1 of 3 Jira calls stops working on 30 January 2027. 5 files read.');
+  expect(flow.state.said.text).toBe('2 of 4 Jira calls stop working on 30 January 2027. 6 files read.');
   await flow.toPick();
   expect(flow.state.input).toMatchObject({ items: 4641, label: 'Board one' });
   await flow.prove();

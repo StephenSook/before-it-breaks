@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
-import type { Plant } from '../calls.ts';
 import { DotField } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
-import { callOf, countsTotal, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
+import { callOf, countsTotal, faultsOf, headline, nextCallOf, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
@@ -189,12 +188,13 @@ export function Prove({ state, flow, site }: StepProps) {
   const wantsTotal = countsTotal(call);
   const previous = proof.reads.old;
   const baseline = previous?.run.state === 'ok' ? previous.shown : null;
+  const short = proof.planted === 'parent-null';
   const total = wantsTotal && baseline !== null && Number.isSafeInteger(baseline) ? Math.max(0, baseline) : 0;
 
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
     { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
     { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
-    { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost) },
+    { name: 'new', label: short ? PLANT.filter : PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
     // calls are compared, because our own function then gives the total back.
     ...((getting && !repair ? !call || wantsTotal : proof.scope === 'call' || repair?.holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
@@ -274,7 +274,11 @@ export function Prove({ state, flow, site }: StepProps) {
         <Mark kind="hollow">{VERDICT.DIFFERENT}</Mark>
         {/* The advice is for a person's own change. A repair that we broke ourselves has its label above. */}
         {proof.planted === null ? <p className="say">{DIFFERENT}</p> : null}
-        {plain && verdict.firstDifference ? (
+        {short && fresh?.run.state === 'ok' && fresh.shown !== null ? (
+          <div className="frame difference">
+            <p className="where">{PLANT.short(fresh.shown)}</p>
+          </div>
+        ) : plain && verdict.firstDifference ? (
           <div className="frame difference" data-lost={lost !== null}>
             {/* Which item it is, in a person's words. The place as the engine names it is in Details. */}
             <p className="where">
@@ -364,6 +368,11 @@ export function Prove({ state, flow, site }: StepProps) {
     );
   }
   const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
+  const done = (verdict !== null || proof.notFinished) && proof.hidden === null;
+  const noEpic = call?.call.which === '4';
+  const question = noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
+  const report = state.scan?.report;
+  const finding = getting && report && !state.results.size;
 
   return (
     <Screen
@@ -402,18 +411,29 @@ export function Prove({ state, flow, site }: StepProps) {
           ) : null}
         </>
       }
-      ask={getting && !call ? FIND.reading : wantsTotal ? PROVE.askTotal : PROVE.askPlain}
+      ask={finding ? headline(report, site.entries, site.now(), state.gone) : getting && !call ? FIND.reading : question}
       aside={each > 1 ? PROVE.scale(each) : ''}
-      actions={next}
+      actions={
+        <>
+          {next}
+          {done && plants && noEpic && proof.planted === null ? (
+            <Act onPress={() => void flow.plant('parent-null')} disabled={state.busy !== null}>{PLANT.break}</Act>
+          ) : null}
+          {done && nextCallOf(state) ? (
+            <Act onPress={() => void flow.nextCall()} disabled={state.busy !== null}>{FIND.next}</Act>
+          ) : null}
+        </>
+      }
       details={
         <dl>
+          {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}
           {/* Code that our checker can't run: the calls alone can still be compared. Offered here, behind one press. */}
           <CallsOnly state={state} flow={flow} site={site} />
           {plants ? (
             <Fact name={PLANT.ask}>
               <div className="plants">
-                {(Object.keys(PLANT.go) as Plant[]).map((id) => (
-                  <Act key={id} onPress={() => void flow.plant(id)}>
+                {faultsOf(state).map((id) => (
+                  <Act key={id} onPress={() => void flow.plant(id)} disabled={state.busy !== null}>
                     {PLANT.go[id]}
                   </Act>
                 ))}

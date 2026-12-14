@@ -107,7 +107,7 @@ export interface Space {
 
 /** What our backend gives and takes beyond the shared types. It moves there as soon as they can change. */
 /** One wrong repair that a person can put into our own sample, to see whether a live check catches it. */
-export type Plant = 'lost-row' | 'page-length' | 'other-board';
+export type Plant = 'lost-row' | 'page-length' | 'other-board' | 'parent-null';
 
 export interface More {
   startProof: { origin?: Origin };

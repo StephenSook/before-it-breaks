@@ -4,7 +4,7 @@ import { headline, heldBack, stopsOf, type Reported } from '../flow.ts';
 import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { DETAILS, FIND, STOP, clock, counted, day, notSent } from '../words.ts';
+import { DETAILS, FIND, STOP, VERDICT, clock, counted, day, notSent } from '../words.ts';
 
 /** No more lines than this are drawn above the call. A longer file fades out at the top. */
 const LINES_MOST = 48;
@@ -183,18 +183,27 @@ function Found({ state, flow, site }: StepProps) {
       {report.calls.length > 1 ? (
         <fieldset className="frame calls">
           <legend className="sr">{FIND.pick}</legend>
-          {report.calls.map((call) => (
-            <label key={call.id} className="call">
-              <input type="radio" name="call" checked={call.id === state.callId} onChange={() => flow.choose(call.id)} />
-              <Yours>
-                {call.file}:{call.line}
-              </Yours>
-              <code>
-                {call.call.method} {call.call.path}
-              </code>
-              <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>
-            </label>
-          ))}
+          {report.calls.map((call) => {
+            const result = state.results.get(call.id);
+            const sample = state.sample && (call.file === 'src/no-epic.js' || call.file === 'src/backlog.js');
+            return (
+              <label key={call.id} className="call">
+                <input type="radio" name="call" checked={call.id === state.callId} onChange={() => flow.choose(call.id)} />
+                <Yours>
+                  {call.file}:{call.line}
+                </Yours>
+                {sample ? (
+                  <strong>{call.call.which === '4' ? FIND.noEpic : FIND.backlog}</strong>
+                ) : (
+                  <code>
+                    {call.call.method} {call.call.path}
+                  </code>
+                )}
+                <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>
+                {result ? <strong className="call-result">{VERDICT[result]}</strong> : null}
+              </label>
+            );
+          })}
         </fieldset>
       ) : null}
       {grouped.map(([why, calls]) => (
