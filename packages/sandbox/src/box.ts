@@ -43,6 +43,7 @@ export interface BoxInput {
 const STAND_IN_FOR_WRITES: DoorAnswer = { status: 200, headers: { 'content-type': 'application/json' }, body: '{}' };
 /** The engine stops itself at `cpuMs`. Inside one of its own long loops it can't, so we end the thread a little later. */
 const GRACE_MS = 1_000;
+/** Room for a write in every call, and as much again for everything else. */
 const MAX_REFUSALS = 500;
 
 const isText = (value: unknown): value is string => typeof value === 'string';
@@ -98,15 +99,6 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
     resourceLimits: { maxOldGenerationSizeMb: 192, maxYoungGenerationSizeMb: 32, codeRangeSizeMb: 16, stackSizeMb: 8 },
   });
 
-  const refuse = (refusal: Refusal): void => {
-    if (refusals.length >= MAX_REFUSALS) return;
-    const { method, path, reason, detail } = refusal;
-    // Reading the same missing thing in a loop is one line. Every write counts.
-    if (reason !== 'write' && refusals.some((r) => r.reason === reason && r.detail === detail && r.method === method && r.path === path)) return;
-    refusals.push(refusal);
-    log(`REFUSED ${reason}: ${[method, path, detail].filter((part) => part !== '').join(' ')}`);
-  };
-
   const ending = await new Promise<Ending>((resolve, reject) => {
     let over = false;
     let lastSign = performance.now();
@@ -125,6 +117,15 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       reject(error);
     };
     const stop = (stoppedBy: keyof Limits): void => finish({ state: 'stopped', stoppedBy });
+    const refuse = (refusal: Refusal): void => {
+      const { method, path, reason, detail } = refusal;
+      // Reading the same missing thing in a loop is one line. Every write counts.
+      if (reason !== 'write' && refusals.some((r) => r.reason === reason && r.detail === detail && r.method === method && r.path === path)) return;
+      refusals.push(refusal);
+      log(`REFUSED ${reason}: ${[method, path, detail].filter((part) => part !== '').join(' ')}`);
+      // A full list ends the run. To go on and drop the rest would let noise hide a write.
+      if (refusals.length >= MAX_REFUSALS) stop('maxCalls');
+    };
 
     const wall = setTimeout(() => stop('wallMs'), limits.wallMs);
     const watch = setInterval(() => {
