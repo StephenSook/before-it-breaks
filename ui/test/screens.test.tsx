@@ -502,3 +502,40 @@ describe('the board before it is asked', () => {
     expect(none).not.toContain('plot-ahead');
   });
 });
+
+describe('comparing the calls only', () => {
+  it('is the one way on where we refused to change the code and the calls can be compared', async () => {
+    const markup = html(await reach('refused-X4', 'pick'));
+    expect(markup).toContain('<button type="button" class="act act-main">Compare the calls only</button>');
+    expect(markup).not.toContain('Make a work item');
+    // A refusal that rules the comparison out keeps its own way on.
+    expect(html(await reach('refused-X11', 'pick'))).toContain('<button type="button" class="act act-main">Make a work item</button>');
+    for (const play of ['refused-X11', 'refused-X12'] as const) expect(html(await reach(play, 'pick')), play).not.toContain('Compare the calls only');
+  });
+
+  it('asks for the query first when only the maker of the code knows it', async () => {
+    const markup = html(await reach('refused-typed', 'pick'));
+    expect(markup).toMatch(/<form class="typed"><label><span>Type the query that your code sends\.<\/span><input type="text" required=""[^>]*\/><\/label><button type="submit" class="act act-main">Compare the calls only<\/button><\/form>/);
+    expect(markup.match(/act act-main/g)).toHaveLength(1);
+  });
+
+  it('runs a check that says on every screen that the code was not run', async () => {
+    const run = await reach('refused-X4', 'pick');
+    await run.flow.callsOnly();
+    expect(run.flow.state.proof).toMatchObject({ scope: 'call' });
+    expect(html(run)).toContain('<p class="label" role="note">Your code was not run.</p>');
+  });
+
+  it('is offered on a stop only when the facts of the call allow it', async () => {
+    // Our checker can pick this board itself, so the code can be run and nothing else is offered.
+    const run = await reach('empty-site', 'pick');
+    expect(html(run)).not.toContain('Compare the calls only');
+    // A function with an input that only its maker knows can't be run by us. Its calls can still be compared.
+    const scan = run.flow.state.scan!;
+    const call = scan.report.calls[0]!;
+    const entries = { ...scan.report.entries, [call.id]: { ...scan.report.entries[call.id]!, params: [{ name: 'view', kind: 'text' as const }] } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, scan: { ...scan, report: { ...scan.report, entries } } }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('This Jira has no backlog with work in it.');
+    expect(markup).toContain('>Compare the calls only</button>');
+  });
+});

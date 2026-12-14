@@ -88,6 +88,7 @@ export const CASES = {
   'many-calls': { shows: 'Twelve calls stop', row: film, shapes: ['S02', 'S01', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'S12'] },
   'other-uses': { shows: 'Code that also saves settings and writes', row: film, scan: { uses: ['storage', 'writes'] } },
   'odd-names': { shows: "A file name that looks like page code, and other people's letters", row: film, scan: { rename: 'src/<img src=x onerror=alert(1)>/Zazółć гесла バックログ 📦.ts' } },
+  'refused-typed': { shows: 'A repair we refuse, for a call whose query only its maker knows', row: film, refuse: 'X4', shapes: ['S08'] },
   'work-refused': { shows: 'The work item is refused', row: film, workRefused: true },
   ...(Object.fromEntries(REFUSALS.map((code) => [`refused-${code}`, { shows: `A repair we refuse, ${code}`, row: film, refuse: code }])) as Record<`refused-${(typeof REFUSALS)[number]}`, Case>),
 } satisfies Record<string, Case>;

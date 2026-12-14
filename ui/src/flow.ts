@@ -196,7 +196,7 @@ export const callOf = (state: State): CallFacts | undefined => state.scan?.repor
 export function labelsOf({ proof, stage }: Pick<State, 'proof' | 'stage'>): string[] {
   if (proof === null) return [];
   // The verdict of such a check ends with the same words, so they are not said twice on that one screen.
-  const told = stage === 'prove' && proof.verdict !== null && (proof.hidden === null || proof.hidden === 'asking');
+  const told = stage === 'prove' && proof.verdict?.scope === 'call' && (proof.hidden === null || proof.hidden === 'asking');
   return [...(proof.planted === null ? [] : [PLANT.label]), ...(proof.origin === 'live' ? [] : [ORIGIN[proof.origin]]), ...(proof.scope === 'call' && !told ? [NOT_RUN] : [])];
 }
 

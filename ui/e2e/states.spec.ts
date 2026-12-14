@@ -136,6 +136,18 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('h1')).toContainText('The limit is 10,000.');
   },
   ...Object.fromEntries(REFUSALS.map((code): [string, Reach] => [`refused-${code}`, (page) => toPick(page, `refused-${code}`)])),
+  'refused-typed': async (page) => {
+    await toPick(page, 'refused-typed');
+    await page.getByLabel('Type the query that your code sends.').fill('project = DEMO ORDER BY created');
+    await expect(page.getByRole('button', { name: 'Compare the calls only' })).toBeVisible();
+  },
+  'calls-only-after-a-refusal': async (page) => {
+    await toPick(page, 'refused-X4');
+    await press(page, 'Compare the calls only');
+    await expect(page.locator('.verdict .mark').first()).toBeVisible();
+    // The label stands above the board, because the code itself was not run.
+    await expect(page.locator('main')).toHaveAttribute('data-place', 'prove');
+  },
   'prove-asking': withClock(async (page) => {
     await toPick(page, 'slow');
     await press(page, 'Ask my Jira');
@@ -276,7 +288,7 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('.answer')).toContainText('already approved');
   },
   'hand-refused-repair': async (page) => {
-    await toPick(page, 'refused-X4');
+    await toPick(page, 'refused-X11');
     await press(page, 'Make a work item');
     await expect(page.locator('main[data-place^="hand"]')).toBeVisible();
   },

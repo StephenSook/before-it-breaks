@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { DotField } from '../DotField.tsx';
-import { callOf, countsTotal } from '../flow.ts';
+import { callOf, countsTotal, offersCalls } from '../flow.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
+import { CallsOnly, callsNeed } from './CallsOnly.tsx';
 import { DETAILS, NEXT, PICK, PRACTICE, PROVE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
 
 /** Before anything is asked: which repair, which board, and what it will cost. Or why we did not change the call. */
@@ -22,18 +23,27 @@ export function Pick({ state, flow, site }: StepProps) {
 
   if (state.repair?.kind === 'refused') {
     const next = REFUSED_NEXT[state.repair.code];
+    // We did not change the code, and the two calls can still be compared without it. Where that can be done it is
+    // the one way on: its result goes to a work item as well, with the comparison in it.
+    const compare = offersCalls(state);
+    const typing = callsNeed(state, site).length > 0;
     return (
       <Screen
         place={`pick:refused:${state.repair.code}`}
         status={where}
         ask={PICK.refused}
         actions={
-          <Act main onPress={() => void flow.next(next)}>
-            {NEXT[next]}
-          </Act>
+          !compare ? (
+            <Act main onPress={() => void flow.next(next)}>
+              {NEXT[next]}
+            </Act>
+          ) : typing ? undefined : (
+            <CallsOnly main state={state} flow={flow} site={site} />
+          )
         }
       >
         <p className="frame say">{state.repair.message}</p>
+        {typing ? <CallsOnly main state={state} flow={flow} site={site} /> : null}
       </Screen>
     );
   }

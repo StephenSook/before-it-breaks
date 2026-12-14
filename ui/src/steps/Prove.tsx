@@ -7,6 +7,7 @@ import { callOf, countsTotal, readsOf, reasonOf, testOf, testsOf, type Proof, ty
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
+import { CallsOnly } from './CallsOnly.tsx';
 import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, PICK, PLANT, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
@@ -169,6 +170,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const tests = hidden ? hidden.tests : fresh ? testsOf(fresh, proof.controls) : [];
   const coming = tests[hidden ? hidden.at + 1 : 0];
   const line = reason ? why(reason, reads) : null;
+
   const plain = verdict?.firstDifference ? plainOf(verdict.firstDifference) : null;
   // A repair that we broke by losing one row: the difference names the row, so its place on the board is known.
   const lost = proof.planted === 'lost-row' && plain?.item != null ? plain.item - 1 : null;
@@ -387,6 +389,8 @@ export function Prove({ state, flow, site }: StepProps) {
       actions={next}
       details={
         <dl>
+          {/* Code that our checker can't run: the calls alone can still be compared. Offered here, behind one press. */}
+          <CallsOnly state={state} flow={flow} site={site} />
           {plants ? (
             <Fact name={PLANT.ask}>
               <div className="plants">

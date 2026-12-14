@@ -1,5 +1,6 @@
 import { Act, Screen } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
+import { CallsOnly } from './CallsOnly.tsx';
 import { FIND, NEXT, NO_INPUT, PRACTICE, STOP, tooManyPoints } from '../words.ts';
 
 /** The journey can't go on until the person does one thing. Each stop has its own sentence and one next step. */
@@ -53,6 +54,7 @@ export function Stopped({ state, flow, site }: StepProps) {
       }
     >
       {site.project ? null : <p>{PRACTICE.noSpace}</p>}
+      <CallsOnly state={state} flow={flow} site={site} />
     </Screen>
   );
 }
