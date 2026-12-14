@@ -1,4 +1,6 @@
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { forgeKv } from '../store/forge.ts';
+import { lock } from '../store/pack.ts';
 import baseline from './baseline.json' with { type: 'json' };
 import type { WatchState } from './daily.ts';
 
@@ -31,13 +33,14 @@ export async function loadWatch(): Promise<WatchState> {
 // A stopped invocation cannot outlive the lease (the function's limit is five minutes).
 export async function updateWatch(change: (state: WatchState) => Promise<WatchState | null>) {
   const { kvs } = await import('@forge/kvs');
-  await kvs.set('watch:running', true, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { unit: 'MINUTES', value: 6 } });
+  const handBack = await lock(forgeKv, 'watch:running', { ttlMs: 6 * 60_000, now: Date.now() });
+  if (!handBack) throw Error('The watch is running.');
   try {
     const state = await change(await loadWatch());
     if (!state) return false;
     await kvs.set('watch:state', pack(state));
     return true;
   } finally {
-    await kvs.delete('watch:running');
+    await handBack();
   }
 }

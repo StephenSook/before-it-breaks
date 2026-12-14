@@ -1,11 +1,12 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import type { Catalogue, Entry, Level, Limits, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Which } from '@bib/contracts';
-import { askPatiently } from '../jira/door.ts';
+import type { Catalogue, Entry, Level, Limits, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
+import { askPatiently, type Booked } from '../jira/door.ts';
 import type { Recorded } from '@bib/sandbox';
-import { WHO_AM_I, type AskJira } from '../jira/ask.ts';
+import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
-import { ANSWER_MS, runsOf, withoutTexts, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
-import { costOf, HARD_LIMIT, START_LIMIT, walkCost } from './budget.ts';
+import { withoutPaths } from '../store/hide.ts';
+import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
+import { costOf, HARD_LIMIT, PERSON_HOUR, SITE_HOUR, START_LIMIT, walkCost } from './budget.ts';
 import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
@@ -16,7 +17,7 @@ import { plant, PLANTED, type PlantId } from './planted.ts';
 import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall, type Origin } from './retired.ts';
 import { hideAndRead, readOnce, type ReadInput } from './run.ts';
 import { shownOf, totalAt } from './shown.ts';
-import { sizeOf } from './size.ts';
+import { countRequest, sizeOf } from './size.ts';
 import { unreadFor } from './unread.ts';
 import { countOn, startCounting, walkOf } from './walk.ts';
 
@@ -58,16 +59,26 @@ export interface ForReceipt {
   /** Salted, so nobody can find the site or the person from them. */
   siteHash: string;
   accountHash: string;
+  /** Salted for this one check, like every answer in `reads`. A stranger can not try out likely answers or boards on them. */
+  inputsSha256: string;
   reads: Partial<Record<Exclude<Which, 'control'>, Omit<RunRecord, 'answerText' | 'error'>>>;
+  /** Only a total that our own count was held against. Any other number is the maker's own and stays with the maker. */
   shown: { old: number | null; new: number | null; counted: number | null };
   madeAt: number;
 }
 
 /** A call from the page ends after 25 seconds. This is when we stop by ourselves. */
 const STEP_MS = 22_000;
+/** A window that comes second looks this often for what the first one saved. */
+const LOOK_MS = 500;
+/** A window that has waited longer than this has too little time left for the step, so the next call makes it. */
+const LATE_MS = 2_000;
 
 const TOO_OLD = 'This check is more than 30 minutes old. Start a new one.';
 const NOT_THERE = 'We could not find this check. Start a new one.';
+const FINISHED = 'This check is finished. Start a new one.';
+const SHOWN = 'You have seen this test three times for this check. Start a new check to see it again.';
+const RUNNING = 'This read is running. Look again in half a minute.';
 const CHANGED = 'Something changed since this check started: the code, the repair, the person or the permissions. Start a new one.';
 
 export const ownerOf = (salt: string, { account, site }: Person): string => hashParts(['owner', salt, site, account]);
@@ -107,6 +118,30 @@ const knownOf = ({ catalogue }: Tools, { facts }: Pick<Proof, 'facts'>): Entry =
 
 const describerOf = (tools: Tools, proof: Pick<Proof, 'facts'>): Describer => makeDescriber(knownOf(tools, proof), proof.facts.reads.fieldPaths);
 
+const HOUR_MS = 3_600_000;
+const hourOf = (at: number): number => Math.floor(at / HOUR_MS);
+
+/**
+ * Books points of this hour before Jira is asked, or says how long to wait. A new check has to fit as a whole. What a
+ * check needs on top may still go over the line once, so that nobody has to stop just before the end.
+ */
+async function bookHour({ store, clock }: Tools, who: string, id: string, points: number, free = 1): Promise<void> {
+  const full = await store.book({ id, who, points, free }, { person: PERSON_HOUR, site: SITE_HOUR });
+  if (full === null) return;
+  const minutes = Math.ceil((HOUR_MS - (clock() % HOUR_MS)) / 60_000);
+  const whose = full === 'person' ? 'You have used your' : 'The people on this site have used their';
+  throw new Plain(`${whose} checks for this hour, so try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
+}
+
+/** Corrects a booking to what Jira was really asked. When that fails, the person has a little less of this hour, and the result stays as it is. */
+async function settle({ store, log }: Tools, id: string, points: number): Promise<void> {
+  try {
+    await store.settle(id, points);
+  } catch (error) {
+    log({ step: 'hour', failed: true, kind: error instanceof Error ? error.name : 'unknown' });
+  }
+}
+
 /** Every point of this check so far: the reads, our own count and the demonstrations. */
 const spentOn = (reads: Reads, counted: number, shows: number): number => Object.values(reads).reduce((sum, run) => sum + run.pointsEstimate, counted + shows);
 
@@ -120,7 +155,7 @@ async function mustBeThere<T>(found: Promise<T | undefined>, words: string): Pro
 }
 
 export const openScan = (tools: Tools, salt: string, person: Person, scanId: string): Promise<Scan> =>
-  mustBeThere(tools.store.openScan(ownerOf(salt, person), scanId), 'We could not find these files. We keep them for 24 hours. Scan the app again.');
+  mustBeThere(tools.store.openScan(ownerOf(salt, person), scanId), 'We could not find these files. A scan can be used for 24 hours. Scan the app again.');
 
 // --- start -------------------------------------------------------------------------------------------------------------
 
@@ -169,6 +204,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   // The first question to Jira. A person who has not allowed the app gets Jira's own button from here.
   await mustBeAPerson(tools);
   const items = await sizeOf(tools, known, facts, entry, args);
+  const counted = items === null ? null : countRequest(known, facts, entry, args);
   const cost = costOf(facts, repair, items ?? 0);
   if (cost.points > START_LIMIT || cost.tooSlow) return { refused: 'too-many-points', pointsEstimate: cost.points, limit: START_LIMIT };
 
@@ -192,7 +228,10 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
     holdsTotal: repair.holdsTotal || repair.usesApproximate,
     mustCatch: repair.usesApproximate && !repair.mustCatch.includes('count') ? [...repair.mustCatch, 'count'] : repair.mustCatch,
   };
-  await store.saveProof({ id, origin, ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, madeAt: now });
+  const { read, newRead, walk } = cost;
+  const list = counted && { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items: items as number };
+  if (origin === 'live') await bookHour(tools, owner, id, cost.points, cost.points);
+  await store.saveProof({ id, origin, ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
   tools.log({ step: 'start', proof: id.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), points: cost.points, items: items ?? -1 });
   return { proofId: id, pointsEstimate: cost.points, origin };
 }
@@ -230,6 +269,36 @@ export function outOfDate(
   if (now.patchSha256 !== proof.pins.patchSha256) return 'patch';
   if (argsSha256(now.args) !== proof.pins.argsSha256) return 'input';
   return now.who === proof.pins.who ? null : 'person';
+}
+
+/**
+ * Makes one step of a check once, however many windows ask for it at the same moment. The others wait for what it saves,
+ * or hear that it is running. `saved` looks for that, and `make` asks Jira and saves. It hears which try this is.
+ */
+async function onlyOnce<T>({ store, clock, wait }: Tools, started: number, { proofId, step }: { proofId: string; step: string }, saved: () => Promise<T | undefined>, make: (n: number) => Promise<T>): Promise<T> {
+  const from = clock();
+  for (;;) {
+    const claim = clock() - from <= LATE_MS ? await store.claim(proofId, step) : null;
+    // Somebody may have finished it, or the whole check, between our first look and now.
+    const [there, ended] = await Promise.all([saved(), claim ? store.openEnd(proofId) : undefined]);
+    if (there !== undefined || ended) {
+      await claim?.handBack();
+      if (there === undefined) throw new Plain(FINISHED);
+      return there;
+    }
+    if (claim) {
+      try {
+        return await make(claim.n);
+      } catch (error) {
+        // Without the person's yes, or without points, Jira was asked for nothing, so the step is free again. After
+        // anything else it may have been asked for all of it, and the next try has to wait.
+        if (wantsAccess(error) || error instanceof Plain) await claim.handBack();
+        throw error;
+      }
+    }
+    if (clock() + LOOK_MS >= started + STEP_MS) throw new Plain(RUNNING);
+    await wait(LOOK_MS);
+  }
 }
 
 const VERSION: Record<Which, 'old' | 'swap' | 'new'> = { old: 'old', old2: 'old', old3: 'old', swap: 'swap', swap2: 'swap', new: 'new', new2: 'new', control: 'new' };
@@ -281,12 +350,11 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const { store, engine, clock } = tools;
   const started = clock();
   const { proof, salt } = await openProof(tools, person, proofId);
-  const [kept, asked, walk, ended, shows] = await Promise.all([
+  const [kept, asked, walk, ended] = await Promise.all([
     store.openReads(proofId),
     store.openAsked(proofId),
     store.openWalk(proofId),
     store.openEnd(proofId),
-    store.openShows(proofId),
   ]);
   const reads = runsOf(kept);
   const at = asked?.totalAt ?? null;
@@ -295,8 +363,10 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   // A finished read is never made twice. A reload gets what is there.
   const there = which === 'control' ? undefined : kept[which];
   if (there) return withControls(there, proof);
-  if (which !== 'control' && ended) throw new Plain('This check is finished. Start a new one.');
-  if (which !== 'control' && started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
+  if (which !== 'control' && ended) throw new Plain(FINISHED);
+  if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
+  // A check from before we wrote down what each step may ask for.
+  if (!proof.cost) throw new Plain(CHANGED);
   if (!mayStart(which, reads)) throw new Plain('This read comes later in the check.');
 
   const scan = await openScan(tools, salt, person, proof.scanId);
@@ -305,8 +375,22 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const now = { files: versions.source, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
   if (outOfDate(proof, now) !== null) throw new Plain(CHANGED);
   const describer = describerOf(tools, proof);
-  const left = HARD_LIMIT - spentOn(reads, walk ? walkCost(walk.items) : 0, shows);
+  // These two make the new read again, so that read says what they will cost. It is not in the estimate of the check.
+  const onTop = which === 'control' || which === 'new2';
+  const again = onTop ? (reads.new as RunRecord).pointsEstimate : 0;
+  const turn = which === 'control' ? await store.takeShow(proofId, again) : 0;
+  if (turn === null) throw new Plain(SHOWN);
+  const left = HARD_LIMIT + (which === 'control' ? again : 0) - spentOn(reads, walk ? walkCost(walk.items) : 0, await store.openShows(proofId));
   if (left <= 0) throw new Plain('This check has asked Jira enough. Start a new one, or pick a smaller board.');
+  const live = proof.origin === 'live';
+  // A try that died may have asked for everything, so the one after it is booked under a name of its own and both stay.
+  let payer = which === 'control' ? `${proofId} ${turn}` : proofId;
+  const listOf = (target: string): number => [asked, proof.list].find((one) => one?.targetSha256 === target && one.items !== null)?.items ?? Infinity;
+  const booked: Booked = {
+    points: onTop ? again : proof.cost[which === 'new' ? 'newRead' : 'read'],
+    listOf,
+    more: async (points) => (await store.book({ id: payer, who: proof.owner, points, free: 1 }, { person: PERSON_HOUR, site: SITE_HOUR })) === null,
+  };
   const input: ReadInput = {
     ...filesFor(proof, versions, which),
     which: which === 'control' ? 'new' : which,
@@ -318,42 +402,75 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     engine,
     ask: askerOf(tools, proof),
     points: left,
+    ...(live ? { booked } : {}),
     endsAt: started + STEP_MS,
     clock,
     wait: tools.wait,
     ...(tools.limits ? { limits: tools.limits } : {}),
   };
-  const read = await readOnce(input);
-  const controls = which === 'new' || which === 'control' ? await hideAndRead(input, read) : undefined;
-  const sunset = which === 'old' ? sunsetOf(read.recorded, describer) : undefined;
-  const result = (place: readonly string[] | null): Kept => ({
-    ...seen(read.run, place),
-    ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}),
-    ...(sunset === undefined ? {} : { sunset }),
-  });
-  tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
-
-  let where = VERSION[which] === 'new' && noOldTotal ? ownTotalAt(read.run) : at;
+  const make = async (n = 1) => {
+    if (n > 1) payer = `${proofId} ${which} ${n}`;
+    // The check was booked in the hour in which it began. These are not in that booking.
+    if (live && (onTop || n > 1 || hourOf(started) !== hourOf(proof.madeAt))) await bookHour(tools, proof.owner, payer, booked.points);
+    const read = await readOnce(input);
+    const controls = which === 'new' || which === 'control' ? await hideAndRead(input, read) : undefined;
+    const sunset = which === 'old' ? sunsetOf(read.recorded, describer) : undefined;
+    const result = (place: readonly string[] | null): Kept => ({
+      ...seen(read.run, place),
+      ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}),
+      ...(sunset === undefined ? {} : { sunset }),
+    });
+    tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
+    // The place of the total can hold a name from the maker's answer, so it goes when the check ends. A demonstration
+    // after that looks for it again.
+    const lost = proof.pins.holdsTotal && ended !== undefined;
+    return { read, result, where: VERSION[which] === 'new' && (noOldTotal || lost) ? ownTotalAt(read.run) : at };
+  };
 
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
   if (which === 'control') {
-    await store.saveShows(proofId, shows + read.run.pointsEstimate);
-    return withControls(result(where), proof);
+    try {
+      const { read, result, where } = await make();
+      const { pointsEstimate } = read.run;
+      if (pointsEstimate !== again) {
+        await store.saveShow(proofId, turn, pointsEstimate);
+        if (live) await settle(tools, payer, pointsEstimate);
+      }
+      return withControls(result(where), proof);
+    } catch (error) {
+      // Only then was Jira asked for nothing. After anything else the turn is used.
+      if (wantsAccess(error)) {
+        await store.dropShow(proofId, turn);
+        await settle(tools, payer, 0);
+      }
+      throw error;
+    }
   }
 
-  if (which === 'old') {
-    // A question that Jira never answered is still the question. That read was cut short, so it can prove nothing, but we
-    // can count the same list ourselves.
-    const first = firstAsked(read.tape) ?? read.firstOld;
-    const answer = read.run.answerText === undefined ? undefined : (JSON.parse(read.run.answerText) as Tagged);
-    where = proof.pins.holdsTotal && answer && read.run.jiraTotal !== undefined ? totalAt(answer, read.run.jiraTotal) : null;
-    await store.saveAsked(proofId, {
-      targetSha256: first?.targetSha256 ?? NO_TARGET,
-      walkPath: first ? describer.walkPath(describer.about({ method: first.method, path: first.path, as: 'user' })) : null,
-      totalAt: where,
-    });
-  }
-  return withControls(await store.saveRead(proofId, which, result(where)), proof);
+  const saved = await onlyOnce(tools, started, { proofId, step: which }, () => store.openRead(proofId, which), async (n) => {
+    const made = await make(n);
+    const { read, result } = made;
+    let { where } = made;
+    if (which === 'old') {
+      // A question that Jira never answered is still the question. That read was cut short, so it can prove nothing, but
+      // we can count the same list ourselves.
+      const first = firstAsked(read.tape) ?? read.firstOld;
+      const answer = read.run.answerText === undefined ? undefined : (JSON.parse(read.run.answerText) as Tagged);
+      where = proof.pins.holdsTotal && answer && read.run.jiraTotal !== undefined ? totalAt(answer, read.run.jiraTotal) : null;
+      const walkPath = first ? describer.walkPath(describer.about({ method: first.method, path: first.path, as: 'user' })) : null;
+      const told = read.tape.find(({ role, targetSha256, total }) => role === 'old-call' && targetSha256 === first?.targetSha256 && total !== undefined);
+      const known = listOf(first?.targetSha256 ?? NO_TARGET);
+      await store.saveAsked(proofId, {
+        targetSha256: first?.targetSha256 ?? NO_TARGET,
+        walkPath,
+        board: /^\/rest\/software\/1\.0\/board\/(\d+)\//.exec(walkPath ?? '')?.[1] ?? null,
+        totalAt: where,
+        items: told?.total ?? (Number.isFinite(known) ? known : null),
+      });
+    }
+    return store.saveRead(proofId, which, result(where));
+  });
+  return withControls(saved, proof);
 }
 
 /** For example `200x3 403x1`. */
@@ -378,20 +495,35 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   ]);
   const reads = runsOf(kept);
   if (done) return { done: true, items: done.uniqueIds, origin: proof.origin };
-  if (ended) throw new Plain('This check is finished. Start a new one.');
+  if (ended) throw new Plain(FINISHED);
   if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
+  if (!proof.cost) throw new Plain(CHANGED);
   if (!asked) throw new Plain('This read comes later in the check.');
   if (asked.walkPath === null) throw new Plain('We can not count this list ourselves.');
   const left = HARD_LIMIT - spentOn(reads, 0, 0);
   if (walkCost(reads.old?.jiraTotal ?? 0) > left) throw new Plain('This list is too long to count one by one. Pick a smaller board.');
 
   const before = saved ?? startCounting({ attemptId: proof.pins.attemptId, who: proof.pins.who, path: asked.walkPath, targetSha256: asked.targetSha256, now: started });
-  const counting = await countOn(before, { ask: askerOf(tools, proof), clock, wait: tools.wait, endsAt: started + STEP_MS, points: left, describer: describerOf(tools, proof) });
-  const walk = walkOf(counting);
-  tools.log({ step: 'walk', proof: proofId.slice(0, 8), pages: counting.pages, items: walk.uniqueIds, failures: counting.failures, ms: Math.round(clock() - started), done: counting.ended !== null });
-  if (counting.ended === null) await store.saveCounting(proofId, counting);
-  else await store.saveWalk(proofId, walk);
-  return { done: counting.ended !== null, items: walk.uniqueIds, origin: proof.origin };
+  const told = (walk: Walk, ended: boolean) => ({ done: ended, items: walk.uniqueIds, origin: proof.origin });
+  // Each step of the count is named after the page where it starts. Whoever saves a later page has made this step.
+  const further = async () => {
+    const [whole, now] = await Promise.all([store.openWalk(proofId), store.openCounting(proofId)]);
+    if (whole) return told(whole, true);
+    return now && now.pages > before.pages ? told(walkOf(now), false) : undefined;
+  };
+  return onlyOnce(tools, started, { proofId, step: `walk-${before.pages}` }, further, async (n) => {
+    // Only the first try of the first step, in the hour of the check, is in its booking. Every other one books each page
+    // before it asks. What was booked twice is given back when the check ends.
+    const own = before.pages === 0 && n === 1 && hourOf(started) === hourOf(proof.madeAt);
+    const payer = n === 1 ? proofId : `${proofId} walk-${before.pages} ${n}`;
+    const booked = { points: own ? proof.cost.walk : 0, items: asked.items, more: (points: number) => bookHour(tools, proof.owner, payer, points) };
+    const counting = await countOn(before, { ask: askerOf(tools, proof), clock, wait: tools.wait, endsAt: started + STEP_MS, points: left, describer: describerOf(tools, proof), ...(proof.origin === 'live' ? { booked } : {}) });
+    const walk = walkOf(counting);
+    tools.log({ step: 'walk', proof: proofId.slice(0, 8), pages: counting.pages, items: walk.uniqueIds, failures: counting.failures, ms: Math.round(clock() - started), done: counting.ended !== null });
+    if (counting.ended === null) await store.saveCounting(proofId, counting);
+    else await store.saveWalk(proofId, walk);
+    return told(walk, counting.ended !== null);
+  });
 }
 
 // --- the verdicts ------------------------------------------------------------------------------------------------------
@@ -464,34 +596,76 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const { origin, planted } = proof;
   const about = { oldCall, origin, ...(planted === undefined ? {} : { planted }) };
   if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(await beforeThis(store, proof, ended.verdict)) };
-  const judged = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
+  const judgeThese = (reads: Reads) => judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
+  const judged = judgeThese(runsOf(kept));
   // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.
   if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');
   const found = { verdict: tell(judged.verdict, about), swap: tell(judged.swap, { oldCall, origin }) };
   const madeAt = tools.clock();
   const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null };
   // The one place where a receipt is made: after the verdict, before anything is saved or given back.
+  const held = proof.pins.holdsTotal && walk !== undefined && asked !== undefined && asked.totalAt !== null;
+  const pins = { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET };
   const receipt = origin !== 'live' || planted !== undefined ? undefined : await receiptFor(tools, {
-    pins: { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET },
+    ...sealed(salt, pins, Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run]))),
     verdict: found.verdict,
     app: proof.app,
     callEnds: known?.planFor ?? null,
     siteHash: hashParts(['site', salt, person.site]),
     accountHash: hashParts(['account', salt, person.site, person.account]),
-    reads: Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run])),
-    shown,
+    shown: held ? shown : { old: null, new: null, counted: null },
     madeAt,
   });
   const { result: word } = found.verdict;
   if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
   const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
-  await store.saveEnd(proofId, result);
+  // The sentence about changes to Jira names each address. The person sees them now, and what we keep has them without text.
+  const lasting = judgeThese(Object.fromEntries(Object.entries(runsOf(kept)).map(([name, run]) => [name, withoutPaths(run, salt)])));
+  await store.saveEnd(proofId, { ...result, verdict: tell(lasting.verdict, about), swap: tell(lasting.swap, { oldCall, origin }) });
   // A work item can be closed with this check, so the person never has to carry its id.
   if (origin === 'live' && planted === undefined && word === 'SAME' && found.verdict.scope === 'code') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
-  if (origin === 'live') await store.saveMoved(question(proof), moved);
+  if (origin === 'live') {
+    await store.saveMoved(question(proof), moved);
+    await settleHour(tools, proof, runsOf(kept), walk);
+  }
   tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
   return result;
+}
+
+/**
+ * A receipt goes to strangers. Whoever reads a plain hash of a short answer can hash every likely answer and compare. So
+ * each one is hashed again with the secret text of this install and the id of this check: equal stays equal inside one
+ * receipt, and nothing can be tried out on it. In a check of the calls alone, the code is our own and names the board and
+ * the query, so there the hashes of the code are inputs too.
+ */
+export function sealed(salt: string, pins: Pins, reads: ForReceipt['reads']): Pick<ForReceipt, 'pins' | 'reads' | 'inputsSha256'> {
+  const seal = (what: string, hash: string): string => hashParts([what, salt, pins.attemptId, hash]);
+  const ofCode = pins.scope === 'code' ? {} : {
+    sourceSha256: seal('code', pins.sourceSha256),
+    patchSha256: seal('code', pins.patchSha256),
+    oldExecutedSha256: seal('code', pins.oldExecutedSha256),
+    newExecutedSha256: seal('code', pins.newExecutedSha256),
+  };
+  return {
+    pins: { ...pins, ...ofCode },
+    inputsSha256: seal('inputs', hashParts([pins.argsSha256, pins.targetSha256])),
+    reads: Object.fromEntries(Object.entries(reads).map(([name, run]) => [name, run.answerSha256 === undefined ? run : { ...run, answerSha256: seal('answer', run.answerSha256) }])),
+  };
+}
+
+/**
+ * Gives back what a check has booked and not asked for. The end is saved by now, and whoever takes a step looks for the
+ * end after that. So a step that nobody has taken yet will never ask Jira. A step that was taken and not saved may have
+ * asked for everything, so then nothing is given back.
+ */
+async function settleHour(tools: Tools, { id, madeAt }: Proof, reads: Reads, walk: Walk | undefined): Promise<void> {
+  const { store, clock } = tools;
+  // Last hour's points are gone for everybody.
+  if (hourOf(madeAt) !== hourOf(clock())) return;
+  const open = [...READ_NAMES.filter((name) => !reads[name]), ...(walk ? [] : ['walk-0'])];
+  if ((await Promise.all(open.map((step) => store.wasClaimed(id, step)))).includes(true)) return;
+  await settle(tools, id, spentOn(reads, walk ? walkCost(walk.items) : 0, 0));
 }
 
 /** A receipt that can't be signed takes nothing away from the result. The page then shows the result without one. */
