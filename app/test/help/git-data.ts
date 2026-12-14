@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { SourceFile } from '@bib/contracts';
 import { bot, githubApp, reply, sampleProject } from './github.ts';
 
@@ -7,6 +8,8 @@ const blob = (text: string) => hash('blob ' + Buffer.byteLength(text) + '\0' + t
 export const base = hash('original');
 export const moved = hash('human edit');
 export const site = 'https://tickets.atlassian.net';
+const sampleFile = (name: string) => readFileSync(new URL('../../../sample/' + name, import.meta.url), 'utf8');
+export const samplePackage = { path: 'package.json', text: sampleFile('package.json') };
 type Entry = { path: string; sha: string; type: string; mode: string };
 type Commit = { sha: string; message: string; tree: { sha: string }; parents: { sha: string }[] };
 
@@ -22,7 +25,10 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
   }
   for (const file of files) add(file.path, file.text);
   if (marker !== undefined) add('.before-it-breaks', marker);
-  add('README.md', 'Leave this alone.');
+  if (project === sampleProject) {
+    add('README.md', sampleFile('README.md'));
+    add(samplePackage.path, samplePackage.text);
+  } else add('README.md', 'Leave this alone.');
   const treeId = hash('base tree');
   const trees = new Map([[treeId, original]]);
   const commits = new Map<string, Commit>([[base, { sha: base, message: '', tree: { sha: treeId }, parents: [] }]]);

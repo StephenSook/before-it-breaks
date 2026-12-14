@@ -85,7 +85,9 @@ export async function destination(env: Delivery, { files, revision }: Checked) {
   const sample = project.toLowerCase() === sampleRepo.toLowerCase();
   const branch = ref.replace(/^refs\/heads\//, '');
   if (sample) {
-    if (!env.tools.sample || filesSha256(files) !== filesSha256(env.tools.sample())) throw changed();
+    // A repository scan also includes package.json. inspect checks it against our Git blob.
+    const code = files.filter(file => file.path !== 'package.json');
+    if (!env.tools.sample || filesSha256(code) !== filesSha256(env.tools.sample())) throw changed();
     return { project: sampleRepo, ref: branch, commit, sample, site: undefined };
   }
   // installContext is an opaque site id, not the site address. Never take the address from a page field.

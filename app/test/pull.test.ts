@@ -14,7 +14,7 @@ import { receiptWriter } from '../src/receipt.ts';
 import { makeStore } from '../src/store/index.ts';
 import { ANNA, BEN, carryOn, rust, sample } from './help/app.ts';
 import { desk, projectId, reply } from './deliver-help.ts';
-import { base, gitData, moved, site } from './help/git-data.ts';
+import { base, gitData, moved, samplePackage, site } from './help/git-data.ts';
 import { demoProject, sampleProject } from './help/github.ts';
 
 const fetch = vi.hoisted(() => vi.fn());
@@ -22,10 +22,11 @@ vi.mock('@forge/api', () => ({ fetch }));
 vi.setConfig({ testTimeout: 90_000 });
 afterEach(() => { fetch.mockReset(); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
-async function checked(project: string) {
+async function checked(project: string, fromUrl = false) {
   const { env, tools, owner } = await desk();
-  env.repo = async () => ({ files: sample, found: sample.length, skipped: [], label: 'github.com/' + project + '@main', commit: base });
-  const source = project === sampleProject ? { kind: 'sample' } : { kind: 'repo', url: 'https://github.com/' + project, ref: 'main' };
+  const files = fromUrl ? [...sample, samplePackage] : sample;
+  env.repo = async () => ({ files, found: files.length, skipped: [], label: 'github.com/' + project + '@main', commit: base });
+  const source = project === sampleProject && !fromUrl ? { kind: 'sample' } : { kind: 'repo', url: 'https://github.com/' + project, ref: 'main' };
   const scan = await startScan(env, { source });
   const { privateKey } = generateKeyPairSync('ed25519');
   tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
@@ -35,7 +36,7 @@ async function checked(project: string) {
   const { proofId } = result;
   expect((await carryOn(tools, proofId)).verdict.result).toBe('SAME');
   const saved = await Promise.all(tools.kv.keys().map(async k => [k, await tools.kv.get(k)] as const));
-  return { owner, saved, receipt: tools.receipt, input: { ...selected, proofId } };
+  return { owner, project, saved, receipt: tools.receipt, input: { ...selected, proofId } };
 }
 
 type Check = Awaited<ReturnType<typeof checked>>;
@@ -53,7 +54,7 @@ async function setup(which = demo, marker?: string) {
   tools.receipt = receipt;
   const before = tools.jira.before;
   tools.jira.before = (req, n) => req.path === '/rest/api/3/serverInfo' ? reply(200, { baseUrl: site }) : before?.(req, n);
-  const git = gitData(sample, which === demo ? sampleProject : demoProject, marker);
+  const git = gitData(sample, which.project, marker);
   fetch.mockImplementation(git.app.fetch);
   const proof = (await tools.store.openProof(owner, input.proofId))!;
   const restart = () => ({ ...env, tools: { ...tools, store: makeStore(env.kv, tools.clock) } });
@@ -61,6 +62,19 @@ async function setup(which = demo, marker?: string) {
 }
 
 type Preview = Awaited<ReturnType<typeof previewPull>>;
+
+it.each(['README.md', 'package.json'])('checks the sample %s even though it is outside the bundled code', async path => {
+  const { env, input, add, writes } = await setup();
+  press(await previewPull(env, input));
+  add(path, 'other');
+  expect((await previewPull(env, input)).say).toMatch(/moved/i);
+  expect(writes).toEqual([]);
+});
+
+it('accepts the same public sample via a URL scan which includes package.json', async () => {
+  const { env, input } = await setup(await checked(sampleProject, true));
+  press(await previewPull(env, input));
+});
 function press(preview: Preview) {
   if (!preview.proposalId || !preview.patch) throw new Error(preview.say);
   return { proposalId: preview.proposalId, patchSha256: preview.patch.patchSha256 };
