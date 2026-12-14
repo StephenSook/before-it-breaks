@@ -136,7 +136,7 @@ export const OPEN = {
   badAddress: 'Type the address of a public repository.',
   check: 'Check',
   folder: 'Pick a folder',
-  folderSays: 'The files go to our app inside Atlassian. We delete our copy after 24 hours.',
+  folderSays: 'The files go to our app inside Atlassian. Our copy is gone within 3 days.',
   choose: 'Choose the folder',
   back: 'Back',
   tooBig: 'That folder is over 500 KB of code. Pick a smaller one.',
