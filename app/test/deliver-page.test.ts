@@ -104,5 +104,9 @@ it('names extra fields on calls passed to the other page handlers', async () => 
   }
   expect(forward).not.toHaveBeenCalled();
   await expect(invoke('getRepair', { scanId: 'a', callId: 'b', level: 'cheap' })).resolves.toBe('forwarded');
-  expect(forward).toHaveBeenCalledOnce();
+  await expect(invoke('bestInput', { scanId: 'a', callId: 'b', scope: 'call' })).resolves.toBe('forwarded');
+  await expect(invoke('startProof', { scope: 'call', play410: true })).resolves.toBe('forwarded');
+  await expect(invoke('practiceSpaces', { mineOnly: true })).resolves.toBe('forwarded');
+  await expect(invoke('practiceSpaces', { uninvited: true })).rejects.toThrow('uninvited');
+  expect(forward).toHaveBeenCalledTimes(4);
 });

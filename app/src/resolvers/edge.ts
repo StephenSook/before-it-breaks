@@ -24,10 +24,18 @@ const READS: readonly Which[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 
 
 export const scanIdIn = ({ scanId }: Input): string => id(scanId);
 export const proofIdIn = ({ proofId }: Input): string => id(proofId);
+export const batchIdIn = ({ batchId }: Input): string => id(batchId);
+/** Jira's own number of a space. It goes into an address, so nothing but digits gets through. */
+export const projectIdIn = ({ projectId }: Input): string => (typeof projectId === 'string' && /^\d{1,19}$/.test(projectId) ? projectId : no());
 export const callIdIn = ({ callId }: Input): string => text(callId, 1_000);
 export const levelIn = ({ level }: Input): Level => oneOf(level, LEVELS);
 export const whichIn = ({ which }: Input): Which => oneOf(which, READS);
 export const appIn = ({ app = '' }: Input): string => text(app, 24);
+/** A check is about the maker's code, unless the page asks for the calls alone. */
+export const scopeIn = ({ scope = 'code' }: Input): 'code' | 'call' => oneOf(scope, ['code', 'call'] as const);
+/** Only a clear yes plays the day when the old call is gone. A page that says nothing gets the real check. */
+export const play410In = ({ play410 = false }: Input): boolean => (typeof play410 === 'boolean' ? play410 : no());
+export const mineOnlyIn = ({ mineOnly = false }: Input): boolean => (typeof mineOnly === 'boolean' ? mineOnly : no());
 
 /** Inputs for the maker's function. They come from a person, and only JSON can carry them into the box. */
 export function argsIn({ args }: Input): unknown[] {
@@ -63,9 +71,10 @@ function forPage(sentence: string): Error {
 
 /**
  * Runs one answer. The request for access goes to Jira's page exactly as Forge threw it, or the person never sees the
- * "Allow access" button. `report` gets the kind of an unknown error and where it came from, never its words.
+ * "Allow access" button. `report` gets the kind of an unknown error and where it came from, never its words. `ours` is
+ * what the person reads then. A call that may have changed Jira says so there.
  */
-export async function atTheEdge<T>(run: () => Promise<T>, report: (line: Record<string, string>) => void): Promise<T> {
+export async function atTheEdge<T>(run: () => Promise<T>, report: (line: Record<string, string>) => void, ours = OURS): Promise<T> {
   try {
     return await run();
   } catch (error) {
@@ -74,6 +83,6 @@ export async function atTheEdge<T>(run: () => Promise<T>, report: (line: Record<
     const { name = 'unknown', stack = '' } = (error ?? {}) as Partial<Error>;
     const at = /([\w.-]+\.(?:m?js|ts):\d+:\d+)/.exec(stack.slice(stack.indexOf('\n    at ')))?.[1] ?? '';
     report({ step: 'failed', kind: String(name).replace(/[^\w ]/g, '').slice(0, 40), at });
-    throw forPage(OURS);
+    throw forPage(ours);
   }
 }

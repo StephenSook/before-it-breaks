@@ -8,7 +8,7 @@ import { waiting } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
 import { openScan } from '../proof/check.ts';
 import { filesSha256 } from '../proof/hash.ts';
-import { makeCalls } from '../resolvers/calls.ts';
+import { makeCalls, type Calls } from '../resolvers/calls.ts';
 import { asInput, callIdIn, levelIn, scanIdIn } from '../resolvers/edge.ts';
 import { page as other } from '../resolvers/index.ts';
 import { liveTools, personOf, sample } from '../resolvers/live.ts';
@@ -93,10 +93,11 @@ const deliver = makeResolver(calls);
 
 // Check the remaining page calls before forwarding them to their own handlers.
 const fields = {
-  getRepair: ['scanId', 'callId', 'level'], bestInput: ['scanId', 'callId'],
-  startProof: ['scanId', 'callId', 'args', 'level', 'app'], runStep: ['proofId', 'which'],
+  getRepair: ['scanId', 'callId', 'level'], bestInput: ['scanId', 'callId', 'scope'],
+  startProof: ['scanId', 'callId', 'args', 'level', 'app', 'scope', 'play410'], runStep: ['proofId', 'which'],
   walkStep: ['proofId'], finishProof: ['proofId'], makePractice: ['projectId', 'batchId'], removePractice: ['batchId'],
-} satisfies { [K in Exclude<keyof PageCalls, keyof typeof calls>]: (keyof Parameters<PageCalls[K]>[0])[] };
+  practiceSpaces: ['projectId', 'mineOnly'],
+} satisfies Record<Exclude<keyof PageCalls | keyof Calls, keyof typeof calls>, string[]>;
 
 export const page: typeof other = async (...args) => {
   const { functionKey, payload } = args[0].call;

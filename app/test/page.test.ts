@@ -1,22 +1,25 @@
 import { expect, it, vi } from 'vitest';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { bridgeCalls } from '../../ui/src/calls.ts';
-import { Flow, readsOf } from '../../ui/src/flow.ts';
-import { why } from '../../ui/src/words.ts';
+import { Flow, labelsOf, offersCalls, readsOf, typedInputs } from '../../ui/src/flow.ts';
+import { PLAY, why } from '../../ui/src/words.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
+import { pretendSpaces, type PretendSpace } from './help/spaces.ts';
 
 // The real page's own journey, without a browser, on our real page calls. Only Jira and storage are pretend.
 
 vi.setConfig({ testTimeout: 60_000 });
 
-function open() {
-  const tools = bench(rust, { boards: [{ id: 1, name: 'Board one', items: 4641 }, { id: 2, name: 'Board two', items: 7 }, { id: 3, name: 'Board three', items: 'none' }] });
-  const calls = makeCalls({ tools: () => tools, sample: () => structuredClone(sample) });
+function open({ files = sample, spaces }: { files?: typeof sample; spaces?: PretendSpace[] } = {}) {
+  const usual = bench(rust, { boards: [{ id: 1, name: 'Board one', items: 4641 }, { id: 2, name: 'Board two', items: 7 }, { id: 3, name: 'Board three', items: 'none' }] });
+  const shops = spaces && pretendSpaces(spaces, usual.clock);
+  const tools = { ...usual, receipt: async () => 'a-receipt', ...(shops ? { ask: shops.ask, wait: async (ms: number) => usual.later(ms) } : {}) };
+  const calls = makeCalls({ tools: () => tools, sample: () => structuredClone(files) });
   // What the bridge does: JSON goes over, JSON comes back.
   const invoke = async (name: string, input: unknown) => JSON.parse(JSON.stringify(await (calls[name as keyof Calls] as (person: () => typeof ANNA, input: unknown) => Promise<unknown>)(() => ANNA, JSON.parse(JSON.stringify(input)))));
-  return { tools, flow: new Flow(bridgeCalls(invoke), { project: null, entries: catalogue.entries }) };
+  return { tools, shops, flow: new Flow(bridgeCalls(invoke), { project: null, entries: catalogue.entries }) };
 }
 
 it('finds, picks the board, proves, and hides one item again', async () => {
@@ -51,20 +54,156 @@ it('shows "Allow access" to a person who has never allowed the app, and goes on 
 });
 
 it.each([
-  ['forbidden', "You can't open this board."],
-  ['rate-limited', 'Jira asked us to slow down. Wait a minute.'],
-  ['gone', 'Atlassian has switched this call off here.'],
-] as const)('%s in the middle has its own line on the page', async (mode, line) => {
+  [403, '/rest/agile/1.0/board/1/', /^You can't open this board\.$/],
+  [429, '/rest/agile/1.0/board/1/', /^Jira asked us to slow down\. Wait a minute\.$/],
+  [410, '/rest/agile/1.0/board/1/', /^This site answered 410 at \d\d:\d\d UTC\. Atlassian has switched this call off here\.$/],
+  [404, '/rest/agile/1.0/board/1/', /^This old call no longer answers\.$/],
+  [401, '/rest/agile/1.0/board/1/', /^This old call no longer answers\.$/],
+  // The new call says the same, so it is the board and not the call.
+  [404, '/1.0/board/1/', /^You can't open this board\.$/],
+  [500, '/rest/agile/1.0/board/1/', /^A read failed, so there is nothing to compare\.$/],
+] as const)('%i from %s has its own line on the page, and the backend says no more than that', async (status, place, line) => {
   const { tools, flow } = open();
   await flow.scan({ kind: 'sample' });
   await flow.toPick();
-  tools.jira.before = ({ path }) => {
-    if (!path.startsWith('/rest/agile/1.0/board/1/backlog')) return undefined;
-    const status = { forbidden: 403, 'rate-limited': 429, gone: 410 }[mode];
-    return { status, headers: {}, body: '{}' };
-  };
+  tools.jira.before = ({ path }) => (path.includes(place) ? { status, headers: {}, body: '{}' } : undefined);
   await flow.prove();
   const proof = flow.state.proof!;
   expect(proof.verdict?.result).toBe('NOT PROVEN');
-  expect(why(proof.verdict!.reason as Parameters<typeof why>[0], readsOf(proof)).say).toContain(line);
+  const { say } = why(proof.verdict!.reason as Parameters<typeof why>[0], readsOf(proof));
+  expect(say).toMatch(line);
+  // Both sides work it out by themselves, and they must never say different things about the call.
+  const claim = /switched this call off here|no longer answers/;
+  expect(claim.exec(proof.verdict!.say)?.[0]).toBe(claim.exec(say)?.[0]);
+  expect(flow.state.gone).toBe(status === 410);
+});
+
+it('plays the day of the switch-off: labelled on every step, no work item, and the page never believes it', async () => {
+  const { tools, flow } = open();
+  await flow.scan({ kind: 'sample' });
+  expect(labelsOf(flow.state)).toEqual([]);
+  // No board was looked for. The played check needs none.
+  await flow.playSwitchOff();
+  const proof = flow.state.proof!;
+  expect(tools.jira.log).toEqual([]);
+  expect([proof.origin, proof.verdict?.result, proof.verdict?.reason, proof.receipt]).toEqual(['simulated', 'NOT PROVEN', 'old-call-gone', null]);
+  expect([proof.reads.old?.shown, proof.reads.new?.shown, proof.counted, proof.countDone]).toEqual([null, 120, 120, true]);
+  expect(flow.state.gone).toBe(false);
+  expect(why('old-call-gone', readsOf(proof))).toEqual({ say: PLAY.say, next: 'change' });
+  expect(flow.state.said.text).toBe('Simulated. No live request. Not proven.');
+  for (const stage of ['prove', 'change', 'receipt', 'hand'] as const) {
+    flow.go(stage);
+    expect(labelsOf(flow.state)).toEqual(['Simulated. No live request.']);
+  }
+  await flow.proposeWork();
+  expect(flow.state.work).toEqual({ at: 'refused', why: PLAY.noWork });
+
+  // The real check after it has no label, and the same screens know the difference.
+  await flow.toPick();
+  await flow.prove();
+  expect([flow.state.proof?.origin, flow.state.proof?.verdict?.result, labelsOf(flow.state)]).toEqual(['live', 'SAME', []]);
+  expect(tools.jira.log.length).toBeGreaterThan(5);
+  // Played once more, it shows the signed one from before.
+  await flow.playSwitchOff();
+  expect(flow.state.proof?.before).toMatchObject({ receipt: 'a-receipt', result: 'SAME', madeAt: expect.any(Number) });
+});
+
+it('does not blame the old call when the new one gives an empty list, as it may for a closed board', async () => {
+  const { tools, flow } = open();
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  const empty = { status: 200, headers: {}, body: '{"issues":[],"isLast":true,"count":0}' };
+  tools.jira.before = ({ path }) => (path.startsWith('/rest/agile/1.0/board/1/') ? { status: 404, headers: {}, body: '{}' } : path.startsWith('/rest/software/1.0/board/1/') ? empty : undefined);
+  await flow.prove();
+  const proof = flow.state.proof!;
+  expect([proof.reads.new?.run.state, proof.reads.new?.run.items, proof.verdict?.reason]).toEqual(['ok', 0, 'read-failed']);
+  expect(why('read-failed', readsOf(proof)).say).toBe('A read failed, so there is nothing to compare.');
+  expect(proof.verdict?.say).not.toMatch(/no longer answers/);
+});
+
+it('trusts the label of the backend and not its own button', async () => {
+  const { flow } = open();
+  const { calls } = flow as unknown as { calls: ConstructorParameters<typeof Flow>[0] };
+  // A backend that does not know the played day would run a live check, and the page must not call that played.
+  const old = new Flow({ ...calls, startProof: (input) => calls.startProof({ ...input, play410: false } as typeof input) }, { project: null, entries: catalogue.entries });
+  await old.scan({ kind: 'sample' });
+  await old.toPick();
+  await old.playSwitchOff();
+  expect([old.state.proof, old.state.stop]).toEqual([null, { kind: 'failed' }]);
+  await old.prove();
+  expect(old.state.proof?.verdict?.result).toBe('SAME');
+});
+
+it('compares the calls only, for code that needs a package we do not have, and says on every step that it was not run', async () => {
+  const files = [{ path: 'src/a.js', text: "import api, { route } from '@forge/api';\nimport { format } from 'not-here';\nexport async function run(boardId) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?fields=summary`);\n  const page = await res.json();\n  return format(page.total, page.issues.map((issue) => issue.key));\n}\n" }];
+  const { flow } = open({ files });
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  expect(offersCalls(flow.state)).toBe(false);
+  await flow.prove();
+  expect(flow.state.proof?.verdict?.result).toBe('NOT PROVEN');
+  expect(offersCalls(flow.state)).toBe(true);
+  const [call] = flow.state.scan!.report.calls;
+  expect(typedInputs(call!, catalogue.entries)).toEqual([]);
+
+  await flow.callsOnly();
+  const proof = flow.state.proof!;
+  expect([proof.scope, proof.verdict?.result, proof.counted]).toEqual(['call', 'SAME', 4641]);
+  expect(flow.state.said.text).toBe('Same answer. The calls agree. Your code was not run.');
+  // The verdict on this step says it already. Every other step gets it from the label.
+  expect(labelsOf(flow.state)).toEqual([]);
+  for (const stage of ['change', 'receipt', 'hand'] as const) {
+    flow.go(stage);
+    expect(labelsOf(flow.state)).toEqual(['Your code was not run.']);
+  }
+  await flow.next('again');
+  expect([flow.state.proof?.scope, flow.state.proof?.attempt]).toEqual(['call', 3]);
+  expect(offersCalls(flow.state)).toBe(false);
+});
+
+it('shows the spaces first, adds only after the press, and takes the items away again', async () => {
+  const { tools, shops, flow } = open({ spaces: [{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 3 }] }, { id: '10002', name: 'Help', type: 'service_desk', boards: [{ id: 2, name: 'Desk', items: 0 }] }] });
+  const writes = () => shops!.log.filter(({ method }) => method !== 'GET').length;
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  expect(flow.state.stop).toEqual({ kind: 'no-input', none: 'one-page' });
+  // This page was not opened from a space, so the first press only looks.
+  await flow.addPractice();
+  expect(flow.state.spaces).toEqual({ list: [{ projectId: '10001', name: 'Shop', board: 'Shop board', items: 3 }], why: null });
+  expect([writes(), flow.state.stop, flow.state.said.text]).toEqual([0, { kind: 'no-input', none: 'one-page' }, 'Which space gets the 60 practice items? Jira may send notices to people in this space.']);
+
+  Object.assign(shops!.late, { count: 10_000 });
+  const seen: unknown[] = [];
+  flow.subscribe(() => seen.push(flow.state.practice?.seen?.count));
+  await flow.addPractice('10001');
+  expect(flow.state.practice).toMatchObject({ made: 60, ready: true, before: 3, projectId: '10001' });
+  expect(seen).toEqual(expect.arrayContaining([3, 63]));
+  expect([flow.state.stop, flow.state.input?.items]).toEqual([null, 63]);
+  await flow.prove();
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+
+  // The page is closed. Another one finds the items again and takes them away.
+  const later = new Flow((flow as unknown as { calls: ConstructorParameters<typeof Flow>[0] }).calls, { project: null, entries: catalogue.entries });
+  await later.findPractice();
+  expect(later.state.practice).toMatchObject({ made: 60, name: 'Shop' });
+  const [touched = ''] = shops!.made.keys();
+  shops!.touch(touched, { comment: 1 });
+  await later.removePractice();
+  expect(later.state.practice).toMatchObject({ kept: [{ why: 'Somebody changed it.' }], removed: { removed: 59, left: 1 } });
+  expect(later.state.said.text).toBe('Removed 59. We left 1, and here is why.');
+  expect(shops!.made.size).toBe(1);
+  expect(tools.kv.keys().filter((key) => key.startsWith('own:') && key.includes('practice'))).toEqual([]);
+});
+
+it('stops with the exact sentence when Jira is late, and waits again after the press', async () => {
+  const { shops, flow } = open({ spaces: [{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 0 }] }] });
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  shops!.late.count = 150_000;
+  await flow.addPractice('10001');
+  expect(flow.state.stop).toEqual({ kind: 'failed', say: "Two minutes are over. Still late: Jira's count call (0). We wait for 60. Wait again, or remove the practice items." });
+  expect(flow.state.practice).toMatchObject({ made: 60, ready: false, seen: { old: 60, count: 0 } });
+  await flow.retry();
+  expect([flow.state.stop, flow.state.practice?.ready, flow.state.input?.items]).toEqual([null, true, 60]);
+  expect(shops!.made.size).toBe(60);
 });

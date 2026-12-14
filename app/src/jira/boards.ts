@@ -65,7 +65,7 @@ async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: n
   return [...sprints.values()];
 }
 
-export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: Patched): Promise<Picked> {
+export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: Pick<Patched, 'usesApproximate' | 'holdsTotal'>): Promise<Picked> {
   const endsAt = tools.clock() + PICK_MS;
   const kinds = entry.params.map(({ kind }) => kind);
   const kind = kinds.length === 1 && (kinds[0] === 'board' || kinds[0] === 'sprint' || kinds[0] === 'jql') ? kinds[0] : null;

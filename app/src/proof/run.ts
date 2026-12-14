@@ -35,6 +35,8 @@ export interface Read {
   /** The tape is for our own use in this step. It never leaves it. */
   tape: TapeEntry[];
   recorded: readonly Recorded[];
+  /** The first question to the old call, also when Jira never answered it. */
+  firstOld?: Guard['firstOld'];
 }
 
 /** A read stops this long before its step must be over, so that the box can end and the record can be saved. */
@@ -132,7 +134,7 @@ export async function readOnce(input: ReadInput): Promise<Read> {
       describe: describer.describe(),
       limits: { ...input.limits, wallMs: Number.isFinite(wallMs) ? wallMs : 15_000 },
     });
-    return { run: recordOf(box, input, { guard, startedAt, ms: clock() - startedAt, points: guard.spent }), tape: box.tape, recorded: recording.recorded };
+    return { run: recordOf(box, input, { guard, startedAt, ms: clock() - startedAt, points: guard.spent }), tape: box.tape, recorded: recording.recorded, firstOld: guard.firstOld };
   } finally {
     // A question that still waits must not reach Jira after this step has answered.
     guard.close();
