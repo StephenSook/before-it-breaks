@@ -82,13 +82,14 @@ describe('repository folder addresses', () => {
     await expect(resolve(git + '/tree/main/app')).rejects.toMatchObject({ code: 'ambiguous' });
   });
 
-  it('requires a path after a ref in a direct folder or file link', async () => {
-    for (const link of ['tree', 'blob']) {
+  it('refuses an exact tag that could also be a branch folder', async () => {
+    for (const url of [git + '/tree/main/sample', bit + '/src/main/sample']) {
       offer(main + ' refs/heads/main', fix + ' refs/tags/main/sample');
-      expect(await resolve(git + '/' + link + '/main/sample')).toEqual({
-        commit: main, ref: 'main', prefix: link === 'tree' ? 'sample/' : '',
-      });
+      await expect(resolve(url)).rejects.toMatchObject({ code: 'ambiguous' });
     }
+    // A blob link must name a file, so the exact tag cannot fit.
+    offer(main + ' refs/heads/main', fix + ' refs/tags/main/sample');
+    expect(await resolve(git + '/blob/main/sample')).toEqual({ commit: main, ref: 'main', prefix: '' });
   });
 
   it('requires a whole ref and the requested path even when a commit is supplied', async () => {

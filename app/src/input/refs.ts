@@ -105,7 +105,7 @@ function split(repo: Repo, data: Buffer): Revision {
     const full = peel ? name.slice(0, -3) : name;
     const ref = qualified || name === 'HEAD' ? full : full.slice(tag ? 'refs/tags/'.length : 'refs/heads/'.length);
     if (ref === 'HEAD' && name !== 'HEAD') continue;
-    if (ref === text && repo.link) {
+    if (ref === text && repo.link === 'blob') {
       missingPath = true;
       continue;
     }
