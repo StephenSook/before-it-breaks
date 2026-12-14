@@ -228,3 +228,26 @@ fn a_person_can_read_both_values() {
         assert_eq!(d.old, words);
     }
 }
+
+#[test]
+fn says_what_it_can_not_compare() {
+    for (value, words) in [
+        (r#"["x","a Map"]"#, "a Map"),
+        (r#"["a",[["o",[["k",["x","a function"]]]]]]"#, "a function"),
+        (r#"["x",""]"#, "a kind of value we do not know"),
+        (r#"["q","5"]"#, "a kind of value we do not know"),
+        (r#"["o",[["k",["z"]],["k",["u"]]]]"#, "one name twice"),
+        ("not json", "something too deep or too broken to read"),
+    ] {
+        assert_eq!(canonical(value).expect_err("no exact text").why, words);
+    }
+    let long = format!(r#"["x","{}"]"#, "\u{e9}".repeat(500));
+    assert_eq!(
+        canonical(&long)
+            .expect_err("no exact text")
+            .why
+            .chars()
+            .count(),
+        60
+    );
+}

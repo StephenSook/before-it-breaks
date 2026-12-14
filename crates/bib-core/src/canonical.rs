@@ -3,9 +3,10 @@ use crate::types::{FirstDifference, NotComparable};
 use serde_json::Value;
 use std::collections::HashMap;
 
+/// Each reason ends the sentence "We cannot compare this answer, because it holds ...".
 fn invalid() -> NotComparable {
     NotComparable {
-        why: "The answer has a missing or unsupported value tag.".into(),
+        why: "a kind of value we do not know".into(),
     }
 }
 
@@ -91,6 +92,10 @@ fn normalize(value: &mut Value) -> Result<(), NotComparable> {
             "s" => Ok(()),
             "d" if date(s) => Ok(()),
             "n" if number(s) => Ok(()),
+            // The box says what it could not write down, for example "a Map". The maker's code can choose that name.
+            "x" if !s.is_empty() => Err(NotComparable {
+                why: s.chars().take(60).collect(),
+            }),
             _ => Err(invalid()),
         },
         [Value::String(tag), Value::Array(items)] if tag == "a" => {
@@ -109,7 +114,7 @@ fn normalize(value: &mut Value) -> Result<(), NotComparable> {
             fields.sort_unstable_by(|a, b| a[0].as_str().cmp(&b[0].as_str()));
             if fields.windows(2).any(|pair| pair[0][0] == pair[1][0]) {
                 return Err(NotComparable {
-                    why: "An object has the same name twice.".into(),
+                    why: "one name twice".into(),
                 });
             }
             Ok(())
@@ -121,7 +126,7 @@ fn normalize(value: &mut Value) -> Result<(), NotComparable> {
 fn parse(tagged: &str) -> Result<Value, NotComparable> {
     // Keep serde_json's recursion limit. It bounds all later walks, including drop.
     let mut value = serde_json::from_str(tagged).map_err(|_| NotComparable {
-        why: "The answer is too deeply nested or is not valid JSON.".into(),
+        why: "something too deep or too broken to read".into(),
     })?;
     normalize(&mut value)?;
     Ok(value)
