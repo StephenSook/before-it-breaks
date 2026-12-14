@@ -1,0 +1,108 @@
+{
+  "id": "S05",
+  "name": "Endless loop that stops at the total or at an empty page",
+  "recipe": "A4",
+  "family": "search",
+  "files": [
+    {
+      "path": "src/report.js",
+      "text": "import api, { route } from \"@forge/api\";\n\nconst TITLE = \"\ud83d\udccb Weekly report\";\n\nfunction toRow(issue) {\n    return { key: issue.key, title: issue.fields.summary, done: issue.fields.status.name === \"Done\" };\n}\n\nexport async function weeklyReport(jql) {\n    const rows = [];\n    let start = 0;\n    while (true) {\n        const res = await api.asApp().requestJira(route`/rest/api/3/search?jql=${jql}&startAt=${start}&maxResults=100&fields=summary,status`);\n        const data = await res.json();\n        rows.push(...data.issues.map(toRow));\n        if (rows.length >= data.total || data.issues.length === 0) break;\n        start += 100;\n    }\n    return { title: TITLE, rows };\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/report.js",
+    "line": 13,
+    "call": {
+      "method": "GET",
+      "family": "search",
+      "path": "/rest/api/3/search",
+      "which": "search"
+    },
+    "caller": "requestJira",
+    "as": "app",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "moves-in-loop"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 100
+      },
+      "jql": {
+        "kind": "from-caller",
+        "bounded": "unknown"
+      },
+      "fields": {
+        "kind": "fixed",
+        "names": [
+          "summary",
+          "status"
+        ]
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "loop-end-only",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "fields.status.name",
+        "fields.summary",
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "while",
+      "stops": [
+        "total",
+        "empty-page"
+      ]
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/report.js",
+    "fn": "weeklyReport",
+    "exported": true,
+    "params": [
+      {
+        "name": "jql",
+        "kind": "jql"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "two-pages",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/report.js",
+      "text": "import api, { route } from \"@forge/api\";\n\nconst TITLE = \"\ud83d\udccb Weekly report\";\n\nfunction toRow(issue) {\n    return { key: issue.key, title: issue.fields.summary, done: issue.fields.status.name === \"Done\" };\n}\n\nexport async function weeklyReport(jql) {\n    const rows = [];\n    let start = 0;\n    while (true) {\n        const res = await api.asApp().requestJira(route`/rest/api/3/search/jql?jql=${jql}&startAt=${start}&maxResults=100&fields=summary,status`);\n        const data = await res.json();\n        rows.push(...data.issues.map(toRow));\n        if (rows.length >= data.total || data.issues.length === 0) break;\n        start += 100;\n    }\n    return { title: TITLE, rows };\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/report.js",
+      "text": "import api, { route } from \"@forge/api\";\n\nconst TITLE = \"\ud83d\udccb Weekly report\";\n\nfunction toRow(issue) {\n    return { key: issue.key, title: issue.fields.summary, done: issue.fields.status.name === \"Done\" };\n}\n\nexport async function weeklyReport(jql) {\n    const rows = [];\n    let nextPageToken;\n    while (true) {\n        const res = await api.asApp().requestJira(nextPageToken\n            ? route`/rest/api/3/search/jql?jql=${jql}&nextPageToken=${nextPageToken}&maxResults=100&fields=summary,status`\n            : route`/rest/api/3/search/jql?jql=${jql}&maxResults=100&fields=summary,status`);\n        const data = await res.json();\n        rows.push(...data.issues.map(toRow));\n        if (data.isLast || !data.nextPageToken) break;\n        nextPageToken = data.nextPageToken;\n    }\n    return { title: TITLE, rows };\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    "project = DEMO"
+  ],
+  "mock": {
+    "dataset": "search-mixed",
+    "pageSize": 50
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "id": "S11",
+  "name": "Search that never names its fields, file with a byte-order mark",
+  "recipe": "A7",
+  "family": "search",
+  "files": [
+    {
+      "path": "src/latest.ts",
+      "text": "\ufeffimport api, { route } from '@forge/api';\n\ninterface Row {\n\tkey: string;\n\tfields?: { status?: { name: string } };\n}\n\nexport async function latest(jql: string) {\n\tconst res = await api.asUser().requestJira(route`/rest/api/3/search?jql=${jql}&maxResults=10`);\n\tconst { issues } = (await res.json()) as { issues: Row[] };\n\treturn issues.map((row) => ({ key: row.key, status: row.fields?.status?.name ?? 'Unknown' }));\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/latest.ts",
+    "line": 9,
+    "call": {
+      "method": "GET",
+      "family": "search",
+      "path": "/rest/api/3/search",
+      "which": "search"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "none"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 10
+      },
+      "jql": {
+        "kind": "from-caller",
+        "bounded": "unknown"
+      },
+      "fields": {
+        "kind": "none"
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "no",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "fields.status.name",
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/latest.ts",
+    "fn": "latest",
+    "exported": true,
+    "params": [
+      {
+        "name": "jql",
+        "kind": "jql"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/latest.ts",
+      "text": "\ufeffimport api, { route } from '@forge/api';\n\ninterface Row {\n\tkey: string;\n\tfields?: { status?: { name: string } };\n}\n\nexport async function latest(jql: string) {\n\tconst res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&maxResults=10`);\n\tconst { issues } = (await res.json()) as { issues: Row[] };\n\treturn issues.map((row) => ({ key: row.key, status: row.fields?.status?.name ?? 'Unknown' }));\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/latest.ts",
+      "text": "\ufeffimport api, { route } from '@forge/api';\n\ninterface Row {\n\tkey: string;\n\tfields?: { status?: { name: string } };\n}\n\nexport async function latest(jql: string) {\n\tconst res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&maxResults=10&fields=*navigable`);\n\tconst { issues } = (await res.json()) as { issues: Row[] };\n\treturn issues.map((row) => ({ key: row.key, status: row.fields?.status?.name ?? 'Unknown' }));\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    "project = DEMO"
+  ],
+  "mock": {
+    "dataset": "search-mixed",
+    "pageSize": 50
+  }
+}

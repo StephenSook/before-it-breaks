@@ -1,0 +1,102 @@
+{
+  "id": "S07",
+  "name": "Loop with a limit the maker chose, Windows line endings",
+  "recipe": "A4",
+  "family": "board-issues",
+  "files": [
+    {
+      "path": "src/next-up.js",
+      "text": "import api, { route } from '@forge/api';\r\n\r\nconst MOST = 300;\r\n\r\n// The planning view shows a few hundred rows at most.\r\nexport async function nextUp(boardId) {\r\n  const keys = [];\r\n  let startAt = 0;\r\n  let total = 0;\r\n  do {\r\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?startAt=${startAt}&maxResults=100`);\r\n    const page = await res.json();\r\n    total = page.total;\r\n    keys.push(...page.issues.map((item) => item.key));\r\n    startAt += page.maxResults;\r\n    if (startAt >= MOST) break; // never read more than this\r\n  } while (startAt < total);\r\n  return keys;\r\n}\r\n"
+    }
+  ],
+  "facts": {
+    "file": "src/next-up.js",
+    "line": 11,
+    "call": {
+      "method": "GET",
+      "family": "board-issues",
+      "path": "/rest/agile/1.0/board/{boardId}/backlog",
+      "which": "2"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "moves-in-loop"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 100
+      },
+      "jql": {
+        "kind": "none"
+      },
+      "fields": {
+        "kind": "none"
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "loop-end-only",
+      "startAt": false,
+      "maxResults": true,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "do",
+      "stops": [
+        "total",
+        "cap"
+      ],
+      "cap": 300
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/next-up.js",
+    "fn": "nextUp",
+    "exported": true,
+    "params": [
+      {
+        "name": "boardId",
+        "kind": "board"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "two-pages",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/next-up.js",
+      "text": "import api, { route } from '@forge/api';\r\n\r\nconst MOST = 300;\r\n\r\n// The planning view shows a few hundred rows at most.\r\nexport async function nextUp(boardId) {\r\n  const keys = [];\r\n  let startAt = 0;\r\n  let total = 0;\r\n  do {\r\n    const res = await api.asUser().requestJira(route`/rest/software/1.0/board/${boardId}/backlog?startAt=${startAt}&maxResults=100`);\r\n    const page = await res.json();\r\n    total = page.total;\r\n    keys.push(...page.issues.map((item) => item.key));\r\n    startAt += page.maxResults;\r\n    if (startAt >= MOST) break; // never read more than this\r\n  } while (startAt < total);\r\n  return keys;\r\n}\r\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/next-up.js",
+      "text": "import api, { route } from '@forge/api';\r\n\r\nconst MOST = 300;\r\n\r\n// The planning view shows a few hundred rows at most.\r\nexport async function nextUp(boardId) {\r\n  const keys = [];\r\n  let nextPageToken;\r\n  do {\r\n    const res = await api.asUser().requestJira(nextPageToken\r\n      ? route`/rest/software/1.0/board/${boardId}/backlog?nextPageToken=${nextPageToken}&maxResults=100`\r\n      : route`/rest/software/1.0/board/${boardId}/backlog?maxResults=100`);\r\n    const page = await res.json();\r\n    keys.push(...page.issues.slice(0, MOST - keys.length).map((item) => item.key));\r\n    nextPageToken = page.isLast ? undefined : page.nextPageToken;\r\n    if (keys.length >= MOST) break; // never read more than this\r\n  } while (nextPageToken);\r\n  return keys;\r\n}\r\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    1
+  ],
+  "mock": {
+    "dataset": "backlog-4641",
+    "pageSize": 50
+  }
+}

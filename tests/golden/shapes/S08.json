@@ -1,0 +1,101 @@
+{
+  "id": "S08",
+  "name": "Asks for zero items, only to read the total",
+  "recipe": "A5",
+  "family": "search",
+  "files": [
+    {
+      "path": "src/count.ts",
+      "text": "import api, { route } from '@forge/api';\n\n/** How many items match. The badge shows 0 when Jira sends no number. */\nexport async function countMatches(jql: string): Promise<number> {\n  const res = await api.asApp().requestJira(route`/rest/api/3/search?jql=${jql}&maxResults=0`);\n  const data = await res.json();\n  return typeof data.total === 'number' ? data.total : 0;\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/count.ts",
+    "line": 5,
+    "call": {
+      "method": "GET",
+      "family": "search",
+      "path": "/rest/api/3/search",
+      "which": "search"
+    },
+    "caller": "requestJira",
+    "as": "app",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "none"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 0
+      },
+      "jql": {
+        "kind": "from-caller",
+        "bounded": "unknown"
+      },
+      "fields": {
+        "kind": "none"
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "guarded-fallback",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "no",
+      "fieldPaths": [],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/count.ts",
+    "fn": "countMatches",
+    "exported": true,
+    "params": [
+      {
+        "name": "jql",
+        "kind": "jql"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "total-over-one-page"
+  ],
+  "swap": [
+    {
+      "path": "src/count.ts",
+      "text": "import api, { route } from '@forge/api';\n\n/** How many items match. The badge shows 0 when Jira sends no number. */\nexport async function countMatches(jql: string): Promise<number> {\n  const res = await api.asApp().requestJira(route`/rest/api/3/search/jql?jql=${jql}&maxResults=0`);\n  const data = await res.json();\n  return typeof data.total === 'number' ? data.total : 0;\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/count.ts",
+      "text": "import api, { route } from '@forge/api';\n\n/** How many items match. The badge shows 0 when Jira sends no number. */\nexport async function countMatches(jql: string): Promise<number> {\n  const res = await api.asApp().requestJira(route`/rest/api/3/search/approximate-count`, {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify({ jql }),\n  });\n  const data = await res.json();\n  return typeof data.count === 'number' ? data.count : 0;\n}\n"
+    }
+  ],
+  "fallback": [
+    {
+      "path": "src/count.ts",
+      "text": "import api, { route } from '@forge/api';\n\n/** How many items match. The badge shows 0 when Jira sends no number. */\nexport async function countMatches(jql: string): Promise<number> {\n  // The new call has no total, so count every page.\n  let total = 0;\n  let countToken: string | undefined;\n  do {\n    const count = await api.asApp().requestJira(countToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=id&maxResults=5000&nextPageToken=${countToken}`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=id&maxResults=5000`);\n    if (!count.ok) throw new Error(`Issue count failed: ${count.status}`);\n    const page = await count.json();\n    total += page.issues.length;\n    countToken = page.isLast ? undefined : page.nextPageToken;\n  } while (countToken);\n  return total;\n}\n"
+    }
+  ],
+  "args": [
+    "project = DEMO"
+  ],
+  "mock": {
+    "dataset": "search-mixed",
+    "pageSize": 50
+  }
+}
