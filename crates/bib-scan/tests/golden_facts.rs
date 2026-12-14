@@ -19,7 +19,7 @@ fn check(actual: &Value, expected: &Value, path: &str) {
 #[test]
 fn facts() {
     let cat = catalogue();
-    for i in 1..=14 {
+    for i in 1..=17 {
         let id = format!("S{i:02}");
         let (files, row) = fixture(&id);
         let report = scan(&files, &cat);
@@ -64,7 +64,7 @@ async function list(board) {
 
 #[test]
 fn entry_points() {
-    for i in 1..=14 {
+    for i in 1..=17 {
         let (files, row) = fixture(&format!("S{i:02}"));
         let r = scan(&files, &catalogue());
         assert_eq!(
@@ -173,4 +173,15 @@ fn record_a_value_returned_on_request_failure() {
     );
     files[0].text = before.replace("return NOTHING;", "throw new Error();");
     assert_eq!(scan_value(&files), None);
+}
+
+#[test]
+fn a_failed_retry_can_return_an_empty_list() {
+    let (files, _) = fixture("S16");
+    let report = scan(&files, &catalogue());
+    assert_eq!(
+        report.calls[0].fallback_value.as_deref(),
+        Some("return [];")
+    );
+    assert_eq!(report.other_atlassian_calls, 1);
 }

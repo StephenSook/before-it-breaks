@@ -2,6 +2,7 @@ mod a1;
 mod a10;
 mod a2;
 mod a3;
+mod a9;
 
 use crate::{edit::Edit, parse::Parsed, *};
 use oxc::{
@@ -42,6 +43,23 @@ pub(super) fn build(
 fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(String, RecipeId)> {
     let call = edit::target(p, &f.id)?;
     let address = edit::address(p, call, entry)?;
+    if matches!(
+        f.fallback_value.as_deref(),
+        Some("return [];" | "return []")
+    ) || p
+        .sem
+        .nodes()
+        .ancestor_kinds(call.node_id.get())
+        .any(|a| matches!(a, AstKind::CatchClause(_)))
+    {
+        if level != Level::Cheap || !a1::eligible(f) {
+            return None;
+        }
+        return Some((
+            edit::apply(&p.file.text, vec![a9::retry(p, call, &address)?])?,
+            RecipeId::A9,
+        ));
+    }
     let mut edits = vec![];
     let recipe = match (level, f.reads.total) {
         (Level::Cheap, Total::No) if a1::eligible(f) => RecipeId::A1,

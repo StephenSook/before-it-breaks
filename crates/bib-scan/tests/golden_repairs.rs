@@ -134,7 +134,7 @@ fn fallback() {
 }
 #[test]
 fn swaps() {
-    for i in 1..=14 {
+    for i in 1..=17 {
         let (files, row) = fixture(&format!("S{i:02}"));
         let report = scan(&files, &catalogue());
         let id = &report.calls[0].id;
@@ -204,5 +204,20 @@ fn insert_a_missing_scope_in_existing_manifests() {
         }
         let check = scan(&[next[0].clone(), files[1].clone()], &cat);
         assert!(check.calls[0].scopes.iter().any(|s| s == "read:jira-work"));
+    }
+}
+
+#[test]
+fn remove_only_a_retry_of_the_same_question() {
+    let cat = catalogue();
+    for id in ["S15", "S16"] {
+        golden(id, Level::Cheap, "A9");
+        let (mut files, _) = fixture(id);
+        files[0].text = files[0].text.replacen("maxResults=", "maxResults=1", 1);
+        let r = scan(&files, &cat);
+        assert!(
+            bib_scan::offer(&files, &r.calls[0].id, &cat).is_empty(),
+            "{id}"
+        );
     }
 }

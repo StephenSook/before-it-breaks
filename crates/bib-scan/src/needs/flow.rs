@@ -63,6 +63,20 @@ impl<'a> Flow<'_, 'a> {
     }
     fn fallback(&mut self, member: NodeId, key: &str) {
         let nodes = self.p.sem.nodes();
+        if key == "ok"
+            && let AstKind::IfStatement(test) = nodes.parent_kind(member)
+            && test.alternate.is_none()
+            && matches!(test.consequent, Statement::ReturnStatement(_))
+            && let AstKind::FunctionBody(body) = nodes.parent_kind(test.node_id.get())
+            && let Some([_, Statement::ReturnStatement(ret)]) = body
+                .statements
+                .windows(2)
+                .find(|pair| pair[0].span() == test.span)
+            && matches!(ret.argument.as_ref(),Some(Expression::ArrayExpression(a)) if a.elements.is_empty())
+        {
+            self.f.fallback_value = Some(self.p.src(ret.span).into());
+            return;
+        }
         let failed = match (key, nodes.parent_kind(member)) {
             ("ok", AstKind::UnaryExpression(e)) => e.operator.as_str() == "!",
             ("status", AstKind::BinaryExpression(e)) => {
