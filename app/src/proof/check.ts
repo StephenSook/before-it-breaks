@@ -389,7 +389,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const started = clock();
   const { proof, salt } = await openProof(tools, person, proofId);
   const [kept, asked, walk, ended] = await Promise.all([
-    store.openReads(proofId),
+    store.openReads(proofId, true),
     store.openAsked(proofId),
     store.openWalk(proofId),
     store.openEnd(proofId),
@@ -401,7 +401,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const noOldTotal = proof.pins.holdsTotal && kept.old !== undefined && kept.old.run.jiraTotal === undefined;
 
   // A finished read is never made twice. A reload gets what is there.
-  const there = which === 'control' ? undefined : kept[which];
+  const there = which !== 'control' && kept[which] ? await store.openRead(proofId, which) : undefined;
   if (there) return withControls(there, proof);
   if (which !== 'control' && ended) throw new Plain(FINISHED);
   if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
@@ -409,7 +409,8 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   if (!proof.cost) throw new Plain(CHANGED);
   if (!mayStart(which, reads)) throw new Plain('This read comes later in the check.');
 
-  const scan = await openScan(tools, salt, person, proof.scanId);
+  // The live demonstration needs a new read, so before that one there is nothing to add up. It counts itself further down.
+  const [scan, shown] = await Promise.all([openScan(tools, salt, person, proof.scanId), kept.new && which !== 'control' ? store.openShows(proofId) : 0]);
   const versions = proof.pins.scope === 'call' ? callVersions(proof, knownOf(tools, proof), proof.args, proof.level) : versionsOf(tools, scan.files, proof.callId, proof.level, proof.planted);
   if ('refused' in versions) throw new Plain(CHANGED);
   const now = { files: versions.source, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
@@ -420,7 +421,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const again = onTop ? (reads.new as RunRecord).pointsEstimate : 0;
   const turn = which === 'control' ? await store.takeShow(proofId, again) : 0;
   if (turn === null) throw new Plain(SHOWN);
-  const left = HARD_LIMIT + (which === 'control' ? again : 0) - spentOn(reads, walk ? walkCost(walk.items) : 0, await store.openShows(proofId));
+  const left = HARD_LIMIT + (which === 'control' ? again : 0) - spentOn(reads, walk ? walkCost(walk.items) : 0, which === 'control' ? await store.openShows(proofId) : shown);
   if (left <= 0) throw new Plain('This check has asked Jira enough. Start a new one, or pick a smaller board.');
   const live = proof.origin === 'live';
   // A try that died may have asked for everything, so the one after it is booked under a name of its own and both stay.
@@ -537,7 +538,7 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   const started = clock();
   const { proof } = await openProof(tools, person, proofId);
   const [kept, asked, done, saved, ended] = await Promise.all([
-    store.openReads(proofId),
+    store.openReads(proofId, true),
     store.openAsked(proofId),
     store.openWalk(proofId),
     store.openCounting(proofId),
