@@ -1,0 +1,43 @@
+import type { Result } from '@bib/contracts';
+import type { PanelResult } from '../deliver/panel.ts';
+
+// Every word of the panel that is not a sentence from the backend. Few words, and Jira's own: work item, space.
+
+export const LOADING = 'Loading the check';
+export const FAILED = 'We got no answer. Reload the work item.';
+export const ALLOW = 'Allow access to see the check of this item.';
+export const OPEN_PAGE = 'Open Before It Breaks';
+export const NO_CHECK = 'No finished check came with this item.';
+export const CHECK_GONE = 'We can no longer open the check of this item.';
+export const NO_RECEIPT = 'No receipt.';
+export const COMMIT_LABEL = 'Commit that shipped';
+export const CHECK_LABEL = 'ID of the new check';
+export const CHECK_BUTTON = 'Check the commit';
+export const CLOSE_BUTTON = 'Close this item';
+export const WRONG_COMMIT = 'Enter the full commit you shipped.';
+export const WRONG_CHECK = 'Enter the ID of the new check.';
+
+/** Green only for a proof. Red for a proven difference. Anything else is yellow: look before you ship. */
+export const lozengeOf = (result: Result): { text: string; appearance: 'success' | 'removed' | 'moved' } =>
+  result === 'SAME' ? { text: 'Same answer', appearance: 'success' }
+    : result === 'DIFFERENT' ? { text: 'Different answer', appearance: 'removed' }
+      : { text: 'Not proven', appearance: 'moved' };
+
+/** The day as the work item writes it, so the panel and the item never show two days for one check. */
+export const dayOf = (time: number): string =>
+  new Date(time).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) + ' UTC';
+
+/** The three numbers in one line. Nothing when the check showed no number. */
+export function numbersOf({ old, new: after, counted }: PanelResult['shown']): string | null {
+  if (old === null && after === null && counted === null) return null;
+  const parts = ['Before ' + (old ?? 'missing'), 'after ' + (after ?? 'missing'), counted === null ? 'not counted' : 'counted ' + counted];
+  return parts.join(', ') + '.';
+}
+
+export function endsOf(ends: string | null): string {
+  if (ends === null) return 'Jira has not given an end date for the old call yet.';
+  const exact = /^\d{4}-\d\d-\d\d$/.test(ends) && !Number.isNaN(Date.parse(ends));
+  return 'The old call ends on ' + (exact ? dayOf(Date.parse(ends)) : ends) + '.';
+}
+
+export const placeOf = (file: string, line: number | null): string => (line === null ? file : file + ':' + line);
