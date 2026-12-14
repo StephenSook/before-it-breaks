@@ -1,4 +1,10 @@
-# Check a receipt
+# Check a call or a receipt
+
+Open `/` and choose the sample or paste JavaScript or TypeScript. The browser loads the Rust engine on demand.
+The worker reads the code as text and uses the bundled catalogue. After the first scan, it can work offline.
+The sample comes from [backlog.js](../sample/src/backlog.js) and [its manifest](../sample/manifest.yml) at build time.
+Calls without a repair still appear with their file, line and any date Atlassian gave.
+Each patch applies to the original input. Only the Jira app can run the proof.
 
 The phone camera opens the full link. The browser checks the signature and compares the signed facts on the device.
 This records one comparison at one time. It cannot replay the original Jira reads or prove the app got them right.
@@ -9,9 +15,9 @@ Anyone with the link can read the receipt, including the app name and counts.
 1. Run `npm ci` at the repository root. Install the Rust toolchain in `rust-toolchain.toml`.
 2. Add each app's **public** Ed25519 key to `web/keys.json`. Map its name to the unpadded base64url of the 32 raw public bytes.
    The public JWK field `x` has this form. Give a new key a new name. Keep earlier trusted keys for old receipts.
-3. Run `node web/build.mjs`. The five files in `web/dist` are the static site. An empty key list cannot verify a signature.
+3. Run `node web/build.mjs`. The files in `web/dist` are the static site. An empty key list cannot verify a signature.
 4. Check that the Vercel project owns the host in `CHECKER_URL`. Publish **only** `web/dist` as a static folder with its `vercel.json`.
-   Keep the internal rewrite from `/r` to `/index.html` and the response headers. Disable injected scripts and analytics.
+   Keep the internal rewrite from `/r` to `/receipt.html` and the response headers. Disable injected scripts and analytics.
 5. Open a signed link in a signed-out browser. Check its date and numbers, then use **Change one number**.
    Check that the result becomes CHANGED AFTER SIGNING. Check the same link with each phone camera.
 
@@ -41,6 +47,10 @@ Each export returns JSON. Stop on an object with an `error` field.
 - Use unpadded base64url for the 64 signature bytes and for the whole receipt. The maximum is 400 bytes or 534 characters.
 
 ## Offline check
+
+After the first visit on HTTPS or localhost, the service worker keeps the static files and public keys.
+It tries the network first on every page load. Removing a key takes effect on the next online load.
+An offline check uses the last list the device received. The service worker never caches a receipt.
 
 Build with `cargo build --locked -p bib-cli`. The binary uses the public keys present at build time.
 To trust only a key you got separately, use `bib verify "LINK" --trusted-key NAME=PUBLIC_KEY`.

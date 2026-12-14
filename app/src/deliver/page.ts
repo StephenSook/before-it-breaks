@@ -15,6 +15,7 @@ import { liveTools, personOf, sample } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
 import { checkShipped, closeWork, openWork } from './close.ts';
 import { read, spaceDetails, uncertain } from './jira.ts';
+import { panelOf, placeOf, type PanelCalls } from './panel.ts';
 import { patchFile } from './patch.ts';
 import { openPull, previewPull, pullState } from './pull.ts';
 import type { PullCalls } from './pull-calls.ts';
@@ -89,14 +90,16 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
   };
 }
 
-type DeliveryCalls = PageCalls & PullCalls;
+type Backend = PageCalls & PanelCalls & PullCalls;
 const calls = {
   startScan: pageCall(startScan), getPatch: pageCall(getPatch),
   previewPull: pageCall(previewPull), openPull: pageCall(openPull), pullState: pageCall(pullState),
   listSpaces: pageCall(listSpaces), pendingWork: pageCall(pendingWork), reviewWork: pageCall(reviewWork),
   proposeWork: pageCall(proposeWork), approveWork: pageCall(approveWork), rejectWork: pageCall(rejectWork),
   openWork: pageCall(openWork), checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
-} satisfies { [K in Exclude<keyof DeliveryCalls, keyof Calls> | 'startScan']: (request: Request<Parameters<DeliveryCalls[K]>[0]>) => ReturnType<DeliveryCalls[K]> };
+  // The panel asks about the work item it stands on. Forge names that item in the context.
+  panel: (request: Request<unknown>) => pageCall((env, input) => panelOf(env, input, placeOf(request.context)))(request),
+} satisfies { [K in Exclude<keyof Backend, keyof Calls> | 'startScan']: (request: Request<Parameters<Backend[K]>[0]>) => ReturnType<Backend[K]> };
 const deliver = makeResolver(calls);
 
 // Check the remaining page calls before forwarding them to their own handlers.
