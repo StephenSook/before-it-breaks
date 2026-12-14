@@ -192,7 +192,7 @@ export interface Site {
 export const heldBack = (left: { why: string }[]): number => left.filter(({ why }) => why === KEY_REASON).length;
 
 /** A call that stops and has no repair, with the reason of the engine when it sent one. */
-export type Reported = ScanReport['reportOnly'][number] & More['reported'];
+export type Reported = ScanReport['reportOnly'][number];
 
 /** The day such a call stops: the catalogue's own day, or the one that came with the reason when the catalogue has none. */
 export const stopsOf = (call: Reported, entries: Entry[]): string | null => entryNamed(entries, call.entryId)?.planFor ?? call.reason?.planFor ?? null;

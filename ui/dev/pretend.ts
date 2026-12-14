@@ -1,7 +1,7 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
 import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
-import type { Backend, More, Plant, Space, Watch } from '../src/calls.ts';
+import type { Backend, Plant, Space, Watch } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
@@ -188,7 +188,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     const calls = callsOf();
     const filesRead = play.scan?.filesRead ?? (refusal ? refusal.files.length : new Set(shapes.flatMap((shape) => shape.files.map(({ path }) => path))).size);
     const skipped = play.scan?.skipped ?? [];
-    const reportOnly: (ScanReport['reportOnly'][number] & More['reported'])[] = [
+    const reportOnly: ScanReport['reportOnly'] = [
       ...(play.scan?.reportOnly ?? []).map((entryId, i) => {
         const [method = '', path = ''] = entryId.split(' ');
         return { id: `named-${i}`, file: 'src/rules.ts', line: 12 + i, method, path, entryId };
