@@ -1,0 +1,197 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { CaseName } from '../dev/cases.ts';
+import { open, ourWords, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
+
+type Reach = (page: Page) => Promise<void>;
+
+const REASONS = [
+  'not-pinned', 'read-missing', 'read-failed', 'tried-to-change-jira', 'reads-saved-settings', 'old-call-gone', 'wrong-question',
+  'not-comparable', 'data-moved', 'our-count-failed', 'our-count-disagrees', 'need-not-tested', 'control-not-caught', 'difference-not-repeated',
+] as const satisfies CaseName[];
+const REFUSALS = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11', 'X12'] as const;
+
+/** Makes the page wait on a clock the test moves, so "slow" and "no reply" need no real waiting. */
+const withClock = (reach: Reach, ms: number): Reach => async (page) => {
+  await page.clock.install();
+  await reach(page);
+  await page.clock.fastForward(ms);
+};
+
+/** Every state in the plan, by the name of its still. */
+const STATES: Record<string, Reach> = {
+  'open': (page) => open(page, 'film'),
+  'open-after-the-date': (page) => open(page, 'film', '&now=2027-01-31T00:00:00Z'),
+  'open-folder': async (page) => {
+    await open(page, 'film');
+    await press(page, 'Pick a folder');
+  },
+  'open-address-not-read': async (page) => {
+    await open(page, 'film');
+    await page.getByLabel('Or check your own app').fill('hello');
+    await press(page, 'Check');
+    await expect(page.getByRole('alert')).toHaveText('Type the address of a public repository.');
+  },
+  'find-loading': async (page) => {
+    await open(page, 'loading');
+    await sample(page);
+    await expect(page.locator('h1')).toHaveText('Reading the app.');
+  },
+  'find-slow': withClock(async (page) => {
+    await open(page, 'loading');
+    await sample(page);
+  }, 11_000),
+  'find-no-reply': withClock(async (page) => {
+    await open(page, 'loading');
+    await sample(page);
+  }, 31_000),
+  'find-allow-access': (page) => toFind(page, 'allow-access'),
+  'find-one-of-three': (page) => toFind(page, 'film'),
+  'find-after-the-date': (page) => toFind(page, 'film', '&now=2027-02-03T00:00:00Z'),
+  'find-two-calls': (page) => toFind(page, 'two-calls'),
+  'find-twelve-calls': (page) => toFind(page, 'many-calls'),
+  'find-nothing': (page) => toFind(page, 'nothing-found'),
+  'find-no-code': (page) => toFind(page, 'no-code'),
+  'find-files-skipped': (page) => toFind(page, 'files-skipped'),
+  'find-calls-not-read': (page) => toFind(page, 'calls-not-read'),
+  'find-only-calls-not-read': (page) => toFind(page, 'only-calls-not-read'),
+  'find-odd-names': (page) => toFind(page, 'odd-names'),
+  'find-details': async (page) => {
+    await toFind(page, 'calls-not-read');
+    await press(page, 'Details');
+  },
+  'find-repository-not-read': async (page) => {
+    await open(page, 'film');
+    await page.getByLabel('Or check your own app').fill('github.com/someone/missing');
+    await press(page, 'Check');
+    await expect(page.locator('h1')).toContainText('We could not read that repository.');
+  },
+  'pick': (page) => toPick(page, 'film'),
+  'pick-other-uses': (page) => toPick(page, 'other-uses'),
+  'pick-backend-failed': (page) => toPick(page, 'backend-failed'),
+  'pick-empty-site': (page) => toPick(page, 'empty-site'),
+  'pick-empty-site-no-space': (page) => toPick(page, 'empty-site', '&no-space'),
+  'pick-one-page': (page) => toPick(page, 'one-page'),
+  'pick-too-big': (page) => toPick(page, 'too-big'),
+  'pick-practice-adding': async (page) => {
+    await toPick(page, 'practice-adding');
+    await press(page, 'Add 60 practice items');
+    await expect(page.locator('h1')).toHaveText('Made 20 of 60 practice items.');
+  },
+  'pick-practice-ready': async (page) => {
+    await toPick(page, 'one-page');
+    await press(page, 'Add 60 practice items');
+    await expect(page.locator('main[data-place="pick:ready"]')).toBeVisible();
+  },
+  'pick-too-many-points': async (page) => {
+    await toPick(page, 'too-many-points');
+    await press(page, 'Ask my Jira');
+    await expect(page.locator('h1')).toContainText('The limit is 10,000.');
+  },
+  ...Object.fromEntries(REFUSALS.map((code): [string, Reach] => [`refused-${code}`, (page) => toPick(page, `refused-${code}`)])),
+  'prove-asking': withClock(async (page) => {
+    await toPick(page, 'slow');
+    await press(page, 'Ask my Jira');
+    await expect(page.locator('[data-which="swap"]')).toContainText('Asking your Jira');
+  }, 4_000),
+  'prove-slow': withClock(async (page) => {
+    await toPick(page, 'slow');
+    await press(page, 'Ask my Jira');
+    await expect(page.locator('[data-which="swap"]')).toContainText('Asking your Jira');
+  }, 11_000),
+  'prove-not-finished': withClock(async (page) => {
+    await toPick(page, 'not-finished');
+    await press(page, 'Ask my Jira');
+    await expect(page.locator('[data-which="new"]')).toContainText('Asking your Jira');
+  }, 31_000),
+  'prove-allow-access': async (page) => {
+    await toPick(page, 'allow-access-in-proof');
+    await press(page, 'Ask my Jira');
+    await expect(page.locator('h1')).toContainText('Press Allow access.');
+  },
+  'verdict-same': (page) => toVerdict(page, 'film'),
+  'verdict-same-details': async (page) => {
+    await toVerdict(page, 'film');
+    await press(page, 'Details');
+  },
+  'verdict-hidden-item': async (page) => {
+    await toVerdict(page, 'film');
+    await press(page, 'Hide one item');
+    await expect(page.locator('.verdict')).toContainText('Caught.');
+  },
+  'verdict-asks-as-app': (page) => toVerdict(page, 'asks-as-app'),
+  'verdict-asks-as-app-hidden-item': async (page) => {
+    await toVerdict(page, 'asks-as-app');
+    await press(page, 'Hide one item');
+    await expect(page.locator('.verdict')).toContainText('Caught.');
+  },
+  'verdict-call-only': (page) => toVerdict(page, 'call-only'),
+  'verdict-different': (page) => toVerdict(page, 'different'),
+  ...Object.fromEntries(REASONS.map((reason): [string, Reach] => [`not-proven-${reason}`, (page) => toVerdict(page, reason)])),
+  'not-proven-board-not-open': (page) => toVerdict(page, 'no-access-to-board'),
+  'not-proven-slow-down': (page) => toVerdict(page, 'slow-down'),
+  'change': (page) => toChange(page),
+  'change-patch-saved': async (page) => {
+    await toChange(page);
+    await press(page, 'Get the patch');
+  },
+  'change-after-the-date': async (page) => {
+    await toVerdict(page, 'old-call-gone');
+    await press(page, 'See the change');
+  },
+  'receipt': (page) => toReceipt(page),
+  'hand': (page) => toHand(page),
+  'hand-no-space': (page) => toHand(page, 'film', '&no-space'),
+  'hand-proposed': async (page) => {
+    await toHand(page);
+    await press(page, 'Make a Jira work item');
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+  },
+  'hand-made': async (page) => {
+    await toHand(page);
+    await press(page, 'Make a Jira work item');
+    await press(page, 'Approve');
+    await expect(page.locator('.answer')).toContainText('You close it after a new check.');
+  },
+  'hand-rejected': async (page) => {
+    await toHand(page);
+    await press(page, 'Make a Jira work item');
+    await press(page, 'Reject');
+    await expect(page.locator('.answer')).toContainText('Rejected.');
+  },
+  'hand-work-refused': async (page) => {
+    await toHand(page, 'work-refused');
+    await press(page, 'Make a Jira work item');
+    await press(page, 'Approve');
+    await expect(page.locator('.answer')).toContainText('already approved');
+  },
+  'hand-refused-repair': async (page) => {
+    await toPick(page, 'refused-X4');
+    await press(page, 'Make a work item');
+    await expect(page.locator('main[data-place^="hand"]')).toBeVisible();
+  },
+};
+
+test.describe('every state, at every size', () => {
+  for (const [name, reach] of Object.entries(STATES)) {
+    test(name, async ({ page }) => {
+      const problems: string[] = [];
+      page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+      page.on('pageerror', (error) => problems.push(String(error)));
+      await reach(page);
+      // The limit is for the screen as it opens. Details are behind one press, and a still with them open says so in its name.
+      const words = name.endsWith('-details') ? [] : await ourWords(page);
+      expect(words.length, `${name} has ${words.length} of our words: ${words.join(' ')}`).toBeLessThanOrEqual(40);
+      await expect(page.locator('h1')).toHaveCount(1);
+      expect(await page.locator('.act-main').count(), 'main actions').toBeLessThanOrEqual(1);
+      await shoot(page, name);
+      expect(problems).toEqual([]);
+    });
+  }
+
+  test('there is a still for each of the 15 reasons, 12 refusals and both other verdicts', () => {
+    const names = Object.keys(STATES);
+    expect(names.filter((name) => name.startsWith('not-proven-') || name === 'prove-not-finished').length).toBeGreaterThanOrEqual(15);
+    expect(names.filter((name) => name.startsWith('refused-'))).toHaveLength(12);
+    expect(names).toEqual(expect.arrayContaining(['verdict-same', 'verdict-different', 'verdict-call-only', 'verdict-asks-as-app']));
+  });
+});
