@@ -8,6 +8,7 @@ export async function getWatch() {
 }
 
 export async function markWatchSeen(id: string) {
+  if (!(await loadWatch()).changes.some(change => change.id === id)) return false;
   return updateWatch(async state => markSeen(state, id) ? state : null);
 }
 
@@ -21,7 +22,7 @@ export async function watch(event: { context?: { cloudId?: string; moduleKey?: s
   const at = new Date().toISOString();
   try {
     const { fetch } = await import('@forge/api');
-    await updateWatch(async state => (await daily(state, fetch, at)).state);
+    await updateWatch(async state => (await daily(state, fetch, at)).state, at);
   } catch {
     console.warn('Daily watch busy or unavailable. Last read times are on the watch page.');
   }

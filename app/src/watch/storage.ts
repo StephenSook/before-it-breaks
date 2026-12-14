@@ -32,12 +32,22 @@ export async function loadWatch(): Promise<WatchState> {
 
 // Forge scopes keys to one installation. Exclude concurrent runs and acknowledgements.
 // A stopped invocation cannot outlive the lease (the function's limit is five minutes).
-export async function updateWatch(change: (state: WatchState) => Promise<WatchState | null>) {
+export async function updateWatch(change: (state: WatchState) => Promise<WatchState | null>, scheduledAt?: string) {
   const { kvs } = await import('@forge/kvs');
-  const handBack = await lock(forgeKv, 'watch:running', { ttlMs: 6 * 60_000, now: Date.now() });
+  const claim = () => lock(forgeKv, 'watch:running', { ttlMs: 6 * 60_000, now: Date.now() });
+  let handBack = await claim();
+  const retry = !handBack && scheduledAt;
+  if (retry) {
+    // A page may be saving an acknowledgement. Leave time for it to finish.
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    handBack = await claim();
+  }
   if (!handBack) throw Error('The watch is running.');
   try {
-    const state = await change(await loadWatch());
+    const current = await loadWatch();
+    // If another scheduled read just finished, its result already covers this event.
+    if (retry && current.lastAttempt && Date.parse(current.lastAttempt) >= Date.parse(retry) - 1000) return false;
+    const state = await change(current);
     if (!state) return false;
     await kvs.set('watch:state', pack(state));
     return true;
