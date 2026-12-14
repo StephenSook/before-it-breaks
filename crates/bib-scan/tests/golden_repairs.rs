@@ -3,11 +3,45 @@ use bib_scan::{Level, repair, scan};
 use common::{catalogue, fixture};
 
 #[test]
+fn explain_workflow_refusal_at_the_call() {
+    let cat = catalogue();
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tests/golden/breadth.json")).unwrap();
+    let row = rows.iter().find(|row| row["id"] == "workflow").unwrap();
+    let mut files: Vec<bib_scan::SourceFile> =
+        serde_json::from_value(row["files"].clone()).unwrap();
+    let call = |files: &[_]| scan(files, &cat).calls[0].clone();
+    assert!(matches!(
+        repair(&files, &call(&files).id, Level::Cheap, &cat),
+        bib_scan::RepairOutcome::Patched(_)
+    ));
+    files[0].text = files[0].text.replace("orderBy=name", "expand=transitions");
+    let site = call(&files);
+    let bib_scan::RepairOutcome::Refused(reason) = repair(&files, &site.id, Level::Cheap, &cat)
+    else {
+        panic!("workflow expansion must not be lost")
+    };
+    assert!(reason.message.contains(&format!("Line {}", site.line)));
+    assert!(reason.message.contains("workflow") && reason.message.contains("expand"));
+}
+
+#[test]
 fn refusal_words() {
     let cat = catalogue();
     for n in 1..=12 {
         let (files, row) = fixture(&format!("X{n}"));
         let report = scan(&files, &cat);
+        // These used to require a jump. Walking from the first token is slower but keeps the page.
+        if matches!(n, 1 | 2) {
+            for level in [Level::Cheap, Level::Fallback] {
+                let result = repair(&files, &report.calls[0].id, level, &cat);
+                assert!(
+                    matches!(result, bib_scan::RepairOutcome::Patched(ref p) if p.diff.contains("withOldShape") && p.diff.contains("skip")),
+                    "X{n} {level:?}"
+                );
+            }
+            continue;
+        }
         if n == 12 {
             assert_eq!(report.skipped.len(), 2);
         } else if n == 4 {
@@ -38,6 +72,62 @@ fn refusal_words() {
     }
 }
 
+#[test]
+fn breadth() {
+    let cat = catalogue();
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tests/golden/breadth.json")).unwrap();
+    assert!(!rows.is_empty());
+    for row in rows {
+        let files: Vec<_> = serde_json::from_value(row["files"].clone()).unwrap();
+        let report = scan(&files, &cat);
+        let f = &report.calls[0];
+        let level = if row["level"] == "fallback" {
+            Level::Fallback
+        } else {
+            Level::Cheap
+        };
+        let result = repair(&files, &f.id, level, &cat);
+        let out = serde_json::to_value(&result).unwrap();
+        assert_eq!(out["recipe"], row["recipe"], "{} {out}", row["id"]);
+        assert!(f.unread.is_empty(), "{} {:?}", row["id"], f.unread);
+        if let bib_scan::RepairOutcome::Patched(p) = result {
+            assert!(scan(&p.files, &cat).calls.is_empty());
+            if row["recipe"] == "A10" {
+                assert!(p.holds_total);
+                assert_eq!(p.uses_approximate, level == Level::Cheap);
+                assert!(
+                    p.diff.contains("withOldShape") && p.diff.contains("developer.atlassian.com")
+                );
+                assert!(
+                    p.diff
+                        .lines()
+                        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+                        .count()
+                        < 40
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn lost_parts() {
+    let cat = catalogue();
+    for part in ["names", "schema", "warningMessages", "changelog"] {
+        let files = [bib_scan::SourceFile {
+            path: "read.js".into(),
+            text: format!(
+                "async function read(jql) {{ const r=await api.asUser().requestJira(route`/rest/api/3/search?jql=${{jql}}`);const d=await r.json();return d.{part}; }}"
+            ),
+        }];
+        let f = &scan(&files, &cat).calls[0];
+        assert!(
+            matches!(repair(&files,&f.id,Level::Cheap,&cat),bib_scan::RepairOutcome::Refused(r) if r.message.contains(part))
+        );
+    }
+}
+
 fn golden(id: &str, level: Level, recipe: &str) {
     let cat = catalogue();
     let (files, row) = fixture(id);
@@ -60,7 +150,10 @@ fn golden(id: &str, level: Level, recipe: &str) {
     assert_eq!(out["kind"], "patched", "{id} {key}: {}", out["message"]);
     assert_eq!(out["level"], key);
     assert_eq!(out["recipe"], recipe);
-    assert_eq!(out["usesApproximate"], recipe == "A2");
+    assert_eq!(
+        out["usesApproximate"],
+        recipe == "A2" || (recipe == "A5" && level == Level::Cheap)
+    );
     assert_eq!(out["needs"], row["needs"]);
     assert_eq!(out["mustCatch"], row["mustCatch"][key]);
     assert_eq!(out["holdsTotal"], row["holdsTotal"]);
@@ -89,21 +182,65 @@ fn cheap() {
 }
 
 #[test]
-fn do_not_guess() {
+fn count_only() {
+    golden("S08", Level::Cheap, "A5");
+    golden("S08", Level::Fallback, "A5");
+    golden("S10", Level::Cheap, "A6");
     let cat = catalogue();
-    for id in ["S08", "S10", "S12", "S14"] {
-        let (files, _) = fixture(id);
-        let r = scan(&files, &cat);
-        for level in [Level::Cheap, Level::Fallback] {
-            assert!(
-                matches!(
-                    repair(&files, &r.calls[0].id, level, &cat),
-                    bib_scan::RepairOutcome::Refused(_)
+    for path in [
+        "board/1/issue",
+        "board/1/backlog",
+        "board/1/epic/2/issue",
+        "board/1/epic/none/issue",
+        "board/1/sprint/3/issue",
+        "epic/4/issue",
+        "epic/none/issue",
+        "sprint/5/issue",
+    ] {
+        for (read, expected) in [
+            ("d.total", "A5"),
+            ("d.total === 0", "A6"),
+            ("d.total + 0", "A5"),
+        ] {
+            let files = [bib_scan::SourceFile {
+                path: "read.js".into(),
+                text: format!(
+                    "export async function run() {{ const r = await api.asUser().requestJira(route`/rest/agile/1.0/{path}?maxResults=0`); const d = await r.json(); return {read}; }}"
                 ),
-                "{id}"
-            );
+            }];
+            let report = scan(&files, &cat);
+            let id = &report.calls[0].id;
+            for level in [Level::Cheap, Level::Fallback] {
+                let out = serde_json::to_value(repair(&files, id, level, &cat)).unwrap();
+                if (expected == "A6" && level == Level::Fallback)
+                    || (expected == "A5" && path.contains("none") && level == Level::Cheap)
+                {
+                    assert_eq!(out["kind"], "refused");
+                    continue;
+                }
+                assert_eq!(out["recipe"], expected, "{path} {read} {level:?} {out}");
+                let src = out["files"][0]["text"].as_str().unwrap();
+                assert!(!src.contains("maxResults=0") && !src.contains("parent = null"));
+                assert_eq!(
+                    src.contains("approximate-count"),
+                    expected == "A5" && level == Level::Cheap
+                );
+                assert_eq!(src.contains("nextPageToken"), level == Level::Fallback);
+            }
         }
     }
+}
+
+#[test]
+fn search_bodies_and_partial_moves() {
+    golden("S12", Level::Cheap, "A8");
+    golden("S12", Level::Fallback, "A8");
+    golden("S14", Level::Cheap, "A9");
+}
+
+#[test]
+fn do_not_guess() {
+    let cat = catalogue();
     let (mut files, _) = fixture("S02");
     files[0].text = files[0]
         .text
@@ -294,5 +431,43 @@ fn search_default_fields() {
         .text
         .replace("maxResults=10", "maxResults=10&fields=status");
     let report = scan(&files, &cat);
-    assert!(bib_scan::offer(&files, &report.calls[0].id, &cat).is_empty());
+    let bib_scan::RepairOutcome::Patched(patch) =
+        repair(&files, &report.calls[0].id, Level::Cheap, &cat)
+    else {
+        panic!("explicit fields")
+    };
+    assert!(patch.files[0].text.contains("fields=status"));
+    assert!(!patch.files[0].text.contains("*navigable"));
+}
+
+#[test]
+fn helper_requires_all_sites() {
+    let cat = catalogue();
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tests/golden/breadth.json")).unwrap();
+    for id in ["local-helper", "imported-helper"] {
+        let row = rows.iter().find(|row| row["id"] == id).unwrap();
+        let mut files: Vec<bib_scan::SourceFile> =
+            serde_json::from_value(row["files"].clone()).unwrap();
+        let report = scan(&files, &cat);
+        assert_eq!(report.calls.len(), 1);
+        let call = &report.calls[0].id;
+        assert!(matches!(
+            repair(&files, call, Level::Cheap, &cat),
+            bib_scan::RepairOutcome::Patched(_)
+        ));
+        assert_ne!(bib_scan::swap_only(&files, call), files);
+        for other in ["get(otherPath);", "const readMore = get;"] {
+            files[0].text.push_str(other);
+            let report = scan(&files, &cat);
+            let call = &report.calls[0].id;
+            assert!(matches!(
+                repair(&files, call, Level::Cheap, &cat),
+                bib_scan::RepairOutcome::Refused(_)
+            ));
+            assert_eq!(bib_scan::swap_only(&files, call), files);
+            let end = files[0].text.len() - other.len();
+            files[0].text.truncate(end);
+        }
+    }
 }

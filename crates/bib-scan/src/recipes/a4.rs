@@ -12,7 +12,7 @@ struct Loop<'a> {
     edits: Vec<Edit>,
 }
 
-fn binding<'a>(stmt: &'a Statement<'a>) -> Option<&'a str> {
+pub(super) fn binding<'a>(stmt: &'a Statement<'a>) -> Option<&'a str> {
     let Statement::VariableDeclaration(d) = stmt else {
         return None;
     };
@@ -30,7 +30,7 @@ fn pad<'a>(p: &Parsed<'a>, at: u32) -> Option<&'a str> {
     spaces.trim().is_empty().then_some(spaces)
 }
 
-fn route<'a>(
+pub(super) fn route<'a>(
     p: &Parsed<'a>,
     call: &CallExpression<'_>,
     path: &str,
@@ -476,17 +476,39 @@ impl Loop<'_> {
         request: &Statement<'_>,
         steps: &[Statement<'_>],
     ) -> Option<()> {
-        let [items, read, ret] = steps else {
-            return None;
-        };
         let (off, b, s, nl, pad) = (self.offset, self.page, self.semi, self.nl, self.indent);
         let name = binding(stmt)?;
-        let list = binding(items)?;
+        let (list, read, ret) = match steps {
+            [items, read, ret] => {
+                let list = binding(items)?;
+                if !self
+                    .p
+                    .src(items.span())
+                    .starts_with(&format!("const {list} = {b}.issues.map("))
+                {
+                    return None;
+                }
+                (list.to_string(), read, ret)
+            }
+            [read, ret] => (format!("{b}.issues"), read, ret),
+            _ => return None,
+        };
         let count = binding(read)?;
-        if !self
+        let Statement::VariableDeclaration(decl) = stmt else {
+            return None;
+        };
+        let BindingPattern::BindingIdentifier(id) = &decl.declarations[0].id else {
+            return None;
+        };
+        if self
             .p
-            .src(items.span())
-            .starts_with(&format!("const {list} = {b}.issues.map("))
+            .sem
+            .scoping()
+            .get_resolved_references(id.symbol_id.get()?)
+            .any(|r| {
+                let span = self.p.sem.nodes().kind(r.node_id()).span();
+                !entry.span().contains_inclusive(span) && !ret.span().contains_inclusive(span)
+            })
         {
             return None;
         }

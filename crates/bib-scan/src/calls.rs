@@ -413,9 +413,9 @@ pub(crate) fn collect(
         let (direct, receiver, identity) = request(p, c);
         let wrapper = bindings.forward(p, c, links);
         let wrapped = wrapper.is_some();
-        let (product, who, index, forwarded_method) = match wrapper {
-            Some((product, who, path, verb)) => (product, who, path, Some(verb)),
-            None => (direct, identity, 0, None),
+        let (product, who, index, forwarded_method, json) = match wrapper {
+            Some((product, who, path, verb, json)) => (product, who, path, Some(verb), json),
+            None => (direct, identity, 0, None, false),
         };
         let unreadable = || ScanReportUnreadable {
             file: p.file.path.clone(),
@@ -600,7 +600,7 @@ pub(crate) fn collect(
                 connect_sign_in: connect,
             },
         };
-        needs::analyze(p, c, query, &mut facts);
+        needs::analyze(p, c, query, &mut facts, json);
         let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == LoopKind::Recursion);
         report.entries.insert(facts.id.clone(), entry);
         report.calls.push(facts);

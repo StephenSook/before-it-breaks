@@ -1,0 +1,454 @@
+[
+  {
+    "id": "count-1",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const result = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?maxResults=0`);\n  const answer = await result.json();\n  return answer.total;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "count-2",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const result = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/backlog?maxResults=0`);\n  const answer = await result.json();\n  return answer.total;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "count-3",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const result = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/epic/4/issue?maxResults=0`);\n  const answer = await result.json();\n  return answer.total;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "count-4",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const result = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/epic/none/issue?maxResults=0`);\n  const answer = await result.json();\n  return answer.total;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "fallback"
+  },
+  {
+    "id": "count-5",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const result = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/sprint/3/issue?maxResults=0`);\n  const answer = await result.json();\n  return answer.total;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "count-6",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const result = await api.asUser().requestJira(route`/rest/agile/1.0/epic/${id}/issue?maxResults=0`);\n  const answer = await result.json();\n  return answer.total;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "count-7",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const result = await api.asUser().requestJira(route`/rest/agile/1.0/epic/none/issue?maxResults=0`);\n  const answer = await result.json();\n  return answer.total;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "fallback"
+  },
+  {
+    "id": "count-8",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const result = await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${id}/issue?maxResults=0`);\n  const answer = await result.json();\n  return answer.total;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "post-count-cheap",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jql, maxResults: 0 }) });\n  const data = await res.json();\n  return data.total;\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "post-count-fallback",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jql, maxResults: 0 }) });\n  const data = await res.json();\n  return data.total;\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ],
+    "level": "fallback"
+  },
+  {
+    "id": "whole-page",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`, { headers: { Accept: \"application/json\" } });\n  if (!res.ok) throw new Error(await res.text());\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "offset-page",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id, start) {\n  const res = await api.asApp().requestJira(route`/rest/agile/1.0/sprint/${id}/issue?maxResults=15&startAt=${start}`);\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [
+      1,
+      85
+    ],
+    "level": "fallback"
+  },
+  {
+    "id": "query-page",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const query = new URLSearchParams({ jql, maxResults: \"20\" });\n  return api.asUser().requestJira(route`/rest/api/3/search?${query}`).then(reply => reply.json());\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
+  },
+  {
+    "id": "body-page",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(input) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, { method: \"POST\", body: JSON.stringify(input) });\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [
+      {
+        "jql": "project = DEMO",
+        "startAt": 10,
+        "maxResults": 30
+      }
+    ],
+    "level": "fallback"
+  },
+  {
+    "id": "fixed-page",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/backlog?startAt=50`);\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ],
+    "level": "fallback"
+  },
+  {
+    "id": "text-page",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/backlog?maxResults=50`);\n  return res.text();\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "outer-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const all = []; let startAt = 0; let page;\n  do {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    page = await res.json();\n    all.push(...page.issues); startAt += page.issues.length;\n  } while (startAt < page.total);\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "shown-total",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  let all = [];\n  let startAt = 0;\n  let total = 1;\n  while (startAt < total) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    total = page.total;\n    all = all.concat(page.issues);\n    startAt += page.maxResults;\n  }\n  return { all, total };\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "short-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  let all = [];\n  let startAt = 0;\n  for (;;) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    all = [...all, ...page.issues];\n    if (page.issues.length < 50) break;\n    startAt += 50;\n  }\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "empty-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const all = [];\n  let startAt = 0;\n  while (true) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    for (const row of page.issues) all.push(row.key);\n    if (!page.issues.length) break;\n    startAt = startAt + 50;\n  }\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "last-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const all = [];\n  let startAt = 0;\n  while (true) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    all.push(...page.issues);\n    if (page.isLast || page.issues.length === 0) break;\n    startAt += 50;\n  }\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "post-default",
+    "recipe": "A8",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, {\n    method: \"POST\",\n    body: JSON.stringify({ jql, maxResults: 15 })\n  });\n  const data = await res.json();\n  return data.issues.map(issue => issue.fields.summary);\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
+  },
+  {
+    "id": "post-options",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, {\n    method: \"POST\",\n    headers: {\n      Accept: \"application/json\",\n      \"Content-Type\": \"application/json\"\n    },\n    body: JSON.stringify({\n      jql,\n      maxResults: 25,\n      fields: [\"summary\"]\n    })\n  });\n  if (!res.ok) throw new Error(await res.text());\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
+  },
+  {
+    "id": "workflow",
+    "recipe": "W1",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read() {\n  const res = await api.asUser().requestJira(route`/rest/api/3/workflow/search?orderBy=name`);\n  const page = await res.json();\n  return { total: page.total, names: page.values.map(row => row.id.name) };\n}\n"
+      }
+    ],
+    "args": [],
+    "items": 108
+  },
+  {
+    "id": "local-helper",
+    "recipe": "A7",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nconst get = async (path) => (await api.asUser().requestJira(path)).json();\n\nexport async function read(jql) {\n  const data = await get(route`/rest/api/3/search?jql=${jql}`);\n  return data.issues.map(issue => issue.fields.summary);\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
+  },
+  {
+    "id": "imported-helper",
+    "recipe": "A7",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nimport { get } from './get.js';\n\nexport async function read(jql) {\n  const data = await get(route`/rest/api/3/search?jql=${jql}`);\n  return data.issues.map(issue => issue.fields.summary);\n}\n"
+      },
+      {
+        "path": "get.js",
+        "text": "import api from '@forge/api';\n\nexport const get = async (path) => (await api.asUser().requestJira(path)).json();\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
+  },
+  {
+    "id": "field-lookup",
+    "recipe": "A7",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql, field) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search?jql=${jql}`);\n  const data = await res.json();\n  return data.issues.map(row => row.fields[field]);\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO",
+      "summary"
+    ]
+  },
+  {
+    "id": "guarded-count-cheap",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, {\n    method: \"POST\",\n    body: JSON.stringify({ jql, maxResults: 0 })\n  });\n  if (!res.ok) throw new Error(await res.text());\n  const page = await res.json();\n  return page.total ?? 0;\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "guarded-count-fallback",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, {\n    method: \"POST\",\n    body: JSON.stringify({ jql, maxResults: 0 })\n  });\n  if (!res.ok) throw new Error(await res.text());\n  const page = await res.json();\n  return page.total ?? 0;\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ],
+    "level": "fallback"
+  },
+  {
+    "id": "many-lines",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(\n    route`/rest/api/3/search?jql=${jql}`,\n    {\n      headers: { Accept: \"application/json\" }\n    }\n  );\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
+  },
+  {
+    "id": "recursive-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const next = async (startAt) => {\n    const res = await api.asApp().requestJira(route`/rest/agile/1.0/sprint/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    const offset = startAt + page.issues.length;\n    return offset < page.total ? page.issues.concat(await next(offset)) : page.issues;\n  };\n  return next(0);\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "quoted-query",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import { requestJira } from '@forge/bridge';\n\nexport async function read() {\n  const res = await requestJira('/rest/api/3/search?jql=summary%20~%20%22${term}%22&startAt=5');\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [],
+    "level": "fallback"
+  },
+  {
+    "id": "break-first",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const all = [];\n  let startAt = 0;\n  while (true) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    if (!page.issues.length) break;\n    for (const issue of page.issues) {\n      all.push(issue.key);\n    }\n    startAt += page.issues.length;\n  }\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  }
+]
