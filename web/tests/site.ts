@@ -33,7 +33,7 @@ async function serve() {
     const record = { url, method: req.method ?? '', headers: req.rawHeaders, body: '' };
     log.push(record);
     for await (const chunk of req) record.body += chunk;
-    const file = url === path ? config.rewrites[0].destination : url === '/' ? '/index.html' : url;
+    const file = config.rewrites.find((rule: { source: string }) => rule.source === url)?.destination ?? (url === '/' ? '/index.html' : url);
     const type = types[file.split('.').pop()];
     try {
       assert.ok(type && /^\/[\w.-]+$/.test(file));
@@ -68,7 +68,7 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
         expect(request.method).toBe('GET');
         expect(request.body).toBe('');
         expect(request.headers.some(h => /^(cookie|referer)$/i.test(h))).toBe(false);
-        expect(request.url).toMatch(/^\/(?:r|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|home\.js|scan\.js|engine\.bin)?$/);
+        expect(request.url).toMatch(/^\/(?:r|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|home\.js|scan\.js|engine\.bin)?$/);
       }
       const sent = JSON.stringify(site.log);
       for (const [, receipt] of site.cases) expect(sent).not.toContain(receipt.slice(0, 20));
