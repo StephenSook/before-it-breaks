@@ -2,6 +2,8 @@
 
 Before It Breaks opens one pull request from a new `bib/` branch. It commits only the checked repair. It never updates an existing branch or merges a request.
 
+Anyone who can use the app on the Jira site named in `.before-it-breaks` can open a pull request in that repository. A person must always merge it on GitHub.
+
 ## Connect a public repository
 
 1. Open the GitHub App installation link from the app owner.
@@ -15,7 +17,7 @@ The public sample needs no setup. Its default branch must still match the bundle
 
 An agent can ask for review through `propose-work` with `items_json` set to `{"pull":"<proof id>"}`. Only a person on the Jira page can approve.
 
-The public request shows counts, the check time and a signed receipt without the maker's label. It contains no Jira item text or site address. A person must review the change.
+The public request shows the check time and a signed receipt without the maker's label. It shows a count only when the app checked that count itself. It contains no Jira item text or site address. A person must review the change.
 
 ## GitHub permissions
 
@@ -25,7 +27,7 @@ The public request shows counts, the check time and a signed receipt without the
 | Contents, write | Check file hashes and create the repair commit on one new branch. |
 | Pull requests, write | Open the request and read its status. |
 
-Each token covers one repository. The App checks GitHub for an open request for the same Jira installation and patch. The sample allows up to 20 open requests from the App. At either limit, download the patch instead.
+Each token covers one repository. The App uses a read-only token to check the repository and the request status. It asks for write access only after you approve and the checks pass. The App checks GitHub for an open request for the same Jira installation and patch. The sample allows up to 20 open requests from the App. At either limit, download the patch instead.
 
 If a reply is lost, check the request status first. An interrupted request can leave a branch without a pull request.
 

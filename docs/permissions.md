@@ -30,6 +30,12 @@ We also keep a reference to your last check. Neither record contains source code
 The `next-breaks` tool reads only the app's storage and catalogue. It reads no Jira work items.
 Each basic question in Rovo uses [10 Rovo credits](https://support.atlassian.com/rovo/docs/rovo-usage-limits/) from your site's allowance.
 
+## What two receipts reveal
+
+Anyone can compare the codes to see whether two receipts came from the same Jira site.
+For that site, they can also tell whether the same person ran both checks.
+These codes do not identify the site or the person.
+
 Jira sends the full receipt link to the app to make a card. The app checks the signature locally and does not log the link.
 
 ## Outside addresses
@@ -45,7 +51,7 @@ Jira sends the full receipt link to the app to make a card. The app checks the s
 
 ## What we don't ask for
 
-- No permission for Confluence, Bitbucket or any other product. From Bitbucket we only download public code, with no account.
+- No permission for Confluence or Bitbucket. From Bitbucket we only download public code, with no account. The separate [GitHub App](pull-requests.md) needs access to open a pull request.
 - No permission to manage Jira, its projects, its workflows or its settings.
 - No unsafe permission for scripts or styles on our pages.
 - The six tools for coding agents need no permission of their own. They take facts about code, never the code.
