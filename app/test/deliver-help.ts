@@ -21,6 +21,7 @@ export async function desk(files = sample) {
   const as = (person: Person) => ({ ...env, person });
   const mode = { lost: false, failed: false, changed: false, done: false, updated: '2026-12-14T12:00:00Z' };
   tools.jira.before = ({ method, path, body }) => {
+    if (path.startsWith('/rest/api/3/project/')) return reply(200, { id: path.split('/').at(-1), name: 'Demo', key: 'DEMO' });
     if (path.includes('/createmeta/')) return reply(200, path.endsWith('/issuetypes')
       ? { issueTypes: [{ name: 'Task', id: '9', subtask: false }] }
       : { fields: ['summary', 'description', 'assignee', 'duedate'].map(fieldId => ({ fieldId })) });

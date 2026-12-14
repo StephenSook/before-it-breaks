@@ -33,7 +33,7 @@ it('shows the exact target and history first, stores the key before reading back
   await saveRevision(env, input.scanId, { kind: 'commit', name: 'abc1234' });
   const draft = await proposeWork(env, { ...input, proofId });
   expect(draft.preview).toMatch(/SAME ANSWER on \d+ \w+ \d+ UTC for commit abc1234/);
-  for (const part of [projectId, 'src/backlog.js:5', '/backlog', '2027-01-30', 'header', '2027-01-23', CHECKER_URL, 'approximate', '101', 'Type check: not run by us. Your CI will run it.', 'Ship this to each version your customers still use.', 'count may change']) expect(draft.preview).toContain(part);
+  for (const part of ['Space Demo (DEMO)', 'src/backlog.js:5', '/backlog', '2027-01-30', 'header', '2027-01-23', CHECKER_URL, 'approximate', '101', 'Type check: not run by us. Your CI will run it.', 'Ship this to each version your customers still use.', 'count may change']) expect(draft.preview).toContain(part);
   expect(posts).toHaveLength(0);
   const set = tools.kv.set.bind(tools.kv);
   vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
@@ -271,4 +271,19 @@ it.each([true, false])('uses the local type name and checks required fields (Tas
   types.splice(2);
   await expect(proposeWork(env, input)).rejects.toThrow(/space/);
   expect(posts).toHaveLength(1);
+});
+
+it('previews the space name and key and stops on a missing or changed space', async () => {
+  const { env, tools, input, posts } = await desk();
+  const before = tools.jira.before;
+  let space = reply(200, { id: projectId, name: 'Demo', key: 'DEMO' });
+  tools.jira.before = (req, n) => req.path === '/rest/api/3/project/' + projectId ? space : before?.(req, n);
+  const draft = await proposeWork(env, input);
+  expect(draft.preview).toContain('Space Demo (DEMO).');
+  space = reply(200, { id: projectId, name: 'Changed', key: 'DEMO' });
+  expect(await approveWork(env, { proposalId: draft.proposalId })).toHaveProperty('refused');
+  for (space of [reply(403, {}), reply(200, { id: projectId, key: 'DEMO' }), reply(200, { id: '42', name: 'Demo', key: 'DEMO' })]) {
+    await expect(proposeWork(env, input)).rejects.toThrow();
+  }
+  expect(posts).toHaveLength(0);
 });

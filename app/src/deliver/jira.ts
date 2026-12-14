@@ -22,6 +22,14 @@ export async function read<T>(tools: Tools, path: string): Promise<T> {
   return JSON.parse(answer.body) as T;
 }
 
+export function spaceDetails({ id, name, key }: { id: string; name: string; key: string }) {
+  if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id) || typeof key !== 'string' || !/^[A-Z][A-Z0-9_]*$/.test(key) ||
+      typeof name !== 'string' || !name.trim() || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) {
+    throw new Plain('We could not read this space. Pick another space.');
+  }
+  return { id, name, key };
+}
+
 export async function taskType(tools: Tools, projectId: string, due: boolean) {
   const path = issue + '/createmeta/' + projectId + '/issuetypes';
   type Type = { id: string; name: string; untranslatedName?: string; subtask: boolean };

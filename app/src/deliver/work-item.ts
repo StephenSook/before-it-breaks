@@ -12,7 +12,7 @@ import { PROOF_MS, SCAN_MS } from '../store/index.ts';
 import type { Kv } from '../store/kv.ts';
 import { put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
-import { contentOf, issue, issueKey, read, refusedCreate, taskType, uncertain, verify, type Fields } from './jira.ts';
+import { contentOf, issue, issueKey, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields } from './jira.ts';
 import { describeRevision, patchFile, type Revision } from './patch.ts';
 
 export interface Delivery {
@@ -137,6 +137,8 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   const data = 'requestId' in input ? await agentFinding(env, salt, input) : await finding(env, salt, input);
   const { projectId } = input;
   const { due, lines } = dates(data.entry, data.addsPermission, tools.clock());
+  const project = spaceDetails(await read(tools, '/rest/api/3/project/' + projectId));
+  if (project.id !== projectId) throw invalid();
   const type = await taskType(tools, projectId, !!due);
   const fields: Fields = {
     project: { id: projectId }, issuetype: { id: type.id }, assignee: { id: person.account },
@@ -148,7 +150,7 @@ async function prepare(env: Delivery, salt: string, input: Input) {
     ]),
   };
   const preview = [
-    'Space ' + projectId + '. ' + type.name + '. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
+    'Space ' + project.name + ' (' + project.key + '). ' + type.name + '. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
     fields.summary, ...fields.description.content.map(p => p.content[0]!.text),
   ].join('\n');
   const { binding } = data;
