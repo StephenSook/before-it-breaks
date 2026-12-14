@@ -9,22 +9,27 @@ describe('a function that gives back the answer itself', () => {
   it('is read to the end, so the whole body is compared', async () => {
     const { run, value } = await box(fn(`${ASK} return jira;`), { say: () => ({ total: 3, issues: ['A'] }) });
     expect(run.state).toBe('ok');
-    expect(value).toEqual({ ok: true, status: 200, body: { total: 3, issues: ['A'] } });
+    expect(value).toEqual({ ok: true, status: 200, json: { total: 3, issues: ['A'] } });
   });
 
   it('is the same for a plain object with the parts of an answer, which is what our repair gives back', async () => {
     const { value } = await box(fn(`${ASK} const body = await jira.text(); return ${parts('async () => body')};`), { say: () => ({ total: 3 }) });
-    expect(value).toEqual({ ok: true, status: 200, body: { total: 3 } });
+    expect(value).toEqual({ ok: true, status: 200, json: { total: 3 } });
   });
 
   it('keeps a body that is not JSON as text, and a bad status as it is', async () => {
     const door = async () => answer('<html>no</html>', 410);
-    expect((await box(fn(`${ASK} return jira;`), { door })).value).toEqual({ ok: false, status: 410, body: '<html>no</html>' });
+    expect((await box(fn(`${ASK} return jira;`), { door })).value).toEqual({ ok: false, status: 410, text: '<html>no</html>' });
+  });
+
+  it('never takes a text for the same text inside JSON', async () => {
+    const of = async (body: string) => (await box(fn(`${ASK} return jira;`), { door: async () => ({ ...answer(''), body }) })).value;
+    expect([await of('"hello"'), await of('hello')]).toEqual([{ ok: true, status: 200, json: 'hello' }, { ok: true, status: 200, text: 'hello' }]);
   });
 
   it('reads what Jira sent, also when the code has changed how an answer is read', async () => {
     const changed = 'Object.getPrototypeOf(jira).text = async () => \'{"total":99}\';';
-    expect((await box(fn(`${ASK} ${changed} return jira;`), { say: () => ({ total: 3 }) })).value).toEqual({ ok: true, status: 200, body: { total: 3 } });
+    expect((await box(fn(`${ASK} ${changed} return jira;`), { say: () => ({ total: 3 }) })).value).toEqual({ ok: true, status: 200, json: { total: 3 } });
   });
 
   it.each([
