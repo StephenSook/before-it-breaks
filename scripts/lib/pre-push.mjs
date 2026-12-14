@@ -1,4 +1,6 @@
-// Runs the light checks before a push, on the exact commit that goes out.
+// Runs the checks that only help before a push, on the exact commit that goes out: once a private word, a key or a
+// person's name is public, it stays public. It also runs the quick checks of the code. The tests run on the hosted
+// runner for every pull request, and nothing merges before they pass.
 // Git starts this in the worktree that pushes, and sends one line for each
 // branch or tag: local name, local commit, remote name, remote commit.
 import { spawn } from 'node:child_process';
@@ -6,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, git } from './run.mjs';
+
+const HERE = ['plain-text', 'banned-characters', 'private-words', 'commit-messages', 'commit-people', 'secrets', 'types', 'lint', 'rust-style', 'clean-tree'];
 
 const gate = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'gate.mjs');
 
@@ -33,7 +37,7 @@ async function main() {
   const env = cleanEnv();
   delete env.GITHUB_ACTIONS; // this is never a hosted run, so no check may step aside
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [gate, 'light', '--exact', ...refs, ...tags], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] });
+    const child = spawn(process.execPath, [gate, 'light', '--exact', '--only', HERE.join(','), ...refs, ...tags], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] });
     child.on('error', () => resolve(1));
     child.on('close', (code) => resolve(code ?? 1));
   });
