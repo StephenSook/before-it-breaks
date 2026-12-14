@@ -27,6 +27,9 @@ function exitProblem(result) {
   return result.exitCode === 0 ? [] : [`exit code ${result.exitCode}`];
 }
 
+const called = (item) => `${item.kind} ${short(item.sha)}`;
+const unitOf = (items) => (items.some((item) => item.kind === 'tag') ? 'commits and tags' : 'commits');
+
 const absent = (note) => ({ absent: note });
 const has = (ctx, file) => fs.existsSync(path.join(ctx.root, file));
 const namesUnder = async (ctx, pattern) => (await ctx.repo.files()).filter((file) => pattern.test(file.name));
@@ -68,18 +71,19 @@ async function privateWords(ctx) {
   if (ctx.hosted) return { notHere: 'needs the private list' };
   const lists = readLists(ctx);
   const files = await ctx.repo.files();
-  const { list: commits } = await ctx.repo.commits();
+  const messages = await ctx.repo.messages();
+  const names = [ctx.repo.branch, ...ctx.refs, ...(await ctx.repo.tagNames())];
   const history = await ctx.repo.history();
   const found = new Set();
   for (const list of lists) {
     const add = (place) => found.add(`${place} (${list.name} list)`);
     const in_ = (text) => list.find(text).length > 0;
-    if ([ctx.repo.branch, ...ctx.refs].some(in_)) add('branch name');
+    if (names.some(in_)) add('a branch or tag name');
     for (const file of files) {
       if (in_(file.name)) add(`the name of ${file.name}`);
       for (const line of list.find(file.text)) add(`${file.name}:${line}`);
     }
-    for (const commit of commits) if (in_(commit.message)) add(`commit ${short(commit.sha)} message`);
+    for (const item of messages) if (in_(item.message)) add(`${called(item)} message`);
     for (const file of history) if (in_(file.name) || in_(file.text)) add(`commit ${short(file.sha)} ${file.name}`);
   }
   const places = [...found];
@@ -90,25 +94,26 @@ async function privateWords(ctx) {
 // ---- Commits ----
 
 async function commitMessages(ctx) {
-  const { list } = await ctx.repo.commits();
-  const found = list.flatMap((commit) => {
-    const what = helperMarks(commit.message);
-    if (findBanned(commit.message).length) what.push('a long dash or curly quote');
-    return what.map((text) => `commit ${short(commit.sha)} has ${text}`);
+  const items = await ctx.repo.messages();
+  const found = items.flatMap((item) => {
+    const what = helperMarks(item.message);
+    if (findBanned(item.message).length) what.push('a long dash or curly quote');
+    return what.map((text) => `${called(item)} has ${text}`);
   });
   ctx.note(found.join('\n'));
-  return { count: list.length, unit: 'commits', problems: found.length ? [some(found)] : [] };
+  return { count: items.length, unit: unitOf(items), problems: found.length ? [some(found)] : [] };
 }
 
-/** Says which commit has a name or an email address that is not on the list. Never shows the value. */
+/** Says which commit or tag has a person on it who is not on the list. Never shows the name or the address. */
 async function commitPeople(ctx) {
-  const { list } = await ctx.repo.commits();
-  const problems = ['author', 'committer'].flatMap((role) => {
-    const found = list.filter((commit) => !ctx.config.commitPeople[role].includes(commit[role])).map((commit) => short(commit.sha));
-    return found.length ? [`${plural(found.length, 'commit')} with another ${role}: ${some(found)}`] : [];
-  });
+  const items = await ctx.repo.messages();
+  const problems = [];
+  for (const [kind, role] of [['commit', 'author'], ['commit', 'committer'], ['tag', 'author']]) {
+    const found = items.filter((item) => item.kind === kind && !ctx.config.commitPeople[role].includes(item[role]));
+    if (found.length) problems.push(`${plural(found.length, kind)} with another ${role}: ${some(found.map((item) => short(item.sha)))}`);
+  }
   ctx.note(problems.join('\n'));
-  return { count: list.length, unit: 'commits', problems };
+  return { count: items.length, unit: unitOf(items), problems };
 }
 
 /** Runs the key finder once and reads its report. It never writes a key down. */
@@ -133,19 +138,18 @@ async function keysInFiles(ctx) {
   return { problems, places: keys.map((key) => `${key.File}:${key.StartLine} in commit ${short(key.Commit)} (${key.RuleID})`) };
 }
 
-/** A commit message is as public as a file, and the key finder skips it. So hand it over as a file. */
+/** A message is as public as a file, and the key finder skips it. So hand it over as a file. */
 async function keysInMessages(ctx) {
-  const { list } = await ctx.repo.commits();
-  const texts = list.map((commit) => ({ id: commit.sha, what: `commit ${short(commit.sha)}`, text: commit.message }));
+  const items = await ctx.repo.messages();
   const folder = path.join(ctx.folder, 'messages');
   fs.rmSync(folder, { recursive: true, force: true });
   fs.mkdirSync(folder);
-  for (const { id, text } of texts) fs.writeFileSync(path.join(folder, `${id}.txt`), text);
+  for (const { sha, message } of items) fs.writeFileSync(path.join(folder, `${sha}.txt`), message);
   const { keys, problems } = await findKeys(ctx, 'dir', 'messages', [folder]);
-  const written = texts.reduce((total, { text }) => total + Buffer.byteLength(text), 0);
+  const written = items.reduce((total, { message }) => total + Buffer.byteLength(message), 0);
   const read = Number(Array.from(ctx.readLog().matchAll(/scanned ~(\d+) bytes/g)).at(-1)?.[1] ?? 0);
   if (read < written && !problems.length) problems.push(`could not run to the end: read ${read} of ${written} bytes of messages`);
-  const name = new Map(texts.map(({ id, what }) => [id, what]));
+  const name = new Map(items.map((item) => [item.sha, called(item)]));
   return { problems, places: keys.map((key) => `the message of ${name.get(path.basename(key.File, '.txt'))} (${key.RuleID})`) };
 }
 
@@ -155,7 +159,8 @@ async function secrets(ctx) {
   const problems = [...new Set(found.flatMap((part) => part.problems))];
   ctx.note(places.join('\n'));
   if (places.length) problems.unshift(`${plural(places.length, 'key')} at ${some(places)}`);
-  return { count: (await ctx.repo.commits()).list.length, unit: 'commits', problems };
+  const items = await ctx.repo.messages();
+  return { count: items.length, unit: unitOf(items), problems };
 }
 
 // ---- TypeScript ----

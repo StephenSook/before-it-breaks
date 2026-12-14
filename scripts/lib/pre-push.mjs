@@ -20,7 +20,9 @@ async function main() {
   if (pushed.length === 0) return 0;
 
   const head = (await git(root, ['rev-parse', 'HEAD'])).trim();
+  const tags = [];
   for (const [name, sha] of pushed) {
+    if ((await git(root, ['cat-file', '-t', sha])).trim() === 'tag') tags.push('--tag', sha);
     const commit = (await git(root, ['rev-parse', `${sha}^{commit}`])).trim();
     if (commit === head) continue;
     console.error(`Push stopped: ${name} is not the commit this folder has open. Push it from the folder that does.`);
@@ -31,7 +33,7 @@ async function main() {
   const env = cleanEnv();
   delete env.GITHUB_ACTIONS; // this is never a hosted run, so no check may step aside
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [gate, 'light', '--exact', ...refs], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] });
+    const child = spawn(process.execPath, [gate, 'light', '--exact', ...refs, ...tags], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] });
     child.on('error', () => resolve(1));
     child.on('close', (code) => resolve(code ?? 1));
   });

@@ -285,7 +285,7 @@ describe.concurrent('the check script', () => {
     const old = await runGate(inHistory, only);
     expect(old.out).toMatch(/commit [0-9a-f]{7} old\.md \(quiet list\)/);
     expect(old.out).toMatch(/commit [0-9a-f]{7} message \(quiet list\)/);
-    expect(old.out).toContain('branch name (quiet list)');
+    expect(old.out).toContain('a branch or tag name (quiet list)');
     expect(old.code).toBe(1);
   });
 
@@ -301,6 +301,43 @@ describe.concurrent('the check script', () => {
     expect(line(bad.out, 'secrets')).toMatch(/FAIL.*message of commit [0-9a-f]{7}/);
     expect(bad.out).not.toContain(fakeKey);
     expect(bad.code).toBe(1);
+  });
+
+  it('reads every tag like a commit, also a tag behind another tag', { timeout: ROOM }, async () => {
+    const only = ['heavy', '--only', 'private-words,commit-messages,commit-people,secrets'];
+    const tag = (root, name, message, target = 'HEAD', settings = []) =>
+      git(root, ...settings.flatMap((text) => ['-c', text]), 'tag', '-a', name, '-m', message, target);
+    const clean = fixture();
+    await tag(clean, 'inner', 'First one');
+    await tag(clean, 'outer', 'Second one', 'inner');
+    await git(clean, 'tag', 'light');
+    const good = await runGate(clean, only);
+    expect(good.out).not.toContain('FAIL');
+    expect(line(good.out, 'commit-messages')).toContain('4 commits and tags');
+    expect(good.code).toBe(0);
+
+    const bad = fixture();
+    await tag(bad, 'one', 'A zebrafinch');
+    await tag(bad, 'two', `Done\n\n${trailer}`);
+    await tag(bad, 'three', 'Done', 'HEAD', ['user.email=real.person@example.com']);
+    await tag(bad, 'four', `token = "${fakeKey}"`);
+    const found = await runGate(bad, only);
+    expect(line(found.out, 'private-words')).toMatch(/FAIL.*tag [0-9a-f]{7} message \(quiet list\)/);
+    expect(line(found.out, 'commit-messages')).toMatch(/FAIL.*tag [0-9a-f]{7} has a co-author line/);
+    expect(line(found.out, 'commit-people')).toMatch(/FAIL.*1 tag with another author/);
+    expect(line(found.out, 'secrets')).toMatch(/FAIL.*the message of tag [0-9a-f]{7}/);
+    expect(found.out).not.toContain(fakeKey);
+    expect(found.code).toBe(1);
+
+    const behind = fixture();
+    await tag(behind, 'inner', 'A zebrafinch');
+    await tag(behind, 'outer', 'Fine', 'inner');
+    await git(behind, 'tag', '-d', 'inner');
+    await git(behind, 'tag', 'zebrafinch-1');
+    const deep = await runGate(behind, only);
+    expect(line(deep.out, 'private-words')).toMatch(/FAIL.*tag [0-9a-f]{7} message \(quiet list\)/);
+    expect(line(deep.out, 'private-words')).toContain('a branch or tag name (quiet list)');
+    expect(deep.code).toBe(1);
   });
 
   it('reads the whole history whatever the Git settings and attributes say', { timeout: ROOM }, async () => {
@@ -427,8 +464,10 @@ describe.concurrent('the check script', () => {
 
     write(side, 'side.md', `a ${DASH} b\n`);
     await commit(side, 'Add a side page');
-    const blocked = await slot(() => run('git', ['push', '-q', 'origin', 'work/two'], side));
+    await git(side, 'tag', '-a', 'v1', '-m', `First\n\n${trailer}`);
+    const blocked = await slot(() => run('git', ['push', '-q', 'origin', 'work/two', 'v1'], side));
     expect(blocked.out).toMatch(/banned-characters +FAIL.*side\.md:1/);
+    expect(blocked.out).toMatch(/commit-messages +FAIL.*tag [0-9a-f]{7} has a co-author line/);
     expect(blocked.code).not.toBe(0);
     expect((await run('git', ['rev-parse', '--verify', '-q', 'work/two'], remote)).code).not.toBe(0);
 
@@ -438,7 +477,8 @@ describe.concurrent('the check script', () => {
     expect(unsaved.code).not.toBe(0);
 
     await commit(side, 'Use a comma');
-    const sent = await slot(() => run('git', ['push', '-q', 'origin', 'work/two'], side));
+    await git(side, 'tag', '-a', 'v2', '-m', 'Second');
+    const sent = await slot(() => run('git', ['push', '-q', 'origin', 'work/two', 'v2'], side));
     expect(sent.out).toContain('PASSED');
     expect(sent.code).toBe(0);
     expect(await git(remote, 'rev-parse', 'work/two')).toBe(await git(side, 'rev-parse', 'HEAD'));

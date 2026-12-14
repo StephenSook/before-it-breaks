@@ -14,13 +14,14 @@ export const SHOW_ALL = [
 ];
 
 /** Reads the state once, so every check talks about the same commit. */
-export async function readRepo(cwd, { heavy, base }) {
+export async function readRepo(cwd, { heavy, base, tags = [] }) {
   const root = path.resolve((await git(cwd, ['rev-parse', '--show-toplevel'])).trim());
   const sha = (await git(root, ['rev-parse', 'HEAD'])).trim();
   const named = (await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
   const branch = named === 'HEAD' ? process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || '' : named;
   let commits;
   let history;
+  let messages;
   const readAll = () => (commits ??= readCommits(root, { heavy, base }));
   return {
     root,
@@ -29,6 +30,14 @@ export async function readRepo(cwd, { heavy, base }) {
     changed: () => uncommitted(root),
     /** Heavy reads every commit. Light reads the ones main doesn't have, or the newest one when there are none. */
     commits: readAll,
+    /** Everything with a message and a person's name on it: those commits, the tags in this push, and in heavy every tag. */
+    messages: () =>
+      (messages ??= Promise.all([readAll(), readTags(root, { heavy, tags })]).then(([{ list }, found]) => [
+        ...list.map((commit) => ({ kind: 'commit', ...commit })),
+        ...found,
+      ])),
+    /** In heavy, the names of all tags. They are public too. */
+    tagNames: async () => (heavy ? (await git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/tags'])).split('\n').filter(Boolean) : []),
     /** Every file as each of those commits left it. A page that was taken out again is still public. */
     history: () => (history ??= readAll().then(({ range, list }) => readHistory(root, range, list))),
     files: () => listFiles(root),
@@ -64,6 +73,26 @@ async function readCommits(root, { heavy, base }) {
     });
   if (list.length === 0) throw new Error('could not run: no commit was read');
   return { range, list };
+}
+
+/** A tag can hold a message and an email address of its own, and can point at another tag that does too. */
+async function readTags(root, { heavy, tags }) {
+  const queue = [...tags];
+  if (heavy) {
+    const all = await git(root, ['for-each-ref', '--format=%(objecttype) %(objectname)', 'refs/tags']);
+    for (const line of all.split('\n')) if (line.startsWith('tag ')) queue.push(line.slice(4));
+  }
+  const found = new Map();
+  while (queue.length) {
+    const sha = queue.pop();
+    if (found.has(sha)) continue;
+    const message = await git(root, ['cat-file', 'tag', sha]);
+    const [, object, type] = /^object (\S+)\ntype (\S+)\n/.exec(message) ?? [];
+    if (type === 'tag') queue.push(object);
+    else if (type !== 'commit') throw new Error(`could not run: tag ${sha.slice(0, 7)} does not point at a commit`);
+    found.set(sha, { kind: 'tag', sha, author: /^tagger (.*>) \d+ [+-]\d+$/m.exec(message)?.[1], message });
+  }
+  return [...found.values()];
 }
 
 /** Stops when two lists of "commit file" don't match. Reading nothing must never look clean. */

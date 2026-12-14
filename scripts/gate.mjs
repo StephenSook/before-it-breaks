@@ -5,7 +5,8 @@
 //
 //   --only a,b    run some checks while you work. Never counts as a full run
 //   --exact       also stop when something is not committed (the push hook uses this)
-//   --ref name    another branch name to check for private words (the push hook uses this)
+//   --ref name    another branch or tag name to check (the push hook uses this)
+//   --tag id      a tag that goes out with this push (the push hook uses this)
 //
 // One line for each check. The evidence goes to .gate/<commit>.json, and each
 // program's own output to .gate/<commit>/<check>.log. The exit code is 0 only
@@ -28,13 +29,14 @@ function readArguments() {
       only: { type: 'string' },
       exact: { type: 'boolean', default: false },
       ref: { type: 'string', multiple: true, default: [] },
+      tag: { type: 'string', multiple: true, default: [] },
     },
   });
   const [mode, ...rest] = positionals;
   if (!['light', 'heavy'].includes(mode) || rest.length) throw new Error('say light or heavy');
   const only = values.only?.split(',').map((name) => name.trim());
   for (const name of only ?? []) if (!isCheck(name)) throw new Error(`no check is called "${name}"`);
-  return { mode, only, exact: values.exact || mode === 'heavy', refs: values.ref };
+  return { mode, only, exact: values.exact || mode === 'heavy', refs: values.ref, tags: values.tag };
 }
 
 function readConfig(root) {
@@ -134,7 +136,7 @@ function choose({ mode, only, exact }) {
 
 async function main(asked) {
   const hosted = Boolean(process.env.GITHUB_ACTIONS);
-  const repo = await readRepo(process.cwd(), { heavy: asked.mode === 'heavy', base: 'origin/main' });
+  const repo = await readRepo(process.cwd(), { heavy: asked.mode === 'heavy', base: 'origin/main', tags: asked.tags });
   const config = readConfig(repo.root);
   const folder = path.join(repo.root, '.gate', repo.sha);
   fs.mkdirSync(folder, { recursive: true });
