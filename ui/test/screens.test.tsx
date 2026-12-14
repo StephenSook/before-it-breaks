@@ -68,7 +68,7 @@ describe('the three answers', () => {
     const markup = html(await reach('film', 'verdict'));
     const swap = /<figure[^>]*data-which="swap".*?<\/figure>/s.exec(markup)?.[0] ?? '';
     expect(swap).toContain('<p class="word">No total</p>');
-    expect(swap).toContain('<p class="sub">50 rows</p>');
+    expect(swap).toContain('<p class="sub"><bdi>50 rows</bdi></p>');
     expect(swap).not.toContain('class="num"');
     // The other answers are drawn as numbers, so the test would notice a number here.
     expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
@@ -80,6 +80,12 @@ describe('the three answers', () => {
     expect(fresh).toContain('Asking your Jira');
     expect(fresh).not.toMatch(/\d,\d{3}/);
     expect(/<figure[^>]*data-which="walk".*?<\/figure>/s.exec(markup)?.[0]).toContain('class="none"');
+  });
+
+  it('says that the total is gone wherever a total was meant to be, also when the old call is off', async () => {
+    const markup = html(await reach('old-call-gone', 'verdict'));
+    expect(/<figure[^>]*data-which="swap".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="word">No total</p>');
+    expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="word">Off</p>');
   });
 
   it('says approximate on the repaired answer when the repair asks the count call', async () => {
@@ -156,12 +162,6 @@ describe('the first screen follows the calendar', () => {
     expect(html(await reach('film', 'open', { now }))).toContain(line);
   });
 
-  it('never promises a date in the scan result once the date has passed', async () => {
-    expect(html(await reach('film', 'find', { now: '2027-01-29T12:00:00Z' }))).toContain('1 of 3 Jira calls stops working on 30 January 2027.');
-    expect(html(await reach('film', 'find', { now: '2027-02-03T00:00:00Z' }))).toContain('1 of 3 Jira calls is past its date, 30 January 2027.');
-  });
-});
-
   it('puts no single date over calls with different dates, and shows each call its own', async () => {
     const markup = html(await reach('many-calls', 'find'));
     expect(markup).toContain('12 of 14 Jira calls are being retired.');
@@ -169,6 +169,12 @@ describe('the first screen follows the calendar', () => {
     expect(markup).toContain('<bdi>1 May 2025</bdi>');
     expect(html(await reach('two-calls', 'find'))).toContain('2 of 4 Jira calls stop working on 30 January 2027.');
   });
+
+  it('never promises a date in the scan result once the date has passed', async () => {
+    expect(html(await reach('film', 'find', { now: '2027-01-29T12:00:00Z' }))).toContain('1 of 3 Jira calls stops working on 30 January 2027.');
+    expect(html(await reach('film', 'find', { now: '2027-02-03T00:00:00Z' }))).toContain('1 of 3 Jira calls is past its date, 30 January 2027.');
+  });
+});
 
 describe('the look lives in one file', () => {
   const page = readFileSync(join(src, 'page.css'), 'utf8').replace(/\/\*.*?\*\//gs, '');

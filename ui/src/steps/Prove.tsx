@@ -14,10 +14,12 @@ interface AnswerProps {
   tag?: string | undefined;
   /** A number to show in place of the read's own, while one item is hidden. */
   instead?: number | null | undefined;
+  /** True when this code is meant to give a total, so an answer without one has lost it. */
+  wantsTotal: boolean;
 }
 
 /** One of the answers. Before the read comes back it shows a dash or the wait, never a number. */
-function Answer({ label, which, proof, now, tag, instead }: AnswerProps) {
+function Answer({ label, which, proof, now, tag, instead, wantsTotal }: AnswerProps) {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
   const off = read?.run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410) ?? false;
@@ -46,19 +48,15 @@ function Answer({ label, which, proof, now, tag, instead }: AnswerProps) {
     value = <p className="num">{number(instead)}</p>;
   } else if (read.shown !== null) {
     value = <p className="num">{number(read.shown)}</p>;
-  } else if (which === 'swap' && proof.reads.old?.shown != null) {
-    // The total is gone. The row count is small on purpose, so it can never be read as a total.
-    value = (
-      <>
-        <p className="word">{PROVE.noTotal}</p>
-        <p className="sub">{PROVE.rows(read.run.items)}</p>
-      </>
-    );
   } else {
+    // No number to show. When a total was meant to be there, say that it is gone.
+    // The row count is small on purpose, so it can never be read as a total.
     value = (
       <>
-        <p className="word">{PROVE.noNumber}</p>
-        <p className="sub">{PROVE.rows(read.run.items)}</p>
+        <p className="word">{wantsTotal ? PROVE.noTotal : PROVE.noNumber}</p>
+        <p className="sub">
+          <Yours>{PROVE.rows(read.run.items)}</Yours>
+        </p>
       </>
     );
   }
@@ -87,6 +85,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const first = proof.reads.old ?? proof.reads.new;
   const entry = call ? entryOf(site.entries, call) : undefined;
   const asApp = verdict?.cautions.includes('asked-as-you-not-as-the-app') ?? false;
+  const wantsTotal = countsTotal(call);
 
   let result = null;
   let next = null;
@@ -177,7 +176,7 @@ export function Prove({ state, flow, site }: StepProps) {
           {first ? <Yours>{clock(first.run.startedAt)}</Yours> : null}
         </>
       }
-      ask={countsTotal(call) ? PROVE.askTotal : PROVE.askPlain}
+      ask={wantsTotal ? PROVE.askTotal : PROVE.askPlain}
       actions={next}
       details={
         <dl>
@@ -231,9 +230,9 @@ export function Prove({ state, flow, site }: StepProps) {
       }
     >
       <div className="answers">
-        <Answer label={PROVE.old} which="old" proof={proof} now={site.now} />
-        <Answer label={PROVE.swap} which="swap" proof={proof} now={site.now} />
-        <Answer label={PROVE.fixed} which="new" proof={proof} now={site.now} tag={repair?.usesApproximate ? PROVE.approximate : undefined} instead={hidden?.short} />
+        <Answer label={PROVE.old} which="old" proof={proof} now={site.now} wantsTotal={wantsTotal} />
+        <Answer label={PROVE.swap} which="swap" proof={proof} now={site.now} wantsTotal={wantsTotal} />
+        <Answer label={PROVE.fixed} which="new" proof={proof} now={site.now} wantsTotal={wantsTotal} tag={repair?.usesApproximate ? PROVE.approximate : undefined} instead={hidden?.short} />
         {repair?.holdsTotal ? (
           <figure className="frame answer-box ours" data-which="walk">
             <figcaption>{PROVE.ours}</figcaption>
