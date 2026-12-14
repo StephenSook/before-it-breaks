@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
 import { Act, Screen } from '../src/parts.tsx';
+import { formOf, pairsOf } from '../src/form.ts';
 import { loadSquare } from '../src/square.ts';
 import { Lists } from '../src/steps/Watch.tsx';
 import { FIND, NEVER, TEST, WHY, countWords, filtersLeft, filtersSay, number } from '../src/words.ts';
@@ -1070,18 +1071,111 @@ describe('a pull request', () => {
 describe('the work item', () => {
   const text = (markup: string): string => markup.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");
 
-  it('shows the exact text before it is made, with the space by name and the warning about the count set apart', async () => {
+  const item = (markup: string): string => /<div class="item">(.*)<\/details><\/div>/s.exec(markup)?.[0] ?? '';
+
+  it('draws the item as the document that goes to Jira: where, the title, the first sentence, the four answers, the receipt, the steps and two closed folds', async () => {
     const run = await reach('film', 'proposed');
     const work = run.flow.state.work;
-    if (work?.at !== 'proposed') throw new Error('The film has a proposal.');
+    if (work?.at !== 'proposed' || work.form === null) throw new Error('The film has a proposal with a form.');
     const markup = html(run);
-    const preview = /<div class="frame preview" data-by="you">(.*?)<\/div>/s.exec(markup)?.[1] ?? '';
+    expect(markup).toContain('<div class="frame preview" data-by="you" data-form="true"><p class="warn"><bdi>You just counted this space. Its count may change.</bdi></p><div class="item">');
+    const drawn = item(markup);
+    expect(drawn).toContain('<p class="item-goes"><bdi>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</bdi></p><p class="item-title"><bdi>Replace a Jira call that stops on 30 Jan 2027 (src/backlog.ts:21)</bdi></p>');
+    expect(drawn).toContain('<p><bdi>Atlassian stops </bdi><code>GET /rest/agile/1.0/board/{boardId}/backlog</code><bdi> on 30 January 2027. The repaired code gives the same answer on this Jira.</bdi></p>');
+    // The four answers of the check, each under its name. A number is set as a number, and words are never set as one.
+    const total = number(run.flow.state.proof!.reads.old!.shown!);
+    expect([...drawn.matchAll(/<div><dt><bdi>([^<]+)<\/bdi><\/dt><dd class="(num|word)"><bdi>([^<]+)<\/bdi><\/dd><\/div>/g)].map(([, name, kind, value]) => `${name}: ${value} ${kind}`)).toEqual([
+      `App today: ${total} num`,
+      'New address without a repair: no total word',
+      `Repaired: ${total} num`,
+      `Counted one by one: ${total} num`,
+    ]);
+    // The receipt is one line that ends in its address, and the address is the link.
+    expect(drawn.replace(/<wbr\/>/g, '')).toMatch(/<p data-ends="address"><bdi>Receipt <\/bdi><button type="button" class="link item-card"><bdi>[\w./#-]+pretend-receipt-[\w-]+<\/bdi><\/button><\/p>/);
+    expect(drawn).toContain('<h2 class="item-head"><bdi>Do this</bdi></h2><ol class="item-steps"><li><p><bdi>Download the patch from Before It Breaks and apply it.</bdi></p></li><li><p><bdi>Ship it to every version your customers still use.</bdi></p></li><li><p><bdi>Run a new check, then close this item from the panel.</bdi></p></li></ol>');
+    // The two folded parts are closed. One press opens each, and all their words are on the page before the approval.
+    expect(drawn.match(/<details class="item-fold"><summary><bdi>([^<]+)<\/bdi><\/summary>/g)).toEqual(['<details class="item-fold"><summary><bdi>Where the date comes from</bdi></summary>', '<details class="item-fold"><summary><bdi>What we did not check</bdi></summary>']);
+    expect(drawn).not.toContain('<details class="item-fold" open');
+    expect(drawn).toContain('<button type="button" class="link"><bdi>Atlassian changelog</bdi></button><bdi> (read 13 Dec 2026). </bdi><bdi>No wording available.</bdi></p></details>');
+    expect(markup).toContain('>Approve</button><button type="button" class="act">Cancel</button>');
+    expect(markup).not.toContain('From your agent');
+  });
+
+  it('leaves out no word of the document, and adds none of its own', async () => {
+    for (const [play, upto] of [['film', 'proposed'], ['not-pinned', 'proposed'], ['work-odd-words', 'proposed']] as const) {
+      const run = await reach(play, upto);
+      const work = run.flow.state.work;
+      if (work?.at !== 'proposed' || work.form === null) throw new Error(`${play} has a proposal with a form.`);
+      // Every text of the form, in the order of the document. A link says its words, a card its address.
+      const said = (parts: { type: string; text?: string; attrs?: { url: string } }[]): string => parts.map((part) => part.text ?? part.attrs?.url ?? '').join('');
+      const words = [work.form.destination, work.form.title, ...work.form.description.content.flatMap((block) => {
+        if (block.type === 'paragraph' || block.type === 'heading') return [said(block.content)];
+        // The page sets each answer under its name, so it reads the table column by column.
+        if (block.type === 'table') return block.content[0]!.content.flatMap((name, n) => [said(name.content[0]!.content), said(block.content[1]!.content[n]!.content[0]!.content)]);
+        if (block.type === 'orderedList') return block.content.map((step) => said(step.content[0]!.content));
+        return [block.attrs.title, ...block.content.map((line) => said(line.content))];
+      })];
+      const onPage = text(item(html(run)).replace(/<wbr\/>/g, '').replace(/<\/(p|dt|dd|h2|summary)>/g, '\n')).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/https:\/\//g, '');
+      expect([play, onPage.split('\n').map((one) => one.trim()).filter(Boolean)]).toEqual([play, words.map((one) => one.replace(/https:\/\//g, '').trim())]);
+      expect(ourText(item(html(run))).trim()).toBe('');
+    }
+  });
+
+  it('makes a link only of a link field, and of nothing that the text itself holds', async () => {
+    const run = await reach('work-odd-words', 'proposed');
+    const markup = item(html(run));
+    // A file name written like page code and like a link is letters and nothing else.
+    expect(markup).toContain('(&lt;b&gt;src&lt;/b&gt;/[click|https://outside.invalid] &lt;a href=&quot;javascript:alert(1)&quot;&gt;x&lt;/a&gt;.ts:21)</bdi></p>');
+    expect(markup).not.toMatch(/<b>|<a |<script/);
+    // The only links are the two link fields of the form: the receipt and the source of the date.
+    expect([...markup.matchAll(/<button type="button" class="link[^"]*"><bdi>(.*?)<\/bdi>/g)].map((found) => found[1]!.replace(/<wbr\/>/g, '').slice(0, 19))).toEqual(['beforeitbreaks.verc', 'Atlassian changelog']);
+    // A link field that is no plain https address is shown whole and can not be pressed.
+    const work = run.flow.state.work;
+    if (work?.at !== 'proposed' || work.form === null) throw new Error('It has a form.');
+    const bad = { ...work.form, description: { ...work.form.description, content: [
+      { type: 'paragraph' as const, content: [
+        { type: 'text' as const, text: 'Open', marks: [{ type: 'link' as const, attrs: { href: 'javascript:alert(1)' } }] as [{ type: 'link'; attrs: { href: string } }] },
+        { type: 'inlineCard' as const, attrs: { url: 'http://plain.invalid/x' } },
+        { type: 'inlineCard' as const, attrs: { url: 'https://ok.invalid/a b' } },
+      ] },
+    ] } };
+    const odd = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { ...work, form: bad } }} flow={run.flow} site={run.site} />);
+    expect(odd).toContain('<p><bdi>Open (javascript:alert(1))</bdi><bdi>http://plain.invalid/x</bdi><bdi>https://ok.invalid/a b</bdi></p>');
+    expect(/<div class="item">.*?<\/div>/s.exec(odd)?.[0]).not.toContain('<button');
+  });
+
+  it('draws only a form that it knows, and shows the plain text when it does not', async () => {
+    const run = await reach('film', 'proposed');
+    const work = run.flow.state.work;
+    if (work?.at !== 'proposed' || work.form === null) throw new Error('The film has a proposal with a form.');
+    const good = work.form;
+    expect(formOf(good)).toBe(good);
+    const content = good.description.content;
+    const withBlock = (block: unknown): unknown => ({ ...good, description: { ...good.description, content: [...content, block] } });
+    const unknown = [
+      null, 'text', [], {}, { ...good, title: 5 }, { ...good, warning: undefined }, { ...good, destination: null }, { ...good, description: null }, { ...good, description: { type: 'doc', content: 'x' } },
+      withBlock({ type: 'panel', content: [] }), withBlock({ type: 'paragraph', content: [{ type: 'mention', attrs: { id: '1' } }] }),
+      withBlock({ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'strong' }] }] }), withBlock({ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'code' }, { type: 'code' }] }] }),
+      withBlock({ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: {} }] }] }), withBlock({ type: 'paragraph', content: [{ type: 'text', text: 5 }] }),
+      withBlock({ type: 'paragraph', content: [{ type: 'text', text: 'x', html: '<b>' }] }), withBlock({ type: 'expand', attrs: {}, content: [] }), withBlock({ type: 'expand', attrs: { title: 'x' }, content: [{ type: 'table' }] }),
+      withBlock({ type: 'orderedList', content: [{ type: 'bullet' }] }), withBlock({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'cell', content: [] }] }] }), withBlock({ type: 'media' }),
+    ];
+    for (const one of unknown) expect([JSON.stringify(one)?.slice(0, 60), formOf(one)]).toEqual([JSON.stringify(one)?.slice(0, 60), null]);
+    // A table that is not names over one row of values is drawn as a plain table, with every cell.
+    const wide = { type: 'table' as const, attrs: { isNumberColumnEnabled: false as const, layout: 'default' as const }, content: [0, 1, 2].map((n) => ({ type: 'tableRow' as const, content: [{ type: 'tableCell' as const, content: [{ type: 'paragraph' as const, content: [{ type: 'text' as const, text: `cell ${n}` }] }] }] })) };
+    expect(pairsOf(wide)).toBeNull();
+    const table = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { ...work, form: withBlock(wide) as typeof good } }} flow={run.flow} site={run.site} />);
+    expect(table).toContain('<table class="item-table"><tbody><tr><td><bdi>cell 0</bdi> </td></tr><tr><td><bdi>cell 1</bdi> </td></tr><tr><td><bdi>cell 2</bdi> </td></tr></tbody></table>');
+
+    // A backend that sends no form, or one that the page does not know: the plain text, word for word, in its own order.
+    const plain = await reach('work-no-form', 'proposed');
+    const old = plain.flow.state.work;
+    if (old?.at !== 'proposed') throw new Error('It has a proposal.');
+    expect(old.form).toBeNull();
+    const preview = /<div class="frame preview" data-by="you" data-form="false">(.*?)<\/div>/s.exec(html(plain))?.[1] ?? '';
     expect(preview).toContain('<p class="warn"><bdi>You just counted this space. Its count may change.</bdi></p>');
     expect(preview).toContain('<strong>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</strong>');
-    // Word for word, in its own order: the lines of the preview are the lines on the screen.
-    expect(text(preview.replace(/<\/p>/g, '\n')).trim()).toBe(work.preview);
-    expect(markup).toContain('>Approve</button><button type="button" class="act">Cancel</button>');
-    expect(preview).not.toContain('From your agent');
+    expect(text(preview.replace(/<\/p>/g, '\n')).trim()).toBe(old.preview);
   });
 
   it('ends on the key of the new item, large and as the link to it, with what is in it and what happens next', async () => {
@@ -1090,13 +1184,16 @@ describe('the work item', () => {
     expect(made).toMatch(/<h1[^>]*>Made<\/h1>/);
     expect(made).toContain('<button type="button" class="link made-key"><bdi>DEMO-4642</bdi></button>');
     expect(made).toContain('<p class="outcome lead" data-tone="ok"><bdi>Saved as approved.</bdi></p><p class="lead">Close it after a new check.</p>');
-    // What is in it: the text that the person approved, without the warning that was only for the moment before.
-    const holds = /<div class="frame preview made-holds">(.*?)<\/div>/s.exec(made)?.[1] ?? '';
-    expect(text(holds)).toBe('Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.\nReplace GET /rest/agile/1.0/board/{boardId}/backlog\nsrc/backlog.ts:21\nGET /rest/agile/1.0/board/{boardId}/backlog\nPlan for 2027-01-30 UTC.\nSAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.\nShip this to each version your customers still use.');
+    // What is in it: the item that the person approved, without the warning that was only for the moment before.
+    expect(made).toContain('<div class="frame preview made-holds" data-form="true"><div class="item"><p class="item-goes"><bdi>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</bdi></p>');
+    expect(item(made)).toBe(item(html(await reach('film', 'proposed'))));
     expect(made).not.toContain('You just counted this space');
     expect(made).toContain('<button type="button" class="act act-main">Start again</button>');
     expect(made).not.toContain('class="picks"');
     expect(run.flow.state.said.text).toBe('Made DEMO-4642. Saved as approved.');
+    // Without a form the same place holds the plain text.
+    const holds = /<div class="frame preview made-holds" data-form="false">(.*?)<\/div>/s.exec(html(await reach('work-no-form', 'made')))?.[1] ?? '';
+    expect(text(holds)).toBe('Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.\nReplace GET /rest/agile/1.0/board/{boardId}/backlog\nsrc/backlog.ts:21\nGET /rest/agile/1.0/board/{boardId}/backlog\nPlan for 2027-01-30 UTC.\nSAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.\nShip this to each version your customers still use.');
   });
 
   it('shows what Jira confirmed word for word, and calls only one line a plain success', async () => {
@@ -1111,7 +1208,7 @@ describe('the work item', () => {
 
   it('never makes a link of a key that is not a key of Jira', async () => {
     const run = await reach('film', 'made');
-    const odd = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { at: 'made', key: 'javascript:alert(1)', say: 'Saved as approved.', preview: 'x' } }} flow={run.flow} site={run.site} />);
+    const odd = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { at: 'made', key: 'javascript:alert(1)', say: 'Saved as approved.', preview: 'x', form: null } }} flow={run.flow} site={run.site} />);
     expect(odd).toContain('<p class="made-key"><bdi>javascript:alert(1)</bdi></p>');
     expect(odd).not.toContain('class="link made-key"');
   });
@@ -1124,8 +1221,9 @@ describe('the work item', () => {
     await run.flow.reviewWork(run.flow.state.pending[0]!);
     expect(run.flow.state.work).toMatchObject({ at: 'proposed', by: 'agent' });
     const preview = html(run);
-    expect(preview).toContain('<div class="frame preview" data-by="agent"><p class="by">From your agent. Not approved.</p>');
-    expect(preview).toContain('Proposed through Before It Breaks MCP (client name unknown) for the assignee.');
+    expect(preview).toContain('<div class="frame preview" data-by="agent" data-form="true"><p class="by">From your agent. Not approved.</p><div class="item">');
+    // What the agent said about itself is in a folded part. It is on the page, word for word, before the yes.
+    expect(preview).toContain('<details class="item-fold"><summary><bdi>What we did not check</bdi></summary><p><bdi>Proposed through Before It Breaks MCP (client name unknown) for the assignee.</bdi></p>');
     expect(preview).not.toMatch(/data-tone|Saved as approved|data-by="you"/);
     expect(html(await reach('film', 'hand'))).not.toContain('From your agent');
   });

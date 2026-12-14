@@ -111,6 +111,13 @@ const NOT_FORGE = { message: "This call doesn't go through Forge, so we can't ch
 const PART_READ = { message: "We can't read the whole address here.", planFor: '2027-03-31', entryId: 'GET /rest/api/3/search/{part}' };
 
 export const CASES = {
+  'work-no-form': { shows: 'A backend that sends the work item as plain text only', row: film, plainPreview: true },
+  'work-odd-words': {
+    shows: 'A work item that holds words from a file name and from an agent, written to look like page code and links',
+    row: film,
+    hostile: '<b>src</b>/[click|https://outside.invalid] <a href="javascript:alert(1)">x</a>.ts',
+    pending: [{ requestId: '0a1b2c3d-0000-4000-8000-000000000001', index: 0, file: 'src/search.ts', line: 40, method: 'GET', path: '/rest/api/3/search', until: Date.parse('2026-12-14T15:20:00Z'), reads: ['total', 'issues'] }],
+  },
   pull: { shows: 'The backend can open a pull request from the result', row: film, pull: 'ready' },
   'pull-asking': { shows: 'The answer about a pull request does not come', row: film, pull: 'asking' },
   'pull-open': { shows: 'This check has an open pull request already', row: film, pull: 'open' },

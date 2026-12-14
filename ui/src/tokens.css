@@ -86,6 +86,9 @@
   --bar-thin: 0.06em;
   /* The day a call has now, in a row of the daily read. */
   --size-day: clamp(1.75rem, 4cqw, 3rem);
+  /* The answers of a check in the work item before it is made: a number, and a word that stands where a number would. */
+  --size-item-number: clamp(2rem, 5.6cqw, 4rem);
+  --size-item-word: clamp(1.25rem, 2.6cqw, 1.75rem);
   /* One count of a saved filter in its row: the number, and the room that a number with its day takes. */
   --size-tally: clamp(1.5rem, 3.2cqw, 2.25rem);
   --tally-width: 10rem;

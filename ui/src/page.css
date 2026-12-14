@@ -89,7 +89,7 @@ pre {
  * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
  * another face first and then jumps. The buttons and the small text are there at once.
  */
-#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art b, .made-key, .none-new, .tally b, .notice-day) {
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art b, .made-key, .none-new, .tally b, .notice-day, .item-steps li::before) {
   visibility: hidden;
 }
 
@@ -1876,6 +1876,173 @@ label.call {
   padding-inline-start: var(--space-3);
   border-inline-start: var(--edge-mark) solid var(--go);
   color: var(--stop);
+}
+
+/*
+ * The work item as the document that goes to Jira, in its own order. Where it goes stands quietly above its title.
+ * The first sentence is set as a lead. The answers of the check are set large under their names, the way they are on
+ * the board. The receipt is one line. The steps are a numbered list. The two folded parts are closed, and one press
+ * opens each. Every word here goes to Jira, so it is set in the face of data, and only the numbers in the display face.
+ */
+.preview[data-form='true'] {
+  max-width: var(--measure-wide);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.item-goes {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.item-title {
+  font-size: var(--size-said);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-said);
+}
+
+.item-title + p {
+  font-size: var(--size-lead);
+}
+
+.item-numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--plot-gap);
+  margin: var(--space-2) 0;
+}
+
+.item-numbers > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--edge-strong) solid var(--ink);
+}
+
+.item-numbers dt {
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
+}
+
+.item-numbers .num {
+  font-size: var(--size-item-number);
+}
+
+.item-numbers .word {
+  color: var(--ink-quiet);
+  font-size: var(--size-item-word);
+}
+
+/* A line that ends in an address, such as the receipt, stays one line. The address is cut at the end, not wrapped. */
+.item p[data-ends='address'] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.item p[data-ends='address'] .item-card {
+  flex: 1;
+  min-width: 0;
+}
+
+.item p[data-ends='address'] .item-card bdi {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-head {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
+}
+
+.item-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.item-steps li {
+  display: grid;
+  grid-template-columns: var(--space-5) minmax(0, 1fr);
+  align-items: baseline;
+  counter-increment: step;
+}
+
+.item-steps li::before {
+  content: counter(step);
+  font-family: var(--font-display);
+  font-size: var(--size-said);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+}
+
+/* A folded part: its title with a plus, and its lines only once a person opens it. */
+.item-fold {
+  border-top: var(--edge) solid var(--line-faint);
+}
+
+.item-fold summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  font-weight: var(--weight-strong);
+  list-style: none;
+  cursor: pointer;
+}
+
+.item-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.item-fold summary::before {
+  content: '';
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  background: linear-gradient(currentColor 0 0) center / 100% var(--edge-strong) no-repeat,
+    linear-gradient(currentColor 0 0) center / var(--edge-strong) 100% no-repeat;
+}
+
+.item-fold[open] summary::before {
+  background-size: 100% var(--edge-strong), 0;
+}
+
+.item-fold > p {
+  padding-inline-start: calc(var(--space-3) + var(--space-2));
+  padding-bottom: var(--space-2);
+  color: var(--ink-quiet);
+}
+
+.item-table {
+  border-collapse: collapse;
+}
+
+.item-table :is(th, td) {
+  padding: var(--space-1) var(--space-3);
+  border: var(--edge) solid var(--line-faint);
+  text-align: start;
+}
+
+@container page (max-width: 48rem) {
+  .item-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* A proposal from an agent: a dashed line and its own first line, so it is never taken for an approved item. */

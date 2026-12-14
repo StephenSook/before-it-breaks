@@ -2,6 +2,7 @@
 import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
+import { formOf, type WorkForm } from './form.ts';
 import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
 import { CHANGE, FILTERS, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
@@ -109,9 +110,10 @@ export type Pending = Awaited<ReturnType<Backend['pendingWork']>>[number];
 
 export type Work =
   /** `by` is who asked for it. A proposal from an agent never looks like one the person made, and never looks approved. */
-  | { at: 'proposed'; proposalId: string; preview: string; by: 'you' | 'agent' }
-  /** `preview` is the text that was approved, kept so the last screen can show what is in the item. */
-  | { at: 'made'; key: string; say: string; preview: string }
+  /** `form` is the same item as the document that goes to Jira. Null when the backend sent none that the page can draw. */
+  | { at: 'proposed'; proposalId: string; preview: string; form: WorkForm | null; by: 'you' | 'agent' }
+  /** `preview` and `form` are what was approved, kept so the last screen can show what is in the item. */
+  | { at: 'made'; key: string; say: string; preview: string; form: WorkForm | null }
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
 
@@ -1050,7 +1052,7 @@ export class Flow {
     if (!scan || callId === null || projectId === undefined) return;
     const proofId = proof?.verdict ? proof.proofId : undefined;
     const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork);
-    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, by: 'you' } });
+    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, form: formOf((proposal as { form?: unknown }).form), by: 'you' } });
   };
 
   /** Opens the preview of one call that the agent proposed, in the space the person picked. Nothing is made by that. */
@@ -1059,7 +1061,7 @@ export class Flow {
     if (projectId === undefined) return;
     const again = (): Promise<void> => this.reviewWork(pending);
     const proposal = await this.call('work', () => this.calls.reviewWork({ requestId: pending.requestId, index: pending.index, projectId }), again);
-    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, by: 'agent' } });
+    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, form: formOf((proposal as { form?: unknown }).form), by: 'agent' } });
   };
 
   approveWork = async (): Promise<void> => {
@@ -1067,7 +1069,7 @@ export class Flow {
     if (work?.at !== 'proposed') return;
     const made = await this.call('work', () => this.calls.approveWork({ proposalId: work.proposalId }), this.approveWork);
     if (!made) return;
-    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say, preview: work.preview } : { at: 'refused', why: made.refused } });
+    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say, preview: work.preview, form: work.form } : { at: 'refused', why: made.refused } });
     if ('key' in made) this.say(`${HAND.made} ${made.key}. ${made.say}`);
     // What was decided no longer waits.
     if (work.by === 'agent') void this.findPending();

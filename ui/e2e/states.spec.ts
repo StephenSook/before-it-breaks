@@ -646,6 +646,46 @@ const STATES: Record<string, Reach> = {
     await toHand(page);
     await press(page, 'Make a Jira work item');
     await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+    // The item is drawn as the document that goes to Jira: four answers, three steps, and two parts that are closed.
+    await expect(page.locator('.item-numbers > div')).toHaveCount(4);
+    await expect(page.locator('.item-steps li')).toHaveCount(3);
+    await expect(page.locator('.item-fold')).toHaveCount(2);
+    await expect(page.locator('.item-fold[open]')).toHaveCount(0);
+    await expect(page.getByText('We did not run a type check.')).toBeHidden();
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      // The receipt stays one line at every size, and each answer is set large.
+      const receipt = await page.locator('.item p[data-ends="address"] .item-card bdi').evaluate((address) => address.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(address).lineHeight));
+      expect(Math.round(receipt), `lines of the receipt at ${size.name}`).toBe(1);
+      const sizes = await page.locator('.item-numbers .num').evaluateAll((all) => all.map((one) => Number.parseFloat(getComputedStyle(one).fontSize)));
+      expect(sizes.every((px) => px >= 32), `the answers at ${size.name}`).toBe(true);
+    }
+    await page.setViewportSize(SIZES[0]);
+  },
+  'hand-proposed-opened': async (page) => {
+    await toHand(page);
+    await press(page, 'Make a Jira work item');
+    // One press opens a folded part, by pointer or by keyboard, and then every word of it is there to read.
+    await page.getByText('What we did not check').click();
+    await expect(page.getByText('We did not run a type check.')).toBeVisible();
+    await page.locator('.item-fold summary').first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.item-fold[open]')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Atlassian changelog' }).click();
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://developer.atlassian.com/changelog/#CHANGE-3193']);
+    await page.locator('h1').focus();
+    await page.locator('.item-fold').last().evaluate((fold) => fold.scrollIntoView({ block: 'center' }));
+  },
+  'hand-proposed-odd-words': async (page) => {
+    await toHand(page, 'work-odd-words');
+    await press(page, 'Make a Jira work item');
+    await expect(page.locator('.item-title')).toContainText('<b>src</b>/[click|https://outside.invalid] <a href="javascript:alert(1)">x</a>.ts:21');
+    await expect(page.locator('.item b, .item a, .item script')).toHaveCount(0);
+  },
+  'hand-proposed-plain-text': async (page) => {
+    await toHand(page, 'work-no-form');
+    await press(page, 'Make a Jira work item');
+    await expect(page.locator('.preview[data-form="false"] .draft')).toContainText('Ship this to each version your customers still use.');
   },
   'hand-made': async (page) => {
     await toHand(page);
