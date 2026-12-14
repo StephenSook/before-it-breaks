@@ -17,7 +17,7 @@ import { plant, PLANTED, type PlantId } from './planted.ts';
 import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall, type Origin } from './retired.ts';
 import { hideAndRead, readOnce, type ReadInput } from './run.ts';
 import { shownOf, totalAt } from './shown.ts';
-import { countRequest, sizeOf } from './size.ts';
+import { askCount, sizeRequest } from './size.ts';
 import { showedAll, unreadFor } from './unread.ts';
 import { countOn, startCounting, walkOf } from './walk.ts';
 
@@ -226,8 +226,11 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   await place.keep();
   // The first question to Jira. A person who has not allowed the app gets Jira's own button from here.
   await mustBeAPerson(tools);
-  const items = await sizeOf(tools, known, facts, entry, args);
-  const counted = items === null ? null : countRequest(known, facts, entry, args);
+  const counted = sizeRequest(known, facts, entry, args);
+  const size = counted && await askCount(tools, counted);
+  const items = size?.count ?? null;
+  // A 410 must still reach the check so it can explain why the old answer is gone.
+  if (counted?.field === 'total' && items === null && size?.status !== 410) throw new Plain('We could not get the size of this list. Try again.');
   const cost = costOf(facts, repair, items ?? 0);
   if (cost.points > START_LIMIT || cost.tooSlow) return { refused: 'too-many-points', pointsEstimate: cost.points, limit: START_LIMIT };
 
@@ -253,7 +256,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
     mustCatch: repair.usesApproximate && !repair.mustCatch.includes('count') ? [...repair.mustCatch, 'count'] : repair.mustCatch,
   };
   const { read, newRead, walk } = cost;
-  const list = counted && { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items: items as number };
+  const list = counted && items !== null ? { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items } : null;
   if (origin === 'live') await bookHour(tools, owner, id, cost.points, cost.points);
   await store.saveProof({ id, origin, ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, untilRun: unread.untilRun, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
   tools.log({ step: 'start', proof: id.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), points: cost.points, items: items ?? -1 });

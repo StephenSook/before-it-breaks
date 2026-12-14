@@ -133,10 +133,7 @@ export interface State {
   stage: Stage;
   busy: { what: Busy; slow: boolean } | null;
   stop: Stop | null;
-  /**
-   * True from the press on the sample app until its check starts or something stops it. The page then goes from the
-   * scan to the three answers by itself, on the board we would have offered, with the fast repair.
-   */
+  /** The sample goes straight to its answers, both on the first press and on the next call. */
   auto: boolean;
   appName: string;
   /** True for our own sample app. Only its repair may be broken on purpose. */
@@ -149,8 +146,11 @@ export interface State {
   /** Paths among them that the person can still send after reading the reason. */
   held: string[];
   callId: string | null;
+  /** Only the last live verdict for each call in this scan. Never carry a test into the list. */
+  results: ReadonlyMap<string, Verdict['result']>;
   level: Level;
   repair: RepairOutcome | null;
+  options: Record<Level, RepairOutcome> | null;
   input: Extract<BestInput, { args: unknown[] }> | null;
   proof: Proof | null;
   patchSaved: boolean;
@@ -232,8 +232,10 @@ const START: State = {
   left: [],
   held: [],
   callId: null,
+  results: new Map(),
   level: 'cheap',
   repair: null,
+  options: null,
   input: null,
   proof: null,
   patchSaved: false,
@@ -293,7 +295,21 @@ export function offersCalls(state: State): boolean {
   return !(params.length === 1 && ['board', 'sprint', 'jql'].includes(params[0]?.kind ?? ''));
 }
 
-/** True when the choice between the fast count and counting every item means something for this call. */
+/** Continue in file order, wrapping once if the person started partway down the list. */
+export function nextCallOf({ scan, callId, results }: State): CallFacts | undefined {
+  if (!scan) return undefined;
+  const { calls } = scan.report;
+  const at = calls.findIndex((call) => call.id === callId);
+  if (at < 0) return undefined;
+  for (let step = 1; step < calls.length; step += 1) {
+    const call = calls[(at + step) % calls.length];
+    if (call && !results.has(call.id)) return call;
+  }
+  return undefined;
+}
+
+export const faultsOf = (state: State): Plant[] => callOf(state)?.call.which === '4' ? ['parent-null'] : ['lost-row', 'page-length', 'other-board'];
+
 export const countsTotal = (call: CallFacts | undefined): boolean => call?.reads.total === 'number';
 
 export const readsOf = (proof: Proof): StepResult[] => [...Object.values(proof.reads), ...proof.controls];
@@ -454,8 +470,8 @@ export class Flow {
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null });
     const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
     this.say(`${line} ${counted(report.filesRead, report.skipped.length + left.length, report.unreadable.length)}`);
-    // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.
     if (!auto) return;
+    // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.
     if (report.calls.length === 0) return this.set({ auto: false });
     await this.toPick();
   };
@@ -475,18 +491,49 @@ export class Flow {
     await this.scan({ kind: 'files', files }, this.state.left.filter(({ path }) => !goes.has(path)), this.heldFiles.filter(({ path }) => !goes.has(path)));
   };
 
-  choose = (callId: string): void => this.set({ callId });
+  choose = (callId: string): void => {
+    // Discard late replies from the last board, including any offer to open a pull request.
+    this.round += 1;
+    this.again = null;
+    this.set({
+      callId, level: 'cheap', options: null, repair: null, input: null, proof: null, patchSaved: false,
+      work: null, pull: null, space: null, targets: null, picking: false, spaceAsked: false, pending: [],
+    });
+  };
 
-  setLevel = (level: Level): void => this.set({ level });
+  nextCall = async (): Promise<void> => {
+    const call = nextCallOf(this.state);
+    if (!call || this.state.busy) return;
+    this.choose(call.id);
+    this.set({ auto: this.state.sample });
+    await this.toPick();
+  };
+
+  setLevel = (level: Level): void => {
+    const repair = this.state.options?.[level];
+    if (repair?.kind === 'patched' && repair.level === level) this.set({ level, repair });
+  };
+
+  private async writeRepair(scanId: string, callId: string, retry: () => Promise<void>): Promise<RepairOutcome | null> {
+    const pair = await this.call('repair', () => Promise.all([
+      this.calls.getRepair({ scanId, callId, level: 'cheap' }),
+      this.calls.getRepair({ scanId, callId, level: 'fallback' }),
+    ]), retry);
+    if (!pair) return null;
+    const [cheap, fallback] = pair;
+    const options = { cheap, fallback };
+    const repair = [options[this.state.level], cheap, fallback].find((one) => one.kind === 'patched') ?? cheap;
+    this.set({ options, repair, level: repair.kind === 'patched' ? repair.level : 'cheap' });
+    return repair;
+  }
 
   /** Writes the repair first, because a call we refuse to change needs no board. Then finds a board to ask. */
   toPick = async (): Promise<void> => {
     const { scan, callId } = this.state;
     if (!scan || callId === null) return;
-    this.set({ stage: 'pick', repair: null, input: null, proof: null, patchSaved: false, work: null, pull: null });
-    const repair = await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level: this.state.level }), this.toPick);
+    this.set({ stage: 'pick', repair: null, options: null, input: null, proof: null, patchSaved: false, work: null, pull: null });
+    const repair = await this.writeRepair(scan.scanId, callId, this.toPick);
     if (!repair) return;
-    this.set({ repair });
     if (repair.kind === 'refused') {
       this.set({ auto: false });
       return this.say(repair.message);
@@ -515,7 +562,7 @@ export class Flow {
    * the backend refuses that too.
    */
   plant = async (planted: Plant): Promise<void> => {
-    if (this.state.sample) await this.check({ scope: 'code', play410: false, planted });
+    if (this.state.sample && faultsOf(this.state).includes(planted)) await this.check({ scope: 'code', play410: false, planted });
   };
 
   /** Plays the day when the old call is gone. Jira is asked nothing, and every screen says so until the person starts over. */
@@ -542,22 +589,21 @@ export class Flow {
 
   /** The whole proof: the reads in the order the person sees them, our own count, the quiet reads, then the verdict. */
   private async check(mode: Mode): Promise<void> {
-    const { scan, callId, input, level } = this.state;
+    const { scan, callId, input } = this.state;
     const { scope, play410, planted } = mode;
     // A played check makes up its own input, because no board is asked.
     if (!scan || callId === null || (!input && !play410)) return;
     this.mode = mode;
     const again = (): Promise<void> => this.check(mode);
     let repair = this.state.repair;
-    if (scope === 'code' && (!repair || repair.kind !== 'patched' || repair.level !== level)) {
-      repair = (await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level }), again)) ?? null;
+    if (scope === 'code' && repair?.kind !== 'patched') {
+      repair = await this.writeRepair(scan.scanId, callId, again);
       if (!repair) return;
-      this.set({ repair });
       if (repair.kind === 'refused') return this.say(repair.message);
     }
     // Our own function always gives back the total, so that check always holds our own count too.
     const counts = scope === 'call' || (repair?.kind === 'patched' && repair.holdsTotal);
-    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}), ...(planted === undefined ? {} : { planted }) };
+    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level: this.state.level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}), ...(planted === undefined ? {} : { planted }) };
     const started = await this.call('board', () => this.calls.startProof(asked), again);
     if (!started) return;
     if ('refused' in started) {
@@ -633,7 +679,7 @@ export class Flow {
     this.say(`${PROVE.swap}: ${shownAs(swap)}.`);
     const fresh = await read('new');
     if (fresh === 'stop') return;
-    this.say(`${PROVE.fixed}: ${shownAs(fresh)}.`);
+    this.say(`${planted === 'parent-null' ? PLANT.filter : PROVE.fixed}: ${shownAs(fresh)}.`);
     if ((await read('old2')) === 'stop') return;
 
     if (counts) {
@@ -663,6 +709,9 @@ export class Flow {
     const { verdict } = finished.value;
     const broken = (finished.value as More['planted']).planted;
     if (broken !== undefined) this.setProof({ planted: broken });
+    if (origin === 'live' && this.state.proof?.planted === null) {
+      this.set({ results: new Map(this.state.results).set(callId, verdict.result) });
+    }
     this.setProof({ verdict, swap: finished.value.swap, receipt: finished.value.receipt ?? null, before: (finished.value as More['finishProof']).before ?? null });
     // Only Jira itself can say that this site has switched a call off.
     if (verdict.reason === 'old-call-gone' && origin === 'live') this.set({ gone: true });
@@ -744,6 +793,7 @@ export class Flow {
   };
 
   go = (stage: Stage): void => {
+    if (stage === 'find' && this.state.callId !== null) this.choose(this.state.callId);
     this.set({ stage, stop: null });
     if (stage !== 'hand') return;
     // Practice items of an earlier visit can be taken away from here.

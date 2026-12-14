@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Before It Breaks: privacy</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+  </head>
+  <body>
+    <main class="paper prose">
+      <header class="mast">
+        <svg class="stamp" aria-hidden="true" viewBox="0 0 24 20">
+          <path d="M0 0H15L12 8H0ZM0 12H10L7 20H0ZM19 0H24V8H16ZM14 12H24V20H11Z" />
+        </svg>
+        <p class="status"><a href="/">before it breaks</a> <span>Privacy</span></p>
+      </header>
+      <h1 class="ask">What we keep, and for how long.</h1>
+      <h2>The app in your Jira</h2>
+      <p>It runs on Atlassian's servers and has no server of its own. What it keeps stays in the app's storage inside Atlassian. Nobody sells it, shows ads with it or trains a model on it.</p>
+      <dl>
+        <dt>Code that you ask us to check</dt><dd>Can be used for 24 hours. Gone within 3 days.</dd>
+        <dt>Jira's answers in a check</dt><dd>Deleted when the check ends. After that only counts, hashes and times are left. A check that never ends can be used for 30 minutes and is gone within 3 days.</dd>
+        <dt>Results, receipts, and a summary of your last scan with file names and lines</dt><dd>90 days.</dd>
+        <dt>Who you are</dt><dd>We keep your data under a code made from your account id and a secret of your site. The id itself is only in the draft of a work item, for 15 minutes.</dd>
+        <dt>How much you asked of Jira</dt><dd>One hour, so that one person can't use up what everybody shares.</dd>
+      </dl>
+      <p>The app's log holds steps, counts and times. It holds no code, no names and no text from your items.</p>
+      <h2>What leaves Atlassian</h2>
+      <ul>
+        <li>When you give the address of a public repository, we ask GitHub or Bitbucket for it. They see the address.</li>
+        <li>When you approve a pull request, the repair and a receipt go to that public repository. Counts go with it only when our own count agrees with them.</li>
+        <li>A receipt link holds the result, three counts, the time, the name you typed for the app, and codes. It names no site and no person. Two receipts from the same site and the same person can be matched to each other.</li>
+        <li>Once a day the app reads Atlassian's public lists of changes. It sends nothing with that.</li>
+      </ul>
+      <h2>This website</h2>
+      <p>It has no cookies, no counters and no account. Code that you paste and receipts that you open are read in your browser and are not sent to us. The company that hosts the pages sees the usual data of a visit, such as your network address.</p>
+      <h2>Delete it</h2>
+      <p>Remove the app from your Jira site. Atlassian then keeps the app's storage for 28 days, in case it was a mistake, and deletes it. We can't read it in that time. Remove practice items with one press on the page before you remove the app.</p>
+      <p>Each permission and its reason: <a href="https://github.com/StephenSook/before-it-breaks/blob/main/docs/permissions.md" rel="noreferrer noopener" target="_blank">docs/permissions.md</a>.</p>
+      <footer class="quiet">
+        <p>Last changed on 14 December 2026. Every older version is in the <a href="https://github.com/StephenSook/before-it-breaks/commits/main/web/privacy.html" rel="noreferrer noopener" target="_blank">repository</a>.</p>
+        <p><a href="/">Home</a> <a href="/terms">Terms</a> <a href="https://github.com/StephenSook/before-it-breaks/issues" rel="noreferrer noopener" target="_blank">Ask a question</a></p>
+      </footer>
+    </main>
+  </body>
+</html>

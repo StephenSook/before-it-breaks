@@ -128,9 +128,12 @@ export const PLAY = {
 export const PLANT = {
   label: 'We broke this repair on purpose.',
   ask: 'Can it catch a bad repair?',
-  go: { 'lost-row': 'Lose one row', 'page-length': 'Show the page length as the total', 'other-board': 'Ask another board' },
+  go: { 'lost-row': 'Lose one row', 'page-length': 'Show the page length as the total', 'other-board': 'Ask another board', 'parent-null': 'Use parent = null' },
   /** After the name of the item that the broken repair lost. */
   missing: 'is missing',
+  break: 'Break the repair',
+  filter: 'parent = null',
+  short: (n: number) => `The short way counts ${number(n)}.`,
   noWork: 'This repair was broken on purpose. No work item is made from it.',
 } as const;
 
@@ -179,6 +182,10 @@ export const FIND = {
   noCodeWhy: 'We read JavaScript and TypeScript only.',
   notClean: "So we can't say this app is fine.",
   pick: 'Calls that stop',
+  next: 'Check the next call',
+  list: 'All calls',
+  backlog: 'How much work is in the backlog?',
+  noEpic: 'How much work has no epic?',
   noRepair: ['We have no repair for this one yet.', 'We have no repair for these yet.'],
 } as const;
 

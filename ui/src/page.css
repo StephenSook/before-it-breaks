@@ -646,6 +646,12 @@ label.call {
   border-top: var(--edge) solid var(--line-quiet);
 }
 
+.call-result {
+  margin-inline-start: auto;
+  color: var(--ink);
+  text-transform: uppercase;
+}
+
 /* Calls that we can only name stand in groups. Above each group, once, why: the engine's sentence or our own line. */
 .named-group {
   display: flex;
@@ -1146,6 +1152,12 @@ label.call {
 
   [data-place='prove'] .acts {
     padding-block: var(--space-2) var(--space-3);
+  }
+
+  /* Three rows of controls still leave room for the verdict. */
+  [data-place='prove'] .acts:has(> :nth-child(5)) {
+    row-gap: var(--space-2);
+    padding-block: var(--space-1) var(--space-2);
   }
 }
 
@@ -1805,6 +1817,11 @@ label.call {
 
   .pick-art:has(.art-item) {
     max-height: none;
+  }
+
+  /* Shorten the patch preview when there is a message below it and a way on. */
+  .screen:has(.acts > .act) .picks:has(.pick-no) .pick-art:has(.art-patch) {
+    max-height: calc(var(--pick-narrow) - var(--space-7));
   }
 
   .pick .act {

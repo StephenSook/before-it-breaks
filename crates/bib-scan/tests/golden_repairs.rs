@@ -444,6 +444,14 @@ fn no_epic_totals_only_count_pages() {
         assert!(entry.path.ends_with("epic/none/issue"));
         assert!(entry.count_call.is_none());
         assert_eq!(bib_scan::offer(&files, &f.id, &cat), [Level::Fallback]);
+        let bib_scan::RepairOutcome::Refused(reason) = repair(&files, &f.id, Level::Cheap, &cat)
+        else {
+            panic!("no matching count call")
+        };
+        assert_eq!(
+            reason.message,
+            "The filter parent = null can miss items with no epic. Count the items on each page instead."
+        );
         let bib_scan::RepairOutcome::Patched(patch) = repair(&files, &f.id, Level::Fallback, &cat)
         else {
             panic!("expected page count")
