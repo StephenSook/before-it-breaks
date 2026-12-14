@@ -1,6 +1,6 @@
 import type { ScanReport, SourceFile } from '@bib/contracts';
 import { FILE_LIMIT_COUNT, FOLDER_LIMIT_BYTES } from '../../../ui/src/files.ts';
-import { FILE_LIMIT_BYTES, isCode, whyNotByName, whyNotByText } from '../../../ui/src/sendable.ts';
+import { FILE_LIMIT_BYTES, isCode, KEY_REASON, whyNotByName, whyNotByText } from '../../../ui/src/sendable.ts';
 import { InputError } from './errors.ts';
 import { validPath } from './paths.ts';
 
@@ -20,7 +20,8 @@ export class FileList {
   private bytes = 0;
   private oversized = false;
 
-  constructor(private readonly prefix = '') {}
+  /** With `asked`, the page has shown the person each file that may hold a key, and only ticked ones came along. */
+  constructor(private readonly prefix = '', private readonly asked = false) {}
 
   add(path: string, data: string | Uint8Array | undefined, size: number, link = false): void {
     const relative = path.slice(this.prefix.length);
@@ -30,10 +31,12 @@ export class FileList {
     const skip = (why: string) => { this.skipped.push({ path, why }); };
     if (link) return skip('A link');
     if (/(^|\/)(?:vendor|vendored|third[-_]party)\//i.test(relative)) return skip('Vendored code');
-    const reason = whyNotByName(relative, size);
-    if (reason) {
-      if (size > FILE_LIMIT_BYTES && isCode(relative) && !whyNotByName(relative, 0)) this.oversized = true;
-      return skip(reason);
+    const named = whyNotByName(relative, 0);
+    const mayGo = named === undefined || (this.asked && named === KEY_REASON);
+    if (!mayGo) return skip(named);
+    if (size > FILE_LIMIT_BYTES) {
+      if (isCode(relative)) this.oversized = true;
+      return skip('Over 200 KB');
     }
     if (data === undefined) throw new InputError('broken');
     let text: string;
@@ -43,7 +46,7 @@ export class FileList {
       return skip('Not UTF-8 text');
     }
     if (text.includes('\0')) return skip('Not a text file');
-    const held = whyNotByText(text);
+    const held = this.asked ? undefined : whyNotByText(text);
     if (held) return skip(held);
     this.bytes += size;
     if (this.bytes > 1_000_000 || this.files.length >= FILE_LIMIT_COUNT) throw new InputError('too-big');
@@ -61,7 +64,7 @@ export function loadFolder(files: unknown, pickedRoot?: string): LoadedFiles {
   if (!Array.isArray(files) || (pickedRoot !== undefined && (!validPath(pickedRoot) || pickedRoot.includes('/')))) {
     throw new InputError('bad-folder');
   }
-  const list = new FileList(pickedRoot === undefined ? '' : pickedRoot + '/');
+  const list = new FileList(pickedRoot === undefined ? '' : pickedRoot + '/', true);
   // Measure the startScan envelope and JSON escaping, including files we later skip.
   let bytes = Buffer.byteLength(JSON.stringify({ source: { kind: 'files', files: [] } }));
   for (const [index, file] of files.entries()) {

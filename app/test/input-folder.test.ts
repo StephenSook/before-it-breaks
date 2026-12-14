@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCode, KEY_REASON } from '../../ui/src/sendable.ts';
+import { isCode } from '../../ui/src/sendable.ts';
 import { InputError, requireJiraCalls } from '../src/input/errors.ts';
 import { loadFolder, manifestFolders, selectApp } from '../src/input/folder.ts';
 import { validPath } from '../src/input/paths.ts';
@@ -14,16 +14,23 @@ describe('page input', () => {
     const left = [
       file('node_modules/a.ts'), file('build/out.ts'), file('dist/x.ts'), file('vendor/a.ts'),
       file('lib/vendored/b.ts'), file('x.min.js'), file('a.bundle.js'), file('a.chunk.js'),
-      file('.env'), file('a.key'), file('a.pem'), file('private-key.js'), file('README.md'),
-      file('other.js', '-----BEGIN ' + 'PRIVATE' + ' KEY-----'), file('big.ts', '\u00e9'.repeat(100_001)),
+      file('.env'), file('a.key'), file('a.pem'), file('README.md'),
+      file('big.ts', '\u00e9'.repeat(100_001)),
     ];
     const result = loadFolder([...keep, ...left]);
     expect(result.files).toEqual(keep);
     expect(result.skipped.map(s => s.path)).toEqual(left.map(s => s.path));
     expect(result.skipped.every(s => s.why.length > 0)).toBe(true);
-    expect(result.skipped).toContainEqual({ path: 'other.js', why: KEY_REASON });
     expect(result.found).toBe(keep.length + left.length);
     expect(result.found).toBe(result.files.length + result.skipped.length);
+  });
+
+  it('takes a file that the person ticked on the page after reading that it may hold a key', () => {
+    const ticked = [file('src/api-token.ts'), file('src/other.js', '-----BEGIN ' + 'PRIVATE' + ' KEY-----')];
+    expect(loadFolder([source, ...ticked]).files).toEqual([source, ...ticked]);
+    // A key file that is no code was never offered, and it still stays out.
+    expect(loadFolder([source, file('.env'), file('id_rsa')]).skipped.map(({ path }) => path)).toEqual(['.env', 'id_rsa']);
+    expect(() => loadFolder([file('src/api-token.ts', 'x'.repeat(200_001))])).toThrowError(new InputError('too-big'));
   });
 
   it('measures the whole request as UTF-8 JSON, including escaped text', () => {
