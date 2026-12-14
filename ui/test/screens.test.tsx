@@ -493,6 +493,38 @@ describe('the file with the one line that stops', () => {
   });
 });
 
+describe('the wait for a scan', () => {
+  it('draws a frame that waits, with the seconds that really passed, while the page knows no number of files', async () => {
+    const markup = html(await reach('loading', 'find', { pass: 0 }));
+    expect(markup).toMatch(/<h1[^>]*>Reading the app\.<\/h1>/);
+    expect(markup).toContain('<div class="frame plot reading" data-state="waiting"><bdi class="seconds">0 s</bdi></div>');
+    // No bar, no percent and no number that we do not hold.
+    expect(markup).not.toMatch(/%|<canvas|files? sent|progress/);
+  });
+
+  it('draws one square for each file of a folder that went, none of them lit before the answer', async () => {
+    const run = await reach('loading', 'find', { held: true, pass: 0 });
+    expect(run.flow.state.sending).toBe(1);
+    const markup = html(run);
+    expect(markup).toContain('<div class="frame plot reading" data-state="sent"><canvas aria-hidden="true"></canvas></div>');
+    expect(markup).toContain('<p class="reading-says">1 file sent. <bdi class="seconds">0 s</bdi></p>');
+    expect(markup).not.toContain('%');
+  });
+
+  it('holds a number only for a folder, and says that it still works after ten seconds', async () => {
+    expect((await reach('loading', 'find', { pass: 0 })).flow.state.sending).toBeNull();
+    expect((await reach('film', 'find')).flow.state.sending).toBeNull();
+    expect((await reach('film', 'find', { held: true })).flow.state.sending).toBe(1);
+    expect(html(await reach('loading', 'find', { pass: 11_000 }))).toContain('<p>Still working. This can take a moment.</p>');
+  });
+
+  it('is not shown on a screen that opens on a result', async () => {
+    const markup = html(await reach('film', 'find'));
+    expect(markup).toContain('data-place="find:found"');
+    expect(markup).not.toContain('class="frame plot reading"');
+  });
+});
+
 describe('the board before it is asked', () => {
   it('is drawn on the screen before the check, and not when there is no board to draw', async () => {
     const run = await reach('film', 'pick');

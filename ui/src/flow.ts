@@ -136,6 +136,8 @@ export interface State {
   appName: string;
   /** True for our own sample app. Only its repair may be broken on purpose. */
   sample: boolean;
+  /** How many files went to be read, when the page knows: the files of a folder. Null for an address and for our sample. */
+  sending: number | null;
   scan: { scanId: string; report: ScanReport } | null;
   /** Files the browser kept on this computer, for example keys and tool folders. */
   left: { path: string; why: string }[];
@@ -212,6 +214,7 @@ const START: State = {
   auto: false,
   appName: '',
   sample: false,
+  sending: null,
   scan: null,
   left: [],
   held: [],
@@ -415,7 +418,7 @@ export class Flow {
     this.startAgain();
     this.sent = source;
     this.heldFiles = held;
-    this.set({ stage: 'find', auto, appName: appNameOf(source), sample: source.kind === 'sample', left, held: held.map(({ path }) => path) });
+    this.set({ stage: 'find', auto, appName: appNameOf(source), sample: source.kind === 'sample', sending: source.kind === 'files' ? source.files.length : null, left, held: held.map(({ path }) => path) });
     const round = this.round;
     this.set({ busy: { what: 'scan', slow: false } });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what: 'scan', slow: true } }), SLOW_MS);

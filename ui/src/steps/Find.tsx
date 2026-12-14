@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DotField } from '../DotField.tsx';
 import { headline, heldBack } from '../flow.ts';
-import { Act, Fact, Screen, Yours } from '../parts.tsx';
+import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { DETAILS, FIND, STOP, clock, counted, day, notSent } from '../words.ts';
@@ -31,10 +32,53 @@ function Lines({ file, line, code }: { file: string; line: number; code: string 
   );
 }
 
+/** How long the files stand there lit, once they are read, before the result takes their place. */
+const READ_SHOWN_MS = 600;
+
+/**
+ * The wait for a scan, drawn as what is being read: one square for each file. Nothing here is made up. While the page
+ * knows no number, the frame waits and shows the seconds that have really passed. With the files of a folder it shows
+ * one empty square for each file that went. When the answer comes, the files that were read light up, and the ones
+ * that were skipped stay empty. There is no bar and no percent, because the scan tells us nothing while it runs.
+ */
+function Reading({ state, site }: Pick<StepProps, 'state' | 'site'>) {
+  const since = useRef(site.now()).current;
+  const report = state.scan?.report ?? null;
+  const total = report ? report.filesFound : state.sending;
+  return (
+    <Screen place="find:reading" ask={FIND.reading} status={<Yours>{state.appName}</Yours>}>
+      <div className="frame plot reading" data-state={total === null ? 'waiting' : report ? 'read' : 'sent'}>
+        {total === null ? <Seconds since={since} now={site.now} /> : <DotField total={total} lit={report ? report.filesRead : 0} />}
+      </div>
+      <p className="reading-says">
+        {report ? counted(report.filesRead, report.skipped.length + state.left.length, report.unreadable.length) : state.sending === null ? null : FIND.sent(state.sending)}{' '}
+        {report === null && total !== null ? <Seconds since={since} now={site.now} /> : null}
+      </p>
+      {state.busy?.slow ? <p>{STOP.slow}</p> : null}
+    </Screen>
+  );
+}
+
+/** The scan: its wait, then what it found. The files that were read are shown lit for a moment before the result. */
+export function Find(props: StepProps) {
+  const read = props.state.scan !== null;
+  // True from the start of a wait until its answer has been seen. A screen that opens on a result never waits.
+  const [waited, setWaited] = useState(!read);
+  useEffect(() => {
+    if (!read) return setWaited(true);
+    if (!waited) return undefined;
+    // A person who asked for less motion gets the result at once.
+    if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return setWaited(false);
+    const shown = setTimeout(() => setWaited(false), READ_SHOWN_MS);
+    return () => clearTimeout(shown);
+  }, [read, waited]);
+  return read && !waited ? <Found {...props} /> : <Reading state={props.state} site={props.site} />;
+}
+
 /** What the scan found: how many calls stop and where, with every file accounted for. */
-export function Find({ state, flow, site }: StepProps) {
+function Found({ state, flow, site }: StepProps) {
   const [ticked, setTicked] = useState<string[]>([]);
-  if (state.scan === null) return <Screen place="find:reading" ask={FIND.reading} status={<Yours>{state.appName}</Yours>}>{state.busy?.slow ? <p>{STOP.slow}</p> : null}</Screen>;
+  if (state.scan === null) return null;
 
   const { report } = state.scan;
   const chosen = report.calls.find((call) => call.id === state.callId);

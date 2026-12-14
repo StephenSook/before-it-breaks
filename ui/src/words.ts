@@ -169,6 +169,8 @@ export function schedule(facts: { count: number; date: string; passed: boolean }
 
 export const FIND = {
   reading: 'Reading the app.',
+  /** Under the picture of the files while they are read. Only a number that the page really holds. */
+  sent: (n: number): string => `${number(n)} ${plural(n, 'file', 'files')} sent.`,
   choose: 'Choose the repair',
   other: NEXT['other-app'],
   noRepo: 'We could not read that repository. Check the address, or upload the folder.',

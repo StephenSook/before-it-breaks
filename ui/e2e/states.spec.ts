@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { CaseName } from '../dev/cases.ts';
 import { SIZES, open, ourWords, own, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
@@ -79,6 +82,28 @@ const STATES: Record<string, Reach> = {
     await open(page, 'loading');
     await own(page);
     await expect(page.locator('h1')).toHaveText('Reading the app.');
+    // The page knows no number of files for an address, so the frame waits and counts real seconds.
+    await expect(page.locator('.reading')).toHaveAttribute('data-state', 'waiting');
+    await expect(page.locator('.reading .seconds')).toHaveText(/^\d+ s$/);
+    await expect(page.locator('main')).not.toContainText('%');
+  },
+  'find-loading-folder': async (page) => {
+    const folder = mkdtempSync(join(tmpdir(), 'bib-app-'));
+    mkdirSync(join(folder, 'src'));
+    for (let n = 0; n < 23; n += 1) writeFileSync(join(folder, 'src', `part-${n}.ts`), `export const part${n} = ${n};\n`);
+    await open(page, 'loading');
+    await press(page, 'Pick a folder');
+    await page.locator('input[type="file"]').setInputFiles(folder);
+    // One square for each file that went, and the number under them.
+    await expect(page.locator('.reading')).toHaveAttribute('data-state', 'sent');
+    await expect(page.locator('.reading-says')).toHaveText(/^23 files sent\. \d+ s$/);
+    const drawn = await page.locator('.reading canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let inked = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) inked += 1;
+      return inked;
+    });
+    expect(drawn).toBeGreaterThan(100);
   },
   'sample-reading': async (page) => {
     await open(page, 'loading');

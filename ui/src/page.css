@@ -530,6 +530,38 @@ pre {
 }
 
 /*
+ * The wait for a scan: the files that are being read, one square each, in a light frame that takes the room the
+ * screen has left. While no number is known the frame waits, the way a frame of the proof waits.
+ */
+[data-place='find:reading'] .answer {
+  flex: 1;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.plot.reading {
+  flex: 1 1 0;
+  height: auto;
+  min-height: var(--plot-ahead);
+  max-height: var(--lines-height);
+  margin-bottom: 0;
+}
+
+.reading[data-state='waiting'] {
+  --rail: var(--ink-quiet);
+  border-style: dashed;
+  background-image: var(--pending);
+  background-clip: content-box;
+}
+
+/* The line under the files. Its room is always there, so the frame does not move when the words come. */
+.reading-says {
+  min-height: calc(var(--size-label) * var(--line-text));
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+/*
  * The one call that stops, in its file: a mark for each line above it, then the line itself, lit. The picture takes
  * the room that the screen has left, so the lower half is not empty.
  */
