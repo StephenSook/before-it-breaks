@@ -11,6 +11,7 @@ import { Pick } from './steps/Pick.tsx';
 import { Prove } from './steps/Prove.tsx';
 import { Receipt } from './steps/Receipt.tsx';
 import { Stopped } from './steps/Stopped.tsx';
+import { Watch } from './steps/Watch.tsx';
 
 const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
   open: Open,
@@ -20,6 +21,7 @@ const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
   change: Change,
   receipt: Receipt,
   hand: Hand,
+  watch: Watch,
 };
 
 /**
@@ -27,7 +29,8 @@ const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
  * every screen of a result is drawn here, above the step.
  */
 export function View(props: StepProps) {
-  const Step = props.state.stop ? Stopped : STEPS[props.state.stage];
+  // The sample app goes from the first press to its answers by itself, so the board is there while it gets ready.
+  const Step = props.state.stop ? Stopped : props.state.auto && props.state.proof === null ? Prove : STEPS[props.state.stage];
   const labels = labelsOf(props.state);
   return (
     <>

@@ -10,8 +10,40 @@ const hasAllReads = (row: PlayRow): boolean => ['old', 'new', 'old2', 'old3'].ev
 
 const REFUSALS = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11', 'X12'] as const satisfies RefusalId[];
 
+/** A daily read with two changes that wait, one that a person has marked, and one page that was not read lately. */
+const SOURCES = [
+  { name: 'jira-platform-v3', lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false },
+  { name: 'jira-software', lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false },
+  { name: 'jsm', lastRead: '2026-12-11T04:10:00Z', failedAt: '2026-12-14T04:10:00Z', stale: true },
+  { name: 'feed', lastRead: '2026-12-14T04:11:00Z', failedAt: null, stale: false },
+];
+const WATCHED = {
+  sources: SOURCES,
+  changes: [
+    {
+      id: 'c1', key: 'GET /rest/agile/1.0/board/{boardId}/backlog', source: 'jira-software', kind: 'moved date',
+      before: { date: '2027-01-30', words: 'Removed after 30 January 2027.' }, after: { date: '2027-03-01', words: 'Removed after 1 March 2027.' },
+      words: 'We are extending the deprecation period for the board issue operations.', url: 'https://developer.atlassian.com/cloud/jira/software/changelog/', observedAt: '2026-12-13T04:10:00Z', status: 'waits for a person' as const,
+    },
+    {
+      id: 'c2', key: 'GET /rest/api/3/workflow', source: 'feed', kind: 'new retirement',
+      before: null, after: { date: null, words: 'This operation is deprecated.' },
+      words: 'The workflow search operation is deprecated. Use the new workflows search.', url: 'https://developer.atlassian.com/cloud/jira/platform/changelog/', observedAt: '2026-12-12T04:10:00Z', status: 'waits for a person' as const,
+    },
+    {
+      id: 'c3', key: 'POST /rest/api/3/expression/eval', source: 'jira-platform-v3', kind: 'edited words',
+      before: { date: '2025-05-01', words: 'Deprecated.' }, after: { date: '2025-05-01', words: 'Deprecated. Use evaluate.' },
+      words: 'Use the evaluate operation.', url: 'https://developer.atlassian.com/cloud/jira/platform/changelog/', observedAt: '2026-12-02T04:10:00Z', status: 'seen' as const,
+    },
+  ],
+};
+
 export const CASES = {
+  watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },
+  'watch-nothing-new': { shows: 'The daily read has no change to show, only the pages it read', row: film, watch: { sources: SOURCES, changes: [] } },
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
+  'no-day-sent': { shows: 'A Jira that sends no day with the old answer', row: film, sunset: false },
+  'odd-day-sent': { shows: 'A Jira that sends something that is not a day', row: film, sunset: 'soon <b>' },
   'small-board': { shows: 'The same proof on a practice board of 60 items', row: film, board: 60 },
   'big-board': { shows: 'The same proof on a board too big for one square each', row: film, board: 40_000 },
   'asks-as-app': {
@@ -20,6 +52,11 @@ export const CASES = {
   },
   'call-only': { shows: 'Only the calls were compared', row: (row) => row.verdict.result === 'SAME' && row.verdict.scope === 'call' },
   different: { shows: 'The repaired code gives another answer, twice', row: because('different-twice', (row) => row.verdict.firstDifference !== undefined && hasAllReads(row)) },
+
+  'different-item': {
+    shows: 'The totals match and the first item of the list is another one',
+    row: because('different-twice', (row) => /\[0\]/.test(row.verdict.firstDifference?.path ?? '') && row.reads.some(({ run, shown }) => run.which === 'new' && shown !== null)),
+  },
 
   'not-pinned': { shows: 'A part of the code could not be read', row: because('not-pinned', hasAllReads) },
   'read-missing': { shows: 'One read is missing', row: because('read-missing', (row) => hasAllReads(row) && !cut('rate')(row)) },
@@ -30,6 +67,7 @@ export const CASES = {
   'wrong-question': { shows: 'The old and new code asked different things', row: because('wrong-question', hasAllReads) },
   'not-comparable': { shows: 'An answer that cannot be compared', row: because('not-comparable', hasAllReads) },
   'data-moved': { shows: 'The data moved while we were checking', row: because('data-moved', hasAllReads) },
+  'signed-before': { shows: 'The data moved, and the same question was signed on an earlier day', row: because('data-moved', hasAllReads), before: { result: 'SAME', madeAt: Date.parse('2026-12-11T09:30:00Z') } },
   'our-count-failed': { shows: 'Our own count did not finish', row: because('our-count-failed', (row) => hasAllReads(row) && row.walk !== null) },
   'our-count-disagrees': { shows: 'Our own count and the total differ', row: because('our-count-disagrees', hasAllReads) },
   'need-not-tested': { shows: 'One page only: too small to test the repair', row: because('need-not-tested', (row) => hasAllReads(row) && row.walk !== null) },
@@ -41,6 +79,7 @@ export const CASES = {
   'slow-down': { shows: 'Jira says slow down', row: (row) => cut('rate')(row) || failedWith(429)(row) },
 
   loading: { shows: 'The scan is running', row: film, fault: { on: 'startScan', kind: 'hang' } },
+  'board-slow': { shows: 'The search for a board takes long', row: film, fault: { on: 'bestInput', kind: 'hang' } },
   slow: { shows: 'A read that takes long', row: film, fault: { on: 'runStep', which: 'swap', kind: 'slow' } },
   'allow-access': { shows: 'A person who has not allowed the app yet', row: film, fault: { on: 'startScan', kind: 'allow' } },
   'allow-access-in-proof': { shows: 'Jira asks for access in the middle of the proof', row: film, fault: { on: 'runStep', which: 'old', kind: 'allow' } },
@@ -49,6 +88,14 @@ export const CASES = {
   'one-page': { shows: 'Every backlog fits on one page', row: film, input: { none: 'one-page' } },
   'too-big': { shows: 'Every backlog is too big', row: film, input: { none: 'too-big' } },
   'practice-adding': { shows: 'Practice items are being added', row: film, input: { none: 'one-page' }, fault: { on: 'makePractice', kind: 'hang', skip: 1 } },
+  'pick-a-space': {
+    shows: 'No board to ask, on a page that was opened outside a space',
+    row: film,
+    input: { none: 'empty-site' },
+    spaces: [{ projectId: '10001', name: 'Demo', board: 'Demo board', items: 0 }, { projectId: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', board: 'Team board', items: 12 }],
+  },
+  'practice-not-counted': { shows: 'The practice items are made and Jira did not count them in time', row: film, input: { none: 'one-page' }, lags: true, practiceStops: 'Jira has not counted all 60 yet. Wait a minute.' },
+  'practice-lags': { shows: 'The practice items are made and Jira has not counted them all', row: film, input: { none: 'one-page' }, lags: true, fault: { on: 'makePractice', kind: 'hang', skip: 3 } },
   'too-many-points': { shows: 'The check would use too many points', row: film, tooManyPoints: true },
 
   'nothing-found': { shows: 'An app with no retiring call', row: film, shapes: [], scan: { filesRead: 14, otherAtlassianCalls: 5 } },
@@ -80,6 +127,14 @@ export const CASES = {
   'many-calls': { shows: 'Twelve calls stop', row: film, shapes: ['S02', 'S01', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'S12'] },
   'other-uses': { shows: 'Code that also saves settings and writes', row: film, scan: { uses: ['storage', 'writes'] } },
   'odd-names': { shows: "A file name that looks like page code, and other people's letters", row: film, scan: { rename: 'src/<img src=x onerror=alert(1)>/Zazółć гесла バックログ 📦.ts' } },
+  'refused-typed': { shows: 'A repair we refuse, for a call whose query only its maker knows', row: film, refuse: 'X4', shapes: ['S08'] },
+  'work-differs': { shows: 'Jira saved the work item with another title and due date', row: film, workSays: 'Saved but different: title, due date.' },
+  'work-not-checked': { shows: 'The work item was made and could not be read back', row: film, workSays: 'Could not check. Look in Jira before you try again.' },
+  'work-from-agent': {
+    shows: 'A call that an agent proposed waits for a yes or a no',
+    row: film,
+    pending: [{ requestId: '0a1b2c3d-0000-4000-8000-000000000001', index: 0, until: Date.parse('2026-12-14T15:20:00Z'), file: 'src/search.ts', line: 40, method: 'GET', path: '/rest/api/3/search', reads: ['total', 'issues'] }],
+  },
   'work-refused': { shows: 'The work item is refused', row: film, workRefused: true },
   ...(Object.fromEntries(REFUSALS.map((code) => [`refused-${code}`, { shows: `A repair we refuse, ${code}`, row: film, refuse: code }])) as Record<`refused-${(typeof REFUSALS)[number]}`, Case>),
 } satisfies Record<string, Case>;

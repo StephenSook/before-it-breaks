@@ -13,6 +13,8 @@ export function Yours({ children }: { children: ReactNode }) {
 interface ScreenProps {
   /** Changes when the person lands somewhere new. The heading then takes the focus, so a keyboard starts at the top. */
   place: string;
+  /** Goes up when the same place starts over, for example a check that runs again. The screen then opens as new. */
+  turn?: number;
   /** Facts about where we are: the app, the board, the time. Data only. */
   status?: ReactNode;
   /** The one question, or the one answer when there is nothing left to ask. */
@@ -28,7 +30,7 @@ interface ScreenProps {
   after?: ReactNode;
 }
 
-export function Screen({ place, status, ask, aside, children, actions, details, after }: ScreenProps) {
+export function Screen({ place, turn = 0, status, ask, aside, children, actions, details, after }: ScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -37,7 +39,7 @@ export function Screen({ place, status, ask, aside, children, actions, details, 
     setOpen(false);
     heading.current?.closest('#root')?.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
-  }, [place]);
+  }, [place, turn]);
   useEffect(() => {
     if (open) document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
   }, [id, open]);
