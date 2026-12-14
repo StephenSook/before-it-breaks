@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PageCalls } from '@bib/contracts';
+import { InputError } from '../src/input/index.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, BEN, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
@@ -44,11 +45,43 @@ describe('what the page sends', () => {
     expect(file.path).toBe('a.js');
   });
 
-  it('two files with one name, long inputs and a repository get their own sentence', async () => {
+  it('two files with one name and long inputs get their own sentence', async () => {
     const { calls } = page();
     expect(await said(() => calls.startScan(anna, { source: { kind: 'files', files: [file, file] } }))).toBe('Two files have the same name. Pick the folder again.');
     expect(await said(() => calls.startProof(anna, { scanId: ID, callId: 'x', args: ['a'.repeat(10_001)], level: 'cheap', app: '' }))).toBe('These inputs are too long.');
-    expect(await said(() => calls.startScan(anna, { source: { kind: 'repo', url: 'https://github.com/a/b', ref: 'main' } }))).toBe('Reading a public repository is not built yet. Pick a folder.');
+  });
+});
+
+describe('where the code comes from', () => {
+  const source = { kind: 'repo', url: 'https://github.com/a/b', ref: '' };
+
+  it('reads a public repository, finds the call in it and repairs it', async () => {
+    const asked: unknown[] = [];
+    const tools = bench(rust);
+    const calls = makeCalls({
+      tools: () => tools,
+      sample: () => [],
+      repo: async (...given) => {
+        asked.push(given);
+        return { files: structuredClone(sample), found: sample.length + 1, skipped: [{ path: 'logo.svg', why: 'Not code we read' }], commit: 'c'.repeat(40), label: 'github.com/a/b@HEAD' };
+      },
+    });
+    const { scanId, report } = await calls.startScan(anna, { source });
+    expect(asked).toEqual([['https://github.com/a/b', undefined]]);
+    expect(report.calls).toHaveLength(1);
+    expect(report.skipped).toContainEqual({ path: 'logo.svg', why: 'Not code we read' });
+    expect(report.filesFound).toBe(report.filesRead + report.skipped.length);
+    expect(await calls.getRepair(anna, { scanId, callId: report.calls[0]!.id, level: 'cheap' })).toMatchObject({ kind: 'patched' });
+  });
+
+  it('says in a plain sentence why a repository or a folder could not be read', async () => {
+    const tools = bench(rust);
+    const calls = makeCalls({ tools: () => tools, sample: () => [], repo: async () => { throw new InputError('not-found'); } });
+    expect(await said(() => calls.startScan(anna, { source }))).toBe('We could not find that repository or version, or it is private.');
+    const files = (path: string, text: string) => ({ source: { kind: 'files', files: [{ path, text }] } });
+    expect(await said(() => calls.startScan(anna, files('a.css', 'a {}')))).toBe('We found no JavaScript or TypeScript we could read.');
+    expect(await said(() => calls.startScan(anna, files('a.js', 'export default 1;')))).toBe('We found no Jira calls in the code we read.');
+    expect(tools.kv.keys().filter((key) => key !== 'salt')).toEqual([]);
   });
 });
 
