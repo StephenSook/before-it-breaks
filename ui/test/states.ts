@@ -91,7 +91,7 @@ export function everyState(): Promise<Reached>[] {
   return [
     reach('film', 'open'),
     reach('film', 'open', { now: '2027-01-30T00:00:00Z' }),
-    ...(['watch', 'watch-nothing-new'] as const).flatMap((play) => [
+    ...(['watch', 'watch-nothing-new', 'watch-many'] as const).flatMap((play) => [
       reach(play, 'open').then(async (run) => (await run.flow.peekWatch(), { ...run, name: `${play}:offered` })),
       reach(play, 'open').then(async (run) => (await run.flow.peekWatch(), run.flow.go('watch'), { ...run, name: `${play}:read` })),
     ]),

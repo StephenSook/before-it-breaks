@@ -138,6 +138,8 @@ export interface Change {
 /** What the daily read holds: every change it saw, and when each page was last read. */
 export interface Watch {
   changes: Change[];
+  /** How many older changes our backend holds and did not send. */
+  more?: number;
   sources: { name: string; lastRead: string; failedAt: string | null; stale: boolean }[];
 }
 

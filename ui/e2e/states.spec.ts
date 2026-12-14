@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CaseName } from '../dev/cases.ts';
-import { open, ourWords, own, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
+import { SIZES, open, ourWords, own, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
 
 type Reach = (page: Page) => Promise<void>;
 
@@ -28,22 +28,42 @@ const STATES: Record<string, Reach> = {
   'watch': async (page) => {
     await open(page, 'watch');
     await press(page, 'What changed at Atlassian');
-    await expect(page.locator('.changes tbody tr')).toHaveCount(3);
-    await expect(page.locator('.sources tbody tr')).toHaveCount(4);
+    await expect(page.locator('.shift')).toHaveCount(3);
+    await expect(page.locator('.pages tbody tr')).toHaveCount(4);
+    // The link is the whole address, and the button holds its word on one line.
+    await page.locator('.shift .link').first().click();
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://developer.atlassian.com/cloud/jira/software/changelog/']);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      const heights = await page.locator('.shift-act .act').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+      expect(heights.every((height) => height < 60), `Seen on one line at ${size.name}`).toBe(true);
+      const days = await page.locator('.shift-days ins').first().evaluate((ins) => ins.getClientRects().length);
+      expect(days, `the new day on one line at ${size.name}`).toBe(1);
+    }
+    await page.setViewportSize(SIZES[0]);
+  },
+  'watch-many': async (page) => {
+    await open(page, 'watch-many');
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.shift')).toHaveCount(4);
+    await expect(page.locator('.answer > .quiet')).toHaveText('+5');
+    await expect(page.locator('.pages tbody tr')).toHaveCount(8);
   },
   'watch-one-seen': async (page) => {
     await open(page, 'watch');
     await press(page, 'What changed at Atlassian');
     await page.getByRole('button', { name: 'Seen' }).first().click();
     await expect(page.getByRole('button', { name: 'Seen' })).toHaveCount(1);
-    await expect(page.locator('.changes tbody tr')).toHaveCount(3);
+    await expect(page.locator('.shift')).toHaveCount(3);
+    await expect(page.locator('.shift[data-status="seen"]')).toHaveCount(2);
   },
   'watch-nothing-new': async (page) => {
     await open(page, 'watch-nothing-new');
     await press(page, 'What changed at Atlassian');
-    await expect(page.locator('.changes')).toHaveCount(0);
+    await expect(page.locator('.shift')).toHaveCount(0);
     await expect(page.locator('main')).not.toContainText(/no change|nothing/i);
-    await expect(page.locator('.sources tbody tr')).toHaveCount(4);
+    await expect(page.locator('.pages[data-alone="true"] tbody tr')).toHaveCount(4);
+    await expect(page.locator('.pages tbody tr').first()).toContainText('14 December 2026, 04:10 UTC');
   },
   'open-folder': async (page) => {
     await open(page, 'film');

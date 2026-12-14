@@ -16,8 +16,7 @@ const html = ({ flow, site }: Reached): string => renderToStaticMarkup(<View sta
 function ourText(markup: string): string {
   return markup
     .replace(/<(bdi|code|pre)\b[^>]*>.*?<\/\1>/gs, ' ')
-    .replace(/<p class="sr"[^>]*>.*?<\/p>/gs, ' ')
-    .replace(/<legend class="sr"[^>]*>.*?<\/legend>/gs, ' ')
+    .replace(/<(p|legend|span) class="sr"[^>]*>.*?<\/\1>/gs, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;/g, "'")
     .replace(/&amp;/g, '&');
@@ -753,7 +752,7 @@ describe('the work item', () => {
 });
 
 describe('what changed at Atlassian', () => {
-  const read = async (play: 'watch' | 'watch-nothing-new' | 'film'): Promise<Reached> => {
+  const read = async (play: 'watch' | 'watch-nothing-new' | 'watch-many' | 'film'): Promise<Reached> => {
     const run = await reach(play, 'open');
     await run.flow.peekWatch();
     return run;
@@ -767,50 +766,82 @@ describe('what changed at Atlassian', () => {
     expect(html(none)).not.toContain('What changed at Atlassian');
   });
 
-  it('shows each change: what it was, what it is now, the words, the link and the day we saw it', async () => {
+  it('draws each change as one row: the call, the old day struck, the new day, the words, the link and the day we saw it', async () => {
     const run = await read('watch');
     run.flow.go('watch');
     const markup = html(run);
     expect(markup).toMatch(/<h1[^>]*>What changed at Atlassian\?<\/h1>/);
-    const row = /<tr data-status="waits">.*?<\/tr>/s.exec(markup)?.[0] ?? '';
-    expect(row).toContain('<bdi>GET /rest/agile/1.0/board/{boardId}/backlog</bdi><p><bdi>moved date</bdi></p>');
-    expect(row).toContain('<td data-label="Was"><strong><bdi>30 January 2027</bdi></strong><p><bdi>Removed after 30 January 2027.</bdi></p></td>');
-    expect(row).toContain('<td data-label="Now"><strong><bdi>1 March 2027</bdi></strong>');
-    expect(row).toContain('<bdi>We are extending the deprecation period for the board issue operations.</bdi>');
-    expect(row).toContain('<button type="button" class="link"><bdi>https://developer.atlassian.com/cloud/jira/software/changelog/</bdi></button>');
-    expect(row).toContain('<td data-label="We saw it"><bdi>13 December 2026</bdi></td>');
-    expect(row).toContain('<button type="button" class="act">Seen</button>');
-    // A change with nothing before it has a dash there, not an invented day.
-    expect(markup).toContain('<td data-label="Was"><bdi>-</bdi></td>');
+    const row = /<li class="frame shift" data-status="waits">.*?<\/li>/s.exec(markup)?.[0] ?? '';
+    expect(row).toContain('<p class="shift-call"><strong><bdi>GET /<wbr/>rest/<wbr/>agile/<wbr/>1.0/<wbr/>board/<wbr/>{boardId}/<wbr/>backlog</bdi></strong><bdi>moved date</bdi></p>');
+    // The day it had is struck through, the day it has now stands as itself. Each is named for a screen reader.
+    expect(row).toContain('<del><span class="sr">Was </span><bdi>30 January 2027</bdi></del><ins data-day="true"><span class="sr">Now </span><bdi>1 March 2027</bdi></ins>');
+    expect(row).toContain('<p><bdi>We are extending the deprecation period for the board issue operations.</bdi></p>');
+    expect(row).toContain('<button type="button" class="link"><bdi>developer.atlassian.com/<wbr/>cloud/<wbr/>jira/<wbr/>software/<wbr/>changelog/</bdi></button>');
+    expect(row).toContain('<p class="shift-saw"><span>We saw it</span> <bdi>13 December 2026</bdi></p>');
+    expect(row.match(/<button type="button" class="act">Seen<\/button>/g)).toHaveLength(1);
   });
 
-  it('keeps a change that was marked, without its button', async () => {
+  it('makes up no day: a change with none says so, and a day that did not move is not struck', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    const rows = html(run).match(/<li class="frame shift".*?<\/li>/gs) ?? [];
+    expect(rows).toHaveLength(3);
+    // A new retirement that has no day yet.
+    expect(rows[1]).toContain('<p class="shift-days"><ins data-day="false"><span class="sr">Now </span>No date</ins></p>');
+    // Words that were edited under the same day: the day once, the old words struck above the new ones.
+    expect(rows[2]).toContain('<p class="shift-days"><ins data-day="true"><span class="sr">Now </span><bdi>1 May 2025</bdi></ins></p>');
+    expect(rows[2]).toContain('<del><bdi>Deprecated.</bdi></del><p><bdi>Use the evaluate operation.</bdi></p>');
+    expect(html(run)).not.toMatch(/<bdi>-<\/bdi>/);
+  });
+
+  it('keeps a change that was marked, quiet and without its button', async () => {
     const run = await read('watch');
     run.flow.go('watch');
     expect(html(run).match(/>Seen<\/button>/g)).toHaveLength(2);
     await run.flow.markSeen('c1');
     const markup = html(run);
     expect(markup.match(/>Seen<\/button>/g)).toHaveLength(1);
-    expect(markup.match(/<tr data-status="seen">/g)).toHaveLength(2);
-    expect(markup).toContain('GET /rest/agile/1.0/board/{boardId}/backlog');
+    expect(markup.match(/<li class="frame shift" data-status="seen">/g)).toHaveLength(2);
+    expect(markup).toContain('<span class="seen" role="img" aria-label="Seen"></span>');
+    expect(markup.replace(/<wbr\/>/g, '')).toContain('GET /rest/agile/1.0/board/{boardId}/backlog');
   });
 
-  it('shows each page with the day it was last read, and marks one that was not read lately', async () => {
+  it('shows four changes at once, the ones that wait first, and counts the ones behind them', async () => {
+    const run = await read('watch-many');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup.match(/<li class="frame shift" data-status="waits">/g)).toHaveLength(4);
+    expect(markup).not.toContain('data-status="seen"');
+    // Two more wait on the page and three are still with our backend.
+    expect(markup).toContain('<p class="quiet"><bdi>+5</bdi></p>');
+    // Marking one brings the next one up, and the marked one gives its row to a change that waits.
+    await run.flow.markSeen(run.flow.state.watch!.changes[0]!.id);
+    const after = html(run);
+    expect(after.match(/data-status="waits"/g)).toHaveLength(4);
+    expect(after).toContain('<bdi>+4</bdi>');
+  });
+
+  it('shows each page with the time it was last read, and marks one that was not read lately', async () => {
     const run = await read('watch');
     run.flow.go('watch');
     const markup = html(run);
-    expect(markup).toContain('<th scope="col">Pages we read</th><th scope="col">Last read</th><th scope="col">Not read on</th>');
-    expect(markup).toContain('<tr data-stale="false"><th scope="row"><bdi>jira-software</bdi></th><td><bdi>14 December 2026</bdi></td><td><bdi></bdi></td></tr>');
-    expect(markup).toContain('<tr data-stale="true" title="This page was not read for two days."><th scope="row"><bdi>jsm</bdi></th><td><bdi>11 December 2026</bdi></td><td><bdi>14 December 2026</bdi></td></tr>');
+    expect(markup).toContain('<table class="frame pages" data-alone="false"><thead><tr><th scope="col">Pages we read</th><th scope="col">Last read</th><th scope="col">Not read on</th></tr></thead>');
+    expect(markup).toContain('<tr data-stale="false"><th scope="row"><bdi>jira-software</bdi></th><td><bdi>14 December 2026, 04:10 UTC</bdi></td><td><bdi></bdi></td></tr>');
+    expect(markup).toContain('<tr data-stale="true" title="This page was not read for two days."><th scope="row"><bdi>jsm</bdi></th><td><bdi>11 December 2026, 04:10 UTC</bdi></td><td data-label="Not read on"><bdi>14 December 2026</bdi></td></tr>');
   });
 
-  it('never says that nothing changed: with no change to show it shows what it read, and when', async () => {
+  it('never says that nothing changed: with no change to show, the pages and their times are the whole answer', async () => {
     const run = await read('watch-nothing-new');
     run.flow.go('watch');
     const markup = html(run);
-    expect(markup).not.toContain('class="frame changes"');
+    expect(markup).not.toContain('class="shifts"');
     expect(markup.replace(/<[^>]+>/g, ' ')).not.toMatch(/no change|nothing|not changed|up to date/i);
+    expect(markup).toContain('<table class="frame pages" data-alone="true">');
     expect(markup.match(/<tr data-stale=/g)).toHaveLength(4);
-    expect(markup).toContain('Last read');
+    expect(markup.match(/<td><bdi>1[14] December 2026, 04:1[01] UTC<\/bdi><\/td>/g)).toHaveLength(4);
+    // The same screen with changes on it does draw them, so the check above looks at the right place.
+    const full = await read('watch');
+    full.flow.go('watch');
+    expect(html(full)).toContain('class="shifts"');
   });
 });

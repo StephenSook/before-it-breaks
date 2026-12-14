@@ -89,7 +89,7 @@ pre {
  * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
  * another face first and then jumps. The buttons and the small text are there at once.
  */
-#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none) {
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins) {
   visibility: hidden;
 }
 
@@ -1467,73 +1467,133 @@ label.call {
   border-style: dashed;
 }
 
-/* What changed at Atlassian: one row for each change, and under it the pages we read with the day of each read. */
-.changes,
-.sources {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--size-label);
-  text-align: start;
+/*
+ * What changed at Atlassian: one wide row for each change. The call stands above. Under it the day it had, struck
+ * through, and the day it has now, set large. Beside that Atlassian's own words with their link, and at the end the
+ * day we saw it and the one button. A row that waits has a light frame. One that a person has marked goes quiet.
+ */
+[data-place='watch'] .ask {
+  font-size: var(--size-question);
 }
 
-.changes {
+/* Marking a change is no alarm, so its button is light. Red stays with the one main action. */
+[data-place='watch'] .act:not(.act-main, :disabled) {
+  color: var(--ink);
+}
+
+.shifts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.shift {
   --rail: var(--ink);
-  display: table;
-  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr) auto;
+  grid-template-areas: 'call call saw' 'days words act';
+  align-items: start;
+  gap: var(--space-3) var(--gap);
+  padding-block: var(--space-3);
 }
 
-:is(.changes, .sources) :is(th, td) {
-  padding: var(--space-2) var(--space-3);
-  text-align: start;
-  vertical-align: top;
+.shift-call {
+  grid-area: call;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-4);
 }
 
-:is(.changes, .sources) thead th {
-  color: var(--ink-quiet);
-  font-weight: var(--weight-text);
-}
-
-:is(.changes, .sources) tbody tr {
-  border-top: var(--edge) solid var(--line-faint);
-}
-
-.changes tbody th {
-  min-width: var(--answer-min);
+.shift-call strong {
   font-weight: var(--weight-strong);
 }
 
-.changes tbody th p bdi {
-  overflow-wrap: break-word;
+.shift-call > bdi,
+.shift-saw {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
 }
 
-/* The day we saw a change and its button are short. They stay on one line, and the words beside them wrap. */
-.changes :is(th, td):nth-last-child(-n + 2),
-.changes .act {
+.shift-saw {
+  grid-area: saw;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   white-space: nowrap;
 }
 
-.changes :is(th, td):nth-last-child(-n + 2) {
-  overflow-wrap: normal;
-}
-
-/* Words in a cell break between words. Only an address, which has no spaces, may break anywhere. */
-.changes td,
-.changes td bdi {
+/* A call and an address break between their parts. */
+.shift-call strong bdi,
+.shift-words .link bdi {
   overflow-wrap: break-word;
 }
 
-.changes td .link bdi {
-  overflow-wrap: anywhere;
+.shift-days {
+  grid-area: days;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
-.changes tbody th p,
-.changes td p {
+.shift del {
   color: var(--ink-quiet);
-  font-weight: var(--weight-text);
+  text-decoration-thickness: var(--edge-strong);
+}
+
+.shift-days del {
+  font-size: var(--size-lead);
+}
+
+/* The day that stands now is the one thing to read in a row, so it is set the way a number is on the board. */
+.shift-days ins {
+  font-family: var(--font-display);
+  font-size: var(--size-day);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+  word-spacing: var(--word-gap);
+  text-decoration: none;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* A change with no day says so in the same place, quietly, so it is never read as a day. */
+.shift-days ins[data-day='false'] {
+  color: var(--ink-quiet);
+}
+
+.shift-words {
+  grid-area: words;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* Words break between words. Only an address, which has no spaces, may break anywhere. */
+.shift-words :is(p, del) bdi {
+  overflow-wrap: break-word;
+}
+
+.shift-words .link {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.shift-act {
+  grid-area: act;
+  align-self: end;
+  justify-self: end;
+}
+
+.shift-act .act {
+  white-space: nowrap;
 }
 
 /* A change that a person has marked: quieter, with a full square where the button was. */
-.changes [data-status='seen'] {
+.shift[data-status='seen'] {
+  --rail: var(--ink-quiet);
   color: var(--ink-quiet);
 }
 
@@ -1545,29 +1605,86 @@ label.call {
   background: var(--ink-quiet);
 }
 
-.sources {
-  max-width: var(--measure);
+/* The pages we read, each with the time of its last read. With no change to show, this is the whole answer. */
+.pages {
+  --rail: var(--line-faint);
+  display: table;
+  width: 100%;
+  max-width: var(--measure-wide);
+  padding: 0;
+  border-collapse: collapse;
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  text-align: start;
+}
+
+.pages[data-alone='true'] {
+  --rail: var(--ink);
+  color: var(--ink);
+  font-size: var(--size-lead);
+}
+
+.pages :is(th, td) {
+  padding: var(--space-2) var(--gap);
+  text-align: start;
+  vertical-align: top;
+}
+
+.pages thead th {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  font-weight: var(--weight-text);
+}
+
+.pages tbody th {
+  font-weight: var(--weight-strong);
+}
+
+.pages tbody tr {
+  border-top: var(--edge) solid var(--line-faint);
 }
 
 /* A page that was not read for two days is drawn the way a thing that waits is drawn. */
-.sources [data-stale='true'] {
+.pages [data-stale='true'] {
   border-top-style: dashed;
   color: var(--stop);
 }
 
 @container page (max-width: 48rem) {
-  .changes thead {
+  .shift {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'call call' 'days days' 'words words' 'saw act';
+  }
+
+  .shift-saw {
+    align-self: center;
+    flex-direction: row;
+    gap: var(--space-2);
+  }
+
+  .pages thead {
     display: none;
   }
 
-  .changes :is(tr, th, td) {
+  .pages :is(tr, th, td) {
     display: block;
   }
 
-  .changes td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--ink-quiet);
+  .pages :is(th, td) {
+    padding-block: var(--space-1);
+  }
+
+  .pages tr {
+    padding-block: var(--space-2);
+  }
+
+  .pages td:empty,
+  .pages td:has(> bdi:only-child:empty) {
+    display: none;
+  }
+
+  .pages td[data-label]::before {
+    content: attr(data-label) ' ';
   }
 }
 

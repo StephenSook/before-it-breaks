@@ -1,36 +1,88 @@
-import { Act, Screen, Yours } from '../parts.tsx';
+import type { Change } from '../calls.ts';
+import { Act, Screen, Yours, soft } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
-import { WATCH, day } from '../words.ts';
+import { WATCH, clock, day } from '../words.ts';
 
-/** No more changes than this wait on the screen at once. The others come up as these are marked. */
-const MOST = 12;
+/** No more changes than this are on the screen at once. The others come up as these are marked. */
+const MOST = 4;
 
-/** A day and the words that stood beside it, or a dash where there was neither. */
-function Fact({ fact }: { fact: { date: string | null; words: string } | null }) {
-  if (fact === null) return <Yours>-</Yours>;
+/** An address as a person reads it, without the part that every address starts with. */
+const short = (url: string): string => url.replace(/^https:\/\//, '');
+
+/**
+ * One change as one wide row: the call, the day it had struck through, the day it has now set large, Atlassian's own
+ * words with their link, the day we saw it, and one button. Only what Atlassian's pages said is drawn. A side with no
+ * day gets no day.
+ */
+function Row({ change, busy, onSeen, open }: { change: Change; busy: boolean; onSeen: () => void; open: (url: string) => void }) {
+  const { before, after } = change;
+  const seen = change.status === 'seen';
+  // A day that did not move is no old day. It is shown once, as the day it is.
+  const old = before !== null && before.date !== null && before.date !== after?.date ? before.date : null;
+  // Words that were edited are shown struck above the words that stand there now.
+  const oldWords = before !== null && before.words !== '' && before.words !== change.words && old === null ? before.words : null;
   return (
-    <>
-      <strong>
-        <Yours>{fact.date === null ? '-' : day(fact.date)}</Yours>
-      </strong>
-      {fact.words === '' ? null : (
+    <li className="frame shift" data-status={seen ? 'seen' : 'waits'}>
+      <p className="shift-call">
+        <strong>
+          <Yours>{soft(change.key)}</Yours>
+        </strong>
+        <Yours>{change.kind}</Yours>
+      </p>
+      <p className="shift-days">
+        {old === null ? null : (
+          <del>
+            <span className="sr">{WATCH.was} </span>
+            <Yours>{day(old)}</Yours>
+          </del>
+        )}
+        <ins data-day={after?.date != null}>
+          <span className="sr">{WATCH.now} </span>
+          {after?.date != null ? <Yours>{day(after.date)}</Yours> : WATCH.noDate}
+        </ins>
+      </p>
+      <div className="shift-words">
+        {oldWords === null ? null : (
+          <del>
+            <Yours>{oldWords}</Yours>
+          </del>
+        )}
         <p>
-          <Yours>{fact.words}</Yours>
+          <Yours>{change.words}</Yours>
         </p>
-      )}
-    </>
+        <button type="button" className="link" onClick={() => open(change.url)}>
+          <Yours>{soft(short(change.url))}</Yours>
+        </button>
+      </div>
+      <p className="shift-saw">
+        <span>{WATCH.saw}</span> <Yours>{day(change.observedAt)}</Yours>
+      </p>
+      <div className="shift-act">
+        {/* Marked by a person. A change that is marked keeps its row, without the button. */}
+        {seen ? (
+          <span className="seen" role="img" aria-label={WATCH.seen} />
+        ) : (
+          <Act onPress={onSeen} disabled={busy}>
+            {WATCH.seen}
+          </Act>
+        )}
+      </div>
+    </li>
   );
 }
 
 /**
- * What our daily read of Atlassian's own pages saw change: what it was, what it is now, Atlassian's words with their
- * link, and when we saw it. It never says that nothing changed. It says which pages we read, and when we last did.
+ * What our daily read of Atlassian's own pages saw change. It never says that nothing changed. It says which pages we
+ * read, and when we last read each one. With no change to show, that is all the screen holds.
  */
 export function Watch({ state, flow, site }: StepProps) {
   const watch = state.watch;
   if (watch === null) return null;
   const waiting = watch.changes.filter(({ status }) => status !== 'seen');
-  const shown = [...waiting.slice(0, MOST), ...watch.changes.filter(({ status }) => status === 'seen')];
+  // The ones that wait come first. Marked ones keep a row while there is room.
+  const shown = [...waiting, ...watch.changes.filter(({ status }) => status === 'seen')].slice(0, MOST);
+  // Changes that wait behind these, here and at our backend, which sends the newest only.
+  const behind = Math.max(0, waiting.length - MOST) + (watch.more ?? 0);
   return (
     <Screen
       place="watch"
@@ -43,66 +95,18 @@ export function Watch({ state, flow, site }: StepProps) {
       }
     >
       {shown.length > 0 ? (
-        <table className="frame changes">
-          <thead>
-            <tr>
-              <th scope="col">
-                <span className="sr">{WATCH.what}</span>
-              </th>
-              <th scope="col">{WATCH.was}</th>
-              <th scope="col">{WATCH.now}</th>
-              <th scope="col">{WATCH.words}</th>
-              <th scope="col">{WATCH.saw}</th>
-              <th scope="col">
-                <span className="sr">{WATCH.seen}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((change) => (
-              <tr key={change.id} data-status={change.status === 'seen' ? 'seen' : 'waits'}>
-                <th scope="row">
-                  <Yours>{change.key}</Yours>
-                  <p>
-                    <Yours>{change.kind}</Yours>
-                  </p>
-                </th>
-                <td data-label={WATCH.was}>
-                  <Fact fact={change.before} />
-                </td>
-                <td data-label={WATCH.now}>
-                  <Fact fact={change.after} />
-                </td>
-                <td data-label={WATCH.words}>
-                  <Yours>{change.words}</Yours>{' '}
-                  <button type="button" className="link" onClick={() => site.open(change.url)}>
-                    <Yours>{change.url}</Yours>
-                  </button>
-                </td>
-                <td data-label={WATCH.saw}>
-                  <Yours>{day(change.observedAt)}</Yours>
-                </td>
-                <td>
-                  {/* Marked by a person. A change that is marked keeps its row, without the button. */}
-                  {change.status === 'seen' ? (
-                    <span className="seen" role="img" aria-label={WATCH.seen} />
-                  ) : (
-                    <Act onPress={() => void flow.markSeen(change.id)} disabled={state.busy !== null}>
-                      {WATCH.seen}
-                    </Act>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="shifts">
+          {shown.map((change) => (
+            <Row key={change.id} change={change} busy={state.busy !== null} onSeen={() => void flow.markSeen(change.id)} open={site.open} />
+          ))}
+        </ul>
       ) : null}
-      {waiting.length > MOST ? (
+      {behind > 0 ? (
         <p className="quiet">
-          <Yours>+{waiting.length - MOST}</Yours>
+          <Yours>+{behind}</Yours>
         </p>
       ) : null}
-      <table className="sources">
+      <table className="frame pages" data-alone={shown.length === 0}>
         <thead>
           <tr>
             <th scope="col">{WATCH.sources}</th>
@@ -117,9 +121,11 @@ export function Watch({ state, flow, site }: StepProps) {
                 <Yours>{source.name}</Yours>
               </th>
               <td>
-                <Yours>{day(source.lastRead)}</Yours>
+                <Yours>
+                  {day(source.lastRead)}, {clock(source.lastRead)}
+                </Yours>
               </td>
-              <td>
+              <td data-label={source.failedAt === null ? undefined : WATCH.failed}>
                 <Yours>{source.failedAt === null ? '' : day(source.failedAt)}</Yours>
               </td>
             </tr>

@@ -396,10 +396,11 @@ export const DETAILS = {
 export const WATCH = {
   go: 'What changed at Atlassian',
   ask: 'What changed at Atlassian?',
-  what: 'Which call',
+  /** Read out before the day that is struck through, and before the day that stands now. */
   was: 'Was',
   now: 'Now',
-  words: DETAILS.source,
+  /** Where a change has no day: nothing is made up. */
+  noDate: 'No date',
   saw: 'We saw it',
   seen: 'Seen',
   sources: 'Pages we read',

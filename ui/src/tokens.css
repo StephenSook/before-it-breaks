@@ -74,6 +74,8 @@
   --figure-open: min(32cqw, 52vh);
   --mat: 6px;
   --size-question: clamp(1.5rem, 3cqw, 2.5rem);
+  /* The day a call has now, in a row of the daily read. */
+  --size-day: clamp(1.75rem, 4cqw, 3rem);
   /* The board. Its frames are sized so that a board of some thousands of items has a square for each one. */
   --plot-mat: 5px;
   --size-caption: clamp(0.875rem, 6.9cqw, 1.125rem);
@@ -124,6 +126,7 @@
   --gutter: clamp(1rem, 2.8cqw, 2rem);
   --gap: clamp(1rem, 2cqw, 1.5rem);
   --measure: 42rem;
+  --measure-wide: 56rem;
   --page-width: 90rem;
   --square: 26.25rem;
   --field-min: 14rem;

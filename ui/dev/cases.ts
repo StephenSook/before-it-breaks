@@ -38,8 +38,34 @@ const WATCHED = {
   ],
 };
 
+/** Every page the daily read reads, and more changes than one screen holds. */
+const EVERY_SOURCE = ['jira-platform-v3', 'jira-software', 'jsm', 'jsm-ops', 'confluence-v1', 'confluence-v2', 'bitbucket', 'feed'].map((name) => ({ name, lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false }));
+const MANY = {
+  sources: EVERY_SOURCE,
+  more: 3,
+  changes: [
+    {
+      id: 'm1', key: 'CHANGE-3193', source: 'feed', kind: 'withdrawn',
+      before: { date: '2026-11-01', words: 'The offset pagination of the audit records operation will be removed on 1 November 2026.' }, after: { date: null, words: 'Removal of offset pagination is no longer planned.' },
+      words: 'Removal of offset pagination is no longer planned.', url: 'https://developer.atlassian.com/changelog/#CHANGE-3193', observedAt: '2026-12-14T04:11:00Z', status: 'waits for a person' as const,
+    },
+    {
+      id: 'm2', key: 'GET /rest/servicedeskapi/servicedesk/{serviceDeskId}/requesttype/{requestTypeId}/field', source: 'jsm', kind: 'moved date',
+      before: { date: '2027-09-30', words: 'This operation stops working on 30 September 2027.' }, after: { date: '2027-11-30', words: 'This operation stops working on 30 November 2027.' },
+      words: 'This operation stops working on 30 November 2027. Use the request type fields operation of the new service management API, which returns the same fields with their valid values and the default value of each field, page by page.', url: 'https://developer.atlassian.com/cloud/jira/service-desk/swagger.v3.json', observedAt: '2026-12-14T04:10:00Z', status: 'waits for a person' as const,
+    },
+    ...WATCHED.changes.map((change) => ({ ...change, status: 'waits for a person' as const })),
+    {
+      id: 'm6', key: 'DELETE /rest/api/3/issue/{issueIdOrKey}/remotelink', source: 'jira-platform-v3', kind: 'new retirement',
+      before: null, after: { date: '2027-06-01', words: 'Removed after 1 June 2027.' },
+      words: 'Removed after 1 June 2027.', url: 'https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json', observedAt: '2026-12-01T04:10:00Z', status: 'waits for a person' as const,
+    },
+  ],
+};
+
 export const CASES = {
   watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },
+  'watch-many': { shows: 'The daily read holds more changes than one screen, with long words and a change that has no day', row: film, watch: MANY },
   'watch-nothing-new': { shows: 'The daily read has no change to show, only the pages it read', row: film, watch: { sources: SOURCES, changes: [] } },
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
   'no-day-sent': { shows: 'A Jira that sends no day with the old answer', row: film, sunset: false },
