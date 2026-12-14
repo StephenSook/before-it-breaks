@@ -130,6 +130,8 @@ pre {
   font-size: var(--size-ask);
   font-weight: var(--weight-display);
   letter-spacing: var(--track-caps);
+  word-spacing: var(--word-gap);
+  text-shadow: var(--halo);
   text-transform: uppercase;
   line-height: var(--line-tight);
   text-wrap: balance;
@@ -303,13 +305,101 @@ pre {
 }
 
 /* The first screen: the person's own app. */
+.screen[data-place='open'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--figure-open);
+  grid-template-rows: auto 1fr auto auto auto;
+  gap: var(--space-4) var(--gap);
+}
+
+[data-place='open'] .mast {
+  grid-column: 1 / -1;
+  text-transform: lowercase;
+}
+
+[data-place='open'] .ask {
+  align-self: end;
+  font-size: var(--size-open);
+}
+
+[data-place='open'] .answer {
+  display: contents;
+}
+
+.fracture {
+  grid-area: 2 / 2 / 5;
+  align-self: center;
+  padding: var(--mat);
+  color: var(--go);
+}
+
+.fracture svg {
+  display: block;
+  width: 100%;
+  background: var(--field);
+  fill: currentColor;
+}
+
+.facet {
+  fill: var(--line);
+}
+
+.acts-inline {
+  margin-top: 0;
+  padding: var(--space-1) 0;
+}
+
 .own {
+  grid-column: 1 / -1;
+  align-self: end;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: var(--measure);
-  margin-top: var(--space-5);
+  padding-block: var(--space-7) var(--space-3);
+  color: var(--stop);
+}
+
+.own input::placeholder {
   color: var(--ink-quiet);
+}
+
+@container (max-width: 46rem) {
+  .screen[data-place='open'] {
+    display: flex;
+  }
+
+  [data-place='open'] .ask {
+    align-self: start;
+    margin-top: auto;
+    font-size: var(--size-open-narrow);
+  }
+
+  [data-place='open'] .act-main {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  [data-place='open'] .answer {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .fracture {
+    flex: none;
+    width: var(--figure-open);
+  }
+
+  .own {
+    align-self: stretch;
+    margin-top: auto;
+    padding-top: var(--space-4);
+  }
+
+  .own input#repo {
+    flex-basis: 100%;
+  }
 }
 
 .own-row {

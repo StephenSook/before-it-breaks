@@ -36,6 +36,12 @@
   --size-action: 1.125rem;
   --size-lead: clamp(1rem, 1.8cqw, 1.25rem);
   --size-ask: clamp(2.5rem, min(8.5cqw, 13vh), 8rem);
+  --size-open: clamp(3.25rem, min(8.85cqw, 14.7vh), 8.5rem);
+  --size-open-narrow: clamp(2rem, 15cqw, 5rem);
+  --word-gap: 0.045em;
+  --halo: 0 0 0.07em color-mix(in srgb, var(--go) 40%, transparent);
+  --figure-open: min(32cqw, 52vh);
+  --mat: 6px;
   --size-word: clamp(1.5rem, 4cqw, 4rem);
   --size-number: clamp(2rem, 7cqw, 7rem);
   --size-verdict: clamp(2rem, 10cqw, 9rem);
