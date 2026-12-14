@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { CHECKER_URL } from '@bib/contracts';
 import type { Tools } from '../proof/check.ts';
 import { Plain } from '../plain.ts';
@@ -79,25 +80,42 @@ export interface Fields {
   duedate?: string;
 }
 
-// We send one link or plain text per paragraph. Jira may split the text or add local ids.
+type Node = { type: string; attrs?: object; marks?: unknown[]; text?: string; content?: Node[] };
+
+// Jira may split adjacent text or assign local ids. Keep block order, every mark and every URL.
+function comparable(node: Node): Node {
+  const result = { ...node };
+  if (node.attrs) {
+    const attrs: Record<string, unknown> = { ...node.attrs };
+    delete attrs.localId;
+    if (node.type === 'orderedList' && attrs.order === 1) delete attrs.order;
+    if (node.type === 'tableCell' || node.type === 'tableHeader') {
+      for (const key of ['colspan', 'rowspan']) if (attrs[key] === 1) delete attrs[key];
+    }
+    if (Object.keys(attrs).length) result.attrs = attrs;
+    else delete result.attrs;
+  }
+  if (node.content) {
+    const parts: Node[] = [];
+    for (const child of node.content) {
+      const next = comparable(child);
+      const last = parts.at(-1);
+      if (last?.type === 'text' && next.type === 'text' && typeof last.text === 'string' && typeof next.text === 'string' &&
+          isDeepStrictEqual(last.marks, next.marks) && isDeepStrictEqual(last.attrs, next.attrs)) {
+        last.text += next.text;
+      } else parts.push(next);
+    }
+    result.content = parts;
+  }
+  return result;
+}
+
 function sameDescription(actual: Fields['description'], expected: Fields['description']) {
-  return actual?.content?.length === expected.content.length && expected.content.every((p, index) => {
-    const wanted = p.content[0]!;
-    const parts = actual.content[index]?.content;
-    if (!Array.isArray(parts) || !parts.length) return false;
-    if (wanted.type === 'inlineCard') {
-      return parts.length === 1 && parts[0]?.type === 'inlineCard' && parts[0].attrs?.url === wanted.attrs.url;
-    }
-    const href = wanted.marks?.[0]?.attrs.href;
-    let text = '';
-    for (const part of parts) {
-      if (part.type === 'inlineCard' || typeof part.text !== 'string') return false;
-      const links = part.marks?.filter(mark => mark.type === 'link') ?? [];
-      if (href ? links.length !== 1 || links[0]?.attrs?.href !== href : links.length) return false;
-      text += part.text;
-    }
-    return text === wanted.text;
-  });
+  try {
+    return isDeepStrictEqual(comparable(actual), comparable(expected));
+  } catch {
+    return false;
+  }
 }
 
 export async function verify(tools: Tools, key: string, expected: Fields) {

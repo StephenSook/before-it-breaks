@@ -376,23 +376,26 @@ it('previews the space name and key and stops on a missing or changed space', as
   expect(posts).toHaveLength(0);
 });
 
-it.each(['attributes', 'word', 'link'])('checks paragraph text and links after Jira changes %s', async change => {
+it.each(['attributes', 'word', 'link', 'mention', 'mark', 'block'])('checks paragraph text and links after Jira changes %s', async change => {
   const { env, tools, input } = await desk();
   const before = tools.jira.before;
   tools.jira.before = (req, n) => {
     const answer = before?.(req, n);
     if (!answer || !('body' in answer) || !req.path.includes('?fields=summary')) return answer;
     const saved = JSON.parse(answer.body) as { fields: { description: {
-      content: { attrs?: object; content: { text: string; marks?: { attrs: { href: string } }[] }[] }[];
+      content: { type: string; attrs?: object; content: { type: string; text: string; marks?: { attrs: { href: string } }[] }[] }[];
     } } };
     const paragraphs = saved.fields.description.content;
     const first = paragraphs[0]!;
     first.attrs = { localId: '123' };
     const text = first.content[0]!.text;
-    first.content = [{ text: text.slice(0, 3) }, { text: text.slice(3) + (change === 'word' ? ' edited' : '') }];
+    if (change === 'block') first.type = 'blockquote';
+    first.content.splice(0, 1, { type: change === 'mention' ? 'mention' : 'text', text: text.slice(0, 3) },
+      { type: 'text', text: text.slice(3) + (change === 'word' ? ' edited' : '') });
     const link = paragraphs.flatMap(p => p.content).find(t => t.marks)?.marks?.[0];
     if (!link) throw new Error('No notice');
     if (change === 'link') link.attrs.href += '#other';
+    if (change === 'mark') Object.assign(first.content[0]!, { marks: [{ type: 'strong' }] });
     return reply(200, saved);
   };
   const { proposalId } = await proposeWork(env, input);
