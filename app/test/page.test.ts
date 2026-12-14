@@ -25,7 +25,7 @@ function open({ files = sample, spaces }: { files?: typeof sample; spaces?: Pret
 it('finds, picks the board, proves, and hides one item again', async () => {
   const { tools, flow } = open();
   await flow.scan({ kind: 'sample' });
-  expect(flow.state.said.text).toBe('1 of 3 Jira calls stops working on 30 January 2027. 5 files read.');
+  expect(flow.state.said.text).toBe('2 of 4 Jira calls stop working on 30 January 2027. 6 files read.');
   await flow.toPick();
   expect(flow.state.input).toMatchObject({ items: 4641, label: 'Board one' });
   await flow.prove();
