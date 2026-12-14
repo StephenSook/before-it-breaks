@@ -520,7 +520,7 @@ label.call {
 
 /* The proof: the answers side by side. On this screen red means wrong and nothing else, so its own parts are light. */
 [data-place='prove'] {
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding-top: var(--space-4);
 }
 
@@ -589,9 +589,10 @@ label.call {
   justify-content: space-between;
   align-items: flex-end;
   align-content: flex-end;
-  min-height: var(--space-5);
-  margin-bottom: var(--space-3);
-  font-size: var(--size-label);
+  min-height: calc(var(--size-caption) * var(--line-text));
+  margin-bottom: var(--space-2);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-strong);
   line-height: var(--line-text);
 }
 
@@ -599,9 +600,9 @@ label.call {
   --rail: var(--ink);
   display: grid;
   place-items: center;
-  padding: var(--mat);
+  padding: var(--plot-mat);
   height: var(--plot-height);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
   color: var(--ink);
 }
 
@@ -731,18 +732,20 @@ label.call {
     align-items: flex-start;
   }
 
-  .plot {
-    height: var(--plot-narrow);
-    margin-bottom: var(--space-2);
+  .answer-box {
+    --size-number: var(--size-number-narrow);
+    --size-number-long: var(--size-number-long-narrow);
+    --size-word: var(--size-word-narrow);
   }
 
-  .answer-box figcaption {
-    margin-bottom: var(--space-2);
+  .plot {
+    height: var(--plot-narrow);
   }
 
   .answers {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-3);
   }
 
   [data-place='prove'] .acts {
