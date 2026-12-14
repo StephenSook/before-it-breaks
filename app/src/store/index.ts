@@ -296,14 +296,16 @@ export function makeStore(kv: Kv, now: () => number) {
     },
 
     /** Keeps the result and deletes every answer. The first difference holds text from Jira, so it is not kept. */
-    async saveEnd(id: string, { verdict, swap, receipt, held }: Omit<Ended, 'at'>): Promise<void> {
+    async saveEnd(id: string, { verdict, swap, receipt, held }: Omit<Ended, 'at'>): Promise<boolean> {
       const bare = (one: Verdict): Verdict => {
         const kept = { ...one };
         delete kept.firstDifference;
         return kept;
       };
-      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
+      const won = await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
+      if (!won) return false;
       await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.askedTexts(id)), drop(kv, keys.counting(id))]);
+      return true;
     },
     async openEnd(id: string): Promise<Ended | undefined> {
       return (await take(kv, keys.end(id), now())) as Ended | undefined;

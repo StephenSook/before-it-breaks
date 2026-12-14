@@ -62,6 +62,24 @@ describe('the same step, asked for many times at once', () => {
   });
 });
 
+it('finishes once across windows and gives every window the saved receipt', async () => {
+  const { tools, proofId } = await ready();
+  let signed = 0;
+  const write = vi.spyOn(tools.store, 'saveOwn');
+  const moved = vi.spyOn(tools.store, 'saveMoved');
+  tools.receipt = async () => String(++signed);
+  await carryOn(tools, proofId, { before: async (step) => {
+    if (step !== 'finish') return;
+    const answers = await many(() => finishProof(tools, ANNA, { proofId }));
+    const saved = await tools.store.openEnd(proofId);
+    expect(saved).toMatchObject({ verdict: { result: 'SAME' }, receipt: '1' });
+    expect(answers.map((answer) => answer.receipt)).toEqual(Array(8).fill(saved!.receipt));
+  } });
+  expect(signed).toBe(1);
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(moved).toHaveBeenCalledTimes(1);
+});
+
 describe('the hidden item, shown live', () => {
   const show = (tools: Bench, proofId: string) => runStep(tools, ANNA, { proofId, which: 'control' });
 

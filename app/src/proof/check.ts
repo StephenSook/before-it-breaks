@@ -280,7 +280,7 @@ async function onlyOnce<T>({ store, clock, wait }: Tools, started: number, { pro
   for (;;) {
     const claim = clock() - from <= LATE_MS ? await store.claim(proofId, step) : null;
     // Somebody may have finished it, or the whole check, between our first look and now.
-    const [there, ended] = await Promise.all([saved(), claim ? store.openEnd(proofId) : undefined]);
+    const [there, ended] = await Promise.all([saved(), claim && step !== 'finish' ? store.openEnd(proofId) : undefined]);
     if (there !== undefined || ended) {
       await claim?.handBack();
       if (there === undefined) throw new Plain(FINISHED);
@@ -590,47 +590,56 @@ export function tell(verdict: Verdict, { oldCall, origin, planted }: { oldCall: 
 export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<Finished> {
   const { store, engine } = tools;
   const { proof, salt } = await openProof(tools, person, proofId);
-  const [kept, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
+  const [kept, asked, walk] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId)]);
   const known = tools.catalogue.entries.find(({ id }) => id === proof.facts.call.entryId);
   const oldCall = oldCallIn(Object.values(runsOf(kept)), known?.status ?? 'unknown');
   const { origin, planted } = proof;
   const about = { oldCall, origin, ...(planted === undefined ? {} : { planted }) };
-  if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(await beforeThis(store, proof, ended.verdict)) };
-  const judgeThese = (reads: Reads) => judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
-  const judged = judgeThese(runsOf(kept));
-  // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.
-  if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');
-  const found = { verdict: tell(judged.verdict, about), swap: tell(judged.swap, { oldCall, origin }) };
-  const madeAt = tools.clock();
-  const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null };
-  // The one place where a receipt is made: after the verdict, before anything is saved or given back.
-  const held = proof.pins.holdsTotal && walk !== undefined && asked !== undefined && asked.totalAt !== null;
-  const pins = { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET };
-  const receipt = origin !== 'live' || planted !== undefined ? undefined : await receiptFor(tools, {
-    ...sealed(salt, pins, Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run]))),
-    verdict: found.verdict,
-    app: proof.app,
-    callEnds: known?.planFor ?? null,
-    siteHash: hashParts(['site', salt, person.site]),
-    accountHash: hashParts(['account', salt, person.site, person.account]),
-    shown: held ? shown : { old: null, new: null, counted: null },
-    madeAt,
+  const saved = async (): Promise<Finished | undefined> => {
+    const ended = await store.openEnd(proofId);
+    if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(await beforeThis(store, proof, ended.verdict)) };
+    return undefined;
+  };
+  const there = await saved();
+  if (there) return there;
+  return onlyOnce(tools, tools.clock(), { proofId, step: 'finish' }, saved, async () => {
+    const judgeThese = (reads: Reads) => judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
+    const judged = judgeThese(runsOf(kept));
+    // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.
+    if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');
+    const found = { verdict: tell(judged.verdict, about), swap: tell(judged.swap, { oldCall, origin }) };
+    const madeAt = tools.clock();
+    const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null };
+    // The one place where a receipt is made: after the verdict, before anything is saved or given back.
+    const held = proof.pins.holdsTotal && walk !== undefined && asked !== undefined && asked.totalAt !== null;
+    const pins = { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET };
+    const receipt = origin !== 'live' || planted !== undefined ? undefined : await receiptFor(tools, {
+      ...sealed(salt, pins, Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run]))),
+      verdict: found.verdict,
+      app: proof.app,
+      callEnds: known?.planFor ?? null,
+      siteHash: hashParts(['site', salt, person.site]),
+      accountHash: hashParts(['account', salt, person.site, person.account]),
+      shown: held ? shown : { old: null, new: null, counted: null },
+      madeAt,
+    });
+    const { result: word } = found.verdict;
+    const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
+    // The sentence about changes to Jira names each address. The person sees them now, and what we keep has them without text.
+    const lasting = judgeThese(Object.fromEntries(Object.entries(runsOf(kept)).map(([name, run]) => [name, withoutPaths(run, salt)])));
+    const won = await store.saveEnd(proofId, { ...result, verdict: tell(lasting.verdict, about), swap: tell(lasting.swap, { oldCall, origin }), held });
+    if (!won) return mustBeThere(saved(), NOT_THERE);
+    if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
+    // A work item can be closed with this check, so the person never has to carry its id.
+    if (origin === 'live' && planted === undefined && word === 'SAME' && found.verdict.scope === 'code') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
+    const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
+    if (origin === 'live') {
+      await store.saveMoved(question(proof), moved);
+      await settleHour(tools, proof, runsOf(kept), walk);
+    }
+    tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
+    return result;
   });
-  const { result: word } = found.verdict;
-  if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
-  const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
-  // The sentence about changes to Jira names each address. The person sees them now, and what we keep has them without text.
-  const lasting = judgeThese(Object.fromEntries(Object.entries(runsOf(kept)).map(([name, run]) => [name, withoutPaths(run, salt)])));
-  await store.saveEnd(proofId, { ...result, verdict: tell(lasting.verdict, about), swap: tell(lasting.swap, { oldCall, origin }), held });
-  // A work item can be closed with this check, so the person never has to carry its id.
-  if (origin === 'live' && planted === undefined && word === 'SAME' && found.verdict.scope === 'code') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
-  const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
-  if (origin === 'live') {
-    await store.saveMoved(question(proof), moved);
-    await settleHour(tools, proof, runsOf(kept), walk);
-  }
-  tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
-  return result;
 }
 
 /**
