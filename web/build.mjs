@@ -27,9 +27,14 @@ execFileSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unk
 });
 const wasm = readFileSync(join(root, 'target', 'wasm32-unknown-unknown', 'release', 'bib_check.wasm'));
 const js = await build({
-  entryPoints: [join(web, 'check.ts')], bundle: true, format: 'esm', target: 'es2022', write: false,
+  entryPoints: [join(web, 'check.ts')], bundle: true, format: 'esm', target: 'es2022', write: false, minify: true,
+});
+const css = await build({
+  entryPoints: [join(web, 'style.css')], bundle: true, write: false, minify: true,
+  loader: { '.woff2': 'file' }, assetNames: '[name]', outdir: out,
 });
 const assets = {
+  ...Object.fromEntries(css.outputFiles.map(file => [file.path.slice(out.length + 1), file.contents])),
   'check.wasm': wasm,
   'check.js': js.outputFiles[0].contents,
   'index.html': readFileSync(join(web, 'index.html')),

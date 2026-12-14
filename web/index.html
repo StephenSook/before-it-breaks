@@ -6,13 +6,24 @@
     <meta name="robots" content="noindex" />
     <meta name="referrer" content="no-referrer" />
     <title>Before It Breaks: check a receipt</title>
+    <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/check.js"></script>
   </head>
   <body>
-    <main>
+    <main class="paper">
+      <header class="mast">
+        <svg class="stamp" aria-hidden="true" viewBox="0 0 24 20">
+          <path d="M0 0H15L12 8H0ZM0 12H10L7 20H0ZM19 0H24V8H16ZM14 12H24V20H11Z" />
+        </svg>
+        <p class="status">before it breaks <span>Receipt</span></p>
+      </header>
       <noscript>Turn on JavaScript and WebAssembly to check this receipt.</noscript>
-      <section id="result" aria-live="polite" aria-atomic="true"></section>
-      <p>The receipt stays on your device.</p>
+      <div id="result" aria-live="polite" aria-atomic="true">Checking the receipt...</div>
+      <button class="act act-main" hidden type="button">Change one number</button>
+      <footer class="quiet">
+        <div id="notes"></div>
+        <p>The receipt stays on your device.</p>
+      </footer>
     </main>
   </body>
 </html>

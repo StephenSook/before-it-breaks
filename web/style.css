@@ -1,0 +1,111 @@
+@import '../ui/src/tokens.css';
+@import '../ui/src/page.css';
+
+body {
+  margin: auto;
+  max-width: 80rem;
+  height: auto;
+  padding: var(--gap) var(--gutter) var(--space-6);
+  color: var(--ink);
+  font: var(--weight-text) 1rem/1.5 var(--font-data);
+  letter-spacing: var(--track-text);
+  overflow-wrap: anywhere;
+}
+
+[hidden] { display: none; }
+main { container: sheet / inline-size; }
+.mast { margin-bottom: clamp(1.5rem, 5vh, 4rem); }
+.mast span { color: var(--ink-quiet); }
+#word {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15.8cqw;
+  margin-bottom: var(--space-5);
+  text-wrap: balance;
+  line-height: .92;
+}
+#word[data-word='SAME ANSWER']::after {
+  content: '';
+  flex: none;
+  height: var(--bars-height);
+  width: var(--bars-width);
+  border-block: var(--bar) solid;
+}
+#word[data-word='DIFFERENT ANSWER'],
+#word[data-word='NOT SIGNED BY US'],
+#word[data-word='CHANGED AFTER SIGNING'] {
+  color: var(--go);
+  font-size: 13cqw;
+}
+#word[data-word='CHANGED AFTER SIGNING'] { font-size: 10.2cqw; }
+#word[data-word='NOT PROVEN'] { border-bottom: var(--edge-mark) dashed; padding-bottom: var(--space-2); }
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  justify-content: space-between;
+  font-size: var(--size-lead);
+  margin-bottom: var(--space-4);
+}
+time { color: var(--ink-quiet); }
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: var(--gap);
+}
+.counts figure {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+.counts figcaption, .field { grid-column: 1 / -1; }
+.counts figcaption { font-weight: var(--weight-strong); }
+.field {
+  --rail: currentColor;
+  --dim: var(--square-dim);
+  padding: var(--plot-mat);
+}
+.field canvas { display: block; width: 100%; height: clamp(6rem, 50cqw, 24vh); }
+.counts .num { font-size: min(24cqw, 6rem); }
+.counts .long { font-size: min(16cqw, 4rem); }
+.counts span { font-size: var(--size-label); }
+.wrong { color: var(--stop); }
+.wrong .field, .wrong strong { color: var(--go); --dim: var(--line-quiet); }
+.absent { color: var(--ink-quiet); }
+.absent .field { border-style: dashed; }
+.paper button { margin-top: var(--space-6); }
+footer {
+  border-top: var(--edge) solid var(--line-faint);
+  padding-top: var(--space-4);
+  margin-top: var(--space-6);
+}
+#notes { max-width: 70ch; }
+#notes p { margin-bottom: var(--space-2); }
+@container sheet (max-width: 42rem) {
+  #word { font-size: 25cqw; }
+  #word[data-word='DIFFERENT ANSWER'],
+  #word[data-word='NOT SIGNED BY US'] { font-size: 23cqw; }
+  #word[data-word='CHANGED AFTER SIGNING'] { font-size: 16cqw; }
+  #word[data-word='NOT PROVEN'] { font-size: 20cqw; }
+  .counts { grid-template-columns: 1fr; }
+  .counts figure {
+    position: relative;
+    grid-template-columns: 1fr 44%;
+    grid-template-rows: auto 1fr;
+    gap: 0 var(--space-3);
+  }
+  .counts figcaption { grid-column: 1; font-size: clamp(13px, 4cqw, 1rem); }
+  .counts .num { font-size: min(17cqw, 8vh); }
+  .counts .long { font-size: min(10cqw, 6vh); }
+  .counts span { position: absolute; bottom: 0; right: 1rem; background: var(--page); padding-inline: var(--space-2); }
+  .field { grid-column: 2; grid-row: 1 / 4; align-self: stretch; }
+  .field canvas { height: 100%; position: absolute; inset: 0; padding: var(--plot-mat); }
+  .paper button { width: 100%; justify-content: space-between; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes settle { from { transform: translateY(6px); } }
+  #result { animation: settle var(--time-reveal) var(--ease-in); }
+}
