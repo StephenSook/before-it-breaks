@@ -4,7 +4,7 @@ import { loadRepo } from '../input/index.ts';
 import { wantsAccess } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf } from '../proof/check.ts';
-import { filesSha256, hashParts } from '../proof/hash.ts';
+import { filesSha256, hashParts, newestName } from '../proof/hash.ts';
 import { ANSWER_MS, PROOF_MS } from '../store/index.ts';
 import { put, take } from '../store/pack.ts';
 import { historyOf, who } from './history.ts';
@@ -15,6 +15,7 @@ type Status = { id: string; statusCategory: { key: string } };
 type Ticket = { key: string; fields: { status: Status; project: { id: string }; updated?: string } };
 type Opened = { key: string; actor: string; at: number; version: string };
 type Check = { openId: string; proofId: string; commit: string };
+type Asked = Omit<Check, 'proofId'> & { proofId?: string };
 const again = () => new Plain('Open the work item and check the shipped commit again.');
 const id = (value: unknown): string => {
   if (typeof value !== 'string' || !/^[a-f0-9-]{36}$/.test(value)) throw invalid();
@@ -58,12 +59,21 @@ export async function openWork(env: Delivery, raw: unknown) {
   };
 }
 
-async function check(env: Delivery, input: Check, fetchCommit: boolean) {
+/** The newest check of this repair that this person finished. `finishProof` keeps its id. */
+async function newest({ tools }: Delivery, { owner, binding }: Saved): Promise<string> {
+  if ('agent' in binding || !binding.args || !binding.patch) throw again();
+  const kept = await tools.store.openOwn(owner, newestName({ sourceSha256: binding.source, patchSha256: binding.patch, argsSha256: binding.args })) as { proofId?: unknown } | undefined;
+  if (typeof kept?.proofId !== 'string' || kept.proofId === binding.proofId) throw new Plain('Run a new check on the page first.');
+  return id(kept.proofId);
+}
+
+async function check(env: Delivery, asked: Asked, fetchCommit: boolean) {
   const { tools, kv } = env;
-  const opened = await take(kv, 'work:open:' + input.openId, tools.clock()) as Opened | undefined;
+  const opened = await take(kv, 'work:open:' + asked.openId, tools.clock()) as Opened | undefined;
   if (!opened || opened.version !== env.version) throw again();
   const { saved, current, actor, done } = await item(env, opened.key);
   const { key, binding } = saved;
+  const input: Check = { ...asked, proofId: asked.proofId ?? await newest(env, saved) };
   if (actor !== opened.actor || done || 'agent' in binding || !binding.after || !binding.revision.url || binding.proofId === input.proofId) throw again();
   const history = await historyOf(env, input.proofId);
   if (!history || history.running || history.proof.origin !== 'live' || history.proof.planted || history.proof.madeAt < opened.at || history.summary.at < history.proof.madeAt ||
@@ -89,14 +99,13 @@ async function check(env: Delivery, input: Check, fetchCommit: boolean) {
   const body = JSON.stringify({ transition: { id: transition.id } });
   const seal = hashParts(['close', actor, env.version, JSON.stringify(input), JSON.stringify(saved), JSON.stringify(current.fields),
     JSON.stringify(history.summary), path, body, transition.to.id]);
-  return { key, path, body, seal, target: transition.to.id };
+  return { key, path, body, seal, input, target: transition.to.id };
 }
 
 export async function checkShipped(env: Delivery, raw: unknown) {
   const { openId, proofId, commit } = just(raw, ['openId', 'proofId', 'commit']);
   if (typeof commit !== 'string' || !/^[a-f0-9]{40}$/.test(commit)) throw new Plain('Enter the full commit you shipped.');
-  const input = { openId: id(openId), proofId: id(proofId), commit };
-  const { key, seal } = await check(env, input, true);
+  const { key, seal, input } = await check(env, { openId: id(openId), commit, ...(proofId === undefined ? {} : { proofId: id(proofId) }) }, true);
   const closeId = randomUUID();
   const now = env.tools.clock();
   const until = now + PREVIEW_MS;
