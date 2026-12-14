@@ -26,10 +26,9 @@ it('reports intended calls, then fails on two new calls outside the list and sti
     put('app/src/ok.ts', "requestJira('/rest/software/1.0/board/1/backlog');");
     const clean = run();
     expect(clean.status, clean.stderr).toBe(0);
-    for (const path of ['sample/src/one.js', 'scripts/live-facts/app/src/two.js', 'app/test/three.ts', 'app/src/four.test.ts']) {
-      expect(clean.stdout).toContain(path + ':1');
-    }
-    expect(clean.stdout).not.toContain('ok.ts:');
+    for (const path of ['sample/src/one.js', 'scripts/live-facts/app/src/two.js']) expect(clean.stdout).toContain(path + ':1');
+    // A call in a test never runs for a customer, so it is not named.
+    for (const path of ['app/test/three.ts', 'app/src/four.test.ts', 'ok.ts']) expect(clean.stdout).not.toContain(path + ':');
 
     // An untracked file, a near miss for the test directory, and a call without a recipe.
     put('app/test-helper/new #1.ts', ['// first line', backlog, workflow].join('\n'));
@@ -47,7 +46,7 @@ it('reports intended calls, then fails on two new calls outside the list and sti
     expect(log.runs).toHaveLength(1);
     const [{ tool, results }] = log.runs;
     expect(tool.driver.name).toBeTruthy();
-    expect(results).toHaveLength(6);
+    expect(results).toHaveLength(4);
     const warnings = results.filter((r: { level: string }) => r.level === 'warning');
     expect(warnings).toHaveLength(2);
     for (const [index, result] of warnings.entries()) {
