@@ -1,0 +1,216 @@
+import { gzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadRepo, manifestFolders, selectApp } from '../src/input/index.ts';
+
+const read = vi.hoisted(() => vi.fn<typeof fetch>());
+vi.mock('@forge/api', () => ({ fetch: read }));
+
+const git = 'https://github.com/org/dist';
+const bit = 'https://bitbucket.org/team/project';
+const head = 'a'.repeat(40);
+const branch = 'b'.repeat(40);
+const tag = 'c'.repeat(40);
+
+function packet(text: string) {
+  return (Buffer.byteLength(text) + 4).toString(16).padStart(4, '0') + text;
+}
+
+function refs(newline = '\n') {
+  return new Response(packet('# service=git-upload-pack' + newline) + '0000'
+    + packet(head + ' HEAD\0symref=HEAD:refs/heads/main\n')
+    + packet(head + ' refs/heads/main\n')
+    + packet(branch + ' refs/heads/fix/\u00e9\n')
+    + packet(branch + ' refs/heads/fix/one\n')
+    + packet(branch + ' refs/tags/v1\n')
+    + packet(head + ' refs/tags/v2\n')
+    + packet(tag + ' refs/tags/v2^{}\n') + '0000');
+}
+
+function archive(files: Record<string, string> = { 'a.js': 'export default 1;' }) {
+  const blocks = [];
+  for (const [path, text] of Object.entries(files)) {
+    const data = Buffer.from(text);
+    const h = Buffer.alloc(512);
+    h.write('dist/' + path);
+    h.write(data.length.toString(8).padStart(11, '0'), 124);
+    h.fill(32, 148, 156);
+    h.write('0', 156);
+    h.write('ustar', 257);
+    h.write(h.reduce((sum, n) => sum + n, 0).toString(8).padStart(6, '0') + '\0 ', 148);
+    blocks.push(h, data, Buffer.alloc((512 - data.length % 512) % 512));
+  }
+  return new Response(new Uint8Array(gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]))));
+}
+
+const addresses = () => read.mock.calls.map(([url]) => String(url));
+const download = (commit: string) => 'https://codeload.github.com/org/dist/tar.gz/' + commit;
+const answer = (status: number, headers = {}) => new Response('', { status, headers });
+
+afterEach(() => {
+  read.mockReset();
+  vi.useRealTimers();
+});
+
+describe('public repository input', () => {
+  it.each([
+    [undefined, head], ['HEAD', head], ['fix/one', branch], ['fix/\u00e9', branch], ['v1', branch], ['v2', tag],
+    ['refs/tags/v2', tag], ['refs/heads/fix/one', branch],
+  ])('pins %s from Git without an API request', async (ref, commit) => {
+    read.mockResolvedValueOnce(refs()).mockResolvedValueOnce(archive());
+    const result = await loadRepo(git + '.git/', ref);
+    expect(result).toMatchObject({ commit, found: 1, files: [{ path: 'a.js', text: 'export default 1;' }], skipped: [] });
+    expect(result.label).toContain('org/dist');
+    expect(result.label).toContain(ref ?? 'HEAD');
+    expect(addresses()).toEqual([git + '.git/info/refs?service=git-upload-pack', download(commit!)]);
+    for (const [, options] of read.mock.calls) {
+      expect(options?.redirect).toBe('manual');
+      expect(new Headers(options?.headers).has('authorization')).toBe(false);
+    }
+  });
+
+  it('reads a Bitbucket tag and downloads only its full commit', async () => {
+    read.mockResolvedValueOnce(refs('')).mockResolvedValueOnce(archive());
+    expect((await loadRepo(bit, 'v2')).commit).toBe(tag);
+    expect(addresses()).toEqual([bit + '.git/info/refs?service=git-upload-pack', bit + '/get/' + tag + '.tar.gz']);
+  });
+
+  it('uses one request for a full hash and preserves the version when picking an app', async () => {
+    read.mockResolvedValueOnce(archive({
+      'manifest.yml': '', 'a.ts': '1', 'nested/manifest.yaml': '', 'nested/b.ts': '2',
+      'node_modules/x.ts': '3', 'vendor/y.ts': '4', '.env': '5', 'bundle.min.js': '6',
+    }));
+    const repo = await loadRepo(git, branch.toUpperCase());
+    expect(addresses()).toEqual([download(branch)]);
+    expect(repo.files).toHaveLength(4);
+    expect(repo.skipped).toHaveLength(4);
+    expect(repo.found).toBe(8);
+    expect(manifestFolders(repo.files)).toEqual(['.', 'nested']);
+    expect(selectApp(repo, 'nested')).toMatchObject({ found: 8, commit: branch, label: repo.label });
+  });
+
+  it('falls back to the GitHub API for unavailable refs and checks its answer', async () => {
+    read.mockResolvedValueOnce(answer(502)).mockResolvedValueOnce(new Response(branch)).mockResolvedValueOnce(archive());
+    expect((await loadRepo(git, 'fix/one')).commit).toBe(branch);
+    expect(addresses()).toEqual([git + '.git/info/refs?service=git-upload-pack',
+      'https://api.github.com/repos/org/dist/commits/fix%2Fone', download(branch)]);
+    read.mockResolvedValueOnce(new Response('incomplete')).mockResolvedValueOnce(new Response('main'));
+    await expect(loadRepo(git)).rejects.toMatchObject({ code: 'broken' });
+    expect(read).toHaveBeenCalledTimes(5);
+  });
+
+  it('keeps versions separate and refuses a missing ref', async () => {
+    read.mockResolvedValueOnce(refs()).mockResolvedValueOnce(archive({ 'one.js': '1' }))
+      .mockResolvedValueOnce(refs()).mockResolvedValueOnce(archive({ 'two.js': '2' }))
+      .mockResolvedValueOnce(refs());
+    expect((await loadRepo(git)).files[0]?.text).toBe('1');
+    expect((await loadRepo(git, 'v2')).files[0]?.text).toBe('2');
+    await expect(loadRepo(git, 'fix')).rejects.toMatchObject({ code: 'not-found' });
+    expect(read).toHaveBeenCalledTimes(5);
+  });
+
+  it('falls back once when GitHub disconnects after sending the ref headers', async () => {
+    const lost = new Response(new ReadableStream({
+      pull(controller) { controller.error(new TypeError('Connection closed')); },
+    }));
+    read.mockResolvedValueOnce(lost).mockResolvedValueOnce(new Response(head)).mockResolvedValueOnce(archive());
+    expect((await loadRepo(git)).commit).toBe(head);
+    expect(addresses()).toEqual([git + '.git/info/refs?service=git-upload-pack',
+      'https://api.github.com/repos/org/dist/commits/HEAD', download(head)]);
+  });
+
+  it('validates the original address and ref before any request', async () => {
+    for (const url of ['http://github.com/org/app', 'file:///org/app', 'github.com/org/app', 'https://github.com',
+      'https://name@github.com/o/a', 'https://@github.com/o/a', 'https://github.com:443/o/a',
+      'https://github.com:44/o/a', 'https://github.com/o/..', 'https://github.com/o/%2e%2e',
+      'https://github.com/o/.git', git + '/tree/main', git + '?a', git + '#b', git + '\\extra', git + '\n']) {
+      await expect(loadRepo(url)).rejects.toMatchObject({ code: 'bad-address' });
+    }
+    for (const ref of ['../main', '/main', 'fix//one', 'main?x', 'a.lock', 'x%2Fy', 'a\\b', 'a\n', 'refs/pull/1/head']) {
+      await expect(loadRepo(bit, ref)).rejects.toMatchObject({ code: 'bad-address' });
+    }
+    for (const domain of ['github.com.example.org', 'api.github.com', 'example.org']) {
+      await expect(loadRepo('https://' + domain + '/o/a')).rejects.toMatchObject({ code: 'blocked' });
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('checks every redirect, including its scheme and raw authority, and bounds the chain', async () => {
+    const redirect = (location: string) => answer(302, { location });
+    read.mockResolvedValueOnce(redirect('/new/dist/tar.gz/' + head)).mockResolvedValueOnce(archive());
+    expect((await loadRepo(git, head)).commit).toBe(head);
+    expect(addresses()[1]).toBe('https://codeload.github.com/new/dist/tar.gz/' + head);
+    for (const location of ['//example.org/' + head, 'http://github.com/' + head,
+      'https://github.com:443/' + head, 'https://any@github.com/' + head, 'https://github.com/other/HEAD',
+      'https://codeload.github.com/' + head + '/app/tar.gz/main']) {
+      read.mockResolvedValueOnce(redirect(location));
+      await expect(loadRepo(git, head)).rejects.toMatchObject({ code: 'blocked' });
+    }
+    expect(read).toHaveBeenCalledTimes(8);
+    read.mockImplementation(async () => redirect(download(head)));
+    await expect(loadRepo(git, head)).rejects.toMatchObject({ code: 'broken' });
+    expect(read.mock.calls.length).toBeLessThan(15);
+  });
+
+  it('requires an explicit branch or tag when the same name points to two commits', async () => {
+    const both = () => new Response(packet(head + ' refs/heads/same\n') + packet(tag + ' refs/tags/same\n') + '0000');
+    read.mockResolvedValueOnce(both()).mockResolvedValueOnce(both()).mockResolvedValueOnce(archive());
+    await expect(loadRepo(git, 'same')).rejects.toMatchObject({ code: 'ambiguous' });
+    expect((await loadRepo(git, 'refs/tags/same')).commit).toBe(tag);
+    expect(addresses().at(-1)).toBe(download(tag));
+  });
+
+  it('distinguishes a blocked address, a busy host and a missing or private repo', async () => {
+    for (const status of [401, 404]) {
+      read.mockResolvedValueOnce(answer(status));
+      await expect(loadRepo(git)).rejects.toMatchObject({ code: 'not-found', message: /private/ });
+    }
+    for (const response of [answer(429), answer(403, { 'x-ratelimit-remaining': '0' }), answer(503)]) {
+      read.mockResolvedValueOnce(response);
+      await expect(loadRepo(git, head)).rejects.toMatchObject({ code: 'github-busy', message: /GitHub is busy/ });
+    }
+    read.mockResolvedValueOnce(answer(403)).mockResolvedValueOnce(answer(403));
+    await expect(loadRepo(git)).rejects.toMatchObject({ code: 'blocked', message: expect.not.stringMatching(/private|not find/i) });
+    await expect(loadRepo(bit, head)).rejects.toMatchObject({ code: 'blocked' });
+    expect(read).toHaveBeenCalledTimes(7);
+  });
+
+  it('does not turn rate limits or an address refusal into another request', async () => {
+    read.mockResolvedValueOnce(answer(429)).mockResolvedValueOnce(answer(403, { 'retry-after': '30' }))
+      .mockRejectedValueOnce(new Error('URL not included in the external fetch permissions'));
+    for (const code of ['github-busy', 'github-busy', 'blocked']) {
+      await expect(loadRepo(git)).rejects.toMatchObject({ code });
+    }
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('needs a stream even when the host reports success', async () => {
+    read.mockResolvedValueOnce(new Response(null));
+    await expect(loadRepo(bit, head)).rejects.toMatchObject({ code: 'broken' });
+  });
+
+  it('enforces the archive and source budgets and never returns partial results on failure', async () => {
+    const files = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [i + '.js', 'x'.repeat(200_000)]));
+    read.mockResolvedValueOnce(archive(files))
+      .mockResolvedValueOnce(archive({ ...files, 'extra.ts': 'x' }))
+      .mockResolvedValueOnce(answer(200, { 'content-length': '10000001' }))
+      .mockResolvedValueOnce(archive({ 'manifest.yml': '' }))
+      .mockResolvedValueOnce(new Response('not an archive'));
+    expect((await loadRepo(git, head)).found).toBe(5);
+    for (const code of ['too-big', 'too-big', 'no-code', 'broken']) {
+      await expect(loadRepo(git, head)).rejects.toMatchObject({ code });
+    }
+  });
+
+  it('uses a single 12 second deadline through the body and cancels the request', async () => {
+    vi.useFakeTimers();
+    read.mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 7000));
+      return refs();
+    }).mockResolvedValueOnce(new Response(new ReadableStream({ start() {} })));
+    const result = expect(loadRepo(git)).rejects.toMatchObject({ code: 'timeout' });
+    await vi.advanceTimersByTimeAsync(12_000);
+    await result;
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+  });
+});
