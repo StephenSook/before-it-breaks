@@ -386,3 +386,40 @@ describe('another answer under totals that match', () => {
     expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(moved)?.[0]).toMatch(/data-wrong="true" data-same="false"/);
   });
 });
+
+describe('a repair that we broke on purpose', () => {
+  const broken = async (fault: 'lost-row' | 'page-length' | 'other-board'): Promise<Reached> => {
+    const run = await reach('film', 'verdict', { sample: true });
+    await run.flow.plant(fault);
+    return run;
+  };
+
+  it('says so above the board, for the whole result', async () => {
+    for (const fault of ['lost-row', 'page-length', 'other-board'] as const) {
+      expect(html(await broken(fault)), fault).toContain('<p class="label" role="note">We broke this repair on purpose.</p>');
+    }
+    expect(html(await reach('film', 'verdict', { sample: true }))).not.toContain('on purpose');
+  });
+
+  it('shows the lost row in plain words, under totals that match, with its place marked', async () => {
+    const markup = html(await broken('lost-row'));
+    expect(markup).toContain('<p class="where">First item: <bdi>DEMO-1</bdi> is missing</p>');
+    const repaired = /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+    expect(repaired).toMatch(/data-wrong="true" data-same="true"/);
+    expect(repaired).toContain('<p class="num">4,641</p>');
+    expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
+    // The advice about a person's own change is not given for a fault that we made ourselves.
+    expect(markup).not.toContain('Do not ship this change.');
+    expect(html(await reach('different-item', 'verdict'))).toContain('Do not ship this change.');
+    // Without the fault the same difference is not called a missing item: we only know that when we lost it ourselves.
+    expect(html(await reach('different-item', 'verdict'))).not.toContain('is missing');
+  });
+
+  it('has one way on, the check of the real repair, and no receipt, change or test', async () => {
+    for (const fault of ['lost-row', 'page-length', 'other-board'] as const) {
+      const markup = html(await broken(fault));
+      expect(markup, fault).toContain('<button type="button" class="act act-main">Check again</button>');
+      expect(markup, fault).not.toMatch(/Show the receipt|See the change|Test it:|Make a work item|Add 60/);
+    }
+  });
+});

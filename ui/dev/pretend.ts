@@ -1,6 +1,7 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
 import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
+import type { Plant } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
@@ -60,26 +61,38 @@ const allow = (): Error => Object.assign(new Error('Authentication required'), {
 
 /** A backend for the page, made of recorded reads. `speed` is how long each call takes, in ms. */
 export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
-  const row = golden.rows.find(play.row ?? film);
-  if (!row) throw new Error(`No golden row fits this case: ${play.shows}`);
+  const base = golden.rows.find(play.row ?? film);
+  if (!base) throw new Error(`No golden row fits this case: ${play.shows}`);
   const shapes = (play.shapes ?? ['S02']).map((id) => {
     const shape = golden.shapes.find((one) => one.id === id);
     if (!shape) throw new Error(`No golden shape ${id}`);
     return shape;
   });
   const refusal = golden.refusals.find(({ code }) => code === play.refuse);
-  const reads: Partial<Record<Which, StepResult>> = { ...swapReads(golden, row) };
-  for (const read of row.reads) if (read.run.which !== 'control') reads[read.run.which] ??= read;
-  // A row that ends before the second new read has none. Asked again, the same read comes back.
-  if (reads.new && !reads.new2) reads.new2 = { ...reads.new, run: { ...reads.new.run, which: 'new2' } };
-  let controls = row.reads.filter(({ run }) => run.which === 'control');
-  let walk = row.walk;
-  if (play.board !== undefined) {
-    const by = (reads.old?.shown ?? play.board) - play.board;
-    for (const which of Object.keys(reads) as Which[]) reads[which] = moved(reads[which] as StepResult, by);
-    controls = controls.map((read) => moved(read, by));
-    walk = walk && { ...walk, items: walk.items - by, uniqueIds: walk.uniqueIds - by };
-  }
+  /** Everything one check plays: the row with its reads, its tests and our own count. */
+  const load = (row: PlayRow) => {
+    const reads: Partial<Record<Which, StepResult>> = { ...swapReads(golden, row) };
+    for (const read of row.reads) if (read.run.which !== 'control') reads[read.run.which] ??= read;
+    // A row that ends before the second new read has none. Asked again, the same read comes back.
+    if (reads.new && !reads.new2) reads.new2 = { ...reads.new, run: { ...reads.new.run, which: 'new2' } };
+    let controls = row.reads.filter(({ run }) => run.which === 'control');
+    let walk = row.walk;
+    if (play.board !== undefined) {
+      const by = (reads.old?.shown ?? play.board) - play.board;
+      for (const which of Object.keys(reads) as Which[]) reads[which] = moved(reads[which] as StepResult, by);
+      controls = controls.map((read) => moved(read, by));
+      walk = walk && { ...walk, items: walk.items - by, uniqueIds: walk.uniqueIds - by };
+    }
+    return { row, reads, controls, walk };
+  };
+  let { row, reads, controls, walk } = load(base);
+  /** A fault that the person put into the repair of the sample. The backend plays a row that such a repair gives. */
+  let planted: Plant | undefined;
+  const broken: Record<Plant, (row: PlayRow) => boolean> = {
+    'lost-row': (one) => /\[0\]/.test(one.verdict.firstDifference?.path ?? '') && one.reads.some(({ run, shown }) => run.which === 'new' && shown !== null),
+    'page-length': (one) => one.verdict.firstDifference?.path === 'total' && /^\d+$/.test(one.verdict.firstDifference.new),
+    'other-board': (one) => one.verdict.reason === 'wrong-question',
+  };
   let walked = 0;
   let practiceMade = 0;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
@@ -134,11 +147,12 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
   };
 
   const old = reads.old;
+  const points = row.pointsEstimate;
   const input: BestInput = play.input ?? {
     args: shapes[0]?.args ?? [],
     label: 'Demo board backlog, Atlassian sample data',
     items: old?.run.jiraTotal ?? old?.run.items ?? 0,
-    pointsEstimate: row.pointsEstimate,
+    pointsEstimate: points,
   };
 
   return {
@@ -156,18 +170,23 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
         return level === 'fallback' && shape.fallback ? shape.fallback : shape.cheap;
       }),
     bestInput: () => answer('bestInput', undefined, () => (practiceMade >= 60 && play.input ? { args: [], label: 'Practice items', items: 60, pointsEstimate: 70 } : input)),
-    startProof: () =>
+    startProof: (asked) =>
       answer('startProof', undefined, () => {
         walked = 0;
-        return play.tooManyPoints ? { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 } : { proofId: `proof-${row.id}`, pointsEstimate: row.pointsEstimate };
+        planted = (asked as { planted?: Plant }).planted;
+        const found = planted === undefined ? base : golden.rows.find(broken[planted]);
+        if (!found) throw new Error(`No golden row shows the fault ${planted}.`);
+        ({ row, reads, controls, walk } = load(found));
+        return play.tooManyPoints ? { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 } : { proofId: `proof-${row.id}${planted ?? ''}`, pointsEstimate: points };
       }),
     runStep: ({ which }) =>
       answer('runStep', which, () => {
         const read = which === 'control' ? reads.new : reads[which];
         if (!read) throw new Error(`The golden row ${row.id} has no ${which} read.`);
         const sunset = play.sunset ?? '2027-01-30';
-        if (which === 'old' && sunset !== false) return { ...read, sunset };
-        return which === 'new' || which === 'control' ? { ...read, controls } : read;
+        const mark = planted === undefined ? {} : { planted };
+        if (which === 'old' && sunset !== false) return { ...read, ...mark, sunset };
+        return which === 'new' || which === 'control' ? { ...read, ...mark, controls } : { ...read, ...mark };
       }),
     walkStep: () =>
       answer('walkStep', undefined, () => {
@@ -178,6 +197,8 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
     finishProof: () =>
       answer('finishProof', undefined, () => {
         const judged = golden.rows.find((other) => other.verdict.reason === 'different-twice' && other.reads.some(({ run, shown }) => run.which === 'new' && shown === null));
+        // A repair that was broken on purpose is never signed, and every sentence about it says so first.
+        if (planted !== undefined) return { verdict: { ...row.verdict, say: `We broke this repair on purpose. ${row.verdict.say}` }, swap: judged?.verdict ?? row.verdict, planted };
         const signed = row.verdict.result === 'NOT PROVEN' ? {} : { receipt: `pretend-receipt-${row.id}` };
         return { verdict: row.verdict, swap: judged?.verdict ?? row.verdict, ...signed };
       }),

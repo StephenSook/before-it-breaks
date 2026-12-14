@@ -99,8 +99,13 @@ export interface Space {
 }
 
 /** What our backend gives and takes beyond the shared types. It moves there as soon as they can change. */
+/** One wrong repair that a person can put into our own sample, to see whether a live check catches it. */
+export type Plant = 'lost-row' | 'page-length' | 'other-board';
+
 export interface More {
   startProof: { origin?: Origin };
+  /** A check of a repair that was broken on purpose says so with every answer. It is never signed. */
+  planted: { planted?: Plant };
   /** `sunset` is the day that this person's own Jira sent with the old answer, when it sent one. */
   runStep: { sunset?: string };
   finishProof: { before?: { receipt: string; result: 'SAME' | 'DIFFERENT'; madeAt: number } };

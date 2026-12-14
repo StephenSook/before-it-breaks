@@ -1,10 +1,10 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
 import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
-import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Space, type Timers } from './calls.ts';
+import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type Space, type Timers } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
-import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand';
 
@@ -45,12 +45,16 @@ export interface Hidden {
 export interface Mode {
   scope: 'code' | 'call';
   play410: boolean;
+  /** One fault put into the repair of our own sample on purpose. The check is live and must not read the same. */
+  planted?: Plant;
 }
 
 export interface Proof {
   proofId: string;
   /** Where its answers come from. Anything but `live` is labelled on every screen and proves nothing. */
   origin: Origin;
+  /** The fault that a person put into this repair on purpose, if any. Named on every screen, never signed. */
+  planted: Plant | null;
   scope: Mode['scope'];
   /** The last signed result of the same question, when this check could not prove one. */
   before: More['finishProof']['before'] | null;
@@ -106,6 +110,8 @@ export interface State {
    */
   auto: boolean;
   appName: string;
+  /** True for our own sample app. Only its repair may be broken on purpose. */
+  sample: boolean;
   scan: { scanId: string; report: ScanReport } | null;
   /** Files the browser kept on this computer, for example keys and tool folders. */
   left: { path: string; why: string }[];
@@ -164,6 +170,7 @@ const START: State = {
   stop: null,
   auto: false,
   appName: '',
+  sample: false,
   scan: null,
   left: [],
   held: [],
@@ -190,7 +197,7 @@ export function labelsOf({ proof, stage }: Pick<State, 'proof' | 'stage'>): stri
   if (proof === null) return [];
   // The verdict of such a check ends with the same words, so they are not said twice on that one screen.
   const told = stage === 'prove' && proof.verdict !== null && (proof.hidden === null || proof.hidden === 'asking');
-  return [...(proof.origin === 'live' ? [] : [ORIGIN[proof.origin]]), ...(proof.scope === 'call' && !told ? [NOT_RUN] : [])];
+  return [...(proof.planted === null ? [] : [PLANT.label]), ...(proof.origin === 'live' ? [] : [ORIGIN[proof.origin]]), ...(proof.scope === 'call' && !told ? [NOT_RUN] : [])];
 }
 
 /** Why our checker can't run the code, when one of these ends a check. */
@@ -358,7 +365,7 @@ export class Flow {
     this.startAgain();
     this.sent = source;
     this.heldFiles = held;
-    this.set({ stage: 'find', auto, appName: appNameOf(source), left, held: held.map(({ path }) => path) });
+    this.set({ stage: 'find', auto, appName: appNameOf(source), sample: source.kind === 'sample', left, held: held.map(({ path }) => path) });
     const round = this.round;
     this.set({ busy: { what: 'scan', slow: false } });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what: 'scan', slow: true } }), SLOW_MS);
@@ -436,6 +443,14 @@ export class Flow {
 
   prove = (): Promise<void> => this.check({ scope: 'code', play410: false });
 
+  /**
+   * Breaks the repair of our own sample in one way and runs the whole check again, live. Never for a person's own app:
+   * the backend refuses that too.
+   */
+  plant = async (planted: Plant): Promise<void> => {
+    if (this.state.sample) await this.check({ scope: 'code', play410: false, planted });
+  };
+
   /** Plays the day when the old call is gone. Jira is asked nothing, and every screen says so until the person starts over. */
   playSwitchOff = (): Promise<void> => this.check({ scope: this.state.proof?.scope ?? 'code', play410: true });
 
@@ -461,7 +476,7 @@ export class Flow {
   /** The whole proof: the reads in the order the person sees them, our own count, the quiet reads, then the verdict. */
   private async check(mode: Mode): Promise<void> {
     const { scan, callId, input, level } = this.state;
-    const { scope, play410 } = mode;
+    const { scope, play410, planted } = mode;
     // A played check makes up its own input, because no board is asked.
     if (!scan || callId === null || (!input && !play410)) return;
     this.mode = mode;
@@ -475,7 +490,7 @@ export class Flow {
     }
     // Our own function always gives back the total, so that check always holds our own count too.
     const counts = scope === 'call' || (repair?.kind === 'patched' && repair.holdsTotal);
-    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}) };
+    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}), ...(planted === undefined ? {} : { planted }) };
     const started = await this.call('board', () => this.calls.startProof(asked), again);
     if (!started) return;
     if ('refused' in started) {
@@ -493,8 +508,9 @@ export class Flow {
       auto: false,
       patchSaved: false,
       work: null,
-      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
+      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
     });
+    if (planted !== undefined) this.say(PLANT.label);
     if (origin !== 'live') this.say(ORIGIN[origin]);
     const { proofId } = started;
     const live = (): boolean => round === this.round && this.state.proof?.proofId === proofId && this.state.proof.attempt === attempt;
@@ -524,7 +540,9 @@ export class Flow {
         this.setProof({ missing: [...(this.state.proof?.missing ?? []), which] });
         return 'failed';
       }
-      const { controls, sunset, ...one } = result.value as typeof result.value & More['runStep'];
+      const { controls, sunset, planted: told, ...one } = result.value as typeof result.value & More['runStep'] & More['planted'];
+      // The backend names a broken repair with every answer. Its word is kept, also when we did not ask for one.
+      if (told !== undefined && this.state.proof?.planted !== told) this.setProof({ planted: told });
       // Only a whole day from the first old read is shown, word for word. Anything else is left out.
       const day = which === 'old' && typeof sunset === 'string' && /^\d{4}-\d\d-\d\d$/.test(sunset) && !Number.isNaN(Date.parse(sunset)) ? sunset : null;
       this.setProof({ reads: { ...this.state.proof?.reads, [which]: one }, ...(controls ? { controls } : {}), ...(day === null ? {} : { sunset: day }) });
@@ -567,10 +585,12 @@ export class Flow {
     if (finished === 'stop') return;
     if (finished === 'failed') return this.notFinished();
     const { verdict } = finished.value;
+    const broken = (finished.value as More['planted']).planted;
+    if (broken !== undefined) this.setProof({ planted: broken });
     this.setProof({ verdict, swap: finished.value.swap, receipt: finished.value.receipt ?? null, before: (finished.value as More['finishProof']).before ?? null });
     // Only Jira itself can say that this site has switched a call off.
     if (verdict.reason === 'old-call-gone' && origin === 'live') this.set({ gone: true });
-    const label = origin === 'live' ? '' : `${ORIGIN[origin]} `;
+    const label = `${this.state.proof?.planted ? `${PLANT.label} ` : ''}${origin === 'live' ? '' : `${ORIGIN[origin]} `}`;
     this.say(`${label}${VERDICT[verdict.result]}.${verdict.scope === 'call' ? ` ${callOnly(verdict)}` : ''}`);
   }
 
@@ -615,7 +635,8 @@ export class Flow {
 
   /** Goes where the result's one next step points. */
   next = async (next: Next): Promise<void> => {
-    if (next === 'again') return this.check(this.mode);
+    // After a repair that was broken on purpose, checking again means the real repair.
+    if (next === 'again') return this.check({ scope: this.mode.scope, play410: this.mode.play410 });
     // Without a repair there is no change to show, so the result goes on to where it is handed over.
     if (next === 'change') return this.go(this.state.repair?.kind === 'patched' ? 'change' : this.state.proof?.receipt ? 'receipt' : 'hand');
     if (next === 'work') return this.go('hand');
@@ -694,9 +715,10 @@ export class Flow {
   proposeWork = async (): Promise<void> => {
     const { scan, callId, proof } = this.state;
     const project = this.site.project;
-    if (proof && proof.origin !== 'live') {
-      this.set({ work: { at: 'refused', why: PLAY.noWork } });
-      return this.say(PLAY.noWork);
+    if (proof && (proof.origin !== 'live' || proof.planted !== null)) {
+      const why = proof.planted === null ? PLAY.noWork : PLANT.noWork;
+      this.set({ work: { at: 'refused', why } });
+      return this.say(why);
     }
     if (!scan || callId === null || !project) return;
     const proofId = proof?.verdict ? proof.proofId : undefined;

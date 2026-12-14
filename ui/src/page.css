@@ -988,6 +988,13 @@ label.call {
   font-weight: var(--weight-strong);
 }
 
+/* The one line about the row that is gone is the whole picture, so it is set as large as a value. */
+.difference[data-lost='true'] .where {
+  font-size: var(--size-said);
+  line-height: var(--line-said);
+  text-wrap: balance;
+}
+
 .difference dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1008,6 +1015,11 @@ label.call {
 
 @container page (width > 48rem) {
   .say:has(.caught) {
+/* The name of the lost row is a work item's key. It stays in one piece. */
+.difference[data-lost='true'] bdi {
+  white-space: nowrap;
+}
+
     display: flex;
     align-items: center;
     gap: var(--space-7);
@@ -1124,6 +1136,14 @@ label.call {
 
 .square-ink {
   fill: var(--tile-ink);
+}
+
+/* The ways to break our own sample on purpose: quiet choices, side by side. */
+.plants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 /* Details: true, and not needed to act. */

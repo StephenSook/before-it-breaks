@@ -44,7 +44,7 @@ export const WHY: Record<NotProven, { say: string; next: Next }> = {
   'tried-to-change-jira': { say: 'This code tried to change Jira. We sent none of it.', next: 'work' },
   'reads-saved-settings': { say: "This code reads its own saved settings. We can't see those.", next: 'work' },
   'old-call-gone': { say: 'Atlassian has switched this call off here.', next: 'change' },
-  'wrong-question': { say: 'The old code and the new code asked different questions.', next: 'again' },
+  'wrong-question': { say: 'The old and the new code asked different questions.', next: 'again' },
   'not-comparable': { say: "The answer holds a value we can't compare.", next: 'work' },
   'data-moved': { say: 'The data moved while we were checking.', next: 'again' },
   'our-count-failed': { say: 'Our own count did not finish.', next: 'again' },
@@ -116,6 +116,19 @@ export const PLAY = {
   go: 'Play the day it stops',
   say: 'On that day the old call answers 410.',
   noWork: 'This was only played. No work item is made from it.',
+} as const;
+
+/**
+ * A repair of our own sample that a person broke on purpose, to see a live check catch it. The first line stands on
+ * every screen of that check and its result.
+ */
+export const PLANT = {
+  label: 'We broke this repair on purpose.',
+  ask: 'Can it catch a bad repair?',
+  go: { 'lost-row': 'Lose one row', 'page-length': 'Show the page length as the total', 'other-board': 'Ask another board' },
+  /** After the name of the item that the broken repair lost. */
+  missing: 'is missing',
+  noWork: 'This repair was broken on purpose. No work item is made from it.',
 } as const;
 
 /** The way on for code that our checker can't run. */

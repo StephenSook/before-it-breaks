@@ -98,6 +98,7 @@ export function everyState(): Promise<Reached>[] {
     reach('board-slow', 'verdict', { sample: true, pass: 11_000 }),
     reach('slow', 'verdict', { sample: true, pass: 0 }),
     reach('film', 'verdict', { sample: true }),
+    ...(['lost-row', 'page-length', 'other-board'] as const).map((fault) => reach('film', 'verdict', { sample: true }).then(async (run) => (await run.flow.plant(fault), { ...run, name: `film:broken:${fault}` }))),
     reach('empty-site', 'verdict', { sample: true }),
     reach('film', 'find'),
     reach('film', 'find', { now: '2027-02-03T00:00:00Z' }),

@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
+import type { Plant } from '../calls.ts';
 import { DotField } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
 import { callOf, countsTotal, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, PICK, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, PICK, PLANT, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
-  proofId: '', origin: 'live', scope: 'code', before: null, pointsEstimate: 0, attempt: 0, reads: {}, sunset: null, controls: [], asking: null, since: 0,
+  proofId: '', origin: 'live', planted: null, scope: 'code', before: null, pointsEstimate: 0, attempt: 0, reads: {}, sunset: null, controls: [], asking: null, since: 0,
   slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null,
 };
 
@@ -43,7 +44,7 @@ function Asking({ proof, now }: { proof: Proof; now: () => number }) {
 const dash = <p className="none" aria-hidden="true">-</p>;
 
 /** One of Jira's answers. Before the read comes back it has a dash or the wait, never a number. */
-function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | null): Seen {
+function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | null, lost: number | null = null): Seen {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
   const off = read?.run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410) ?? false;
@@ -60,7 +61,8 @@ function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | nu
   // differ somewhere else. Then the number stays light, so a person sees that the totals match.
   const today = proof.reads.old;
   const same = test ? test.sameTotal : valid && other && shown != null && today?.run.state === 'ok' && shown === today.shown;
-  const out = test?.sameTotal && test.what === 'item' ? Math.max(0, (test.position ?? 1) - 1) : null;
+  // `lost` is the row that a repair broken on purpose lost. Its place is marked the same way.
+  const out = test?.sameTotal && test.what === 'item' ? Math.max(0, (test.position ?? 1) - 1) : same ? lost : null;
   const base = { lit, wrong: missing || test !== null || (valid && other), same, marked: test !== null, out, right: valid, long: shown != null && number(shown).length > 5 };
   if (proof.asking === which) return { ...base, state: 'asking', value: dash };
   if (read === undefined) {
@@ -168,6 +170,13 @@ export function Prove({ state, flow, site }: StepProps) {
   const coming = tests[hidden ? hidden.at + 1 : 0];
   const line = reason ? why(reason, reads) : null;
   const plain = verdict?.firstDifference ? plainOf(verdict.firstDifference) : null;
+  // A repair that we broke by losing one row: the difference names the row, so its place on the board is known.
+  const lost = proof.planted === 'lost-row' && plain?.item != null ? plain.item - 1 : null;
+  const item = !plain || plain.item === null ? null : plain.item === 1 ? PROVE.firstItem : (
+    <>
+      {PROVE.item} <Yours>{number(plain.item)}</Yours>
+    </>
+  );
   const first = proof.reads.old ?? proof.reads.new;
   const entry = call ? entryOf(site.entries, call) : undefined;
   const asApp = verdict?.cautions.includes('asked-as-you-not-as-the-app') ?? false;
@@ -179,7 +188,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
     { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null) },
     { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
-    { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test) },
+    { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost) },
     ...((getting && !repair ? !call || wantsTotal : repair?.holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
@@ -249,33 +258,37 @@ export function Prove({ state, flow, site }: StepProps) {
     result = (
       <>
         <Mark kind="hollow">{VERDICT.DIFFERENT}</Mark>
-        <p className="say">{DIFFERENT}</p>
+        {/* The advice is for a person's own change. A repair that we broke ourselves has its label above. */}
+        {proof.planted === null ? <p className="say">{DIFFERENT}</p> : null}
         {plain && verdict.firstDifference ? (
-          <div className="frame difference">
+          <div className="frame difference" data-lost={lost !== null}>
             {/* Which item it is, in a person's words. The place as the engine names it is in Details. */}
             <p className="where">
-              {plain.item === null ? (
+              {item === null ? (
                 <>
                   {PROVE.firstDifference} <Yours>{verdict.firstDifference.path}</Yours>
                 </>
-              ) : plain.item === 1 ? (
-                PROVE.firstItem
+              ) : lost === null ? (
+                item
               ) : (
                 <>
-                  {PROVE.item} <Yours>{number(plain.item)}</Yours>
+                  {item}: <Yours>{plain.old}</Yours> {PLANT.missing}
                 </>
               )}
             </p>
-            <dl>
-              <dt>{PROVE.was}</dt>
-              <dd>
-                <Yours>{plain.old}</Yours>
-              </dd>
-              <dt>{PROVE.is}</dt>
-              <dd>
-                <Yours>{plain.new}</Yours>
-              </dd>
-            </dl>
+            {/* The row we lost ourselves is said in one line. Both values are in Details, word for word. */}
+            {lost === null ? (
+              <dl>
+                <dt>{PROVE.was}</dt>
+                <dd>
+                  <Yours>{plain.old}</Yours>
+                </dd>
+                <dt>{PROVE.is}</dt>
+                <dd>
+                  <Yours>{plain.new}</Yours>
+                </dd>
+              </dl>
+            ) : null}
           </div>
         ) : null}
       </>
@@ -322,9 +335,20 @@ export function Prove({ state, flow, site }: StepProps) {
     );
   }
 
+  // After a repair that was broken on purpose there is one way on: the check of the real repair.
+  if (proof.planted !== null && (verdict !== null || proof.notFinished) && !hidden) {
+    next = (
+      <Act main onPress={() => void flow.next('again')}>
+        {NEXT.again}
+      </Act>
+    );
+  }
+  const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
+
   return (
     <Screen
       place="prove"
+      turn={proof.attempt}
       status={
         <>
           <Yours>{state.appName}</Yours>
@@ -363,6 +387,17 @@ export function Prove({ state, flow, site }: StepProps) {
       actions={next}
       details={
         <dl>
+          {plants ? (
+            <Fact name={PLANT.ask}>
+              <div className="plants">
+                {(Object.keys(PLANT.go) as Plant[]).map((id) => (
+                  <Act key={id} onPress={() => void flow.plant(id)}>
+                    {PLANT.go[id]}
+                  </Act>
+                ))}
+              </div>
+            </Fact>
+          ) : null}
           {verdict?.cautions.includes('count-is-approximate') ? <p>{DETAILS.approximate}</p> : null}
           <p>{PICK.asYou}</p>
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}

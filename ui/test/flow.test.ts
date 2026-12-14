@@ -503,3 +503,66 @@ describe('the sample app in one press', () => {
     expect(flow.state.input).not.toBeNull();
   });
 });
+
+describe('a repair of our own sample that is broken on purpose', () => {
+  const asked = (play: CaseName) => {
+    const starts: unknown[] = [];
+    const run = start(play, (inner) => ({ ...inner, startProof: (input) => (starts.push(input), inner.startProof(input)) }));
+    return { ...run, starts };
+  };
+
+  it('runs the whole check again with the fault, says so first, and is never signed', async () => {
+    const { flow, said, starts } = asked('film');
+    await flow.sample();
+    expect(flow.state.proof).toMatchObject({ planted: null, attempt: 1 });
+    expect(flow.state.proof?.receipt).toMatch(/^pretend-receipt/);
+    said.length = 0;
+    await flow.plant('lost-row');
+    expect(starts.at(-1)).toMatchObject({ planted: 'lost-row' });
+    expect(starts[0]).not.toHaveProperty('planted');
+    expect(flow.state.proof).toMatchObject({ planted: 'lost-row', attempt: 2, receipt: null, origin: 'live' });
+    expect(flow.state.proof?.verdict?.result).toBe('DIFFERENT');
+    // It is said before the first answer of that check, and again with its result.
+    expect(said.indexOf('We broke this repair on purpose.')).toBeGreaterThanOrEqual(0);
+    expect(said.indexOf('We broke this repair on purpose.')).toBeLessThan(said.indexOf('App today: 4,641.'));
+    expect(said.at(-1)).toBe('We broke this repair on purpose. Different answer.');
+  });
+
+  it("is never run for a person's own app", async () => {
+    const { flow, starts } = asked('film');
+    await flow.scan({ kind: 'repo', url: 'https://github.com/you/your-app', ref: 'HEAD' });
+    await flow.toPick();
+    await flow.prove();
+    const before = flow.state.proof;
+    await flow.plant('lost-row');
+    expect(flow.state.proof).toBe(before);
+    expect(starts).toHaveLength(1);
+  });
+
+  it('checks the real repair when the person checks again', async () => {
+    const { flow, starts } = asked('film');
+    await flow.sample();
+    await flow.plant('page-length');
+    expect(flow.state.proof?.verdict?.result).toBe('DIFFERENT');
+    await flow.next('again');
+    expect(starts.at(-1)).not.toHaveProperty('planted');
+    expect(flow.state.proof).toMatchObject({ planted: null, attempt: 3 });
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
+  it('takes the word of the backend that a repair was broken, also when the page did not ask for it', async () => {
+    const run = start('film', (inner) => ({ ...inner, runStep: async (input) => ({ ...(await inner.runStep(input)), planted: 'other-board' }) }));
+    await run.flow.sample();
+    expect(run.flow.state.proof?.planted).toBe('other-board');
+  });
+
+  it('makes no work item of it', async () => {
+    const run = start('film', (inner) => ({ ...inner, proposeWork: () => Promise.reject(new Error('The page asked for a work item.')) }));
+    await run.flow.sample();
+    await run.flow.plant('lost-row');
+    run.flow.go('hand');
+    await run.flow.proposeWork();
+    expect(run.flow.state.work).toEqual({ at: 'refused', why: 'This repair was broken on purpose. No work item is made from it.' });
+    expect(run.flow.state.stop).toBeNull();
+  });
+});

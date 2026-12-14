@@ -167,6 +167,37 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Test it: lower the count');
     await expect(page.locator('.verdict')).toContainText('We played the count back one lower.');
   },
+  'broken-choices-details': async (page) => {
+    await open(page, 'film');
+    await sample(page);
+    await press(page, 'Details');
+    await expect(page.locator('.more')).toContainText('Can it catch a bad repair?');
+  },
+  'broken-lost-row': async (page) => {
+    await open(page, 'film');
+    await sample(page);
+    await press(page, 'Details');
+    await press(page, 'Lose one row');
+    await expect(page.locator('.verdict .mark')).toHaveText('Different answer');
+    await expect(page.locator('.where')).toHaveText('First item: DEMO-1 is missing');
+    await expect(page.getByRole('note')).toHaveText('We broke this repair on purpose.');
+  },
+  'broken-page-length': async (page) => {
+    await open(page, 'film');
+    await sample(page);
+    await press(page, 'Details');
+    await press(page, 'Show the page length as the total');
+    await expect(page.locator('.verdict .mark')).toHaveText('Different answer');
+    await expect(page.getByRole('note')).toHaveText('We broke this repair on purpose.');
+  },
+  'broken-other-board': async (page) => {
+    await open(page, 'film');
+    await sample(page);
+    await press(page, 'Details');
+    await press(page, 'Ask another board');
+    await expect(page.locator('.verdict .mark')).toHaveText('Not proven');
+    await expect(page.getByRole('note')).toHaveText('We broke this repair on purpose.');
+  },
   'verdict-small-board': (page) => toVerdict(page, 'small-board'),
   'verdict-big-board': (page) => toVerdict(page, 'big-board'),
   'verdict-asks-as-app': (page) => toVerdict(page, 'asks-as-app'),
