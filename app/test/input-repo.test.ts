@@ -98,6 +98,18 @@ describe('public repository input', () => {
     expect(addresses()).toEqual([download(branch)]);
   });
 
+  it('checks that a blob exists before returning its folder', async () => {
+    const files = { 'a.ts': '1', 'src/b.js': '2', 'src/note.md': 'read me' };
+    const blob = git + '/blob/' + head + '/';
+    for (const path of ['missing.ts', 'src/missing.ts']) {
+      read.mockResolvedValueOnce(archive(files));
+      await expect(loadRepo(blob + path)).rejects.toMatchObject({ code: 'not-found' });
+    }
+    read.mockResolvedValueOnce(archive(files));
+    expect((await loadRepo(blob + 'src/note.md')).files).toEqual([{ path: 'src/b.js', text: '2' }]);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
   it('uses one request for a full hash and preserves the version when picking an app', async () => {
     read.mockResolvedValueOnce(archive({
       'manifest.yml': '', 'a.ts': '1', 'nested/manifest.yaml': '', 'nested/b.ts': '2',

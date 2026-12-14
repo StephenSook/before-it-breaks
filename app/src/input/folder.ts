@@ -35,6 +35,10 @@ export class FileList {
   /** With `asked`, the page has shown the person each file that may hold a key, and only ticked ones came along. */
   constructor(private readonly prefix = '', private readonly asked = false) {}
 
+  has(path: string): boolean {
+    return this.seen.has(path);
+  }
+
   add(path: string, data: string | Uint8Array | undefined, size: number, link = false): void {
     const relative = path.slice(this.prefix.length);
     if (!path.startsWith(this.prefix) || !validPath(relative) || this.seen.has(path)) throw new InputError('bad-folder');

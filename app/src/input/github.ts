@@ -31,6 +31,9 @@ async function download(url: string, ref: string | undefined, signal: AbortSigna
     }
   }
   await unpack(record(), list.add.bind(list), signal, path => path.startsWith(prefix));
+  if (repo.link === 'blob' && !list.has(prefix + repo.ref.slice(repo.ref.lastIndexOf('/') + 1))) {
+    throw new InputError('not-found');
+  }
   const label = repo.host + '/' + repo.project + '@' + version + (prefix ? '/' + prefix : '');
   const route = repo.host === 'github.com' ? '/tree/' : '/src/';
   const selected = list.narrow('https://' + repo.host + '/' + repo.project + route + commit + '/');
