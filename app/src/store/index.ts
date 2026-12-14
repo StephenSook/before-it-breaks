@@ -121,6 +121,7 @@ export function makeStore(kv: Kv, now: () => number) {
     shows: (id: string) => `proof:${id}:shows`,
     counting: (id: string) => `answer:${id}:counting`,
     tries: (question: string) => `tries:${question}`,
+    own: (owner: string, name: string) => `own:${owner}:${name}`,
   };
   const keep = (ttlMs: number, once = false) => ({ ttlMs, now: now(), once });
 
@@ -228,6 +229,20 @@ export function makeStore(kv: Kv, now: () => number) {
     },
     async openEnd(id: string): Promise<Ended | undefined> {
       return (await take(kv, keys.end(id), now())) as Ended | undefined;
+    },
+
+    /**
+     * A small record of one person, under a name of ours. The person is in the key, so nobody can open the record of
+     * somebody else, whatever name they ask for. With `once`, a record that is there already stays and the answer is false.
+     */
+    async saveOwn(owner: string, name: string, value: object, once = false): Promise<boolean> {
+      return put(kv, keys.own(owner, name), value, keep(PROOF_MS, once));
+    },
+    async openOwn(owner: string, name: string): Promise<unknown> {
+      return take(kv, keys.own(owner, name), now());
+    },
+    async dropOwn(owner: string, name: string): Promise<void> {
+      await drop(kv, keys.own(owner, name));
     },
 
     /** How many checks of this question in a row ended because the data moved. */
