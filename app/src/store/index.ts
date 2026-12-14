@@ -63,6 +63,8 @@ export interface Proof {
   needs: Need[];
   /** Written down before the first read. The target comes from what the old code asks first. */
   pins: Omit<Pins, 'targetSha256'>;
+  /** How many of `pins.unread` a run can clear up. See `pinsAfter`. */
+  untilRun?: number;
   /** The address-only version has its own hash, because it is another change. */
   swapPatchSha256: string;
   pointsEstimate: number;
@@ -109,6 +111,8 @@ export interface Kept {
   controls?: Kept[];
   /** The day on which this site's own answer says that the old call stops. */
   sunset?: string;
+  /** See `showedAll`. */
+  clear?: boolean;
 }
 
 /** The parts of a read that can hold text from Jira. The last three hold the addresses that the code asked for. */
@@ -240,7 +244,7 @@ export function makeStore(kv: Kv, now: () => number) {
       const salt = asked || read.controls?.some(({ run }) => hasPaths(run)) ? await this.salt() : '';
       const lasting = (one: Kept): Kept => ({ ...withoutTexts(one), run: withoutPaths(withoutTexts(one).run, salt) });
       const controls = read.controls?.map(lasting);
-      const first = await put(kv, keys.read(id, name), { ...lasting(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
+      const first = await put(kv, keys.read(id, name), { ...lasting(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }), ...(read.clear === undefined ? {} : { clear: read.clear }) }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined || asked) {
         const squeezed = squeeze({ answerText, error, ...(asked ? { failures, wantedWrites, refusals } : {}) } as Texts);
