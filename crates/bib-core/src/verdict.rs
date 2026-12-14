@@ -1,25 +1,13 @@
 //! Each proof concerns one attempt and compares the complete returned answers.
 use crate::{
-    canonical::{canonical, first_difference, parse},
+    canonical::{canonical, first_difference},
     types::{
-        CautionId, ControlState, Need, Pins, ReasonId, RefusalReason, Result as Outcome, RunRecord,
-        RunRecordCodeAskedAs, RunRecordState, Scope, Verdict, Walk, WalkEnded, Which,
+        CallRole, CautionId, ControlState, HidWhat, Need, Pins, ReasonId, RefusalReason,
+        Result as Outcome, RunRecord, RunRecordCodeAskedAs, RunRecordState, Scope, Verdict, Walk,
+        WalkEnded, Which,
     },
 };
-use serde_json::Value;
 use sha2::{Digest, Sha256};
-
-#[derive(PartialEq)]
-struct Answer {
-    hash: [u8; 32],
-    text: String,
-}
-
-fn answer(run: &RunRecord) -> Option<Answer> {
-    let text = canonical(run.answer_text.as_deref()?).ok()?;
-    let hash = Sha256::digest(text.as_bytes()).into();
-    Some(Answer { hash, text })
-}
 
 fn old(which: Which) -> bool {
     matches!(which, Which::Old | Which::Old2 | Which::Old3)
@@ -29,9 +17,14 @@ fn new_code(which: Which) -> bool {
     matches!(which, Which::New | Which::New2)
 }
 
+fn valid_kinds(kinds: &[HidWhat]) -> bool {
+    matches!(kinds, [_]) || matches!(kinds, [a, b] if a != b)
+}
+
 // 1
 fn not_pinned(p: &Pins) -> bool {
     p.unread != 0
+        || !valid_kinds(&p.must_catch)
         || [
             &p.attempt_id,
             &p.who,
@@ -48,40 +41,46 @@ fn not_pinned(p: &Pins) -> bool {
 }
 
 fn bound(p: &Pins, r: &RunRecord) -> bool {
-    let expected = match r.which {
-        Which::Old | Which::Old2 | Which::Old3 => &p.old_executed_sha256,
-        Which::Swap | Which::Swap2 => &p.swap_executed_sha256,
-        Which::New | Which::New2 | Which::Control => &p.new_executed_sha256,
-    };
     r.attempt_id == p.attempt_id
         && r.who == p.who
         && r.args_sha256 == p.args_sha256
-        && &r.executed_sha256 == expected
-        && r.patch_sha256
-            .as_ref()
-            .is_none_or(|hash| hash == &p.patch_sha256)
-        && r.state != RunRecordState::Cut
-        && r.cut_why.is_none()
+        && r.now == p.now
+        && r.seed == p.seed
+        && if old(r.which) {
+            r.executed_sha256 == p.old_executed_sha256
+        } else {
+            r.executed_sha256 == p.new_executed_sha256
+                && r.patch_sha256.as_ref() == Some(&p.patch_sha256)
+        }
 }
 
-// 2. Only the second repaired read depends on the first result.
+// A large answer may only have its digest. If both are present the digest
+// must cover the complete canonical value, including every returned field.
+fn has_evidence(r: &RunRecord) -> bool {
+    let Some(hash) = r.answer_sha256.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return r
+            .not_comparable
+            .as_ref()
+            .is_some_and(|s| !s.trim().is_empty());
+    };
+    r.answer_text.as_deref().is_none_or(|text| {
+        canonical(text).is_ok_and(|s| format!("{:x}", Sha256::digest(s.as_bytes())) == hash)
+    })
+}
+
+// 2
 fn read_missing(p: &Pins, reads: &[&RunRecord]) -> bool {
-    let required = [
-        Which::Old,
-        Which::Old2,
-        Which::Old3,
-        Which::Swap,
-        Which::Swap2,
-        Which::New,
-    ];
     let count = |which| reads.iter().filter(|r| r.which == which).count();
-    required.into_iter().any(|which| count(which) != 1)
+    [Which::Old, Which::New, Which::Old2, Which::Old3]
+        .into_iter()
+        .any(|which| count(which) != 1)
         || count(Which::New2) > 1
         || reads.iter().any(|r| {
             !bound(p, r)
                 || r.hid.is_some()
-                || r.requests == 0 && !failed(r)
-                || r.answer_text.is_none() && !failed(r)
+                || r.state == RunRecordState::Cut
+                || r.cut_why.is_some()
+                || r.state == RunRecordState::Ok && !has_evidence(r)
         })
 }
 
@@ -102,7 +101,9 @@ fn saved_settings(r: &RunRecord) -> bool {
 
 // 4. Error messages are not status codes.
 fn old_gone(r: &RunRecord) -> bool {
-    old(r.which) && r.failures.iter().any(|failure| failure.status == 410)
+    r.failures
+        .iter()
+        .any(|failure| failure.role == CallRole::OldCall && failure.status == 410)
 }
 
 // 5. A failure can carry status 200 if the body could not be read.
@@ -121,127 +122,126 @@ fn wrong_question(p: &Pins, r: &RunRecord) -> bool {
         || r.targets_sha256.iter().any(|hash| hash != &p.target_sha256)
 }
 
+// 6b. A failed conversion was recorded before the original text expired.
+fn not_comparable(r: &RunRecord) -> bool {
+    r.not_comparable.is_some()
+}
+
 // 7
-fn moved(original: &Answer, answers: &[(Which, Answer)]) -> bool {
-    answers
+fn moved(original: &RunRecord, reads: &[&RunRecord]) -> bool {
+    reads
         .iter()
-        .any(|(which, a)| old(*which) && a != original)
+        .any(|r| old(r.which) && r.answer_sha256 != original.answer_sha256)
 }
 
-// 8. A missing token by itself cannot establish an empty last page.
-fn complete(w: &Walk) -> bool {
-    w.ended == WalkEnded::IsLast
-        && w.pages > 0
-        && w.items == w.unique_ids
-        && !w.ids_sha256.trim().is_empty()
-        && !w.started_at.trim().is_empty()
+// 8. The absence of another page token is not an end mark.
+fn count_failed(p: &Pins, reads: &[&RunRecord], walk: Option<&Walk>) -> bool {
+    p.holds_total
+        && (walk.is_none_or(|w| {
+            w.attempt_id != p.attempt_id
+                || w.who != p.who
+                || w.target_sha256 != p.target_sha256
+                || w.failures != 0
+                || !matches!(w.ended, WalkEnded::IsLast | WalkEnded::EmptyPage)
+                || w.items != w.unique_ids
+                || w.pages == 0
+                || w.ids_sha256.trim().is_empty()
+                || w.started_at.trim().is_empty()
+        }) || reads.iter().any(|r| old(r.which) && r.jira_total.is_none()))
 }
 
-fn total(value: &Value) -> Option<u64> {
-    if value[0] == "n" {
-        value[1].as_str()?.parse().ok()
-    } else if value[0] == "o" {
-        let field = value[1]
-            .as_array()?
-            .iter()
-            .find(|pair| pair[0] == "total")?;
-        (field[1][0] == "n")
-            .then_some(field[1][1].as_str()?)?
-            .parse()
-            .ok()
-    } else {
-        None
-    }
+// 9. Compare Jira's original totals, even if the function returned a subset.
+fn count_disagrees(p: &Pins, reads: &[&RunRecord], walk: Option<&Walk>) -> bool {
+    p.holds_total
+        && walk.is_some_and(|w| {
+            reads
+                .iter()
+                .any(|r| old(r.which) && r.jira_total != Some(w.unique_ids))
+        })
 }
 
-// 9. A repair that returns the wrong total twice must still reach rule 12.
-fn check_count(holds_total: bool, original: &Value, walk: Option<&Walk>) -> Option<ReasonId> {
-    if !holds_total {
-        return None;
-    }
-    match (total(original), walk.filter(|w| complete(w))) {
-        (Some(n), Some(w)) if n == w.items => None,
-        (Some(_), Some(_)) => Some(ReasonId::OurCountDisagrees),
-        _ => Some(ReasonId::OurCountFailed),
-    }
+// 10. The caller derives coverage from the tape. A single set of inputs
+// cannot demonstrate both halves of the empty/nonempty case.
+fn need_not_tested(p: &Pins, needs: &[Need], reads: &[&RunRecord]) -> bool {
+    needs.contains(&Need::ZeroAndSome)
+        || reads.iter().any(|r| {
+            !r.covers.contains(&Need::NotEmpty)
+                || (r.items == 0
+                    && !(p.must_catch == [HidWhat::Count] && r.jira_total.is_some_and(|n| n > 0)))
+                || (old(r.which) && needs.iter().any(|need| !r.covers.contains(need)))
+        })
 }
 
-fn empty(value: &Value) -> bool {
-    match value[0].as_str() {
-        Some("z" | "u") => true,
-        Some("s") => value[1] == "",
-        Some("a") => value[1].as_array().is_none_or(Vec::is_empty),
-        Some("o") => value[1].as_array().is_none_or(|fields| {
-            fields.is_empty()
-                || fields.iter().any(|pair| {
-                    matches!(pair[0].as_str(), Some("items" | "issues" | "values"))
-                        && empty(&pair[1])
-                })
-        }),
-        _ => false,
-    }
+fn caught(p: &Pins, new: &RunRecord, r: &RunRecord, kind: HidWhat) -> bool {
+    let Some(hid) = &r.hid else { return false };
+    let right_call = match kind {
+        HidWhat::Item => hid.role == CallRole::NewCall && hid.tried <= 100,
+        HidWhat::Count => hid.role == CallRole::CountCall && new.jira_total != Some(0),
+    };
+    right_call
+        && hid.position > 0
+        && hid.tried > 0
+        && !hid.in_call.trim().is_empty()
+        && !hid.item_sha256.trim().is_empty()
+        && bound(p, r)
+        && !wrong_question(p, r)
+        && r.cut_why.is_none()
+        && !failed(r)
+        && !tried_write(r)
+        && !saved_settings(r)
+        && !not_comparable(r)
+        && has_evidence(r)
+        && r.answer_sha256 != new.answer_sha256
 }
 
-// 10. One pin set cannot witness both an empty input and a populated one.
-fn need_not_tested(p: &Pins, needs: &[Need], reads: &[&RunRecord], original: &Value) -> bool {
-    empty(original)
-        || (p.holds_total && total(original) == Some(0))
-        || needs.contains(&Need::ZeroAndSome)
-        || reads
-            .iter()
-            .filter(|r| old(r.which) || new_code(r.which))
-            .any(|r| {
-                r.items == 0
-                    || !r.covers.contains(&Need::NotEmpty)
-                    || p.holds_total && !r.covers.contains(&Need::TotalOverOnePage)
-                    || needs.iter().any(|need| !r.covers.contains(need))
-            })
-}
-
-// 10b. The replay can veto a match. It is never a second observation of the repair.
+// 10b. Compute this separately for the receipt even when an earlier row wins.
+// A replay can veto a match. It can never supply the second repaired read.
 fn control_state(p: &Pins, runs: &[RunRecord]) -> ControlState {
-    let mut controls = runs.iter().filter(|r| r.which == Which::Control);
-    let Some(control) = controls.next() else {
+    let controls = runs.iter().filter(|r| r.which == Which::Control);
+    let count = controls.clone().count();
+    if count == 0 {
         return ControlState::NotRun;
-    };
-    let valid = |r: &RunRecord| {
-        bound(p, r) && !failed(r) && !wrong_question(p, r) && !tried_write(r) && !saved_settings(r)
-    };
-    let mut repaired = runs.iter().filter(|r| r.which == Which::New);
-    let Some(new) = repaired.next() else {
+    }
+    let mut repairs = runs.iter().filter(|r| r.which == Which::New);
+    let Some(new) = repairs.next() else {
         return ControlState::NotCaught;
     };
-    if controls.next().is_some()
-        || repaired.next().is_some()
-        || !valid(new)
-        || !valid(control)
-        || control
-            .hid
-            .as_ref()
-            .is_none_or(|hid| hid.in_call.trim().is_empty() || hid.item_sha256.trim().is_empty())
+    if count != p.must_catch.len()
+        || !valid_kinds(&p.must_catch)
+        || repairs.next().is_some()
+        || !bound(p, new)
+        || failed(new)
+        || not_comparable(new)
+        || !has_evidence(new)
     {
         return ControlState::NotCaught;
     }
-    match (answer(new), answer(control)) {
-        (Some(a), Some(b)) if a != b => ControlState::Caught,
-        _ => ControlState::NotCaught,
+    for &kind in &p.must_catch {
+        let mut matches = controls
+            .clone()
+            .filter(|r| r.hid.as_ref().is_some_and(|h| h.what == kind));
+        let Some(r) = matches.next() else {
+            return ControlState::NotCaught;
+        };
+        if matches.next().is_some() || !caught(p, new, r, kind) {
+            return ControlState::NotCaught;
+        }
     }
+    ControlState::Caught
 }
 
 // 11
-fn all_agree(original: &Answer, answers: &[(Which, Answer)]) -> bool {
-    answers
+fn all_agree(original: &RunRecord, reads: &[&RunRecord]) -> bool {
+    reads
         .iter()
-        .all(|(which, a)| !new_code(*which) || a == original)
+        .all(|r| !new_code(r.which) || r.answer_sha256 == original.answer_sha256)
 }
 
-// 12
-fn different_twice(original: &Answer, answers: &[(Which, Answer)]) -> bool {
-    let mut repairs = answers
-        .iter()
-        .filter(|(which, _)| new_code(*which))
-        .map(|(_, a)| a);
-    matches!((repairs.next(), repairs.next()), (Some(a),Some(b)) if a != original && a == b)
+// 12. Row 2 has already ruled out duplicates.
+fn different_twice(original: &RunRecord, reads: &[&RunRecord]) -> bool {
+    let mut repairs = reads.iter().filter(|r| new_code(r.which));
+    matches!((repairs.next(), repairs.next()), (Some(a), Some(b))
+        if a.answer_sha256 != original.answer_sha256 && a.answer_sha256 == b.answer_sha256)
 }
 
 fn decide(
@@ -274,27 +274,23 @@ fn decide(
         return WrongQuestion;
     }
 
-    let Some(answers) = reads
-        .iter()
-        .map(|r| Some((r.which, answer(r)?)))
-        .collect::<Option<Vec<_>>>()
-    else {
+    if reads.iter().any(|r| not_comparable(r)) {
         return NotComparable;
-    };
-    let Some((_, original)) = answers.iter().find(|(which, _)| *which == Which::Old) else {
+    }
+    let Some(original) = reads.iter().find(|r| r.which == Which::Old) else {
         return ReadMissing;
     };
-    if moved(original, &answers) {
+    if moved(original, reads) {
         return DataMoved;
     }
-    let Ok(value) = parse(&original.text) else {
-        return NotComparable;
-    };
-    if let Some(reason) = check_count(p.holds_total, &value, walk) {
-        return reason;
+    if count_failed(p, reads, walk) {
+        return OurCountFailed;
     }
-    if all_agree(original, &answers) {
-        if need_not_tested(p, needs, reads, &value) {
+    if count_disagrees(p, reads, walk) {
+        return OurCountDisagrees;
+    }
+    if all_agree(original, reads) {
+        if need_not_tested(p, needs, reads) {
             return NeedNotTested;
         }
         if control != ControlState::Caught {
@@ -302,18 +298,40 @@ fn decide(
         }
         return Same;
     }
-    if different_twice(original, &answers) {
+    if different_twice(original, reads) {
         return DifferentTwice;
     }
+    // 13
     DifferenceNotRepeated
 }
 
-fn say(why: ReasonId, reads: &[&RunRecord]) -> &'static str {
+// Keep the attempted operations visible without repeating them for every read.
+fn wanted_changes(reads: &[&RunRecord]) -> String {
+    let operations: std::collections::BTreeSet<_> = reads
+        .iter()
+        .flat_map(|r| {
+            r.wanted_writes.iter().map(|w| (&w.method, &w.path)).chain(
+                r.refusals
+                    .iter()
+                    .filter(|r| r.reason == RefusalReason::Write)
+                    .map(|r| (&r.method, &r.path)),
+            )
+        })
+        .map(|(method, path)| {
+            let path = path.split(['?', '#']).next().unwrap_or_default();
+            format!("{method} {path}").escape_default().to_string()
+        })
+        .collect();
+    let list = operations.into_iter().collect::<Vec<_>>().join(", ");
+    format!("Jira changes were blocked ({list}), so choose a function that only reads.")
+}
+
+fn say(why: ReasonId, reads: &[&RunRecord]) -> String {
     use ReasonId::*;
     match why {
         NotPinned => "Some code or input was missing, so scan the whole project again.",
         ReadMissing => "A read was missing, repeated or incomplete, so start a fresh check.",
-        TriedToChangeJira => "The code tried to change Jira, so choose a function that only reads.",
+        TriedToChangeJira => return wanted_changes(reads),
         ReadsSavedSettings => {
             "The code reads saved settings, so supply them as inputs and check again."
         }
@@ -336,18 +354,22 @@ fn say(why: ReasonId, reads: &[&RunRecord]) -> &'static str {
         }
         NeedNotTested => "These items did not test every case, so choose another input.",
         ControlNotCaught => {
-            "The check could not show a lost item, so retry with an answer that includes items."
+            "The check could not detect a loss, so try a result that shows individual changes."
         }
-        Same => "The answers match and the check caught a missing item, so review the repair.",
+        Same => "The answers match and the check caught each loss, so review the repair.",
         DifferentTwice => {
-            "The new code gave the same different answer twice, so review the first change."
+            "Both new reads agreed but differed from the old answer, so review the change."
         }
         DifferenceNotRepeated => "The difference did not repeat, so run a fresh check.",
     }
+    .into()
 }
 
 pub fn verdict(pins: &Pins, needs: &[Need], runs: &[RunRecord], walk: Option<&Walk>) -> Verdict {
-    let reads: Vec<_> = runs.iter().filter(|r| r.which != Which::Control).collect();
+    let reads: Vec<_> = runs
+        .iter()
+        .filter(|r| old(r.which) || new_code(r.which))
+        .collect();
     let control = control_state(pins, runs);
     let reason = decide(pins, needs, &reads, walk, control);
     let result = match reason {
@@ -362,13 +384,16 @@ pub fn verdict(pins: &Pins, needs: &[Need], runs: &[RunRecord], walk: Option<&Wa
     {
         cautions.push(CautionId::AskedAsYouNotAsTheApp);
     }
+    if reads.iter().any(|r| {
+        new_code(r.which)
+            && (r.jira_total.is_some() || r.failures.iter().any(|f| f.role == CallRole::CountCall))
+    }) {
+        cautions.push(CautionId::CountIsApproximate);
+    }
     if pins.scope == Scope::Call {
         cautions.push(CautionId::CallOnly);
     }
-    let first_difference = if matches!(
-        reason,
-        ReasonId::DifferentTwice | ReasonId::DifferenceNotRepeated
-    ) {
+    let first_difference = if reason == ReasonId::DifferentTwice {
         reads
             .iter()
             .find(|r| r.which == Which::Old)
@@ -385,7 +410,7 @@ pub fn verdict(pins: &Pins, needs: &[Need], runs: &[RunRecord], walk: Option<&Wa
     Verdict {
         result,
         reason,
-        say: say(reason, &reads).into(),
+        say: say(reason, &reads),
         cautions,
         scope: pins.scope,
         control,
