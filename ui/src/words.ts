@@ -1,0 +1,292 @@
+// Every sentence the page says. Screens hold no text of their own, so one test can count and check all of it.
+import type { OtherUse, ReasonId, RefusalId, StepResult, Verdict } from '@bib/contracts';
+
+export const number = (n: number): string => n.toLocaleString('en-US');
+export const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** `2027-01-30` becomes `30 January 2027`. Atlassian's dates are days in UTC, so no time zone can move them. */
+export function day(isoDay: string): string {
+  const [year, month, date] = isoDay.slice(0, 10).split('-').map(Number);
+  const name = MONTHS[(month ?? 0) - 1];
+  if (!year || !name || !date) return isoDay;
+  return `${date} ${name} ${year}`;
+}
+
+/** `2026-12-14T15:00:09.000Z` becomes `15:00 UTC`. */
+export function clock(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  return `${at.toISOString().slice(11, 16)} UTC`;
+}
+
+/** The one thing to do next. Each has one button text. */
+export type Next = 'again' | 'practice' | 'work' | 'change' | 'other-app';
+
+export const NEXT: Record<Next, string> = {
+  again: 'Check again',
+  practice: 'Add 60 practice items',
+  work: 'Make a work item',
+  change: 'See the change',
+  'other-app': 'Check another app',
+};
+
+/** Why a result is NOT PROVEN. `not-finished` is the page's own: a step that gave no reply. */
+export type NotProven = Exclude<ReasonId, 'same' | 'different-twice'> | 'not-finished';
+
+/** One line on what happened and one next step. A reason with no line fails the type check. */
+export const WHY: Record<NotProven, { say: string; next: Next }> = {
+  'not-pinned': { say: 'We could not read part of this code.', next: 'work' },
+  'read-missing': { say: 'One read did not finish.', next: 'again' },
+  'read-failed': { say: 'A read failed, so there is nothing to compare.', next: 'again' },
+  'tried-to-change-jira': { say: 'This code tried to change Jira. We sent none of it.', next: 'work' },
+  'reads-saved-settings': { say: "This code reads its own saved settings. We can't see those.", next: 'work' },
+  'old-call-gone': { say: 'Atlassian has switched this call off here.', next: 'change' },
+  'wrong-question': { say: 'The old code and the new code asked different questions.', next: 'again' },
+  'not-comparable': { say: "The answer holds a value we can't compare.", next: 'work' },
+  'data-moved': { say: 'The data moved while we were checking.', next: 'again' },
+  'our-count-failed': { say: 'Our own count did not finish.', next: 'again' },
+  'our-count-disagrees': { say: "Our own count and Jira's total do not match.", next: 'again' },
+  'need-not-tested': { say: 'The answers match, but this board is too small to test it.', next: 'practice' },
+  'control-not-caught': { say: 'We hid one item and the answer did not change.', next: 'again' },
+  'difference-not-repeated': { say: 'The new code differed once, then not again.', next: 'again' },
+  'not-finished': { say: 'One step gave no reply in 30 seconds.', next: 'again' },
+};
+
+const failedWith = (reads: StepResult[], status: number): StepResult | undefined =>
+  reads.find(({ run }) => run.failures.some((failure) => failure.status === status));
+
+/**
+ * The line for this result. The reason gives the general line. What the reads show can make it exact:
+ * a board the person can't open, Jira asking us to slow down, a read that ran out of time or points.
+ */
+export function why(reason: NotProven, reads: StepResult[]): { say: string; next: Next } {
+  const line = WHY[reason];
+  if (reason === 'old-call-gone') {
+    const gone = reads.find(({ run }) => run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410));
+    return gone ? { ...line, say: `This site answered 410 at ${clock(gone.run.startedAt)}. ${line.say}` } : line;
+  }
+  if (reason !== 'read-missing' && reason !== 'read-failed') return line;
+  const cut = reads.find(({ run }) => run.state === 'cut')?.run.cutWhy;
+  if (failedWith(reads, 429) || cut === 'rate') return { say: 'Jira asked us to slow down. Wait a minute.', next: 'again' };
+  if (failedWith(reads, 403)) return { say: "You can't open this board.", next: 'again' };
+  if (cut === 'time') return { say: 'Jira took too long to answer.', next: 'again' };
+  if (cut === 'points') return { say: 'This check would use too many Jira points.', next: 'practice' };
+  if (cut !== undefined) return { say: 'This code asked for more than our checker allows.', next: 'work' };
+  const failedNew = reads.filter(({ run }) => (run.which === 'new' || run.which === 'new2') && run.state !== 'ok');
+  const failedOld = reads.some(({ run }) => run.which.startsWith('old') && (run.state !== 'ok' || run.failures.length > 0));
+  if (reason === 'read-failed' && failedNew.length >= 2 && !failedOld) return { say: 'The repaired code failed, twice.', next: 'again' };
+  return line;
+}
+
+export const VERDICT = { SAME: 'Same answer', DIFFERENT: 'Different answer', 'NOT PROVEN': 'Not proven' } as const;
+
+/** The two lines for code that asks as the app. We can only ask as the person. */
+export const ASKED = { you: 'Asked as you', app: 'Asked as the app' } as const;
+
+export const DIFFERENT = 'Do not ship this change.';
+
+/** For code we can't run, the proof is about the calls. Every screen that shows that result says so. */
+export const callOnly = (verdict: Pick<Verdict, 'result'>): string =>
+  verdict.result === 'SAME' ? 'The calls agree. Your code was not run.' : 'Your code was not run.';
+
+export const OPEN = {
+  ask: 'Will your Jira app still give the right answer?',
+  sample: 'Show me on a sample app',
+  own: 'Or check your own app',
+  badAddress: 'Type the address of a public repository.',
+  check: 'Check',
+  folder: 'Pick a folder',
+  folderSays: 'The files go to our app inside Atlassian. We delete our copy after 24 hours.',
+  choose: 'Choose the folder',
+  back: 'Back',
+  tooBig: 'That folder is over 500 KB of code. Pick a smaller one.',
+  noCode: 'We found no JavaScript or TypeScript in that folder.',
+} as const;
+
+/** The first fact on the page. It follows the calendar and the catalogue, and never promises a date that has passed. */
+export function schedule(facts: { count: number; date: string; passed: boolean } | null): string {
+  if (facts === null) return '';
+  const calls = `${facts.count} Jira ${plural(facts.count, 'call', 'calls')}`;
+  if (facts.passed) return `${calls} ${plural(facts.count, 'is', 'are')} past ${plural(facts.count, 'its', 'their')} date.`;
+  return `${calls} ${plural(facts.count, 'stops', 'stop')} working on ${day(facts.date)}.`;
+}
+
+export const FIND = {
+  reading: 'Reading the app.',
+  choose: 'Choose the repair',
+  other: NEXT['other-app'],
+  noRepo: 'We could not read that repository. Check the address, or upload the folder.',
+  nothing: 'Nothing in this app stops working.',
+  noCode: 'We read no code.',
+  noCodeWhy: 'We read JavaScript and TypeScript only.',
+  notClean: "So we can't say this app is fine.",
+  pick: 'Calls that stop',
+} as const;
+
+/** The headline of the result. It never says "nothing" while a call could not be read. */
+export function found(stops: number, all: number, date: string | null, passed: boolean): string {
+  const calls = `${stops} of ${all} Jira ${plural(all, 'call', 'calls')}`;
+  if (date === null) return `${calls} ${plural(stops, 'is', 'are')} being retired.`;
+  if (passed) return `${calls} ${plural(stops, 'is', 'are')} past ${plural(stops, 'its', 'their')} date, ${day(date)}.`;
+  return `${calls} ${plural(stops, 'stops', 'stop')} working on ${day(date)}.`;
+}
+
+/** Every file is counted: read, skipped, and calls we could not read. */
+export function counted(read: number, skipped: number, unreadable: number): string {
+  const parts = [`${number(read)} ${plural(read, 'file', 'files')} read`];
+  if (skipped > 0) parts.push(`${number(skipped)} skipped`);
+  if (unreadable > 0) parts.push(`${number(unreadable)} ${plural(unreadable, 'call', 'calls')} we could not read`);
+  return `${parts.join(', ')}.`;
+}
+
+export const couldNotRead = (n: number): string => `We could not read ${number(n)} Jira ${plural(n, 'call', 'calls')}.`;
+
+export const PICK = {
+  looking: 'Looking for a board with enough work.',
+  ask: 'How should the repair count?',
+  askPlain: 'Ask your Jira about this board?',
+  fast: 'Fast. Atlassian calls this count approximate, and it can lag after an edit',
+  every: 'Counts every item. Slower',
+  go: 'Ask my Jira',
+  asYou: 'We ask as you, so we see only what you can see.',
+  uses: 'Also uses:',
+  refused: 'Not changed',
+  writing: 'Writing the repair.',
+} as const;
+
+/** Things the code does that our checker can't follow. Shown before the proof. */
+export const USES: Record<OtherUse, string> = {
+  storage: 'saved settings',
+  writes: 'changes to Jira',
+  'other-sites': 'other sites',
+  sql: 'a database',
+  llm: 'an AI model',
+  'unknown-package': "a package we don't have",
+};
+
+/** The board we will ask, with its size and its cost, before anything is spent. */
+export const board = (label: string, items: number, points: number): [string, string, string] => [
+  'We will ask',
+  label,
+  `${number(items)} ${plural(items, 'item', 'items')}, about ${number(points)} Jira points.`,
+];
+
+export const NO_INPUT = {
+  'empty-site': 'This Jira has no backlog with work in it.',
+  'one-page': "Every backlog here fits on one page. That can't test the repair.",
+  'too-big': 'Every backlog here would use too many Jira points.',
+} as const;
+
+export const tooManyPoints = (estimate: number, limit: number): string =>
+  `This check would use about ${number(estimate)} Jira points. The limit is ${number(limit)}.`;
+
+export const PRACTICE = {
+  making: (made: number): string => `Made ${number(made)} of 60 practice items.`,
+  noSpace: 'Open this page from a space to add practice items.',
+  remove: 'Remove the practice items',
+  removed: (removed: number, left: number): string =>
+    left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. ${number(left)} were changed by somebody, so we left them.`,
+} as const;
+
+export const PROVE = {
+  askTotal: 'How many items are in this backlog?',
+  askPlain: 'Do the old code and the new code agree?',
+  old: 'App today',
+  swap: 'Only the address changed',
+  fixed: 'Repaired',
+  approximate: 'approximate',
+  noTotal: 'No total',
+  rows: (n: number): string => `${number(n)} ${plural(n, 'row', 'rows')}`,
+  noNumber: 'Answered',
+  failed: 'Failed',
+  off: 'Off',
+  asking: 'Asking your Jira',
+  slow: 'Still asking. Jira can be slow.',
+  ours: 'Counted one by one',
+  hide: 'Hide one item',
+  hiding: 'Hiding one item',
+  caught: (short: number | null): string =>
+    short === null ? "We made Jira's answers one item short. Caught." : `We made Jira's answers one item short. ${number(short)}. Caught.`,
+  notCaught: "We made Jira's answers one item short. The answer did not change. Not caught.",
+  putBack: 'Put it back',
+  firstDifference: 'First difference',
+  was: 'Old',
+  is: 'New',
+} as const;
+
+export const CHANGE = {
+  ask: 'What changes in your code?',
+  today: 'Today',
+  fixed: 'Repaired',
+  approximate: 'Atlassian calls this count approximate.',
+  get: 'Get the patch',
+  saved: 'Patch saved.',
+  receipt: 'Show the receipt',
+  hand: 'Hand it over',
+} as const;
+
+export const RECEIPT = {
+  ask: 'Who can check this?',
+  answer: 'Any phone can check this square.',
+  signed: 'Signed by our app. It shows this receipt was not changed. It does not prove our app is right.',
+  open: 'Open the checker page',
+  hand: 'Hand it over',
+  none: 'This result has no receipt.',
+  square: 'A square code that holds the receipt',
+} as const;
+
+export const HAND = {
+  ask: 'Where should this go?',
+  work: 'Make a Jira work item',
+  approve: 'Approve',
+  reject: 'Reject',
+  made: ['Made', 'You close it after a new check.'],
+  rejected: 'Rejected. Nothing was made.',
+  patch: CHANGE.get,
+  noSpace: 'Open this page from a space to make a work item.',
+  again: 'Start again',
+} as const;
+
+export const STOP = {
+  allow: 'Jira is asking for your yes. Press Allow access.',
+  noReply: WHY['not-finished'].say,
+  failed: 'Our app did not answer. Nothing was changed.',
+  retry: 'Try again',
+  slow: 'Still working. This can take a moment.',
+  gone: 'Atlassian has switched calls off on this site.',
+} as const;
+
+export const DETAILS = {
+  open: 'Details',
+  again: HAND.again,
+  question: 'The question',
+  oldAddress: 'Old address',
+  newAddress: 'New address',
+  reads: 'Each read',
+  source: "Atlassian's words",
+  readOn: 'Read on',
+  noSource: 'We have no words from Atlassian for this call.',
+  skipped: 'Files we skipped',
+  unreadable: 'Calls we could not read',
+  cost: 'Cost',
+  points: 'Jira points, estimated',
+  playback: 'Same answers, played back with 1 item hidden. Jira was not asked again.',
+  patch: 'Patch',
+  recipe: 'Recipe',
+} as const;
+
+/** Refusals come from the engine with their fixed sentence. The page adds only where to go next. */
+export const REFUSED_NEXT: Record<RefusalId, Next> = {
+  X1: 'work', X2: 'work', X3: 'work', X4: 'work', X5: 'work', X6: 'other-app',
+  X7: 'work', X8: 'work', X9: 'work', X10: 'work', X11: 'work', X12: 'other-app',
+};
+
+/** Words the product never uses about a result. */
+export const NEVER = /\b(safe|certified|guaranteed?)\b/i;
+
+/** Counts words the way the screen rule does: anything with a letter in it is a word. Numbers alone are data. */
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter((part) => /\p{L}/u.test(part)).length;
+}
