@@ -85,6 +85,14 @@ pre {
   white-space: pre-wrap;
 }
 
+/*
+ * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
+ * another face first and then jumps. The buttons and the small text are there at once.
+ */
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none) {
+  visibility: hidden;
+}
+
 /* For a screen reader only. */
 .sr {
   position: absolute;

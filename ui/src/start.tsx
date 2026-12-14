@@ -94,6 +94,12 @@ function Loader({ context, fonts, done }: { context: boolean; fonts: boolean; do
  * preserve the site and calls objects so the app keeps the same in-flight Flow. */
 export async function startPage(element: HTMLElement, calls: PageCalls, site: PageSite, project: Promise<PageSite['project']>) {
   await frameHasSize();
+  // The big letters wait for our typefaces, for as long as the way in may take at most. Then they show whatever happens.
+  const typefaces = Promise.all([document.fonts.load('800 1em Archivo'), document.fonts.load('450 1em "Geist Mono"')]);
+  const showLetters = (): void => void (element.dataset.fonts = 'ready');
+  element.dataset.fonts = 'wait';
+  void typefaces.then(showLetters, showLetters);
+  window.setTimeout(showLetters, parseFloat(getComputedStyle(element).getPropertyValue('--time-limit')));
   const root = createRoot(element);
   const preference = matchMedia(motion);
   let loading = firstVisit();
@@ -104,6 +110,8 @@ export async function startPage(element: HTMLElement, calls: PageCalls, site: Pa
   function skip() {
     if (!loading) return;
     loading = false;
+    // The person asked to go on, or the way in is over: the letters show with whatever typeface is here.
+    showLetters();
     clearTimeout(timeout);
     window.removeEventListener('keydown', skip);
     window.removeEventListener('click', skip);
@@ -128,8 +136,7 @@ export async function startPage(element: HTMLElement, calls: PageCalls, site: Pa
     render();
   });
   if (!loading) return;
-  const fonts = Promise.all([document.fonts.load('800 1em Archivo'), document.fonts.load('450 1em "Geist Mono"')]);
-  void fonts.then(() => {
+  void typefaces.then(() => {
     fontsReady = true;
     if (loading) render();
   }, skip);
