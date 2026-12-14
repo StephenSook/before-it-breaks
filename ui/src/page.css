@@ -89,7 +89,7 @@ pre {
  * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
  * another face first and then jumps. The buttons and the small text are there at once.
  */
-#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins) {
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art-answers b) {
   visibility: hidden;
 }
 
@@ -1414,6 +1414,200 @@ label.call {
 }
 
 /*
+ * Where the result goes: each way on is a picture of the thing itself in a light frame, with its name under it. The
+ * pictures stand side by side and take the room the screen has left. Red is for the one main way only.
+ */
+[data-place^='hand'] .answer:has(.picks) {
+  flex: 1;
+  min-height: 0;
+}
+
+.picks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--plot-gap);
+  flex: 1 1 0;
+  min-height: var(--pick-min);
+  max-height: var(--pick-max);
+}
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pick-art {
+  --rail: var(--ink);
+  container-type: inline-size;
+  display: block;
+  flex: 1 1 0;
+  align-self: stretch;
+  min-height: 0;
+  padding: var(--space-4);
+}
+
+/* Every name stands at the same height, so the frames above them end on one line. */
+.pick .act {
+  min-height: var(--target-main);
+}
+
+.pick:not(:disabled):is(:hover, :focus-visible) .pick-art {
+  background: var(--field-plain);
+}
+
+/* The names of the quiet ways are light, the way the board is. Only the main way is red. */
+.pick .act:not(.act-main) {
+  color: var(--ink);
+}
+
+.pick:not(:disabled):hover .act:not(.act-main) {
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+}
+
+/* A way that is closed keeps its picture, drawn the way a thing that waits is drawn. */
+.pick:disabled {
+  cursor: default;
+}
+
+.pick:disabled .pick-art {
+  --rail: var(--ink-quiet);
+  border-style: dashed;
+  color: var(--ink-quiet);
+}
+
+.pick:disabled .act {
+  border-style: dashed;
+  background: var(--field);
+  color: var(--ink-quiet);
+}
+
+.art {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  overflow: hidden;
+}
+
+/* The work item: what it is about and the square of its receipt, then the answers of the check, then the day. */
+.art-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.art-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.art-title strong {
+  font-weight: var(--weight-strong);
+}
+
+.art-title strong bdi {
+  overflow-wrap: break-word;
+}
+
+.art-title > bdi,
+.art-day {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.art-item .square {
+  flex: none;
+  width: var(--pick-square);
+}
+
+.art-answers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin-top: auto;
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.art-answers > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.art-answers b {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--size-pick-number);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+}
+
+.pick:disabled .art-answers b {
+  color: inherit;
+}
+
+/* The patch file: its name, then how it starts. It fades out at the foot, because the file goes on. */
+.art-patch > bdi {
+  font-weight: var(--weight-strong);
+}
+
+.art-patch code {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ink-quiet);
+  white-space: pre;
+  mask-image: linear-gradient(var(--page) 55%, transparent);
+}
+
+.art-patch [data-sign='+'] {
+  color: var(--ink);
+}
+
+.art-patch [data-sign='-'] {
+  text-decoration: line-through;
+}
+
+@container page (max-width: 48rem) {
+  .picks {
+    grid-auto-flow: row;
+    flex: none;
+    max-height: none;
+  }
+
+  .pick-art {
+    flex: none;
+    max-height: var(--pick-narrow);
+  }
+
+  .pick-art:has(.art-item) {
+    max-height: none;
+  }
+
+  .pick .act {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/*
  * The work item before it is made: the exact text, in its own order. The first line names the space. A warning about
  * the count stands above it with a mark of its own.
  */
@@ -1871,7 +2065,8 @@ label.call {
     transition: transform var(--time-tick) var(--ease-in) var(--time-tick);
   }
 
-  .act-main:not(:disabled):is(:hover, :focus-visible)::after {
+  .act-main:not(:disabled):is(:hover, :focus-visible)::after,
+  .pick:not(:disabled):is(:hover, :focus-visible) .act-main::after {
     transform: translateX(var(--space-2));
   }
 }

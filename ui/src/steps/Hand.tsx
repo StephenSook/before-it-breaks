@@ -1,7 +1,11 @@
-import type { Work } from '../flow.ts';
-import { Act, Screen, Yours } from '../parts.tsx';
-import type { StepProps } from '../site.ts';
-import { HAND, PRACTICE, STOP, clock } from '../words.ts';
+import { CHECKER_URL } from '@bib/contracts';
+import type { ReactNode } from 'react';
+import { callOf, type State, type Work } from '../flow.ts';
+import { Act, Screen, Yours, soft } from '../parts.tsx';
+import { entryOf, hasPassed } from '../schedule.ts';
+import type { PageSite, StepProps } from '../site.ts';
+import { CHANGE, HAND, PRACTICE, PROVE, STOP, clock, number, stopsOn } from '../words.ts';
+import { Square } from './Receipt.tsx';
 
 /** A Jira key such as `DEMO-12`. Only such a key becomes a link to the work item. */
 const KEY = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
@@ -33,40 +37,105 @@ function Preview({ work }: { work: Extract<Work, { at: 'proposed' }> }) {
   );
 }
 
+/** No more lines of the patch than this are drawn. The picture shows how the file starts, not all of it. */
+const PATCH_LINES = 14;
+
+/**
+ * One way on, drawn as the thing itself in a frame, with its name under it. The whole picture is one button, and its
+ * name is the button's name, so a screen reader hears one action and not the drawing.
+ */
+function Pick({ name, main = false, off = false, onPress, children }: { name: string; main?: boolean; off?: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className="pick" aria-label={name} onClick={onPress} disabled={off}>
+      <span className="frame pick-art" aria-hidden="true">
+        {children}
+      </span>
+      <span className={main && !off ? 'act act-main' : 'act'} aria-hidden="true">
+        {name}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The work item as it will be: the call it is about, where that call stands, the answers of the check, the day the
+ * call stops and the square of the receipt. Only what the page holds is drawn. A check with no number has none here.
+ */
+function ItemArt({ state, site }: { state: State; site: PageSite }) {
+  const call = callOf(state);
+  const proof = state.proof;
+  const stops = call ? (entryOf(site.entries, call)?.planFor ?? null) : null;
+  const answers: [string, number | null][] = proof
+    ? [[PROVE.old, proof.reads.old?.shown ?? null], [PROVE.fixed, proof.reads.new?.shown ?? null], [PROVE.ours, proof.countDone ? proof.counted : null]]
+    : [];
+  const shown = answers.filter((answer): answer is [string, number] => answer[1] !== null);
+  return (
+    <span className="art art-item">
+      <span className="art-head">
+        <span className="art-title">
+          {call ? (
+            <>
+              <strong>
+                <Yours>{soft(`${call.call.method} ${call.call.path}`)}</Yours>
+              </strong>
+              <Yours>
+                {call.file}:{call.line}
+              </Yours>
+            </>
+          ) : null}
+        </span>
+        {proof?.receipt ? <Square text={`${CHECKER_URL}${proof.receipt}`} /> : null}
+      </span>
+      {shown.length > 0 ? (
+        <span className="art-answers">
+          {shown.map(([name, value]) => (
+            <span key={name}>
+              <b>
+                <Yours>{number(value)}</Yours>
+              </b>
+              {name}
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {/* Once this site has switched a call off, no screen promises a day any more. */}
+      {stops === null || (state.gone && !hasPassed(stops, site.now())) ? null : <span className="art-day">{stopsOn(stops, hasPassed(stops, site.now()))}</span>}
+    </span>
+  );
+}
+
+/** The patch file as it starts: its name and its first lines, each drawn as what it is, a line that goes or one that comes. */
+function PatchArt({ diff }: { diff: string }) {
+  const lines = diff.split('\n').slice(0, PATCH_LINES);
+  return (
+    <span className="art art-patch">
+      <Yours>before-it-breaks.patch</Yours>
+      <code>
+        {lines.map((line, n) => (
+          <span key={n} data-sign={/^[+-](?![+-]{2} )/.test(line) ? line[0] : undefined}>
+            {line}
+            {'\n'}
+          </span>
+        ))}
+      </code>
+    </span>
+  );
+}
+
 /** Where the result goes next: a Jira work item that a person approves, and the patch file. */
 export function Hand({ state, flow, site }: StepProps) {
   const { work, practice, targets, pending } = state;
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
-  const done = work?.at === 'made' || work?.at === 'rejected' || work?.at === 'refused';
   // The space the page was opened from, or one the person picks from the spaces that can take a work item.
   const hasSpace = site.project !== null || (targets !== null && targets.length > 0);
-  let main;
-  if (work?.at === 'proposed') {
-    main = (
-      <>
-        <Act main onPress={() => void flow.approveWork()} disabled={state.busy !== null}>
-          {HAND.approve}
-        </Act>
-        <Act onPress={() => void flow.rejectWork()} disabled={state.busy !== null}>
-          {HAND.reject}
-        </Act>
-      </>
-    );
-  } else if (done || !hasSpace) {
-    main = (
-      <Act main onPress={flow.startAgain}>
-        {HAND.again}
-      </Act>
-    );
-  } else {
-    main = (
-      <Act main onPress={() => void flow.proposeWork()} disabled={state.busy !== null}>
-        {HAND.work}
-      </Act>
-    );
-  }
+  const choosing = work === null || work.at === 'rejected' || work.at === 'refused';
   // "Saved as approved." is the one line that is a plain success. Anything else is shown as a thing to look at.
   const tone = work?.at === 'made' ? (work.say === 'Saved as approved.' ? 'ok' : 'look') : null;
+  const save = (): void => {
+    if (repair === null) return;
+    site.download('before-it-breaks.patch', repair.diff);
+    flow.patchWasSaved();
+  };
   return (
     <Screen
       place={`hand:${work?.at ?? 'start'}`}
@@ -74,8 +143,22 @@ export function Hand({ state, flow, site }: StepProps) {
       ask={HAND.ask}
       actions={
         <>
-          {main}
-          {repair ? <Act onPress={() => site.download('before-it-breaks.patch', repair.diff)}>{HAND.patch}</Act> : null}
+          {work?.at === 'proposed' ? (
+            <>
+              <Act main onPress={() => void flow.approveWork()} disabled={state.busy !== null}>
+                {HAND.approve}
+              </Act>
+              <Act onPress={() => void flow.rejectWork()} disabled={state.busy !== null}>
+                {HAND.reject}
+              </Act>
+            </>
+          ) : null}
+          {work?.at === 'made' ? (
+            <Act main onPress={flow.startAgain}>
+              {HAND.again}
+            </Act>
+          ) : null}
+          {repair && !choosing ? <Act onPress={save}>{HAND.patch}</Act> : null}
           {practice && !practice.removed ? (
             <Act onPress={() => void flow.removePractice()} disabled={state.busy !== null}>
               {PRACTICE.remove}
@@ -84,7 +167,21 @@ export function Hand({ state, flow, site }: StepProps) {
         </>
       }
     >
-      {work === null && site.project === null && targets !== null && targets.length > 0 ? (
+      {/* The ways on, each drawn as the thing itself. One press on a picture goes on. */}
+      {choosing ? (
+        <div className="picks">
+          <Pick name={HAND.work} main off={!hasSpace || work?.at === 'refused' || state.busy !== null} onPress={() => void flow.proposeWork()}>
+            <ItemArt state={state} site={site} />
+          </Pick>
+          {repair ? (
+            <Pick name={HAND.patch} onPress={save}>
+              <PatchArt diff={repair.diff} />
+            </Pick>
+          ) : null}
+        </div>
+      ) : null}
+      {choosing && state.patchSaved ? <p className="quiet">{CHANGE.saved}</p> : null}
+      {choosing && site.project === null && targets !== null && targets.length > 0 ? (
         <fieldset className="frame calls">
           <legend className="sr">{HAND.space}</legend>
           {targets.map(({ id, name, key }) => (
@@ -98,10 +195,10 @@ export function Hand({ state, flow, site }: StepProps) {
           ))}
         </fieldset>
       ) : null}
-      {work === null && site.project === null && targets === null ? <p>{HAND.noSpace}</p> : null}
-      {work === null && site.project === null && targets !== null && targets.length === 0 ? <p>{HAND.noSpaces}</p> : null}
+      {choosing && site.project === null && targets === null ? <p>{HAND.noSpace}</p> : null}
+      {choosing && site.project === null && targets !== null && targets.length === 0 ? <p>{HAND.noSpaces}</p> : null}
       {/* What the person's agent found. Each one is a proposal that waits, and is drawn as one. */}
-      {work === null && hasSpace && pending.length > 0 ? (
+      {choosing && hasSpace && pending.length > 0 ? (
         <div className="frame preview waits" data-by="agent">
           <p className="by">{HAND.agent}</p>
           <ul className="calls">

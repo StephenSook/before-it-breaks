@@ -74,6 +74,12 @@
   --figure-open: min(32cqw, 52vh);
   --mat: 6px;
   --size-question: clamp(1.5rem, 3cqw, 2.5rem);
+  /* The pictures of where a result can go: how low and how tall one may be, and what stands in it. */
+  --pick-min: 13rem;
+  --pick-max: 30rem;
+  --pick-narrow: 13rem;
+  --pick-square: clamp(3.5rem, 24cqw, 5.5rem);
+  --size-pick-number: clamp(1.5rem, 11cqw, 3.5rem);
   /* The day a call has now, in a row of the daily read. */
   --size-day: clamp(1.75rem, 4cqw, 3rem);
   /* The board. Its frames are sized so that a board of some thousands of items has a square for each one. */
