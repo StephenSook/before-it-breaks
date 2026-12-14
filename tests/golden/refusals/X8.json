@@ -1,0 +1,14 @@
+{
+  "id": "X8",
+  "name": "Asks for data the new call cuts short",
+  "files": [
+    {
+      "path": "src/moves.ts",
+      "text": "import api, { route } from '@forge/api';\n\ninterface Row {\n  key: string;\n  transitions: { name: string }[];\n}\n\nexport async function possibleMoves(jql: string) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search?jql=${jql}&fields=summary&expand=transitions&maxResults=25`);\n  const { issues } = (await res.json()) as { issues: Row[] };\n  return issues.map((row) => ({ key: row.key, moves: row.transitions.map((move) => move.name) }));\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X8",
+    "message": "The new call gives less of this data (transitions). A repair could lose some without an error. We did not change it."
+  }
+}

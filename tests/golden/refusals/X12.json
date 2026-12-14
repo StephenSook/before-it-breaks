@@ -1,0 +1,18 @@
+{
+  "id": "X12",
+  "name": "Not JavaScript or TypeScript, or it does not parse",
+  "files": [
+    {
+      "path": "src/half.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function sprintItems(sprintId) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue`);\n  const page = await res.json(;\n  return page.issues.map((issue) => issue.key);\n}\n"
+    },
+    {
+      "path": "tools/nightly.py",
+      "text": "import os\n\nimport requests\n\n\ndef sprint_items(sprint_id):\n    url = f\"https://example.atlassian.net/rest/agile/1.0/sprint/{sprint_id}/issue\"\n    page = requests.get(url, auth=(os.environ[\"JIRA_USER\"], os.environ[\"JIRA_KEY\"])).json()\n    return [issue[\"key\"] for issue in page[\"issues\"]]\n"
+    }
+  ],
+  "want": {
+    "code": "X12",
+    "message": "We read JavaScript and TypeScript only. This file was not checked."
+  }
+}
