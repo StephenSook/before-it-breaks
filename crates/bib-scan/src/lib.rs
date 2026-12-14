@@ -35,6 +35,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     let mut sorted: Vec<_> = files.iter().collect();
     sorted.sort_by_key(|f| (&f.path, &f.text));
     let mut report = ScanReport {
+        uses_moved: None,
         files_found: files.len() as u64,
         files_read: 0,
         skipped: vec![],

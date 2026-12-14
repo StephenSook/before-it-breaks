@@ -298,6 +298,8 @@ pub struct CallFactsRefusalFacts {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CallFacts {
+    #[serde(rename = "alreadyMoved", skip_serializing_if = "Option::is_none")]
+    pub already_moved: Option<bool>,
     pub id: String,
     pub file: String,
     pub line: u64,
@@ -402,6 +404,8 @@ pub struct ScanReportUnreadable {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanReport {
+    #[serde(rename = "usesMoved", skip_serializing_if = "Option::is_none")]
+    pub uses_moved: Option<bool>,
     #[serde(rename = "filesFound")]
     pub files_found: u64,
     #[serde(rename = "filesRead")]

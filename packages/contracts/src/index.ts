@@ -15,6 +15,8 @@ export type Family = 'board-issues' | 'search' | 'workflow-search';
 
 /** What the code does with the old call and what it reads from the answer. One entry in `unread` means we refuse. */
 export interface CallFacts {
+  /** A replacement answer is missing a total this code uses. No old answer exists. */
+  alreadyMoved?: boolean;
   /** File, start byte, end byte and a hash of the text. */
   id: string;
   file: string;
@@ -86,6 +88,8 @@ export interface ReportedCall {
 }
 
 export interface ScanReport {
+  /** At least one call to a replacement list, even if it uses the answer correctly. */
+  usesMoved?: boolean;
   /** Always equal to `filesRead` plus the length of `skipped`. */
   filesFound: number;
   filesRead: number;
