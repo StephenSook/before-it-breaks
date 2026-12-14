@@ -9,6 +9,7 @@ import type {
   EntryPoint,
   Family,
   Hid,
+  Level,
   Need,
   Pins,
   ReasonId,
@@ -32,6 +33,11 @@ export interface GoldenShape {
   facts: Part<CallFacts>;
   entry: EntryPoint;
   needs: Need[];
+  /** For each level, because the fallback counts pages where the cheap repair asks a count call. */
+  mustCatch: { cheap: Hid['what'][]; fallback: Hid['what'][] | null };
+  holdsTotal: boolean;
+  /** The repairs in the order in which we offer them. */
+  offer: Level[];
   swap: SourceFile[];
   cheap: SourceFile[];
   fallback: SourceFile[] | null;
@@ -86,6 +92,7 @@ const exactly = <T>(fields: { [K in keyof Required<T>]: Check }, allOptional = f
 const partOf = <T>(fields: { [K in keyof Required<T>]: Check }): Check => exactly<T>(fields, true);
 
 const need = oneOf<Need>({ 'not-empty': true, 'total-over-one-page': true, 'two-pages': true, 'zero-and-some': true, 'fields-present': true, 'scope-seen': true });
+const hides = oneOf<Hid['what']>({ item: true, count: true });
 const family = oneOf<Family>({ 'board-issues': true, search: true, 'workflow-search': true });
 const refusalId = oneOf<RefusalId>({ X1: true, X2: true, X3: true, X4: true, X5: true, X6: true, X7: true, X8: true, X9: true, X10: true, X11: true, X12: true });
 const files = list(exactly<SourceFile>({ path: text, text }));
@@ -153,6 +160,9 @@ export const shape = exactly<GoldenShape>({
     ),
   }),
   needs: list(need),
+  mustCatch: exactly<GoldenShape['mustCatch']>({ cheap: list(hides), fallback: orNull(list(hides)) }),
+  holdsTotal: flag,
+  offer: list(oneOf<Level>({ cheap: true, fallback: true })),
   swap: files,
   cheap: files,
   fallback: orNull(files),
@@ -166,7 +176,6 @@ export const shape = exactly<GoldenShape>({
 export const refusal = exactly<GoldenRefusal>({ id: refusalId, name: text, files, want: exactly<GoldenRefusal['want']>({ code: refusalId, message: text }) });
 
 const role = oneOf<CallRole>({ 'old-call': true, 'new-call': true, 'count-call': true, other: true });
-const hides = oneOf<Hid['what']>({ item: true, count: true });
 const which = oneOf<Which>({ old: true, swap: true, new: true, old2: true, old3: true, swap2: true, new2: true, control: true });
 
 export const run = exactly<RunRecord>({
@@ -179,13 +188,14 @@ export const run = exactly<RunRecord>({
   seed: count,
   state: oneOf<RunRecord['state']>({ ok: true, error: true, cut: true }),
   answerText: maybe(text),
-  answerSha256: maybe(hash),
+  answerSha256: maybe(text), // two rows hold a broken one on purpose
   notComparable: maybe(text),
   error: maybe(text),
   cutWhy: maybe(oneOf<NonNullable<RunRecord['cutWhy']>>({ time: true, calls: true, rate: true, points: true, memory: true, size: true })),
   who: hash,
   usedOld: flag,
   usedNew: flag,
+  usedCount: flag,
   failures: list(exactly<RunRecord['failures'][number]>({ role, path: text, status: count, kind: oneOf({ status: true, 'bad-body': true }) })),
   wantedWrites: list(exactly<RunRecord['wantedWrites'][number]>({ method: text, path: text, bodySha256: hash })),
   refusals: list(
