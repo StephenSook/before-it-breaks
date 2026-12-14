@@ -163,7 +163,8 @@ async function prepare(env: Delivery, salt: string, input: Input) {
     fields.summary, ...fields.description.content.map(p => p.content[0]!.text),
   ].join('\n');
   const { binding } = data;
-  const operation = hashParts(['work', salt, person.site, binding.revision.url ?? binding.source, binding.callId]);
+  // One person has one item for a call in a space. What somebody else on this site has made is never looked at.
+  const operation = hashParts(['work', salt, person.site, person.account, projectId, binding.revision.url ?? binding.source, binding.callId]);
   return { fields, preview, operation, binding, board: data.board };
 }
 
@@ -243,24 +244,25 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const { kv, tools } = env;
   const { operation, fields } = item;
   const now = tools.clock();
-  const keep = { now, ttlMs: PROOF_MS, once: true };
   const doneKey = 'work:done:' + operation;
   const done = await take(kv, doneKey, now) as Saved | undefined;
   if (done) {
-    // The operation belongs to the site. Visibility belongs to the current reader in Jira.
-    try {
-      const earlier = await read<{ key: string }>(tools, issue + '/' + done.key + '?fields=project');
-      if (earlier.key === done.key) return { key: done.key, say: done.key + ' already covers this call.' };
-    } catch (error) {
-      if (wantsAccess(error)) throw error;
+    const earlier = await tools.ask({ method: 'GET', path: issue + '/' + done.key + '?fields=project' });
+    if (earlier.status === 200) {
+      // An item that moved to another space has a new key there.
+      const { key } = JSON.parse(earlier.body) as { key?: unknown };
+      if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
+      return { key, say: key + ' already covers this call.' };
     }
-    throw new Plain('Somebody else on this site already made a work item for this call.');
+    if (earlier.status !== 404) throw new Plain(uncertain);
   }
+  // With a first item that is gone, a new one takes its place, and what we wrote down about the old one is written over.
+  const keep = { now, ttlMs: PROOF_MS, once: !done };
   // Expiry never deletes a successor. Separate the short claim from a durable fence at dispatch:
   // after a timeout with no returned key, Jira may have saved the item. Never repeat that POST.
   const sent = 'work:sent:' + operation;
-  const prior = await take(kv, sent, now) as { approvedAt: number } | undefined;
-  if (prior) throw new Plain(now < prior.approvedAt + lease ? busy : uncertain);
+  const prior = await take(kv, sent, now) as { id: string; approvedAt: number } | undefined;
+  if (prior && prior.id !== done?.proposalId) throw new Plain(now < prior.approvedAt + lease ? busy : uncertain);
   const bucket = Math.floor(now / lease);
   const claim = 'work:claim:' + operation + ':';
   if (await take(kv, claim + (bucket - 1), now) ||
