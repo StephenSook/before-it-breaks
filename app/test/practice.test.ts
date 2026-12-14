@@ -259,6 +259,19 @@ describe('a setup that stopped in the middle', () => {
     expect(tools.spaces.made.size).toBe(60);
   });
 
+  it('two windows add 60 also when storage shows a new record late', async () => {
+    const tools = world();
+    const { openOwn } = tools.store;
+    let late = 4;
+    // Each window looks twice before it claims the first part. All four looks miss the claim of the other window.
+    tools.store.openOwn = async (owner, name) => (name === 'practice-part-0' && late-- > 0 ? undefined : openOwn(owner, name));
+    await Promise.all([makePractice(tools, ANNA, { projectId: SHOP.id }), makePractice(tools, ANNA, { projectId: SHOP.id })]);
+    expect(late).toBeLessThanOrEqual(0);
+    expect(tools.spaces.made.size).toBe(50);
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
   it('gives the request for access back as it came, keeps nothing, and goes on after the yes', async () => {
     const tools = world();
     const error = authenticationError();
@@ -446,6 +459,17 @@ describe('an item that we did not make', () => {
       tools.spaces.made.delete(first);
       const done = await removePractice(tools, ANNA, { batchId });
       expect(done).toMatchObject({ removed: 49, left: [{ key: tools.spaces.made.get(copy)?.key, why: NOT_OURS }] });
+    });
+
+    it('a linked copy stays also when the first one is gone', async () => {
+      const { tools, batchId, ids } = await lost();
+      const [first = ''] = ids;
+      const copy = tools.spaces.clone(first);
+      tools.spaces.made.delete(first);
+      tools.later(DIED_MS);
+      const done = await removePractice(tools, ANNA, { batchId });
+      expect(done).toMatchObject({ removed: 49, left: [{ key: tools.spaces.made.get(copy)?.key, why: NOT_OURS }] });
+      expect([...tools.spaces.made.keys()]).toEqual([copy]);
     });
 
     it('items that the search showed too late for the setup are still found by the press that removes', async () => {
