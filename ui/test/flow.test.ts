@@ -263,6 +263,62 @@ describe('states before the proof', () => {
     expect(run.flow.state.stop).toEqual({ kind: 'no-input', none });
   });
 
+  it('offers the best space with no writes, then checks the sample on one press', async () => {
+    const writes: string[] = [];
+    const { flow } = start('pick-a-space', inner => ({
+      ...inner,
+      makePractice: input => {
+        writes.push(input.projectId);
+        return inner.makePractice(input);
+      },
+    }));
+    await flow.sample();
+    expect(flow.state.spaces?.list.map(one => one.projectId)).toEqual(['10001', '10002']);
+    expect(writes).toEqual([]);
+    await flow.addPractice();
+    expect(new Set(writes)).toEqual(new Set(['10001']));
+    expect(flow.state).toMatchObject({ stage: 'prove', level: 'cheap', proof: { counted: 60, verdict: { result: 'SAME' } } });
+  });
+
+  it.each(['hang', 'throw', 'allow'] as const)('retries a dead practice step once, without retrying access (%s)', async kind => {
+    let tries = 0;
+    const run = start({ shows: 'Interrupted', input: { none: 'one-page' }, fault: { on: 'makePractice', kind } }, inner => ({
+      ...inner,
+      makePractice: input => { tries++; return inner.makePractice(input); },
+    }));
+    await run.flow.sample();
+    const work = run.flow.addPractice();
+    await settle();
+    if (kind === 'hang') {
+      run.pass(8_001);
+      expect(run.flow.state.busy?.slow).toBe(true);
+      for (let i = 0; i < 2; i++) {
+        run.pass(19_999);
+        await settle();
+      }
+    }
+    await work;
+    expect(tries).toBe(kind === 'allow' ? 1 : 2);
+    expect(run.flow.state.stop?.kind).toBe(kind === 'allow' ? 'allow' : 'failed');
+  });
+
+  it('keeps the batch after a lost step and never shows an error if the next one works', async () => {
+    const ids: (string | undefined)[] = [];
+    const run = start('one-page', inner => ({
+      ...inner,
+      makePractice: async input => {
+        ids.push(input.batchId);
+        if (ids.length === 2) throw new Error('Function stopped');
+        return inner.makePractice(input);
+      },
+    }));
+    await run.flow.sample();
+    await run.flow.addPractice();
+    expect(ids.slice(0, 3)).toEqual([undefined, 'batch-1', 'batch-1']);
+    expect(run.said.join(' ')).not.toContain('Our app did not answer');
+    expect(run.flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
   it('adds practice items step by step, then finds a board', async () => {
     const run = start('one-page');
     await run.flow.scan({ kind: 'sample' });

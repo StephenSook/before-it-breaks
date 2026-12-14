@@ -84,7 +84,7 @@ export const CASES = {
   'allow-access': { shows: 'A person who has not allowed the app yet', row: film, fault: { on: 'startScan', kind: 'allow' } },
   'allow-access-in-proof': { shows: 'Jira asks for access in the middle of the proof', row: film, fault: { on: 'runStep', which: 'old', kind: 'allow' } },
   'backend-failed': { shows: 'The backend fails', row: film, fault: { on: 'getRepair', kind: 'throw', times: 1 } },
-  'empty-site': { shows: 'An empty site, or no board', row: film, input: { none: 'empty-site' } },
+  'empty-site': { shows: 'An empty site, or no board', row: film, input: { none: 'empty-site' }, spaces: [] },
   'one-page': { shows: 'Every backlog fits on one page', row: film, input: { none: 'one-page' } },
   'too-big': { shows: 'Every backlog is too big', row: film, input: { none: 'too-big' } },
   'practice-adding': { shows: 'Practice items are being added', row: film, input: { none: 'one-page' }, fault: { on: 'makePractice', kind: 'hang', skip: 1 } },
@@ -95,7 +95,7 @@ export const CASES = {
     spaces: [{ projectId: '10001', name: 'Demo', board: 'Demo board', items: 0 }, { projectId: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', board: 'Team board', items: 12 }],
   },
   'practice-not-counted': { shows: 'The practice items are made and Jira did not count them in time', row: film, input: { none: 'one-page' }, lags: true, practiceStops: 'Jira has not counted all 60 yet. Wait a minute.' },
-  'practice-lags': { shows: 'The practice items are made and Jira has not counted them all', row: film, input: { none: 'one-page' }, lags: true, fault: { on: 'makePractice', kind: 'hang', skip: 3 } },
+  'practice-lags': { shows: 'The practice items are made and Jira has not counted them all', row: film, input: { none: 'one-page' }, lags: true, fault: { on: 'makePractice', kind: 'hang', skip: 2 } },
   'too-many-points': { shows: 'The check would use too many points', row: film, tooManyPoints: true },
 
   'nothing-found': { shows: 'An app with no retiring call', row: film, shapes: [], scan: { filesRead: 14, otherAtlassianCalls: 5 } },

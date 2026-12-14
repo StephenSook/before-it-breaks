@@ -171,22 +171,19 @@ it('compares the calls only, for code that needs a package we do not have, and s
 it('shows the spaces first, adds only after the press, and takes the items away again', async () => {
   const { tools, shops, flow } = open({ spaces: [{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 3 }] }, { id: '10002', name: 'Help', type: 'service_desk', boards: [{ id: 2, name: 'Desk', items: 0 }] }] });
   const writes = () => shops!.log.filter(({ method }) => method !== 'GET').length;
-  await flow.scan({ kind: 'sample' });
-  await flow.toPick();
+  await flow.sample();
   expect(flow.state.stop).toEqual({ kind: 'no-input', none: 'one-page' });
-  // This page was not opened from a space, so the first press only looks.
-  await flow.addPractice();
   expect(flow.state.spaces).toEqual({ list: [{ projectId: '10001', name: 'Shop', board: 'Shop board', items: 3 }], why: null });
   expect([writes(), flow.state.stop, flow.state.said.text]).toEqual([0, { kind: 'no-input', none: 'one-page' }, 'Which space gets the 60 practice items? Jira may send notices to people in this space.']);
 
   Object.assign(shops!.late, { count: 10_000 });
   const seen: unknown[] = [];
   flow.subscribe(() => seen.push(flow.state.practice?.seen?.count));
-  await flow.addPractice('10001');
+  await flow.addPractice();
   expect(flow.state.practice).toMatchObject({ made: 60, ready: true, before: 3, projectId: '10001' });
   expect(seen).toEqual(expect.arrayContaining([3, 63]));
   expect([flow.state.stop, flow.state.input?.items]).toEqual([null, 63]);
-  await flow.prove();
+  expect(flow.state.stage).toBe('prove');
   expect(flow.state.proof?.verdict?.result).toBe('SAME');
 
   // The page is closed. Another one finds the items again and takes them away.

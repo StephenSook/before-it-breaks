@@ -115,7 +115,7 @@ export interface More {
   /** `sunset` is the day that this person's own Jira sent with the old answer, when it sent one. */
   runStep: { sunset?: string };
   finishProof: { before?: { receipt: string; result: 'SAME' | 'DIFFERENT'; madeAt: number } };
-  makePractice: { before?: number; seen?: Record<'old' | 'new' | 'count' | 'walk', number | null> | null; stop?: string };
+  makePractice: { pending?: boolean; retryMs?: number; before?: number; seen?: Record<'old' | 'new' | 'count' | 'walk', number | null> | null; stop?: string };
   removePractice: { again?: boolean; stop?: string };
   practiceSpaces: { spaces: Space[]; why?: string; mine?: { batchId: string; projectId: string; name: string; made: number; ready: boolean; closing: boolean } };
 }

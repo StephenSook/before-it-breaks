@@ -84,6 +84,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
   });
   const refusal = golden.refusals.find(({ code }) => code === play.refuse);
   /** Everything one check plays: the row with its reads, its tests and our own count. */
+  let practiceMade = 0;
   const load = (row: PlayRow) => {
     const reads: Partial<Record<Which, StepResult>> = { ...swapReads(golden, row) };
     for (const read of row.reads) if (read.run.which !== 'control') reads[read.run.which] ??= read;
@@ -91,8 +92,9 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     if (reads.new && !reads.new2) reads.new2 = { ...reads.new, run: { ...reads.new.run, which: 'new2' } };
     let controls = row.reads.filter(({ run }) => run.which === 'control');
     let walk = row.walk;
-    if (play.board !== undefined) {
-      const by = (reads.old?.shown ?? play.board) - play.board;
+    const total = practiceMade === 60 ? 60 : play.board;
+    if (total !== undefined) {
+      const by = (reads.old?.shown ?? total) - total;
       for (const which of Object.keys(reads) as Which[]) reads[which] = moved(reads[which] as StepResult, by);
       controls = controls.map((read) => moved(read, by));
       walk = walk && { ...walk, items: walk.items - by, uniqueIds: walk.uniqueIds - by };
@@ -110,11 +112,10 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     'other-board': (one) => one.verdict.reason === 'wrong-question',
   };
   let walked = 0;
-  let practiceMade = 0;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
   let skip = play.fault?.skip ?? 0;
 
-  const answer = async <T>(on: keyof PageCalls, which: Which | undefined, value: () => T): Promise<T> => {
+  const answer = async <T>(on: keyof Backend, which: Which | undefined, value: () => T): Promise<T> => {
     const fault = play.fault;
     if (fault && fault.on === on && (fault.which === undefined || fault.which === which) && (skip -= 1) < 0 && faults > 0) {
       faults -= 1;
@@ -248,7 +249,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       }),
     makePractice: ({ batchId }) =>
       answer('makePractice', undefined, () => {
-        practiceMade = Math.min(60, practiceMade + 20);
+        practiceMade = Math.min(60, practiceMade + 30);
         // The list held 12 items before. The old call and the new one see the new items first, the count comes late.
         const now = 12 + practiceMade;
         const seen = { old: now, new: now, count: play.lags ? now - 9 : now, walk: practiceMade === 60 && !play.lags ? now : null };
@@ -268,10 +269,10 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
           markWatchSeen: ({ id }: { id: string }) => answer('startScan', undefined, () => (play.watch as Watch).changes.some((change) => change.id === id)),
         }),
     practiceSpaces: ({ mineOnly }) =>
-      answer('makePractice', undefined, () => {
+      answer('practiceSpaces', undefined, () => {
         if (mineOnly) return { spaces: [] };
-        const spaces = play.spaces ?? [];
-        return spaces.length > 0 ? { spaces } : { spaces, why: 'You can add work items in no space of this Jira.' };
+        const spaces = play.spaces ?? [{ projectId: '10000', name: 'Demo', board: 'Demo board', items: 12 }];
+        return spaces.length > 0 ? { spaces } : { spaces, why: 'You have no board yet. Make a space with a backlog first.' };
       }),
     getPatch: () => answer('getPatch', undefined, (): never => {
       throw new Error('The pretend backend has no patch file of its own.');

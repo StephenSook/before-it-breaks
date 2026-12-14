@@ -94,6 +94,8 @@ export type Work =
 export interface Practice {
   batchId: string;
   projectId?: string;
+  name?: string;
+  closing?: boolean;
   made: number;
   ready: boolean;
   /** What the board's list held before, and what each way to count says now. The page shows both while it waits. */
@@ -332,11 +334,26 @@ export class Flow {
   }
 
   /** One backend call. Marks the wait, notices a slow one, and turns a failure into a stop with one next step. */
-  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>): Promise<T | undefined> {
+  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, since = this.timers.now()): Promise<T | undefined> {
     const round = this.round;
-    this.set({ busy: { what, slow: false }, stop: null });
-    const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what, slow: true } }), SLOW_MS);
-    const answer = await ask(start, this.timers);
+    const practice = what === 'practice';
+    const remaining = practice ? Math.max(0, since + 8_000 - this.timers.now()) : SLOW_MS;
+    this.set({ busy: { what, slow: remaining === 0 }, stop: null });
+    const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what, slow: true } }), remaining);
+    let answer = await ask(start, this.timers, practice ? 19_000 : undefined);
+    if (practice && round === this.round && !answer.ok && answer.why !== 'allow') {
+      // These steps resume from saved ids. Retrying a proof start would use a second check.
+      answer = await ask(start, this.timers, 19_000);
+      if (!answer.ok && answer.why !== 'allow') {
+        this.timers.clear(slow);
+        if (round !== this.round) return undefined;
+        this.again = retry;
+        const say = answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
+        this.set({ busy: null, stop: { kind: 'failed', say } });
+        this.say(say);
+        return undefined;
+      }
+    }
     this.timers.clear(slow);
     if (round !== this.round) return undefined;
     this.set({ busy: null });
@@ -450,8 +467,8 @@ export class Flow {
     if (!input) return;
     if ('none' in input) {
       this.again = null;
-      this.set({ stop: { kind: 'no-input', none: input.none }, input: null, auto: false });
-      return;
+      this.set({ input: null, auto: false });
+      return this.findSpaces({ kind: 'no-input', none: input.none });
     }
     this.set({ input });
     if (this.state.auto) await this.check({ scope: 'code', play410: false });
@@ -482,7 +499,8 @@ export class Flow {
       if (!input) return;
       if ('none' in input) {
         this.again = null;
-        return this.set({ stop: { kind: 'no-input', none: input.none }, input: null });
+        this.set({ input: null });
+        return this.findSpaces({ kind: 'no-input', none: input.none });
       }
       this.set({ input });
     }
@@ -511,8 +529,8 @@ export class Flow {
     if (!started) return;
     if ('refused' in started) {
       this.again = null;
-      this.set({ stop: { kind: 'too-many-points', pointsEstimate: started.pointsEstimate, limit: started.limit }, auto: false });
-      return;
+      this.set({ auto: false });
+      return this.findSpaces({ kind: 'too-many-points', pointsEstimate: started.pointsEstimate, limit: started.limit });
     }
     // The label comes from the backend and not from the button, so it can never stand over answers of the other kind.
     const origin = (started as More['startProof']).origin ?? 'live';
@@ -656,7 +674,10 @@ export class Flow {
     // Without a repair there is no change to show, so the result goes on to where it is handed over.
     if (next === 'change') return this.go(this.state.repair?.kind === 'patched' ? 'change' : this.state.proof?.receipt ? 'receipt' : 'hand');
     if (next === 'work') return this.go('hand');
-    if (next === 'practice') return this.addPractice();
+    if (next === 'practice') {
+      this.set({ stage: 'pick', proof: null, input: null });
+      return this.findSpaces({ kind: 'no-input', none: 'one-page' });
+    }
     this.startAgain();
   };
 
@@ -728,10 +749,8 @@ export class Flow {
    * Reads which spaces can take the practice items. Nothing is made here. The person sees the space, the board, the number
    * of items there and that Jira may send notices, and only then presses.
    */
-  findSpaces = async (): Promise<void> => {
-    const stop = this.state.stop;
-    const project = this.site.project;
-    const found = await this.call('board', () => this.calls.practiceSpaces?.(project ? { projectId: project.id } : {}) ?? Promise.resolve({ spaces: [] as Space[] }), this.findSpaces);
+  findSpaces = async (stop = this.state.stop): Promise<void> => {
+    const found = await this.call('board', () => this.calls.practiceSpaces?.({}) ?? Promise.resolve({ spaces: [] as Space[] }), () => this.findSpaces(stop));
     if (!found) return;
     const { spaces, why = null, mine } = found as More['practiceSpaces'];
     this.set({ spaces: { list: spaces, why }, stop, ...(mine && !this.state.practice ? { practice: mine } : {}) });
@@ -739,26 +758,42 @@ export class Flow {
   };
 
   /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
-  addPractice = async (projectId = this.state.practice?.projectId ?? this.site.project?.id): Promise<void> => {
-    if (projectId === undefined) return this.findSpaces();
+  addPractice = async (projectId = this.state.spaces?.list[0]?.projectId): Promise<void> => {
+    if (this.state.busy || projectId === undefined) return;
+    const round = this.round;
+    let since = this.timers.now();
+    let limited = false;
     const again = (): Promise<void> => this.addPractice(projectId);
-    this.set({ stage: 'pick', stop: null, proof: null });
+    this.set({ stage: 'pick', stop: null, proof: null, auto: false });
     // Items that were taken away belong to a setup that is over.
     if (this.state.practice?.removed) this.set({ practice: null });
     for (;;) {
       const batchId = this.state.practice?.batchId;
-      const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again);
+      const start = this.timers.now();
+      const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, since);
       if (!made) return;
-      const { stop } = made as More['makePractice'];
+      const { stop, pending, retryMs } = made as More['makePractice'];
+      const progress = made.made > (this.state.practice?.made ?? 0);
+      if (progress) since = this.timers.now();
       // An empty id means that nothing was made.
       this.set({ practice: made.batchId === '' ? null : { ...made, projectId } });
-      if (stop !== undefined) {
+      const rateLimit = !pending && !!retryMs;
+      if (stop !== undefined && !pending && (!rateLimit || limited || retryMs! > 60_000)) {
         this.again = again;
         this.set({ stop: { kind: 'failed', say: stop } });
         return this.say(stop);
       }
       if (made.ready) break;
+      if (rateLimit) limited = true;
+      // Give a slow Jira a short rest between groups of writes.
+      const pause = retryMs ?? (progress && made.made < 60 && this.timers.now() - start >= 8_000 ? 2_500 : 0);
+      if (pause) {
+        this.set({ busy: { what: 'practice', slow: true } });
+        await new Promise<void>(done => this.timers.set(done, pause));
+        if (this.round !== round) return;
+      }
     }
+    if (this.state.sample) this.set({ auto: true, level: 'cheap' });
     await this.findBoard();
   };
 
