@@ -239,7 +239,7 @@ pre {
   background-size: 100% var(--edge-strong), 0;
 }
 
-.act:not(:disabled):is(:hover, :focus-visible, :focus-within) {
+.act:not(:disabled):is(:hover, :focus-visible) {
   color: var(--ink);
   background-color: var(--field);
 }
@@ -362,6 +362,15 @@ pre {
 
 .own input::placeholder {
   color: var(--ink-quiet);
+}
+
+.own.folder {
+  grid-area: 3 / 1 / 5;
+  align-self: start;
+  padding-top: 0;
+  gap: var(--space-4);
+  color: var(--ink);
+  text-wrap: pretty;
 }
 
 @container (max-width: 46rem) {

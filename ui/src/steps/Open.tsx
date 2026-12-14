@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { readFolder, repoOf } from '../files.ts';
 import { Act, Screen } from '../parts.tsx';
 import { nextRetirement } from '../schedule.ts';
@@ -10,7 +10,15 @@ export function Open({ state, flow, site }: StepProps) {
   const [mode, setMode] = useState<'address' | 'folder'>('address');
   const [problem, setProblem] = useState('');
   const address = useRef<HTMLInputElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
+  const previous = useRef(mode);
   const facts = nextRetirement(site.entries, site.now());
+
+  useEffect(() => {
+    if (previous.current === mode) return;
+    previous.current = mode;
+    (mode === 'folder' ? chooser : address).current?.focus();
+  }, [mode]);
 
   const check = (event: FormEvent): void => {
     event.preventDefault();
@@ -36,11 +44,11 @@ export function Open({ state, flow, site }: StepProps) {
       place="open"
       status="Before It Breaks"
       ask={OPEN.ask}
-      actions={
+      actions={mode === 'address' && (
         <Act main onPress={() => void flow.scan({ kind: 'sample' })}>
           {OPEN.sample}
         </Act>
-      }
+      )}
       after={
         mode === 'address' ? (
           <form className="own" onSubmit={check} noValidate>
@@ -62,12 +70,12 @@ export function Open({ state, flow, site }: StepProps) {
             </p>
           </form>
         ) : (
-          <div className="own">
-            <p>{OPEN.folderSays}</p>
+          <div className="own folder">
+            <p id="folder-notice">{OPEN.folderSays}</p>
             <div className="own-row">
-              <label className="act act-file">
+              <label className="act act-main act-file">
                 {OPEN.choose}
-                <input type="file" className="sr" multiple onChange={(event) => void folder(event.currentTarget.files)} {...{ webkitdirectory: '' }} />
+                <input ref={chooser} type="file" className="sr" aria-describedby="folder-notice" multiple onChange={(event) => void folder(event.currentTarget.files)} {...{ webkitdirectory: '' }} />
               </label>
               <Act
                 onPress={() => {
@@ -103,7 +111,7 @@ export function Open({ state, flow, site }: StepProps) {
           </g>
         </svg>
       </div>
-      <p className="lead">{state.gone ? STOP.gone : schedule(facts)}</p>
+      {mode === 'address' ? <p className="lead">{state.gone ? STOP.gone : schedule(facts)}</p> : null}
     </Screen>
   );
 }
