@@ -478,6 +478,7 @@ impl<'a> Flow<'_, 'a> {
                                 self.unknown(id);
                             }
                         }
+                        (Value::Issues, "concat") => self.item(),
                         (
                             Value::Issues,
                             "map" | "forEach" | "filter" | "find" | "some" | "every" | "flatMap",

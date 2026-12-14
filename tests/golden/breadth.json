@@ -412,5 +412,31 @@
     "args": [
       "project = DEMO"
     ]
+  },
+  {
+    "id": "recursive-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const next = async (startAt) => {\n    const res = await api.asApp().requestJira(route`/rest/agile/1.0/sprint/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    const offset = startAt + page.issues.length;\n    return offset < page.total ? page.issues.concat(await next(offset)) : page.issues;\n  };\n  return next(0);\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "break-first",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const all = [];\n  let startAt = 0;\n  while (true) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    if (!page.issues.length) break;\n    for (const issue of page.issues) {\n      all.push(issue.key);\n    }\n    startAt += page.issues.length;\n  }\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
   }
 ]

@@ -142,6 +142,9 @@ pub(super) fn rewrite<'a>(
                 return None;
             }
             let check = code(cond.test.span());
+            if !collected && check != format!("!{len}") && check != format!("{len}===0") {
+                return None;
+            }
             if !check.split("||").all(|t| {
                 t == format!("{page}.isLast")
                     || t == format!("!{len}")
@@ -179,14 +182,22 @@ pub(super) fn rewrite<'a>(
             });
             bound = Some(total.to_string());
         } else {
-            if collected || stop.is_some() {
+            if collected {
                 return None;
             }
             let issues = format!("{page}.issues");
-            let matches=before.iter().filter_map(a4::binding).any(|out| {
-                s==format!("{out}.push(...{issues})") || s==format!("{out}={out}.concat({issues})") ||
-                s==format!("{out}=[...{out},...{issues}]") ||
-                matches!(step,Statement::ForOfStatement(it) if code(it.right.span())==issues && code(it.body.span()).starts_with(&format!("{out}.push(")))
+            let matches = before.iter().filter_map(a4::binding).any(|out| {
+                if let Statement::ForOfStatement(it) = step {
+                    let collect = match &it.body {
+                        Statement::BlockStatement(b) if b.body.len() == 1 => &b.body[0],
+                        other => other,
+                    };
+                    return code(it.right.span()) == issues
+                        && code(collect.span()).starts_with(&format!("{out}.push("));
+                }
+                s == format!("{out}.push(...{issues})")
+                    || s == format!("{out}={out}.concat({issues})")
+                    || s == format!("{out}=[...{out},...{issues}]")
             });
             if !matches {
                 return None;
