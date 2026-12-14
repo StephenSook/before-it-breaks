@@ -1,14 +1,14 @@
 {
-  "commitEmails": {
-    "author": ["188732960+StephenSook@users.noreply.github.com"],
-    "committer": ["188732960+StephenSook@users.noreply.github.com", "noreply@github.com"]
+  "commitPeople": {
+    "author": ["Stephen Sookra <188732960+StephenSook@users.noreply.github.com>"],
+    "committer": ["Stephen Sookra <188732960+StephenSook@users.noreply.github.com>", "GitHub <noreply@github.com>"]
   },
   "floors": {
     "plain-text": 50,
     "banned-characters": 50,
     "private-words": 50,
     "commit-messages": 1,
-    "commit-emails": 1,
+    "commit-people": 1,
     "secrets": 1,
     "types": 13,
     "lint": 20,

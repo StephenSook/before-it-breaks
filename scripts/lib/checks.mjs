@@ -100,14 +100,14 @@ async function commitMessages(ctx) {
   return { count: list.length, unit: 'commits', problems: found.length ? [some(found)] : [] };
 }
 
-async function commitEmails(ctx) {
-  const { author, committer } = ctx.config.commitEmails;
+/** Says which commit has a name or an email address that is not on the list. Never shows the value. */
+async function commitPeople(ctx) {
   const { list } = await ctx.repo.commits();
-  const found = list
-    .filter((commit) => !author.includes(commit.author) || !committer.includes(commit.committer))
-    .map((commit) => short(commit.sha));
-  ctx.note(found.join('\n'));
-  const problems = found.length ? [`${plural(found.length, 'commit')} with another email address: ${some(found)}`] : [];
+  const problems = ['author', 'committer'].flatMap((role) => {
+    const found = list.filter((commit) => !ctx.config.commitPeople[role].includes(commit[role])).map((commit) => short(commit.sha));
+    return found.length ? [`${plural(found.length, 'commit')} with another ${role}: ${some(found)}`] : [];
+  });
+  ctx.note(problems.join('\n'));
   return { count: list.length, unit: 'commits', problems };
 }
 
@@ -355,7 +355,7 @@ export const CHECKS = [
   { name: 'banned-characters', run: bannedCharacters },
   { name: 'private-words', run: privateWords },
   { name: 'commit-messages', run: commitMessages },
-  { name: 'commit-emails', run: commitEmails },
+  { name: 'commit-people', run: commitPeople },
   { name: 'secrets', run: secrets },
   { name: 'types', run: types },
   { name: 'lint', run: lint },

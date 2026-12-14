@@ -39,8 +39,8 @@ function readArguments() {
 
 function readConfig(root) {
   const config = JSON.parse(fs.readFileSync(path.join(root, 'gate.config.json'), 'utf8'));
-  const { floors, commitEmails, auditAllow } = config;
-  if (!floors || !commitEmails?.author?.length || !commitEmails?.committer?.length || !Array.isArray(auditAllow)) {
+  const { floors, commitPeople, auditAllow } = config;
+  if (!floors || !commitPeople?.author?.length || !commitPeople?.committer?.length || !Array.isArray(auditAllow)) {
     throw new Error('gate.config.json is not complete');
   }
   for (const [name, floor] of Object.entries(floors)) {

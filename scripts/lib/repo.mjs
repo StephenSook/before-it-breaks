@@ -54,7 +54,7 @@ async function readCommits(root, { heavy, base }) {
     const ahead = Number((await git(root, ['rev-list', '--count', `${base}..HEAD`])).trim());
     range = ahead > 0 ? [`${base}..HEAD`] : ['-1', 'HEAD'];
   }
-  const text = await git(root, ['log', '-z', '--encoding=UTF-8', '--no-show-signature', '--format=%H%n%ae%n%ce%n%B', ...range]);
+  const text = await git(root, ['log', '-z', '--encoding=UTF-8', '--no-show-signature', '--format=%H%n%an <%ae>%n%cn <%ce>%n%B', ...range]);
   const list = text
     .split('\0')
     .filter(Boolean)

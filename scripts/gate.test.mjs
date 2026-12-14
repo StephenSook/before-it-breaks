@@ -15,6 +15,7 @@ const scripts = path.dirname(fileURLToPath(import.meta.url));
 const gate = path.join(scripts, 'gate.mjs');
 const modules = path.join(scripts, '..', 'node_modules');
 const EMAIL = '1+tester@users.noreply.github.com';
+const ME = `Tester <${EMAIL}>`;
 const DASH = String.fromCodePoint(0x2014);
 const ROOM = 120_000;
 
@@ -67,14 +68,14 @@ function write(root, file, text) {
   fs.writeFileSync(full, text);
 }
 
-const commit = async (root, message, email = EMAIL) => {
+const commit = async (root, message, settings = []) => {
   await git(root, 'add', '-A');
-  await git(root, '-c', `user.email=${email}`, 'commit', '-q', '--allow-empty', '-m', message);
+  await git(root, ...settings.flatMap((text) => ['-c', text]), 'commit', '-q', '--allow-empty', '-m', message);
 };
 
 const floors = { types: 1, lint: 1, unit: 1, 'banned-characters': 1, 'private-words': 1 };
 const config = (more = {}) =>
-  JSON.stringify({ commitEmails: { author: [EMAIL], committer: [EMAIL] }, floors, auditAllow: [], ...more });
+  JSON.stringify({ commitPeople: { author: [ME], committer: [ME, 'GitHub <noreply@github.com>'] }, floors, auditAllow: [], ...more });
 
 const passing = `import { expect, it } from 'vitest';
 import { add } from './add.ts';
@@ -149,7 +150,7 @@ describe.concurrent('the check script', () => {
     expect(fs.existsSync(path.join(root, '.gate', sha, 'unit.log'))).toBe(true);
     for (const check of saved.light.checks) expect(line(result.out, check.name), check.name).not.toBe('');
     expect(saved.light.checks.map((check) => check.name)).toEqual(
-      expect.arrayContaining(['types', 'lint', 'unit', 'plain-text', 'banned-characters', 'commit-messages', 'commit-emails', 'secrets', 'private-words']),
+      expect.arrayContaining(['types', 'lint', 'unit', 'plain-text', 'banned-characters', 'commit-messages', 'commit-people', 'secrets', 'private-words']),
     );
   });
 
@@ -223,18 +224,42 @@ describe.concurrent('the check script', () => {
     }
   });
 
-  it('stops on a helper trailer and on a private email address', { timeout: ROOM }, async () => {
+  it('stops on a helper trailer in a commit message', { timeout: ROOM }, async () => {
     const root = fixture();
-    const only = ['light', '--only', 'commit-messages,commit-emails'];
+    const only = ['light', '--only', 'commit-messages'];
     const good = await runGate(root, only);
     expect(good.code).toBe(0);
     await commit(root, `Change one thing\n\n${trailer}`);
-    await commit(root, 'Change one more thing', 'real.person@example.com');
     const bad = await runGate(root, only);
     expect(line(bad.out, 'commit-messages')).toMatch(/FAIL.*co-author line/);
-    expect(line(bad.out, 'commit-emails')).toMatch(/FAIL.*1 commit/);
-    expect(bad.out).not.toContain('real.person');
     expect(bad.code).toBe(1);
+  });
+
+  it('stops on a name or an email address that is not on the list', { timeout: ROOM }, async () => {
+    const only = ['light', '--only', 'commit-people'];
+    const clean = fixture();
+    await commit(clean, 'Merge on the website', ['committer.name=GitHub', 'committer.email=noreply@github.com']);
+    const good = await runGate(clean, only);
+    expect(line(good.out, 'commit-people')).toMatch(/ ok /);
+    expect(good.code).toBe(0);
+
+    const cases = [
+      [['author.email=real.person@example.com'], /1 commit with another author:/],
+      [['author.name=Real Person'], /1 commit with another author:/],
+      [['committer.name=Real Person'], /1 commit with another committer:/],
+      [['committer.name=GitHub'], /1 commit with another committer:/],
+      [['author.name=GitHub', 'author.email=noreply@github.com'], /1 commit with another author:/],
+    ];
+    for (const [settings, reason] of cases) {
+      const root = fixture();
+      await commit(root, 'Change one thing', settings);
+      for (const env of settings === cases[0][0] ? [{}, { GITHUB_ACTIONS: 'true' }] : [{}]) {
+        const bad = await runGate(root, only, env);
+        expect(line(bad.out, 'commit-people'), settings.join()).toMatch(reason);
+        expect(bad.out).not.toMatch(/real.person/i);
+        expect(bad.code).toBe(1);
+      }
+    }
   });
 
   it('stops on a private word in a file, a message, an old commit and a branch name', { timeout: ROOM }, async () => {
