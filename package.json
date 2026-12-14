@@ -18,6 +18,7 @@
     "deploy": "node scripts/deploy.mjs",
     "gate": "node scripts/gate.mjs light",
     "gate:heavy": "node scripts/gate.mjs heavy",
+    "hooks": "node scripts/install-hooks.mjs",
     "test": "vitest run",
     "types": "tsc -p tsconfig.json && tsc -p ui/tsconfig.json",
     "lint": "eslint . --max-warnings 0"
