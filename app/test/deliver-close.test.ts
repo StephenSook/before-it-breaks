@@ -55,3 +55,47 @@ it('requires an open item, a fresh proof of the same change, shipped bytes and a
   mode.updated = '2026-12-14T12:01:00Z';
   expect(await openWork(env, press)).toMatchObject({ checked: false });
 });
+
+async function closable() {
+  const d = await desk();
+  const { tools, env, input, owner } = d;
+  const proveAgain = async () => (await prove(tools, { files: sample, args: ['1'] })).proofId;
+  const proofId = await proveAgain();
+  const scanId = (await tools.store.openProof(owner, proofId))!.scanId;
+  await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url });
+  const { proposalId } = await proposeWork(env, { ...input, scanId, proofId });
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+  const repair = rust.repair(sample, input.callId, 'cheap');
+  if (repair.kind !== 'patched') throw new Error('No repair');
+  env.repo = async () => ({ commit, label: 'test', files: repair.files, skipped: [], found: repair.files.length });
+  const { openId } = await openWork(env, press);
+  const request = async () => ({ openId, commit, proofId: await proveAgain() });
+  return { ...d, request };
+}
+
+it('serializes close presses for one item even with different proofs', { timeout: 90_000 }, async () => {
+  const { env, request, posts } = await closable();
+  const first = await checkShipped(env, await request());
+  const second = await checkShipped(env, await request());
+  const replies = await Promise.allSettled([first, second].map(({ closeId }) => closeWork(env, { closeId })));
+  expect(posts).toHaveLength(2);
+  expect(replies.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+});
+
+it('reads Jira after a lost close reply without attributing the change or sending again', { timeout: 90_000 }, async () => {
+  const { env, tools, request, posts, mode, as } = await closable();
+  const { closeId } = await checkShipped(env, await request());
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => {
+    const answer = before?.(req, n);
+    if (req.method === 'POST') throw new Error('lost reply');
+    return answer;
+  };
+  expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('Could not check') });
+  await expect(closeWork(as(BEN), { closeId })).rejects.toThrow();
+  expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('Done') });
+  expect(await openWork(env, press)).toMatchObject({ checked: false });
+  mode.done = false;
+  expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('open') });
+  expect(posts).toHaveLength(2);
+});

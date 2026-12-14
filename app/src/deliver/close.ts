@@ -104,16 +104,35 @@ export async function closeWork(env: Delivery, raw: unknown) {
   const { kv, tools } = env;
   const draft = await take(kv, 'work:close:' + closeId, tools.clock()) as { input: Check; seal: string; until: number } | undefined;
   if (!draft) throw again();
-  const { seal, key, body, path, target } = await check(env, draft.input, false);
   const now = tools.clock();
-  if (seal !== draft.seal || now >= draft.until ||
-      !await put(kv, 'work:closing:' + draft.input.proofId, closeId, { now, ttlMs: PROOF_MS, once: true })) throw again();
+  const opened = await take(kv, 'work:open:' + draft.input.openId, now) as Opened | undefined;
+  if (!opened || opened.actor !== who(await tools.store.salt(), env.person)) throw again();
+  // Serialize the live status check as well as the write. The lease outlasts the page invocation.
+  const lock = 'work:closing:' + opened.key;
+  if (!await put(kv, lock, closeId, { now, ttlMs: 60_000, once: true })) throw new Plain('Closing is in progress.');
+  try {
+    const used = 'work:used-close:' + draft.input.proofId;
+    if (await take(kv, used, now) === closeId) {
+      const { done } = await item(env, opened.key);
+      return { key: opened.key, say: done ? 'Jira shows Done.' : 'Jira shows this item is open. Run a new check.' };
+    }
+    const checked = await check(env, draft.input, false);
+    if (checked.seal !== draft.seal || tools.clock() >= draft.until ||
+        !await put(kv, used, closeId, { now, ttlMs: PROOF_MS, once: true })) throw again();
+    return await transition(env, draft.input, checked);
+  } finally {
+    await kv.delete(lock);
+  }
+}
+
+async function transition(env: Delivery, input: Check, { key, body, path, target }: Awaited<ReturnType<typeof check>>) {
+  const { tools, kv } = env;
   try {
     const reply = await tools.ask({ method: 'POST', body, path });
     const { current, done } = await item(env, key);
     if (reply.status !== 204) return { key, say: uncertain };
     if (!done || current.fields.status.id !== target) return { key, say: 'Saved but different: status.' };
-    await put(kv, 'work:closed:' + key, { ...draft.input, updated: current.fields.updated }, { now, ttlMs: PROOF_MS });
+    await put(kv, 'work:closed:' + key, { ...input, updated: current.fields.updated }, { now: tools.clock(), ttlMs: PROOF_MS });
     return { key, say: 'Saved as approved.' };
   } catch (error) {
     if (wantsAccess(error)) throw error;
