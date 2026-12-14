@@ -433,6 +433,29 @@ describe('check again', () => {
 });
 
 describe('the sample app in one press', () => {
+  it('starts both repair levels together and takes the first call without stopping', async () => {
+    const levels: string[] = [];
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => { release = resolve; });
+    const { flow } = start('two-calls', (inner) => ({
+      ...inner,
+      getRepair: async (input) => {
+        levels.push(input.level);
+        await ready;
+        return inner.getRepair(input);
+      },
+    }));
+    const checking = flow.sample();
+    await settle();
+    expect(levels).toEqual(['cheap', 'fallback']);
+    release();
+    await checking;
+    expect(flow.state.callId).toBe(flow.state.scan!.report.calls[0]!.id);
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+    expect(flow.state.proof?.counted).toBe(4641);
+    expect(levels).toHaveLength(2);
+  });
+
   it('goes from the press to the verdict by itself, on the board we would have offered', async () => {
     const { flow, said } = start('film');
     await flow.sample();

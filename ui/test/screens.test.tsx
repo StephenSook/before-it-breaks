@@ -23,6 +23,18 @@ function ourText(markup: string): string {
     .replace(/&amp;/g, '&');
 }
 
+it('shows the refusal beside the only repair', async () => {
+  const { flow, site } = await reach('film', 'pick');
+  const state = flow.state;
+  const repair = state.repair;
+  if (repair?.kind !== 'patched') throw new Error('Missing repair');
+  const fallback = { ...repair, level: 'fallback' as const };
+  const cheap = { kind: 'refused' as const, code: 'X5' as const, message: 'Count each page instead.' };
+  const pick = renderToStaticMarkup(<View state={{ ...state, repair: fallback, options: { cheap, fallback }, level: 'fallback' }} flow={flow} site={site} />);
+  expect(pick).toContain(cheap.message);
+  expect(pick).not.toContain('name="level"');
+});
+
 let states: Reached[] = [];
 beforeAll(async () => {
   await loadSquare();

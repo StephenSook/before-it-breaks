@@ -151,6 +151,7 @@ export interface State {
   callId: string | null;
   level: Level;
   repair: RepairOutcome | null;
+  options: Record<Level, RepairOutcome> | null;
   input: Extract<BestInput, { args: unknown[] }> | null;
   proof: Proof | null;
   patchSaved: boolean;
@@ -234,6 +235,7 @@ const START: State = {
   callId: null,
   level: 'cheap',
   repair: null,
+  options: null,
   input: null,
   proof: null,
   patchSaved: false,
@@ -475,18 +477,41 @@ export class Flow {
     await this.scan({ kind: 'files', files }, this.state.left.filter(({ path }) => !goes.has(path)), this.heldFiles.filter(({ path }) => !goes.has(path)));
   };
 
-  choose = (callId: string): void => this.set({ callId });
+  choose = (callId: string): void => {
+    // Discard late replies from the last board, including any offer to open a pull request.
+    this.round += 1;
+    this.again = null;
+    this.set({
+      callId, level: 'cheap', options: null, repair: null, input: null, proof: null, patchSaved: false,
+      work: null, pull: null, space: null, targets: null, picking: false, spaceAsked: false, pending: [],
+    });
+  };
 
-  setLevel = (level: Level): void => this.set({ level });
+  setLevel = (level: Level): void => {
+    const repair = this.state.options?.[level];
+    if (repair?.kind === 'patched' && repair.level === level) this.set({ level, repair });
+  };
+
+  private async writeRepair(scanId: string, callId: string, retry: () => Promise<void>): Promise<RepairOutcome | null> {
+    const pair = await this.call('repair', () => Promise.all([
+      this.calls.getRepair({ scanId, callId, level: 'cheap' }),
+      this.calls.getRepair({ scanId, callId, level: 'fallback' }),
+    ]), retry);
+    if (!pair) return null;
+    const [cheap, fallback] = pair;
+    const options = { cheap, fallback };
+    const repair = [options[this.state.level], cheap, fallback].find((one) => one.kind === 'patched') ?? cheap;
+    this.set({ options, repair, level: repair.kind === 'patched' ? repair.level : 'cheap' });
+    return repair;
+  }
 
   /** Writes the repair first, because a call we refuse to change needs no board. Then finds a board to ask. */
   toPick = async (): Promise<void> => {
     const { scan, callId } = this.state;
     if (!scan || callId === null) return;
-    this.set({ stage: 'pick', repair: null, input: null, proof: null, patchSaved: false, work: null, pull: null });
-    const repair = await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level: this.state.level }), this.toPick);
+    this.set({ stage: 'pick', repair: null, options: null, input: null, proof: null, patchSaved: false, work: null, pull: null });
+    const repair = await this.writeRepair(scan.scanId, callId, this.toPick);
     if (!repair) return;
-    this.set({ repair });
     if (repair.kind === 'refused') {
       this.set({ auto: false });
       return this.say(repair.message);
@@ -542,22 +567,21 @@ export class Flow {
 
   /** The whole proof: the reads in the order the person sees them, our own count, the quiet reads, then the verdict. */
   private async check(mode: Mode): Promise<void> {
-    const { scan, callId, input, level } = this.state;
+    const { scan, callId, input } = this.state;
     const { scope, play410, planted } = mode;
     // A played check makes up its own input, because no board is asked.
     if (!scan || callId === null || (!input && !play410)) return;
     this.mode = mode;
     const again = (): Promise<void> => this.check(mode);
     let repair = this.state.repair;
-    if (scope === 'code' && (!repair || repair.kind !== 'patched' || repair.level !== level)) {
-      repair = (await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level }), again)) ?? null;
+    if (scope === 'code' && repair?.kind !== 'patched') {
+      repair = await this.writeRepair(scan.scanId, callId, again);
       if (!repair) return;
-      this.set({ repair });
       if (repair.kind === 'refused') return this.say(repair.message);
     }
     // Our own function always gives back the total, so that check always holds our own count too.
     const counts = scope === 'call' || (repair?.kind === 'patched' && repair.holdsTotal);
-    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}), ...(planted === undefined ? {} : { planted }) };
+    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level: this.state.level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}), ...(planted === undefined ? {} : { planted }) };
     const started = await this.call('board', () => this.calls.startProof(asked), again);
     if (!started) return;
     if ('refused' in started) {
