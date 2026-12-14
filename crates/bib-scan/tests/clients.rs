@@ -272,3 +272,38 @@ fetch('/other', {url:old});"#,
     );
     assert!(r.calls.is_empty());
 }
+
+#[test]
+fn posting_to_a_sprint_is_not_the_retiring_get() {
+    let (files, cat) = input(
+        r#"const url = '/rest/agile/1.0/sprint/22/issue';
+async function send(path, options) { return fetch(site + path, { ...options, headers }); }
+send(url, { method:'POST', body:data });
+send(url, { method:'GET' });
+class Client {
+  request(path, init) { return fetch(this.base + path, init); }
+  add() { return this.request(url, {method:'POST'}); }
+  read() { return this.request(url, {method:'GET'}); }
+}
+const run = (method, path) => fetch(path, {method});
+run("POST", url);
+run("GET", url);
+jiraFetch(url, context, {method:'POST'});
+jiraFetch(url, context, {method:'GET'});
+send('/rest/api/3/search', {method:'POST'});"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only
+            .iter()
+            .map(|c| (c.line, c.method.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (4, "GET"),
+            (8, "GET"),
+            (12, "GET"),
+            (14, "GET"),
+            (15, "POST")
+        ]
+    );
+}

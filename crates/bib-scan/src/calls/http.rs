@@ -257,15 +257,38 @@ impl Client {
     ) -> Option<ReportedCall> {
         let path = address(p, arg(&c.arguments, self.path)?, bindings, 10)?;
         let url = format!("{}{}", self.prefix, path);
+        let verb = client_method(p, c, &self.verb);
         report(
             p,
             c,
             cat,
-            &self.verb,
+            &verb,
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
         )
     }
+}
+
+// Clients may pass the method separately, or spread the caller's
+// options into fetch. A fixed method at the request site wins.
+fn client_method<'a>(p: &Parsed<'a>, c: &'a CallExpression<'a>, verb: &str) -> String {
+    if verb != "?" {
+        return verb.into();
+    }
+    for arg in c.arguments.iter().filter_map(Argument::as_expression) {
+        let expr = p.resolve(arg);
+        let value = match method_property(expr) {
+            Ok(Some(value)) => method_name(p.resolve(value)),
+            _ => method_name(expr),
+        };
+        if matches!(
+            value.as_str(),
+            "GET" | "POST" | "DELETE" | "PATCH" | "PUT" | "HEAD" | "OPTIONS"
+        ) {
+            return value;
+        }
+    }
+    verb.into()
 }
 
 struct Request<'a> {
@@ -355,6 +378,11 @@ fn request_parts<'a>(
     }
     let verb =
         verb.unwrap_or_else(|| options.map_or_else(|| "GET".into(), |o| options_method(p, o)));
+    let verb = if helper {
+        client_method(p, c, &verb)
+    } else {
+        verb
+    };
     let base = options
         .and_then(|o| base(p, o))
         .or_else(|| receiver.and_then(|r| base(p, r)))
