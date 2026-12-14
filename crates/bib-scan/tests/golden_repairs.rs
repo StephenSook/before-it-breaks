@@ -3,6 +3,40 @@ use bib_scan::{Level, repair, scan};
 use common::{catalogue, fixture};
 
 #[test]
+fn exact_page_restart_fits_the_existing_patch_budget() {
+    let cat = catalogue();
+    let files = [bib_scan::SourceFile {
+        path: "read.js".into(),
+        text: r#"import api, { route } from '@forge/api';
+export async function read() {
+  const res = await api.asUser().requestJira(
+    route`/rest/api/3/search?jql=project=DEMO&maxResults=25`,
+    { headers: { Accept: 'application/json' } },
+  );
+  return res.json();
+}
+"#
+        .into(),
+    }];
+    let report = scan(&files, &cat);
+    let bib_scan::RepairOutcome::Patched(patch) =
+        repair(&files, &report.calls[0].id, Level::Fallback, &cat)
+    else {
+        panic!("exact search page")
+    };
+    // The original helper used 32 edits here. Keep the same headroom.
+    let changes = patch
+        .diff
+        .lines()
+        .filter(|line| {
+            line.starts_with(['+', '-']) && !line.starts_with("+++") && !line.starts_with("---")
+        })
+        .count();
+    assert!(changes <= 32, "{changes} lines");
+    assert!(patch.diff.contains("seen.clear()"));
+}
+
+#[test]
 fn adapter_avoids_existing_names_including_escaped_identifiers() {
     let cat = catalogue();
     let (mut files, _) = fixture("X1");

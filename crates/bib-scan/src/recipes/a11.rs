@@ -258,9 +258,8 @@ pub(super) fn rewrite(
             format!(
                 "
     if (!counting && issues.length >= maxResults) {{
-      counting = true; total = 0; seen.clear();
       {ids}
-      continue;
+      counting = true; total = 0; seen.clear(); continue;
     }}"
             ),
         )
@@ -288,16 +287,13 @@ pub(super) fn rewrite(
   for (;;) {{
     const response = await {read};
     if (!response.ok) return response;
-    first ??= response;
-    const page = await response.json();
-    expand ??= {expand};
-    const skip = Math.max(0, startAt - total);
+    const page = await response.json(), skip = Math.max(0, startAt - total);
+    first ??= response; expand ??= {expand};
     issues.push(...page.issues.slice(skip, skip + maxResults - issues.length));
     total += page.issues.length;
     if (page.isLast{stop}) break;
     if (!page.nextPageToken || seen.has(page.nextPageToken)) throw new Error('Jira stopped before the last page');{restart}
-    seen.add(page.nextPageToken);
-    {token}
+    seen.add(page.nextPageToken); {token}
   }}{count}
   const body = {{ ...(issues.length && expand ? {{ expand }} : {{}}), startAt, maxResults, total, issues }};")
     };
