@@ -28,6 +28,7 @@ export function tag(value, parents = []) {
 
 function tagNumber(value) {
   if (Object.is(value, -0)) return ['n', '-0'];
+  if (value === Infinity || value === -Infinity) return ['x', 'a number without an end'];
   if (Number.isInteger(value) && !Number.isSafeInteger(value)) return ['x', 'a whole number too big to compare'];
   return ['n', String(value)];
 }
@@ -115,15 +116,11 @@ function cleanText(text) {
 }
 
 function exactNumber(text) {
-  if (['-0', 'NaN', 'Infinity', '-Infinity'].includes(text)) return text;
-  const value = Number(text);
-  if (typeof text === 'string' && /^-?\d+$/.test(text) && !Number.isSafeInteger(value)) {
-    throw new NotComparable('it holds a whole number too big to compare');
-  }
-  if (typeof text !== 'string' || String(value) !== text) throw new NotComparable('it is not valid tagged JSON');
-  if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
-    throw new NotComparable('it holds a whole number too big to compare');
-  }
+  if (text === '-0' || text === 'NaN') return text;
+  const value = typeof text === 'string' ? Number(text) : NaN;
+  const whole = /^-?\d+$/.test(text) || Number.isInteger(value);
+  if (whole && !Number.isSafeInteger(value)) throw new NotComparable('it holds a whole number too big to compare');
+  if (!Number.isFinite(value) || String(value) !== text) throw new NotComparable('it is not valid tagged JSON');
   return text;
 }
 
