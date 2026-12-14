@@ -1,6 +1,9 @@
 //! Exact text, hashes, verdict and receipt. No network, no clock, no files.
 
+pub mod canonical;
 pub mod types;
+
+pub use canonical::{canonical, first_difference};
 
 /// Version of the engine, the same in every place that loads it.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
