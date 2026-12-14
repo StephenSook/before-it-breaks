@@ -1,0 +1,241 @@
+{
+  "measuredAt": "2026-12-14T20:54:46.236Z",
+  "searchedAt": "2026-12-14T20:39:06.348Z",
+  "commit": "451633bcf99443c3d35ed9c5acc7b826af682c6e",
+  "script": "node --experimental-transform-types scripts/public-apps.mjs",
+  "what": "Forge apps in public GitHub repositories whose manifest names a Jira module or a Jira permission. Forks and exact copies are left out.",
+  "limits": [
+    "GitHub code search gives at most 1,000 results for one question. The table \"searches\" says how many it found and how many we could read.",
+    "Most Jira apps that people buy are not public. These are the apps whose code anybody can read.",
+    "An app can build an address while it runs. We count those apps apart, because we cannot tell which call it is. So the counts are a floor.",
+    "An app can be old and no longer in use. We do not know who uses it."
+  ],
+  "words": {
+    "appsPastTheDay": "Apps with at least one call whose last day is already behind us. The old search is one of them.",
+    "appsWithADayToCome": "Apps with at least one call whose last day is still to come.",
+    "appsWithNoDayOnly": "Apps whose only hits are calls that Atlassian marks as old without naming a day.",
+    "appsThatStop": "Apps with at least one call that stops on the day in \"stops\"."
+  },
+  "stops": "2027-01-30",
+  "repositories": 957,
+  "notRead": {
+    "too-big": 89,
+    "no-code": 7,
+    "broken": 2
+  },
+  "apps": 926,
+  "copies": 11,
+  "notReadApps": 0,
+  "appsThatUseOne": 198,
+  "appsPastTheDay": 184,
+  "appsWithADayToCome": 17,
+  "appsWithNoDayOnly": 4,
+  "appsThatStop": 17,
+  "appsWithSearch": 125,
+  "appsWithHiddenAddress": 594,
+  "calls": 358,
+  "callsThatStop": 26,
+  "callsWithRepair": 111,
+  "callsThatStopWithRepair": 15,
+  "byCall": {
+    "POST /rest/api/3/search": 36,
+    "GET /rest/api/3/search": 159,
+    "POST /rest/api/3/expression/eval": 1,
+    "GET /pullrequests/{selected_user}": 2,
+    "POST /wiki/rest/api/content": 7,
+    "GET /wiki/rest/api/content/{id}": 46,
+    "GET /rest/api/3/issue/createmeta": 11,
+    "GET /rest/api/3/project": 27,
+    "GET /rest/agile/1.0/sprint/{sprintId}/issue": 19,
+    "GET /repositories": 1,
+    "GET /wiki/rest/api/content/{id}/history": 1,
+    "GET /wiki/rest/api/content": 5,
+    "DELETE /rest/api/3/version/{id}": 1,
+    "GET /rest/api/3/priority": 10,
+    "GET /rest/api/3/workflow/search": 3,
+    "PUT /wiki/rest/api/content/{id}": 2,
+    "GET /wiki/rest/api/content/{id}/version": 2,
+    "GET /wiki/rest/api/content/{id}/version/{versionNumber}": 1,
+    "GET /wiki/rest/api/space": 3,
+    "DELETE /wiki/rest/api/content/{id}": 2,
+    "GET /rest/agile/1.0/board/{boardId}/issue": 3,
+    "GET /wiki/rest/api/space/{spaceKey}": 2,
+    "GET /rest/api/3/fieldconfigurationscheme/project": 1,
+    "GET /rest/api/3/fieldconfiguration/{id}/fields": 1,
+    "GET /rest/devinfo/0.10/repository/{repositoryId}": 1,
+    "GET /rest/agile/1.0/board/{boardId}/backlog": 3,
+    "GET /rest/api/3/resolution": 3,
+    "GET /pages/{id}/children": 1,
+    "GET /wiki/rest/api/content/{id}/property/{key}": 1,
+    "POST /wiki/rest/api/content/{id}/property": 1,
+    "PUT /wiki/rest/api/content/{id}/property/{key}": 1,
+    "GET /rest/agile/1.0/epic/{epicIdOrKey}/issue": 1
+  },
+  "searches": [
+    {
+      "query": "\"jira:adminPage\" filename:manifest.yml",
+      "found": 181,
+      "read": 181
+    },
+    {
+      "query": "\"jira:backlogAction\" filename:manifest.yml",
+      "found": 3,
+      "read": 3
+    },
+    {
+      "query": "\"jira:boardAction\" filename:manifest.yml",
+      "found": 5,
+      "read": 5
+    },
+    {
+      "query": "\"jira:command\" filename:manifest.yml",
+      "found": 3,
+      "read": 3
+    },
+    {
+      "query": "\"jira:customField\" filename:manifest.yml",
+      "found": 56,
+      "read": 56
+    },
+    {
+      "query": "\"jira:customFieldType\" filename:manifest.yml",
+      "found": 12,
+      "read": 12
+    },
+    {
+      "query": "\"jira:dashboardBackgroundScript\" filename:manifest.yml",
+      "found": 3,
+      "read": 3
+    },
+    {
+      "query": "\"jira:dashboardGadget\" filename:manifest.yml",
+      "found": 65,
+      "read": 65
+    },
+    {
+      "query": "\"jira:entityProperty\" filename:manifest.yml",
+      "found": 36,
+      "read": 36
+    },
+    {
+      "query": "\"jira:globalBackgroundScript\" filename:manifest.yml",
+      "found": 0,
+      "read": 0
+    },
+    {
+      "query": "\"jira:globalPage\" filename:manifest.yml",
+      "found": 281,
+      "read": 281
+    },
+    {
+      "query": "\"jira:issueAction\" filename:manifest.yml",
+      "found": 37,
+      "read": 37
+    },
+    {
+      "query": "\"jira:issueActivity\" filename:manifest.yml",
+      "found": 9,
+      "read": 9
+    },
+    {
+      "query": "\"jira:issueContext\" filename:manifest.yml",
+      "found": 87,
+      "read": 87
+    },
+    {
+      "query": "\"jira:issueGlance\" filename:manifest.yml",
+      "found": 19,
+      "read": 19
+    },
+    {
+      "query": "\"jira:issueNavigatorAction\" filename:manifest.yml",
+      "found": 2,
+      "read": 2
+    },
+    {
+      "query": "\"jira:issuePanel\" filename:manifest.yml",
+      "found": 574,
+      "read": 536
+    },
+    {
+      "query": "\"jira:issueViewBackgroundScript\" filename:manifest.yml",
+      "found": 7,
+      "read": 7
+    },
+    {
+      "query": "\"jira:jqlFunction\" filename:manifest.yml",
+      "found": 7,
+      "read": 7
+    },
+    {
+      "query": "\"jira:personalSettingsPage\" filename:manifest.yml",
+      "found": 3,
+      "read": 3
+    },
+    {
+      "query": "\"jira:projectPage\" filename:manifest.yml",
+      "found": 255,
+      "read": 255
+    },
+    {
+      "query": "\"jira:projectSettingsPage\" filename:manifest.yml",
+      "found": 49,
+      "read": 49
+    },
+    {
+      "query": "\"jira:sprintAction\" filename:manifest.yml",
+      "found": 6,
+      "read": 6
+    },
+    {
+      "query": "\"jira:timeTrackingProvider\" filename:manifest.yml",
+      "found": 1,
+      "read": 1
+    },
+    {
+      "query": "\"jira:uiModifications\" filename:manifest.yml",
+      "found": 7,
+      "read": 7
+    },
+    {
+      "query": "\"jira:workflowCondition\" filename:manifest.yml",
+      "found": 2,
+      "read": 2
+    },
+    {
+      "query": "\"jira:workflowPostFunction\" filename:manifest.yml",
+      "found": 2,
+      "read": 2
+    },
+    {
+      "query": "\"jira:workflowValidator\" filename:manifest.yml",
+      "found": 58,
+      "read": 58
+    },
+    {
+      "query": "\"read:jira-work\" filename:manifest.yml",
+      "found": 1010,
+      "read": 991
+    },
+    {
+      "query": "\"read:board-scope:jira-software\" filename:manifest.yml",
+      "found": 60,
+      "read": 60
+    },
+    {
+      "query": "\"read:sprint:jira-software\" filename:manifest.yml",
+      "found": 57,
+      "read": 57
+    },
+    {
+      "query": "\"read:issue-details:jira\" filename:manifest.yml",
+      "found": 62,
+      "read": 62
+    },
+    {
+      "query": "\"read:jql:jira\" filename:manifest.yml",
+      "found": 37,
+      "read": 37
+    }
+  ]
+}
