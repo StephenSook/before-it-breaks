@@ -74,6 +74,11 @@ describe('the three lines', () => {
     expect(verdict.say).toMatch(line);
   });
 
+  it('the exact way is held against our own count too, so a lost item is never called another answer', async () => {
+    const { verdict, counted } = await compare(on({ mode: 'lost-item' }), { level: 'fallback' });
+    expect([verdict.result, verdict.reason, counted]).toEqual(['NOT PROVEN', 'our-count-disagrees', 4640]);
+  });
+
   it('a board that somebody is editing proves nothing here either', async () => {
     const tools = on();
     const done = await compare(tools, { before: (step) => void (step === 'old2' && tools.jira.set({ mode: 'moving', afterCalls: 0 })) });
@@ -90,6 +95,9 @@ describe('the three lines', () => {
         const after = tell(before, { oldCall, origin });
         expect({ ...after, say: '' }).toEqual({ ...before, say: '' });
         expect(after.say.endsWith(NOT_RUN)).toBe(scope === 'call');
+        // Only a check that ended because a call failed may speak about the old call.
+        if (origin === 'live' && !['old-call-gone', 'read-failed'].includes(verdict.reason) && scope === 'code') expect(after.say).toBe(verdict.say);
+        expect(after.say.startsWith('Simulated. No live request.')).toBe(origin === 'simulated');
         calls += Number(scope === 'call');
       }
     }
@@ -310,6 +318,6 @@ describe('through the page calls', () => {
     const tools = on();
     const done = await compare(tools, { args: [], play410: true });
     expect(tools.jira.log).toEqual([]);
-    expect(done.verdict.say).toMatch(/^The calls are not proven\. Simulated\. No live request\. .+ Your code was not run\.$/);
+    expect(done.verdict.say).toMatch(/^Simulated\. No live request\. The calls are not proven\. .+ Your code was not run\.$/);
   });
 });

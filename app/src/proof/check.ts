@@ -409,11 +409,17 @@ async function beforeThis(store: Store, proof: Proof, verdict: Verdict): Promise
   return before ? { before } : {};
 }
 
-/** The same verdict with the sentence that the answers behind it allow. Nothing but the sentence changes. */
+/**
+ * The same verdict with the sentence that the answers behind it allow. Nothing but the sentence changes. A check that
+ * ended for another reason keeps its own sentence, because that one tells the person what to do.
+ */
 export function tell(verdict: Verdict, { oldCall, origin }: { oldCall: OldCall; origin: Origin }): Verdict {
-  const played = origin === 'live' ? null : `${SIMULATED} On that day the old call answers 410, and then nothing can be proven against it.`;
-  const say = played ?? (verdict.result === 'NOT PROVEN' ? sayOldCall(oldCall) : null) ?? verdict.say;
-  return { ...verdict, say: verdict.scope === 'call' ? sayCalls({ ...verdict, say }) : say };
+  const { reason, scope } = verdict;
+  const aboutTheCall = reason === 'old-call-gone' || reason === 'read-failed';
+  const seen = origin === 'live' ? sayOldCall(oldCall) : 'On that day the old call answers 410, and then nothing can be proven against it.';
+  const own = { ...verdict, say: aboutTheCall && seen !== null ? seen : verdict.say };
+  const say = scope === 'call' ? sayCalls(own) : own.say;
+  return { ...verdict, say: origin === 'live' ? say : `${SIMULATED} ${say}` };
 }
 
 export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<Finished> {
