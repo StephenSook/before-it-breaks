@@ -1,6 +1,6 @@
 import type { BestInput, CallFacts, Entry, EntryPoint, Patched } from '@bib/contracts';
 import { costOf, pageOf, START_LIMIT } from '../proof/budget.ts';
-import { askCount, countRequest } from '../proof/size.ts';
+import { sizeOf } from '../proof/size.ts';
 import { Plain } from '../plain.ts';
 import { askPatiently, type GuardInput } from './door.ts';
 
@@ -78,22 +78,18 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   for (let at = 0; at < all.length && tools.clock() < endsAt; at += AT_ONCE) {
     const some = all.slice(at, at + AT_ONCE);
     asked += some.length;
-    const counts = await Promise.all(
-      some.map((one) => {
-        const request = countRequest(known, facts, entry, [one.id]);
-        return request === null ? null : askCount(tools, request);
-      }),
-    );
-    for (const [n, found] of counts.entries()) {
+    const counts = await Promise.all(some.map((one) => sizeOf(tools, known, facts, entry, [one.id])));
+    for (const [n, items] of counts.entries()) {
       // A board without a backlog says 400, and one that this person can't open says 403 or 404.
-      if (found === null || found.count === null) passedOver++;
-      else sized.push({ ...(some[n] as Choice), items: found.count });
+      if (items === null) passedOver++;
+      else sized.push({ ...(some[n] as Choice), items });
     }
   }
 
   const rest = { passedOver, notAsked: all.length - asked };
   const none = (why: 'empty-site' | 'one-page' | 'too-big'): Picked => ({ none: why, ...rest });
   const long = sized.filter(({ items }) => items > pageOf(facts));
+  if (all.length > 0 && sized.length === 0) throw new Plain('We could not get the size of any of these lists. Try again.');
   if (sized.every(({ items }) => items === 0)) return none('empty-site');
   if (long.length === 0) return none('one-page');
   const fits = long
