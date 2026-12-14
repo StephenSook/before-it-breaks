@@ -319,7 +319,23 @@ it('closes a sample item after a new check against the merged files in its publi
   if (panel.is !== 'ours' || panel.next.step !== 'check') throw new Error('Cannot start a new check');
   const commit = moved;
   const row = pulls[0]!;
+  Object.assign(row, { merge_commit_sha: commit });
+  const suggestion = async () => {
+    const item = await panelOf(env, {}, here);
+    if (item.is !== 'ours' || item.next.step !== 'check') throw new Error('No manual check');
+    return item.next.mergeCommit;
+  };
+  // GitHub returns a test merge for open pull requests.
+  expect(await suggestion()).toBeUndefined();
   Object.assign(row, { state: 'closed', merged: true, merge_commit_sha: commit });
+  expect(await suggestion()).toBe(commit);
+  Object.assign(row, { merge_commit_sha: 'short' });
+  expect(await suggestion()).toBeUndefined();
+  Object.assign(row, { merge_commit_sha: commit });
+  row.head.sha = base;
+  expect(await suggestion()).toBeUndefined();
+  row.head.sha = pull.commit;
+  expect(await suggestion()).toBe(commit);
   branches.set('main', commit);
   const head = commits.get(row.head.sha)!;
   commits.set(commit, { ...head, sha: commit, parents: [{ sha: base }, { sha: row.head.sha }] });

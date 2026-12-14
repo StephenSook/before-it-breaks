@@ -148,6 +148,20 @@ it('draws the close offer in place of the fields, and a refusal under them', () 
     .toEqual(['Saved as approved.', 'Checked before closing. Commit `aaaaaaaaaaaa`']);
 });
 
+it('offers the merge commit until the person changes or clears it', () => {
+  const mergeCommit = 'a'.repeat(40);
+  const view: PanelView = { ...full, next: { step: 'check', say: 'Enter a commit.', openId: 'abc', mergeCommit } };
+  for (const typed of [undefined, '', 'b'.repeat(40)]) {
+    const onCheck = vi.fn();
+    const panel = Panel({ ...quiet, typed, onCheck, screen: { at: 'view', view } });
+    const lines = drawn(panel);
+    expect(lines).toContain('field shipped-commit: ' + (typed ?? mergeCommit));
+    expect(lines.some(line => line.includes('merge commit'))).toBe(typed === undefined);
+    (parts(panel).find(part => part.type === 'LoadingButton')!.props.onClick as () => void)();
+    expect(onCheck).toHaveBeenCalledWith(typed ?? mergeCommit);
+  }
+});
+
 it('hands what is typed and pressed to its owner and keeps no state', () => {
   const onType = vi.fn();
   const onCheck = vi.fn();

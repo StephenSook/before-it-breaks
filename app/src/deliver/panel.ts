@@ -6,7 +6,8 @@ import { Plain } from '../plain.ts';
 import { ownerOf } from '../proof/check.ts';
 import { ANSWER_MS } from '../store/index.ts';
 import { put, take } from '../store/pack.ts';
-import { closeGuidance } from './close.ts';
+import { closeGuidance, sourceOf } from './close.ts';
+import { mergeCommitOf } from './pull-record.ts';
 import { historyOf, who } from './history.ts';
 import { issue, issueKey, oneLine } from './jira.ts';
 import { just, type Delivery, type Saved } from './work-item.ts';
@@ -30,7 +31,7 @@ export type PanelNext =
   /** Closed after a new check of the shipped commit. */
   | { step: 'checked'; say: string; commit: string }
   /** A new check can close it. `openId` goes to `checkShipped` with the shipped commit. */
-  | { step: 'check'; say: string; openId: string }
+  | { step: 'check'; say: string; openId: string; mergeCommit?: string }
   /** Nothing can be done from the panel. */
   | { step: 'none'; say: string };
 
@@ -196,16 +197,19 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
   const agent = 'agent' in binding ? binding.agent : undefined;
   const bound = 'agent' in binding ? undefined : binding;
   const guidance = closeGuidance(binding);
-  const [closed, check, openId] = await Promise.all([
+  const url = sourceOf(binding);
+  const [closed, check, openId, mergeCommit] = await Promise.all([
     take(kv, 'work:closed:' + key, now) as Promise<{ commit?: unknown; updated?: unknown } | undefined>,
     bound?.proofId ? checkOf(env, bound) : undefined,
     !done && !guidance ? opening(env, salt, key) : undefined,
+    !done && !guidance && bound?.proofId && bound.patch && url
+      ? mergeCommitOf(env, saved.owner, bound.proofId, bound.patch, url) : undefined,
   ]);
   const checked = done && typeof closed?.updated === 'string' && closed.updated === current.fields!.updated &&
     typeof closed.commit === 'string' && /^[a-f0-9]{40}$/.test(closed.commit);
   const next: PanelNext = checked ? { step: 'checked', say: 'Checked before closing.', commit: closed.commit as string }
     : done ? { step: 'none', say: 'Not checked since it was closed.' }
-      : openId ? { step: 'check', say: 'Run a new check. Enter the commit you shipped.', openId }
+      : openId ? { step: 'check', say: 'Run a new check. Enter the commit you shipped.', openId, ...(mergeCommit ? { mergeCommit } : {}) }
         : { step: 'none', say: guidance! };
   return {
     is: 'ours', key,

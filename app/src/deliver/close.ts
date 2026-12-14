@@ -39,7 +39,7 @@ async function item(env: Delivery, key: unknown) {
 }
 
 // Older sample items also carry the sample flag, even though they have no saved URL.
-function sourceOf({ revision }: Saved['binding']) {
+export function sourceOf({ revision }: Saved['binding']) {
   return revision.sample ? 'https://github.com/' + sampleRepo : revision.url;
 }
 

@@ -10,7 +10,7 @@ type Commit = { sha: string; tree: { sha: string }; parents: { sha: string }[] }
 type Repo = { id: number; full_name: string };
 type Side = { ref: string; sha: string; repo: Repo | null };
 export type Pull = {
-  number: number; state: string; merged?: boolean; body: string | null;
+  number: number; state: string; merged?: boolean; merge_commit_sha?: string | null; body: string | null;
   head: Side; base: Side; user: { login: string }; html_url: string;
 };
 export type Target = { project: string; repoId: number; base: string; parent: string; branch: string };
