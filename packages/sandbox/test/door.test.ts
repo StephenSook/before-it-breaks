@@ -99,6 +99,15 @@ describe('readOnlyDoor', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('refuses a redirect, because the address it names is not ours to trust', async () => {
+    let status = 302;
+    const guarded = readOnlyDoor(async () => ({ status, headers: {}, body: '' }));
+    await expect(guarded(get('/rest/api/3/attachment/content/1'))).rejects.toBeInstanceOf(Refused);
+    expect(guarded.refusals).toMatchObject([{ reason: 'other-site', detail: 'Jira sent us to another address.' }]);
+    for (status of [200, 204, 403, 404, 500]) expect((await guarded(get('/rest/api/3/myself'))).status).toBe(status);
+    expect(guarded.refusals).toHaveLength(1);
+  });
+
   it('gives every refused write the hash of its body, so two versions can be matched', async () => {
     const guarded = readOnlyDoor(openDoor().door);
     const put = (body?: string) => ({ ...get('/rest/api/3/issue/A-1'), method: 'PUT', ...(body === undefined ? {} : { body }) });

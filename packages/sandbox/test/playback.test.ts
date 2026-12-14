@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CallRole } from '@bib/contracts';
-import { Refused, sha256, type Door, type DoorRequest } from '../src/door.ts';
+import { Refused, sha256, type Door, type DoorAnswer, type DoorRequest } from '../src/door.ts';
 import { countHideable, playbackDoor, recordingDoor, type Recorded } from '../src/playback.ts';
+import { MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES } from '../src/sizes.ts';
 
 const LIST = '/rest/software/1.0/board/1/backlog';
 const COUNT = `${LIST}/approximate-count`;
@@ -52,6 +53,38 @@ describe('recordingDoor', () => {
   });
 });
 
+describe('what a recordingDoor keeps', () => {
+  const ask = async (answer: DoorAnswer) => {
+    const door = recordingDoor(async () => answer);
+    return { got: await door(get('/rest/api/3/myself')), kept: door.recorded.map((one) => one.answer) };
+  };
+
+  it('is the cleaned answer, the same one that the code gets', async () => {
+    const { got, kept } = await ask({ status: 200, headers: { 'Content-Type': 'a', 'X-Api-Key': 'secret', 'Content-Length': '2', ETag: 'b' }, body: '{}' });
+    expect(got).toEqual({ status: 200, headers: { 'content-type': 'a' }, body: '{}' });
+    expect(kept).toEqual([got]);
+  });
+
+  it('is nothing above the limit, for one answer and for all together', async () => {
+    const body = 'x'.repeat(MAX_ANSWER_BYTES);
+    expect((await ask({ status: 200, headers: {}, body: `${body}x` })).kept).toEqual([]);
+    expect((await ask({ status: 200, headers: {}, body })).kept).toHaveLength(1);
+    const door = recordingDoor(async () => ({ status: 200, headers: {}, body }));
+    for (let i = 0; i < 6; i++) await door(get(`/rest/api/3/issue/${i}`));
+    expect(door.recorded).toHaveLength(MAX_ANSWERS_BYTES / MAX_ANSWER_BYTES);
+  });
+
+  it('gives a played-back answer nothing that tells it apart, also after an item is gone', async () => {
+    const jira = { status: 200, headers: { 'content-type': 'a', 'content-length': '99', etag: 'b', 'x-arequestid': 'c' }, body: JSON.stringify({ issues: [issue('1'), issue('2')], isLast: false, nextPageToken: 't' }) };
+    const door = recordingDoor(async () => jira);
+    const live = await door(get(LIST));
+    const hidden = playbackDoor(door.recorded, { what: 'item', position: 1 }, () => 'new-call');
+    expect((await hidden(get(LIST))).headers).toEqual(live.headers);
+    expect((await hidden(get(`${LIST}?nextPageToken=t`))).headers).toEqual(live.headers);
+    expect(live.headers).toEqual({ 'content-type': 'a' });
+  });
+});
+
 describe('playbackDoor', () => {
   it('gives the same bytes back when nothing is hidden, and an unknown question is an error', async () => {
     const door = playbackDoor(recorded);
@@ -97,6 +130,13 @@ describe('playbackDoor', () => {
     expect(JSON.parse(bodies[1]!)).toMatchObject({ isLast: false, nextPageToken: 't3' });
     expect(bodies[3]).toBe('{"count":4641}');
     expect(door.hid).toEqual({ what: 'item', inCall: LIST, role: 'new-call', position: 3, tried: 1, itemSha256: sha256(JSON.stringify(issue('3'))) });
+  });
+
+  it('takes 1 and "1" for two different items', async () => {
+    const rows = [{ id: 1, n: 'number' }, { id: '1', n: 'text' }];
+    const two: Recorded[] = [{ request: get(LIST), answer: json({ issues: rows }) }];
+    expect(countHideable(two, 'item', roleOf)).toBe(2);
+    expect((await playbackDoor(two, { what: 'item', position: 1 }, roleOf)(get(LIST))).body).toBe(JSON.stringify({ issues: [rows[1]] }));
   });
 
   it('counts positions over different items, not over rows', async () => {
