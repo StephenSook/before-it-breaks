@@ -10,13 +10,13 @@ export const START_LIMIT = 10_000;
 export const HARD_LIMIT = 2 * START_LIMIT;
 
 /**
- * What one person may ask of Jira in an hour. A check of a list of 4,641 items costs 4,950 points, so this is four of
- * them. The shared 65,000 start again at the top of each hour in UTC, and so does this:
- * https://developer.atlassian.com/cloud/jira/platform/rate-limiting/
+ * What one person may ask of Jira in an hour. A check of a list of 4,641 items costs 4,950 points, so this is seven of
+ * them: enough to check our sample, put each of its three faults in, and look again. The shared 65,000 start again at
+ * the top of each hour in UTC, and so does this: https://developer.atlassian.com/cloud/jira/platform/rate-limiting/
  */
-export const PERSON_HOUR = 20_000;
-/** The same for everybody on one site together. Two people can use all of theirs, and 25,000 points stay for other sites. */
-export const SITE_HOUR = 2 * PERSON_HOUR;
+export const PERSON_HOUR = 35_000;
+/** The same for everybody on one site together. One person can't use all of it, and 15,000 points stay for other sites. */
+export const SITE_HOUR = 50_000;
 
 /** Jira's page when the code names no size. */
 const PAGE = 50;

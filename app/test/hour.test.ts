@@ -8,6 +8,11 @@ import { app, GOOD_NEW, GOOD_OLD, told } from './help/small.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
 
+/** What one check of our sample costs, and how many of them one person and one site can start in an hour. */
+const ONE = 4_950;
+const MOST = Math.floor(PERSON_HOUR / ONE);
+const SITE_MOST = Math.floor(SITE_HOUR / ONE);
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const CARL: Person = { ...ANNA, account: 'carl' };
@@ -28,36 +33,37 @@ async function begin(tools: Bench, person = ANNA, play410 = false): Promise<stri
 const words = (answers: PromiseSettledResult<unknown>[]): string[] => answers.flatMap((one) => (one.status === 'rejected' ? [(one.reason as Error).message] : []));
 
 describe('one person', () => {
-  it('can check our sample four times in an hour, also with the extra reads, and then has to wait for the next hour', async () => {
+  it('can check our sample, put all three faults in and look again in one hour, and then has to wait for the next one', async () => {
     const tools = early(bench(rust));
     const whole = await prove(tools, { files: sample, args: ['1'] });
     await runStep(tools, ANNA, { proofId: whole.proofId, which: 'control' });
     // A repair that is wrong is read once more.
     const broken = await prove(tools, { files: sample, args: ['1'], planted: 'lost-row' });
     expect([told(whole)[0], told(broken)[0]]).toEqual(['SAME', 'DIFFERENT']);
-    await begin(tools);
-    const fourth = await begin(tools);
+    expect(MOST).toBe(7);
+    for (let n = 0; n < MOST - 3; n++) await begin(tools);
+    const last = await begin(tools);
     const asked = tools.jira.log.length;
     await expect(begin(tools)).rejects.toThrow(MINE);
     // It says no after the two small questions that tell us the cost.
     expect(tools.jira.log.length - asked).toBe(2);
-    // The fourth one can still be finished.
-    expect(told(await carryOn(tools, fourth))).toEqual(['SAME', 'same']);
+    // The last one can still be finished.
+    expect(told(await carryOn(tools, last))).toEqual(['SAME', 'same']);
     tools.later(HOUR - (tools.clock() % HOUR));
     expect(await begin(tools)).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('gets four checks and not more when they all start at the same moment', async () => {
+  it('gets its checks and not more when they all start at the same moment', async () => {
     const tools = early(bench(rust));
     const answers = await Promise.allSettled(Array.from({ length: 12 }, () => begin(tools)));
-    expect(answers.filter(({ status }) => status === 'fulfilled')).toHaveLength(4);
+    expect(answers.filter(({ status }) => status === 'fulfilled')).toHaveLength(MOST);
     for (const sentence of words(answers)) expect(sentence).toMatch(MINE);
-    expect(tools.kv.keys().filter((key) => /^proof:[^:]+$/.test(key))).toHaveLength(4);
+    expect(tools.kv.keys().filter((key) => /^proof:[^:]+$/.test(key))).toHaveLength(MOST);
   });
 
   it('can still see what happens when the old call is gone, because that asks Jira nothing', async () => {
     const tools = early(bench(rust));
-    for (let n = 0; n < 4; n++) await begin(tools);
+    for (let n = 0; n < MOST; n++) await begin(tools);
     await expect(begin(tools)).rejects.toThrow(MINE);
     for (let n = 0; n < 2; n++) expect(await begin(tools, ANNA, true)).toMatch(/^[0-9a-f-]{36}$/);
   });
@@ -67,7 +73,7 @@ describe('one person', () => {
     const short = await begin(tools);
     await runStep(tools, ANNA, { proofId: short, which: 'old' });
     await finishProof(tools, ANNA, { proofId: short });
-    for (let n = 0; n < 3; n++) await begin(tools);
+    for (let n = 0; n < MOST - 1; n++) await begin(tools);
     expect(await begin(tools)).toMatch(/^[0-9a-f-]{36}$/);
     await expect(begin(tools)).rejects.toThrow(MINE);
   });
@@ -91,7 +97,7 @@ describe('one person', () => {
     await finishProof(tools, ANNA, { proofId });
     answer();
     await count;
-    for (let n = 0; n < 3; n++) await begin(tools);
+    for (let n = 0; n < MOST - 1; n++) await begin(tools);
     await expect(begin(tools)).rejects.toThrow(MINE);
   });
 });
@@ -104,7 +110,7 @@ it('a step that died is paid for again when it is made again', async () => {
   await tools.store.claim(proofId, 'walk-0');
   tools.later(30_000);
   expect(await walkStep(tools, ANNA, { proofId })).toMatchObject({ done: true, items: 4641 });
-  for (let n = 0; n < 2; n++) await begin(tools);
+  for (let n = 0; n < MOST - 2; n++) await begin(tools);
   await expect(begin(tools)).rejects.toThrow(MINE);
 });
 
@@ -116,7 +122,7 @@ it('a step that starts after the hour turned is booked in the new hour', async (
   tools.later(MINUTE);
   for (const which of ['old', 'swap', 'new', 'old2'] as const) await runStep(tools, ANNA, { proofId, which });
   expect(await walkStep(tools, ANNA, { proofId })).toMatchObject({ done: true });
-  for (let n = 0; n < 3; n++) await begin(tools);
+  for (let n = 0; n < MOST - 1; n++) await begin(tools);
   await expect(begin(tools)).rejects.toThrow(/^You have used your checks for this hour, so try again in (?:60|59) minutes\.$/);
 });
 
@@ -126,7 +132,7 @@ it('our own count stops when its booking is used up, and goes on only with a new
     const proofId = await begin(tools);
     await runStep(tools, ANNA, { proofId, which: 'old' });
     const who = ownerOf(await tools.store.salt(), ANNA);
-    if (!free) await tools.store.book({ id: 'another check', who, points: 15_050, free: 15_050 }, { person: PERSON_HOUR, site: SITE_HOUR });
+    if (!free) await tools.store.book({ id: 'another check', who, points: PERSON_HOUR - ONE, free: PERSON_HOUR - ONE }, { person: PERSON_HOUR, site: SITE_HOUR });
     // Jira said 4,641 items. The list is longer than that, and comes in pages of 5,000.
     let pages = 0;
     tools.jira.before = ({ path }) => {
@@ -156,15 +162,16 @@ it('a question that got no answer is spent, and nothing of it is given back', as
   const { proofId } = started;
   expect((await runStep(tools, ANNA, { proofId, which: 'old' })).run).toMatchObject({ state: 'ok', pointsEstimate: 5_001 + 51 });
   await finishProof(tools, ANNA, { proofId });
-  // 20,000 less these 5,052.
+  // The hour less these 5,052.
   const who = ownerOf(await tools.store.salt(), ANNA);
   const book = (points: number) => tools.store.book({ id: 'the rest', who, points, free: points }, { person: PERSON_HOUR, site: SITE_HOUR });
-  expect([await book(14_949), await book(14_948)]).toEqual(['person', null]);
+  expect([await book(PERSON_HOUR - 5_051), await book(PERSON_HOUR - 5_052)]).toEqual(['person', null]);
 });
 
 it('everybody on one site together has a limit too', async () => {
   const tools = early(bench(rust));
-  for (const person of [ANNA, BEN]) for (let n = 0; n < 4; n++) await begin(tools, person);
+  for (let n = 0; n < MOST; n++) await begin(tools);
+  for (let n = 0; n < SITE_MOST - MOST; n++) await begin(tools, BEN);
   await expect(begin(tools, CARL)).rejects.toThrow(/^The people on this site have used their checks for this hour, so try again in 5\d minutes\.$/);
   await expect(begin(tools, ANNA)).rejects.toThrow(MINE);
 });
@@ -177,7 +184,7 @@ it('code that asks for more than we thought books it first, and stops when the h
   tools.jira.before = ({ path }) => (path.startsWith('/rest/api/3/search/jql') ? { status: 200, headers: {}, body: JSON.stringify({ issues: Array.from({ length: 5_000 }, (_, n) => ({ id: String(n) })) }) } : undefined);
   const searches = () => tools.jira.log.filter(({ path }) => path === '/rest/api/3/search/jql').length;
   const who = ownerOf(await tools.store.salt(), ANNA);
-  await tools.store.book({ id: 'another check', who, points: 14_000, free: 14_000 }, { person: PERSON_HOUR, site: SITE_HOUR });
+  await tools.store.book({ id: 'another check', who, points: PERSON_HOUR - 6_000, free: PERSON_HOUR - 6_000 }, { person: PERSON_HOUR, site: SITE_HOUR });
 
   const { scanId, callId } = await saveApp(tools, ANNA, made.files);
   const started = await startProof(tools, ANNA, { scanId, callId, args: ['1'], level: 'cheap', app: '' });
