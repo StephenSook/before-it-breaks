@@ -52,7 +52,7 @@
   --size-word-narrow: clamp(1.5rem, 25cqw, 3.75rem);
   --size-number-narrow: clamp(2rem, 38cqw, 5.5rem);
   --size-number-long-narrow: clamp(1.5rem, 27cqw, 4rem);
-  --plot-height: clamp(5rem, 31vh, 15rem);
+  --plot-height: clamp(5rem, 31vh, 17rem);
   --plot-narrow: clamp(4.5rem, min(62cqw, 13vh), 9rem);
   --plot-gap: clamp(0.75rem, 1.4cqw, 1.25rem);
   --pending: repeating-linear-gradient(-45deg, var(--line-faint) 0 var(--edge-strong), transparent var(--edge-strong) var(--space-3));
@@ -66,7 +66,7 @@
   --square-mark: var(--ink);
   --field-plain: #141110;
   --line-faint: #2b2624;
-  --size-verdict: clamp(2rem, min(13cqw, 17.5vh), 11rem);
+  --size-verdict: clamp(2rem, min(15cqw, 19vh), 11rem);
   --size-dispute: clamp(2rem, min(8.25cqw, 13vh), 8rem);
   --size-scope: clamp(1.5rem, min(6cqw, 8.5vh), 5rem);
   --size-verdict-narrow: 14.7cqw;
