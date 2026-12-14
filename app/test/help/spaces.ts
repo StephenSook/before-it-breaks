@@ -21,6 +21,7 @@ interface Made {
   space: string;
   at: number;
   fields: Record<string, unknown>;
+  by: string;
   /** What a person did to it. */
   touched: { changelog: number; comment: number; worklog: number; attachment: unknown[]; subtasks: unknown[]; issuelinks: unknown[] };
 }
@@ -36,6 +37,10 @@ export interface Spaces {
   /** Called before each question. It can throw, answer itself, or let it through. */
   before: ((request: { method: string; path: string; body?: string }) => Awaited<ReturnType<AskJira>> | void) | undefined;
   touch(id: string, change: Partial<Made['touched']> & { labels?: string[] }): void;
+  /** Who asks now. Jira writes this person down as the creator. */
+  who: string;
+  /** What Jira's Clone does: the same labels, another id, an empty history, and a link between the two. */
+  clone(id: string, change?: { by?: string; summary?: string; linked?: boolean }): string;
 }
 
 const json = (status: number, value?: unknown) => ({ status, headers: {}, body: value === undefined ? '' : JSON.stringify(value) });
@@ -45,6 +50,18 @@ export function pretendSpaces(spaces: PretendSpace[], clock: () => number): Spac
   const made = new Map<string, Made>();
   let next = 1;
   const late: Spaces['late'] = { old: 0, new: 0, count: 0, search: 0 };
+  /** Jira writes a time like `2026-12-14T04:20:54.123-0500`. */
+  const timeOf = (at: number): string => new Date(at - 5 * 3_600_000).toISOString().replace('Z', '-0500');
+  const fieldsOf = ({ fields, touched, by, at }: Made) => {
+    const { comment, worklog, attachment, subtasks, issuelinks } = touched;
+    return { labels: fields.labels, summary: fields.summary, creator: { accountId: by }, created: timeOf(at), comment: { total: comment }, worklog: { total: worklog }, attachment, subtasks, issuelinks };
+  };
+  const add = (fields: Made['fields'], space: string, by: string): Made => {
+    const id = String(50_000 + next);
+    const one: Made = { id, key: `NEW-${next++}`, space, at: clock(), fields, by, touched: { changelog: 0, comment: 0, worklog: 0, attachment: [], subtasks: [], issuelinks: [] } };
+    made.set(id, one);
+    return one;
+  };
   const no = () => json(404, { errorMessages: ['No project could be found.'] });
 
   const rowsOf = (board: number, way: Way): { id: string; key: string; fields: object }[] | null => {
@@ -97,24 +114,21 @@ export function pretendSpaces(spaces: PretendSpace[], clock: () => number): Spac
     if (place === '/rest/api/3/search/jql') {
       const label = /labels = "([^"]+)"/.exec(asked.get('jql') ?? '')?.[1];
       const space = /project = (\d+)/.exec(asked.get('jql') ?? '')?.[1];
-      return json(200, { issues: [...made.values()].filter((one) => one.space === space && (one.fields.labels as string[]).includes(label ?? '') && clock() - one.at >= late.search).map(({ id, key }) => ({ id, key })), isLast: true });
+      return json(200, { issues: [...made.values()].filter((one) => one.space === space && (one.fields.labels as string[]).includes(label ?? '') && clock() - one.at >= late.search).map((one) => ({ id: one.id, key: one.key, fields: fieldsOf(one) })), isLast: true });
     }
     if (place === '/rest/api/3/issue/bulk' && method === 'POST') {
       const { issueUpdates } = JSON.parse(body ?? '{}') as { issueUpdates: { fields: Record<string, unknown> & { project: { id: string } } }[] };
       if (issueUpdates.length > 50) return json(400, { errorMessages: ['Too many.'] });
       const issues = issueUpdates.map(({ fields }) => {
-        const id = String(50_000 + next);
-        const one: Made = { id, key: `NEW-${next++}`, space: fields.project.id, at: clock(), fields, touched: { changelog: 0, comment: 0, worklog: 0, attachment: [], subtasks: [], issuelinks: [] } };
-        made.set(id, one);
-        return { id, key: one.key };
+        const { id, key } = add(fields, fields.project.id, out.who);
+        return { id, key };
       });
       return json(201, { issues, errors: [] });
     }
     const one = made.get(parts[5] ?? '');
     if (!place.startsWith('/rest/api/3/issue/') || !one) return no();
     if (method === 'DELETE') return made.delete(one.id) ? json(204) : no();
-    const { changelog, comment, worklog, ...lists } = one.touched;
-    return json(200, { id: one.id, key: one.key, fields: { labels: one.fields.labels, comment: { total: comment }, worklog: { total: worklog }, ...lists }, changelog: { total: changelog } });
+    return json(200, { id: one.id, key: one.key, fields: fieldsOf(one), changelog: { total: one.touched.changelog } });
   };
 
   const out: Spaces = {
@@ -122,6 +136,14 @@ export function pretendSpaces(spaces: PretendSpace[], clock: () => number): Spac
     late,
     log: [],
     before: undefined,
+    who: 'anna',
+    clone(id, { by = out.who, summary, linked = true } = {}) {
+      const from = made.get(id);
+      if (!from) throw new Error(`There is no item ${id}.`);
+      const copy = add({ ...from.fields, ...(summary === undefined ? {} : { summary }) }, from.space, by);
+      if (linked) for (const one of [from, copy]) one.touched.issuelinks = [...one.touched.issuelinks, { type: { name: 'Cloners' } }];
+      return copy.id;
+    },
     async ask({ method, path, body }) {
       const said = out.before?.({ method, path, ...(body === undefined ? {} : { body }) }) ?? answer(method, path, body);
       out.log.push({ method, path, status: said.status });

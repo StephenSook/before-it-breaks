@@ -9,7 +9,8 @@ import { TITLES } from './practice-titles.ts';
 
 // Practice items, for a Jira where no list is long enough to check anything. A person picks a space and presses once. We
 // add 60 items with a label, wait until Jira counts them in every way, and take them away again with one more press.
-// Every item belongs to the person who pressed. We remove only what we made and what nobody has touched since.
+// Every item belongs to the person who pressed. We remove only what we made and what nobody has touched since. The label
+// is no proof of that: Jira's Clone copies it. So we go by the ids that Jira gave us when it made the items.
 
 /** On every practice item, so that anybody can find them. Each setup has one more label of its own. */
 export const LABEL = 'before-it-breaks-practice';
@@ -22,6 +23,8 @@ export const WAIT_MS = 120_000;
 const PAUSE_MS = 2_000;
 /** A setup that asked Jira for items and never wrote down the answer has died by then. A step ends after 25 seconds. */
 export const DIED_MS = 30_000;
+/** How far Jira's clock and ours may be apart. */
+const CLOCKS_MS = 60_000;
 const MOST_SPACES = 5;
 const AT_ONCE = 5;
 const STEP_MS = 20_000;
@@ -75,6 +78,8 @@ export interface Mine {
   closing: boolean;
 }
 
+type Json = Record<string, unknown>;
+
 interface Item {
   id: string;
   key: string;
@@ -94,8 +99,16 @@ interface Batch extends Space {
 
 /** One of the two calls that add items. `items` is missing while nobody knows what became of it. */
 interface Part {
+  n: number;
   askedAt: number;
   items?: Item[];
+  /** Jira's answer never came, so we had to look for the items ourselves. There can be more than we found. */
+  lost?: boolean;
+}
+
+/** An item as the search gives it. */
+interface Labelled extends Item {
+  fields: Json;
 }
 
 const BATCH = 'practice';
@@ -104,8 +117,6 @@ const partName = (n: number): string => `practice-part-${n}`;
 
 const NOT_THERE = 'We could not find these practice items. They may be gone already, or somebody else made them.';
 const BUSY = 'Jira is busy. Try again in a minute.';
-
-type Json = Record<string, unknown>;
 
 const inside = (value: unknown): Json => (typeof value === 'object' && value !== null ? (value as Json) : {});
 const rowsIn = (value: unknown): Json[] => (Array.isArray(value) ? value.map(inside) : []);
@@ -205,18 +216,58 @@ const openPart = async ({ store }: Tools, owner: string, n: number): Promise<Par
 
 const partsOf = async (tools: Tools, owner: string): Promise<Part[]> => (await Promise.all(SIZES.map((_, n) => openPart(tools, owner, n)))).filter((part) => part !== undefined);
 
+async function forget({ store }: Tools, owner: string): Promise<void> {
+  for (const name of [...SIZES.keys()].map(partName).concat(WAIT, BATCH)) await store.dropOwn(owner, name);
+}
+
 /** Every item that we know we made. */
 const itemsOf = async (tools: Tools, owner: string): Promise<Item[]> => (await partsOf(tools, owner)).flatMap(({ items }) => items ?? []);
 
-/** The items of this setup that Jira's search can find. A setup that died in the middle finds its own again with it. */
-async function withLabel(tools: Tools, { projectId, label }: Batch, endsAt: number): Promise<Item[] | null> {
-  const jql = encodeURIComponent(`project = ${projectId} AND labels = "${label}"`);
-  const { status, body } = await ask(tools, 'GET', `/rest/api/3/search/jql?jql=${jql}&fields=labels&maxResults=100`, endsAt);
-  return status === 200 ? itemsIn(body.issues) : null;
+const titlesOf = (n: number): readonly string[] => {
+  const from = SIZES.slice(0, n).reduce((sum, size) => sum + size, 0);
+  return TITLES.slice(from, from + (SIZES[n] ?? 0));
+};
+
+/** Everything in this space with the label of this setup: our items, and any copy that somebody made of one. Null when Jira did not say. */
+async function withLabel(tools: Tools, { projectId, label }: Batch, endsAt: number): Promise<Labelled[] | null> {
+  const path = `/rest/api/3/search/jql?jql=${encodeURIComponent(`project = ${projectId} AND labels = "${label}"`)}&fields=labels,summary,creator,created,issuelinks&maxResults=100`;
+  const found: Labelled[] = [];
+  for (let token = '', pages = 0; pages < 5; pages++) {
+    const { status, body } = await ask(tools, 'GET', `${path}${token === '' ? '' : `&nextPageToken=${encodeURIComponent(token)}`}`, endsAt);
+    if (status !== 200) return null;
+    for (const row of rowsIn(body.issues)) for (const item of itemsIn([row])) found.push({ ...item, fields: inside(row.fields) });
+    token = typeof body.nextPageToken === 'string' ? body.nextPageToken : '';
+    if (body.isLast === true || token === '') break;
+  }
+  return found;
+}
+
+/**
+ * Whether a call without an answer can have made this item: by this person, with one of the titles of that call, in the
+ * minutes of that call, and with no link. Clone leaves a link. Whatever we can't see counts as a no.
+ */
+function canBeFrom({ n, askedAt }: Part, { account }: Person, fields: Json): boolean {
+  const created = Date.parse(String(fields.created));
+  return (
+    inside(fields.creator).accountId === account &&
+    titlesOf(n).includes(String(fields.summary)) &&
+    created >= askedAt - CLOCKS_MS &&
+    created <= askedAt + DIED_MS + CLOCKS_MS &&
+    Array.isArray(fields.issuelinks) &&
+    fields.issuelinks.length === 0
+  );
+}
+
+/** The items of calls without an answer. Two with one title can't both be ours, and nobody can say which one is, so neither is taken. */
+function surelyOurs(found: readonly Labelled[], saved: ReadonlySet<string>, lost: readonly Part[], person: Person): Item[] {
+  const titleOf = ({ fields }: Labelled): string => String(fields.summary);
+  const taken = new Set(found.filter(({ id }) => saved.has(id)).map(titleOf));
+  const can = found.filter(({ id, fields }) => !saved.has(id) && lost.some((part) => canBeFrom(part, person, fields)));
+  return can.filter((one) => !taken.has(titleOf(one)) && can.filter((other) => titleOf(other) === titleOf(one)).length === 1).map(({ id, key }) => ({ id, key }));
 }
 
 /** Adds one part, at most once. The claim is written before Jira is asked, so two windows can't both add it. */
-async function addPart(tools: Tools, owner: string, batch: Batch, n: number, endsAt: number): Promise<Item[] | 'busy'> {
+async function addPart(tools: Tools, person: Person, owner: string, batch: Batch, n: number, endsAt: number): Promise<Item[] | 'busy'> {
   const { store, clock } = tools;
   const name = partName(n);
   const there = await openPart(tools, owner, n);
@@ -226,20 +277,20 @@ async function addPart(tools: Tools, owner: string, batch: Batch, n: number, end
     const found = await withLabel(tools, batch, endsAt);
     if (found === null) return 'busy';
     const saved = new Set((await itemsOf(tools, owner)).map(({ id }) => id));
-    const lost = found.filter(({ id }) => !saved.has(id));
-    if (lost.length === 0) {
+    if (!found.some(({ id, fields }) => !saved.has(id) && titlesOf(n).includes(String(fields.summary)))) {
       // Nothing arrived. The claim is opened again, and the next step makes this part.
       await store.dropOwn(owner, name);
       return 'busy';
     }
-    await store.saveOwn(owner, name, { askedAt: there.askedAt, items: lost } satisfies Part);
-    return lost;
+    // Something did arrive, so this part is never made a second time, also when we are not sure of every item.
+    const items = surelyOurs(found, saved, [there], person);
+    await store.saveOwn(owner, name, { n, askedAt: there.askedAt, items, lost: true } satisfies Part);
+    return items;
   }
 
   const askedAt = clock();
-  if (!(await store.saveOwn(owner, name, { askedAt } satisfies Part, true))) return 'busy';
-  const from = SIZES.slice(0, n).reduce((sum, size) => sum + size, 0);
-  const issueUpdates = TITLES.slice(from, from + (SIZES[n] ?? 0)).map((summary) => ({
+  if (!(await store.saveOwn(owner, name, { n, askedAt } satisfies Part, true))) return 'busy';
+  const issueUpdates = titlesOf(n).map((summary) => ({
     fields: { project: { id: batch.projectId }, issuetype: { id: batch.typeId }, summary, labels: [LABEL, batch.label], ...(batch.bare ? { assignee: null } : {}) },
   }));
   let given: Awaited<ReturnType<typeof ask>>;
@@ -256,7 +307,7 @@ async function addPart(tools: Tools, owner: string, batch: Batch, n: number, end
     await store.dropOwn(owner, name);
     throw new Plain(given.status === 429 ? BUSY : 'Jira did not take the practice items. Pick another space.');
   }
-  await store.saveOwn(owner, name, { askedAt, items } satisfies Part);
+  await store.saveOwn(owner, name, { n, askedAt, items } satisfies Part);
   tools.log({ step: 'practice', part: n, made: items.length, status: given.status });
   return items;
 }
@@ -339,7 +390,7 @@ export async function makePractice(tools: Tools, person: Person, input: { projec
       items.push(...had);
       continue;
     }
-    const added = await addPart(tools, owner, batch, n, endsAt);
+    const added = await addPart(tools, person, owner, batch, n, endsAt);
     if (added === 'busy') await tools.wait(PAUSE_MS);
     else items.push(...added);
     return { batchId, made: items.length, ready: false, before, seen: null };
@@ -366,16 +417,22 @@ export async function makePractice(tools: Tools, person: Person, input: { projec
 
 // --- taking them away --------------------------------------------------------------------------------------------------
 
-type Left = { key: string; why: string; again: boolean };
+type Left = { id: string; key: string; why: string; again: boolean };
 
-/** Looks at one item and removes it only when nobody has touched it. Whatever we can't see counts as touched. */
-async function removeOne(tools: Tools, { id, key }: Item, label: string, endsAt: number): Promise<Left | 'gone'> {
-  const stays = (why: string, again = false): Left => ({ key, why, again });
+const NOT_SURE = 'We can not be sure that we made this one. Look at it, and delete it yourself if nobody needs it.';
+
+/**
+ * Looks at one item and removes it only when we made it and nobody has touched it. Whatever we can't see counts as
+ * touched. `ours` is asked again about an item that we had to look for, and is always a no for a copy.
+ */
+async function removeOne(tools: Tools, { id, key }: Item, ours: (fields: Json) => boolean, label: string, endsAt: number): Promise<Left | 'gone'> {
+  const stays = (why: string, again = false): Left => ({ id, key, why, again });
   const path = `/rest/api/3/issue/${encodeURIComponent(id)}`;
-  const { status, body } = await ask(tools, 'GET', `${path}?fields=labels,comment,worklog,attachment,subtasks,issuelinks&expand=changelog`, endsAt);
+  const { status, body } = await ask(tools, 'GET', `${path}?fields=labels,summary,creator,created,comment,worklog,attachment,subtasks,issuelinks&expand=changelog`, endsAt);
   if (status === 404) return 'gone';
   if (status !== 200) return stays('We could not look at it.', true);
   const fields = inside(body.fields);
+  if (!ours(fields)) return stays(NOT_SURE);
   const changes = whole(inside(body.changelog).total);
   const comments = whole(inside(fields.comment).total);
   if (changes === null || comments === null) return stays('We could not see whether somebody changed it.');
@@ -399,31 +456,45 @@ export async function removePractice(tools: Tools, person: Person, { batchId }: 
   const parts = await partsOf(tools, owner);
   if (parts.some(({ items, askedAt }) => !items && clock() - askedAt < DIED_MS)) return { batchId, removed: 0, left: [], again: true, stop: 'The items are still being made. Wait half a minute, then press remove.' };
 
-  const all = new Map(parts.flatMap(({ items }) => items ?? []).map((item) => [item.id, item]));
+  const lostParts = parts.filter(({ items, lost }) => !items || lost);
+  const saved = parts.flatMap(({ items }) => items ?? []);
+  const ids = new Set(saved.map(({ id }) => id));
   const found = await withLabel(tools, batch, endsAt);
-  for (const item of found ?? []) all.set(item.id, item);
-  // Items that nobody wrote down can only be found by the search. Without it we can't say that we are done.
-  const lost = found === null && parts.some(({ items }) => !items);
+  const looked = found === null ? [] : surelyOurs(found, ids, lostParts, person);
+  const sure = new Set(looked.map(({ id }) => id));
+  const rest = (found ?? []).filter(({ id }) => !ids.has(id) && !sure.has(id));
+  const work = [
+    // Jira gave us these ids when it made the items. Nothing else is needed to know that they are ours.
+    ...saved.map((item) => ({ item, ours: () => true, counts: true })),
+    ...looked.map((item) => ({ item, ours: (fields: Json) => lostParts.some((part) => canBeFrom(part, person, fields)), counts: true })),
+    // Copies, and whatever else carries the label. They are only looked at, so that we can name them.
+    ...rest.map(({ id, key }) => ({ item: { id, key }, ours: () => false, counts: false })),
+  ];
 
   let removed = 0;
   const left: Left[] = [];
-  const waiting = [...all.values()];
-  while (waiting.length > 0) {
-    const some = waiting.splice(0, AT_ONCE);
+  while (work.length > 0) {
+    const some = work.splice(0, AT_ONCE);
     // Each look and delete takes about a second. What does not fit stays for the next press.
     const inTime = clock() < endsAt - 4_000;
-    const fates = inTime ? await Promise.all(some.map((item) => removeOne(tools, item, batch.label, endsAt))) : some.map(({ key }) => ({ key, why: 'There was no time left for it. Press remove again.', again: true }));
-    for (const fate of fates) {
-      if (fate === 'gone') removed += 1;
-      else left.push(fate);
+    const late = ({ item }: (typeof some)[number]): Left => ({ ...item, why: 'There was no time left for it. Press remove again.', again: true });
+    const fates = inTime ? await Promise.all(some.map(({ item, ours }) => removeOne(tools, item, ours, batch.label, endsAt))) : some.map(late);
+    for (const [n, fate] of fates.entries()) {
+      if (fate !== 'gone') left.push(fate);
+      else if (some[n]?.counts) removed += 1;
     }
   }
-  const keep = new Set(left.filter((one) => one.again).map(({ key }) => key));
-  const again = keep.size > 0 || lost;
+  // Items that nobody wrote down can only be found by the search. Without its answer we can't say that we are done.
+  const unseen = found === null && lostParts.length > 0;
+  const keep = new Set(left.filter((one) => one.again).map(({ id }) => id));
+  const again = keep.size > 0 || unseen;
   tools.log({ step: 'practice-remove', removed, left: left.length, again });
-  // What is still to do is written down before anything is forgotten.
-  if (again) await store.saveOwn(owner, partName(0), { askedAt: 0, ...(lost ? {} : { items: [...all.values()].filter(({ key }) => keep.has(key)) }) } satisfies Part);
-  for (const n of SIZES.keys()) if (n > 0 || !again) await store.dropOwn(owner, partName(n));
-  if (!again) for (const name of [WAIT, BATCH]) await store.dropOwn(owner, name);
+  if (!again) await forget(tools, owner);
+  else {
+    for (const part of parts) {
+      const items = [...(part.items ?? []), ...(part === lostParts[0] ? looked : [])].filter(({ id }) => keep.has(id));
+      await store.saveOwn(owner, partName(part.n), { ...part, ...(part.items || found ? { items, lost: lostParts.includes(part) } : {}) } satisfies Part);
+    }
+  }
   return { batchId, removed, left: left.map(({ key, why }) => ({ key, why })), again };
 }
