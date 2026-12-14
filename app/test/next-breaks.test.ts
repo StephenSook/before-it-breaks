@@ -66,7 +66,7 @@ it('reads the last scan and matching check after the files expire, without Jira 
   expect(answer.say.includes('Before:')).toBe(false);
   expect(answer.say.endsWith('Receipt: ' + CHECKER_URL + ended.receipt)).toBe(true);
   expect(JSON.stringify(answer)).not.toMatch(/answerText|firstDifference|accountId|issueKey|requestJira/);
-  const rovo = { context: { jira: { issueKey: 'PRIVATE-1' }, cloudId: 'other' } };
+  const rovo = { context: { jira: { issueKey: 'PRIVATE-1' }, cloudId: 'other' }, orgId: 'other' };
   expect(await nextBreaks(rovo, context)).toEqual(answer);
   expect((await getProof({ ...rovo, proof_id: proofId }, context)).result).toBe('SAME');
   for (const other of [{ ...context, principal: { accountId: BEN.account } }, { ...context, installContext: 'other' }]) {

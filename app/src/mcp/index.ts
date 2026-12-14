@@ -38,11 +38,12 @@ function handler(tool: keyof typeof fields) {
     };
     const answer = (data: Answer) => ({ ...meta, ...data });
     try {
-      // Rovo adds the page it was opened on, and fields of its own. Nothing in here ever names the person or the site.
+      // Rovo sends two fields of its own, seen live on 14 December 2026. Neither ever names the person or the site here.
       const sent = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-      const extra = Object.keys(sent).filter(key => key !== field);
+      const own = ['context', 'orgId'];
+      const extra = Object.keys(sent).filter(key => key !== field && !own.includes(key));
       if (extra.length) liveTools().log({ step: 'extra-fields', tool, names: extra.slice(0, 10).map(key => /^[\w.-]{1,40}$/.test(key) ? key : '?').join(' ') });
-      if ('context' in sent) raw = Object.fromEntries(Object.entries(sent).filter(([key]) => key !== 'context'));
+      if (own.some(key => key in sent)) raw = Object.fromEntries(Object.entries(sent).filter(([key]) => !own.includes(key)));
       const text = field ? fieldText(raw, field) : '';
       const fromCloud = typeof context?.cloudId === 'string' && context.cloudId ? 'ari:cloud:jira::site/' + context.cloudId : undefined;
       const installContext = context?.installContext ?? fromCloud;
