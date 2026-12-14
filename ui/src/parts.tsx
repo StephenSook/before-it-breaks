@@ -37,9 +37,14 @@ interface ScreenProps {
   details?: ReactNode;
   /** A quiet second way, under the main action. Only the first screen has one. */
   after?: ReactNode;
+  /**
+   * The place under Details for one more quiet way, such as a question to an assistant. It stands in a row of its
+   * own at the end of the actions, so nothing beside it moves. No screen fills it yet, and an empty one draws nothing.
+   */
+  under?: ReactNode;
 }
 
-export function Screen({ place, turn = 0, status, ask, aside, children, actions, details, after }: ScreenProps) {
+export function Screen({ place, turn = 0, status, ask, aside, children, actions, details, after, under }: ScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -78,7 +83,7 @@ export function Screen({ place, turn = 0, status, ask, aside, children, actions,
         </div>
       )}
       {children ? <div className="answer">{children}</div> : null}
-      {actions || details ? (
+      {actions || details || under ? (
         <div className={after ? 'acts acts-inline' : 'acts'}>
           {actions}
           {details ? (
@@ -86,6 +91,7 @@ export function Screen({ place, turn = 0, status, ask, aside, children, actions,
               {DETAILS.open}
             </button>
           ) : null}
+          {under ? <div className="acts-under">{under}</div> : null}
         </div>
       ) : null}
       {after}

@@ -308,6 +308,13 @@ pre {
   background-size: 100% var(--edge-strong), 0;
 }
 
+/* The place under Details: a row of its own at the end of the actions, at the same edge as Details. */
+.acts-under {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+
 .act:not(.act-main, :disabled):hover {
   text-decoration: underline;
   text-underline-offset: var(--space-1);

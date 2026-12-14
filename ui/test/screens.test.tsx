@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
+import { Act, Screen } from '../src/parts.tsx';
 import { loadSquare } from '../src/square.ts';
 import { FIND, NEVER, TEST, WHY, countWords, number } from '../src/words.ts';
 import { everyState, reach, type Reached } from './states.ts';
@@ -65,6 +66,25 @@ describe('every screen', () => {
 
   it('writes no style into the page, because Jira blocks it', () => {
     for (const state of states) expect(html(state), state.name).not.toMatch(/\sstyle=|<style/);
+  });
+});
+
+describe('the place under Details', () => {
+  it('is empty on every screen today, so nothing new is drawn', () => {
+    expect(states.length).toBeGreaterThan(70);
+    for (const state of states) expect(html(state), state.name).not.toContain('acts-under');
+  });
+
+  it('puts what a screen gives it in a row of its own, after Details and inside the actions', () => {
+    const markup = renderToStaticMarkup(
+      <Screen place="test" ask="A question?" actions={<Act main>Go</Act>} details={<p>More</p>} under={<Act>One more way</Act>}>
+        <p>An answer.</p>
+      </Screen>,
+    );
+    expect(markup).toMatch(/<div class="acts"><button type="button" class="act act-main">Go<\/button><button type="button" class="act act-more"[^>]*>Details<\/button><div class="acts-under"><button type="button" class="act">One more way<\/button><\/div><\/div>/);
+    // The same screen without it is the screen as it was.
+    const plain = renderToStaticMarkup(<Screen place="test" ask="A question?" actions={<Act main>Go</Act>} details={<p>More</p>} />);
+    expect(plain).toMatch(/Details<\/button><\/div><\/main>$/);
   });
 });
 
