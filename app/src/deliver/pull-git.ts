@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isCode } from '../../../ui/src/sendable.ts';
 import { Plain } from '../plain.ts';
 import { connect, GitFailure, type GitHub } from './github-app.ts';
 import { moved, type Checked, type destination } from './pull-check.ts';
@@ -19,13 +20,6 @@ const regular = (file?: Entry) => file?.type === 'blob' && ['100644', '100755'].
 const sameRepo = (git: GitHub, repo: Repo | null) =>
   repo?.id === git.repoId && repo.full_name.toLowerCase() === git.project.toLowerCase();
 const invalid = () => new Plain('Could not check the GitHub reply. Check the branch before trying again.');
-
-// The bundled sample omits these two files. The test server reads the originals from sample/.
-// Refresh these with git hash-object sample/README.md sample/package.json when either changes.
-const sampleExtras = new Map([
-  ['README.md', '303b3d3ad0a47d8849dc58275583658be5af0c4a'],
-  ['package.json', '7490d2731e8e869d2446c9688d62fe9ad0e72180'],
-]);
 
 export async function head(git: GitHub, branch: string) {
   const path = '/git/ref/heads/' + branch.split('/').map(encodeURIComponent).join('/');
@@ -55,12 +49,9 @@ export async function inspect(dest: Awaited<ReturnType<typeof destination>>, cha
   const entries = new Map(tree.tree.map(file => [file.path, file]));
   if (entries.size !== tree.tree.length) throw invalid();
   if (dest.sample) {
-    const expected = new Set([...sampleExtras.keys(), ...change.files.map(file => file.path)]);
-    if (tree.tree.some(file => file.type !== 'tree' && !expected.has(file.path))) throw moved();
-    for (const [path, hash] of sampleExtras) {
-      const entry = entries.get(path);
-      if (!regular(entry) || entry?.sha !== hash) throw moved();
-    }
+    // Words, a license and settings may differ. A source file that we never checked may not be there.
+    const checked = new Set(change.files.map(file => file.path));
+    if (tree.tree.some(file => file.type !== 'tree' && file.path !== 'package.json' && isCode(file.path) && !checked.has(file.path))) throw moved();
   }
   for (const { path, text } of change.files) {
     const entry = entries.get(path);

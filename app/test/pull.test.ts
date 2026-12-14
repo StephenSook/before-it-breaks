@@ -63,10 +63,18 @@ async function setup(which = demo, marker?: string) {
 
 type Preview = Awaited<ReturnType<typeof previewPull>>;
 
-it.each(['README.md', 'package.json'])('checks the sample %s even though it is outside the bundled code', async path => {
+it('lets the words and settings of the public sample differ, and no source file', async () => {
   const { env, input, add, writes } = await setup();
+  for (const path of ['README.md', 'LICENSE', '.gitignore', 'package.json', 'docs/notes.md']) add(path, 'other');
   press(await previewPull(env, input));
-  add(path, 'other');
+  add('src/extra.js', 'export const one = 1;');
+  expect((await previewPull(env, input)).say).toMatch(/moved/i);
+  expect(writes).toEqual([]);
+});
+
+it('stops when a source file of the public sample changed', async () => {
+  const { env, input, add, writes } = await setup();
+  add('src/backlog.js', 'export const one = 1;');
   expect((await previewPull(env, input)).say).toMatch(/moved/i);
   expect(writes).toEqual([]);
 });
