@@ -6,7 +6,7 @@ import { startProof } from '../src/proof/check.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { ANNA, BEN, carryOn, rust, shape } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
-import { desk, key, mail, projectId, token } from './deliver-help.ts';
+import { desk, key, mail, projectId, reply, token } from './deliver-help.ts';
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -138,4 +138,36 @@ it('lets Forge ask for access before approval', async () => {
   d.tools.jira.before = () => { throw authenticationError(); };
   await expect(proposeWork(d.env, d.input)).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
   expect(d.posts).toHaveLength(0);
+});
+
+it.each([400, 401, 403, 404, 413, 429, 'access'])('allows a new preview immediately after %s', async status => {
+  const { env, tools, input, posts } = await desk();
+  const { proposalId } = await proposeWork(env, input);
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => {
+    if (req.method !== 'POST') return before?.(req, n);
+    if (status === 'access') throw authenticationError();
+    return reply(Number(status), { message: token });
+  };
+  const result = approveWork(env, { proposalId });
+  if (status === 'access') await expect(result).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+  else expect(await result).toEqual({ refused: status === 400 ? 'Jira did not take it. Pick another space.' : expect.stringMatching(/^Jira /) });
+  expect(tools.kv.keys().some(k => k.startsWith('work:sent:'))).toBe(false);
+  tools.jira.before = before;
+  expect(await approveWork(env, { proposalId })).toHaveProperty('refused');
+  const next = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId: next.proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+});
+
+it.each([500, 503, 201])('does not repeat a write after an uncertain %i reply', async status => {
+  const { env, tools, input, posts } = await desk();
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => req.method === 'POST' ? reply(status, {}) : before?.(req, n);
+  const press = async () => approveWork(env, { proposalId: (await proposeWork(env, input)).proposalId });
+  expect(await press()).toEqual({ refused: expect.stringContaining('Could not check') });
+  tools.jira.before = before;
+  tools.later(90_000);
+  expect(await press()).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
 });

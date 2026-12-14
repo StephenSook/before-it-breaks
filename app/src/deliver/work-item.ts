@@ -12,7 +12,7 @@ import { PROOF_MS, SCAN_MS } from '../store/index.ts';
 import type { Kv } from '../store/kv.ts';
 import { put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
-import { contentOf, issue, issueKey, read, taskType, uncertain, verify, type Fields } from './jira.ts';
+import { contentOf, issue, issueKey, read, refusedCreate, taskType, uncertain, verify, type Fields } from './jira.ts';
 import { describeRevision, patchFile, type Revision } from './patch.ts';
 
 export interface Delivery {
@@ -251,7 +251,24 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   if (draft.until <= approvedAt || approvedAt >= now + lease) throw invalid();
   if (!await put(kv, sent, { id, approvedAt }, keep)) throw new Plain(uncertain);
   if (tools.clock() >= draft.until) throw invalid();
-  const reply = await tools.ask({ method: 'POST', path: issue, body: JSON.stringify({ fields }) });
+  // Only this dispatch owns the fence. A refused preview stays spent, but the call can be reviewed again.
+  const release = async () => {
+    await kv.delete(claim + bucket);
+    await kv.delete(sent);
+    if ('requestId' in draft.input) await kv.delete('work:decision:' + decisionId(draft.input, id));
+  };
+  let reply;
+  try {
+    reply = await tools.ask({ method: 'POST', path: issue, body: JSON.stringify({ fields }) });
+  } catch (error) {
+    if (wantsAccess(error)) await release();
+    throw error;
+  }
+  const refusal = refusedCreate[reply.status];
+  if (refusal) {
+    await release();
+    throw new Plain(refusal);
+  }
   if (reply.status !== 201) throw new Plain(uncertain);
   const { key } = JSON.parse(reply.body) as { key: string };
   if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
@@ -266,7 +283,8 @@ export async function approveWork(env: Delivery, raw: unknown) {
     const { draft, proposalId, salt } = await open(env, raw);
     const item = await prepare(env, salt, draft.input);
     if (draft.seal !== seal(env, salt, proposalId, draft.until, draft.input, item)) throw invalid();
-    await consume(env, decisionId(draft.input, proposalId), draft.until, 'approve');
+    await consume(env, proposalId, draft.until, 'approve');
+    if ('requestId' in draft.input) await consume(env, decisionId(draft.input, proposalId), draft.until, 'approve');
     return await send(env, proposalId, draft, item);
   } catch (error) {
     if (wantsAccess(error)) throw error;

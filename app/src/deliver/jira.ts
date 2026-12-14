@@ -7,6 +7,15 @@ export const issue = '/rest/api/3/issue';
 export const issueKey = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
 export const uncertain = 'Could not check. Look in Jira before you try again.';
 
+export const refusedCreate: Readonly<Partial<Record<number, string>>> = {
+  400: 'Jira did not take it. Pick another space.',
+  401: 'Jira needs you to sign in again.',
+  403: 'Jira did not let you create work here. Pick another space.',
+  404: 'Jira could not find this space or work type. Pick another space.',
+  413: 'Jira says this work item is too large.',
+  429: 'Jira asked us to slow down. Wait a minute and try again.',
+};
+
 export async function read<T>(tools: Tools, path: string): Promise<T> {
   const answer = await tools.ask({ method: 'GET', path });
   if (answer.status !== 200) throw new Plain('Could not check. Check your access in Jira.');
