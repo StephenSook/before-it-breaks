@@ -47,8 +47,11 @@ export interface ForReceipt {
   verdict: Verdict;
   /** The name that the maker typed. */
   app: string;
-  /** The catalogue entry of the old call, for the day on which it ends. */
-  entryId: string;
+  /** The day on which the old call ends, from the catalogue. Null when Atlassian has given none. */
+  callEnds: string | null;
+  /** Salted, so nobody can find the site or the person from them. */
+  siteHash: string;
+  accountHash: string;
   reads: Partial<Record<Exclude<Which, 'control'>, Omit<RunRecord, 'answerText' | 'error'>>>;
   shown: { old: number | null; new: number | null; counted: number | null };
   madeAt: number;
@@ -359,7 +362,7 @@ export interface Finished {
 
 export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<Finished> {
   const { store, engine } = tools;
-  const { proof } = await openProof(tools, person, proofId);
+  const { proof, salt } = await openProof(tools, person, proofId);
   const [kept, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
   if (ended) return { verdict: ended.verdict, swap: ended.swap, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }) };
   const found = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
@@ -368,7 +371,9 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
     pins: { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET },
     verdict: found.verdict,
     app: proof.app,
-    entryId: proof.facts.call.entryId,
+    callEnds: tools.catalogue.entries.find(({ id }) => id === proof.facts.call.entryId)?.planFor ?? null,
+    siteHash: hashParts(['site', salt, person.site]),
+    accountHash: hashParts(['account', salt, person.site, person.account]),
     reads: Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run])),
     shown: { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null },
     madeAt: tools.clock(),

@@ -245,7 +245,9 @@ describe('the receipt', () => {
     expect(await finishProof(signing, ANNA, { proofId: done.proofId })).toMatchObject({ receipt: 'receipt 1' });
     expect(given).toHaveLength(1);
     expect(given[0]).toMatchObject({ app: 'a test', shown: { old: 4641, new: 4641, counted: 4641 }, verdict: { result: 'SAME', control: 'caught' }, pins: { targetSha256: done.steps.old?.run.targetsSha256[0] } });
-    expect(JSON.stringify(given[0])).not.toMatch(/answerText|DEMO-/);
+    const hash = expect.stringMatching(/^[0-9a-f]{64}$/);
+    expect(given[0]).toMatchObject({ callEnds: '2027-01-30', siteHash: hash, accountHash: hash });
+    expect(JSON.stringify(given[0])).not.toMatch(/answerText|DEMO-|anna|site-1/);
   });
 
   it('that can not be signed leaves the result as it is', async () => {
