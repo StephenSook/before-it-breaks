@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Catalogue, Entry, Level, Limits, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Which } from '@bib/contracts';
 import { askPatiently } from '../jira/door.ts';
+import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import { ANSWER_MS, runsOf, withoutTexts, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
@@ -258,10 +259,20 @@ function forPage({ run, shown }: Kept): StepResult {
   return { run: bare, shown };
 }
 
-export type Stepped = StepResult & { controls?: StepResult[]; origin: Origin; planted?: PlantId };
+/** The day on which Jira itself says that the old call stops. It comes in a header of the old answer, so it is this site's own word. */
+function sunsetOf(recorded: readonly Recorded[], { about }: Describer): string | undefined {
+  for (const { request, answer } of recorded) {
+    const at = Date.parse(answer.headers.sunset ?? '');
+    if (about(request).role === 'old-call' && Number.isFinite(at)) return new Date(at).toISOString().slice(0, 10);
+  }
+  return undefined;
+}
+
+export type Stepped = StepResult & { controls?: StepResult[]; origin: Origin; planted?: PlantId; sunset?: string };
 const withControls = (read: Kept, { origin, planted }: Pick<Proof, 'origin' | 'planted'>): Stepped => ({
   ...forPage(read),
   ...(read.controls ? { controls: read.controls.map(forPage) } : {}),
+  ...(read.sunset === undefined || origin !== 'live' ? {} : { sunset: read.sunset }),
   origin,
   ...(planted === undefined ? {} : { planted }),
 });
@@ -314,9 +325,11 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   };
   const read = await readOnce(input);
   const controls = which === 'new' || which === 'control' ? await hideAndRead(input, read) : undefined;
+  const sunset = which === 'old' ? sunsetOf(read.recorded, describer) : undefined;
   const result = (place: readonly string[] | null): Kept => ({
     ...seen(read.run, place),
     ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}),
+    ...(sunset === undefined ? {} : { sunset }),
   });
   tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
 

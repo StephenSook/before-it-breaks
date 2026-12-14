@@ -88,6 +88,8 @@ export interface Kept {
    * belong to the read of another window.
    */
   controls?: Kept[];
+  /** The day on which this site's own answer says that the old call stops. */
+  sunset?: string;
 }
 
 /** The parts of a read that can hold text from Jira. */
@@ -179,7 +181,7 @@ export function makeStore(kv: Kv, now: () => number) {
     async saveRead(id: string, name: ReadName, read: Kept): Promise<Kept> {
       const { answerText, error } = read.run;
       const controls = read.controls?.map(withoutTexts);
-      const first = await put(kv, keys.read(id, name), { ...withoutTexts(read), ...(controls ? { controls } : {}) }, keep(PROOF_MS, true));
+      const first = await put(kv, keys.read(id, name), { ...withoutTexts(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined) {
         const squeezed = squeeze({ answerText, error });
