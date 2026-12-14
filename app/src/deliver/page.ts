@@ -16,6 +16,8 @@ import { forgeKv } from '../store/forge.ts';
 import { checkShipped, closeWork, openWork } from './close.ts';
 import { read, spaceDetails, uncertain } from './jira.ts';
 import { patchFile } from './patch.ts';
+import { openPull, previewPull, pullState } from './pull.ts';
+import type { PullCalls } from './pull-calls.ts';
 import { approveWork, just, proposeWork, rejectWork, reviewWork, revisionOf, saveRevision, type Delivery, type Source } from './work-item.ts';
 
 /** Keep the resolved commit alongside the scan. Never resolve a moving branch twice. */
@@ -25,14 +27,18 @@ export async function startScan(env: Delivery, input: unknown) {
   if (source.kind === 'files' && Array.isArray(source.files)) {
     for (const file of source.files) just(file, ['path', 'text']);
   }
-  let revision: Source | undefined;
+  let revision: Source | undefined = source.kind === 'sample' ? { kind: 'snapshot', name: 'sample', sample: true } : undefined;
   const calls = makeCalls({
-    tools: () => env.tools, sample,
+    tools: () => env.tools, sample: env.tools.sample ?? sample,
     async repo(url, ref) {
-      const { host, project } = repository(url, ref);
+      const { host, project, ref: requested } = repository(url, ref);
       const loaded = await (env.repo ?? loadRepo)(url, ref);
       const label = ref && ref !== loaded.commit ? ' (' + ref + ')' : '';
-      revision = { kind: 'commit', name: loaded.commit + label, url: 'https://' + host + '/' + project };
+      const resolved = loaded.ref ?? requested;
+      revision = {
+        kind: 'commit', name: loaded.commit + label, url: 'https://' + host + '/' + project,
+        commit: loaded.commit, ref: resolved,
+      };
       return loaded;
     },
   });
@@ -83,12 +89,14 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
   };
 }
 
+type DeliveryCalls = PageCalls & PullCalls;
 const calls = {
   startScan: pageCall(startScan), getPatch: pageCall(getPatch),
+  previewPull: pageCall(previewPull), openPull: pageCall(openPull), pullState: pageCall(pullState),
   listSpaces: pageCall(listSpaces), pendingWork: pageCall(pendingWork), reviewWork: pageCall(reviewWork),
   proposeWork: pageCall(proposeWork), approveWork: pageCall(approveWork), rejectWork: pageCall(rejectWork),
   openWork: pageCall(openWork), checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
-} satisfies { [K in Exclude<keyof PageCalls, keyof Calls> | 'startScan']: (request: Request<Parameters<PageCalls[K]>[0]>) => ReturnType<PageCalls[K]> };
+} satisfies { [K in Exclude<keyof DeliveryCalls, keyof Calls> | 'startScan']: (request: Request<Parameters<DeliveryCalls[K]>[0]>) => ReturnType<DeliveryCalls[K]> };
 const deliver = makeResolver(calls);
 
 // Check the remaining page calls before forwarding them to their own handlers.

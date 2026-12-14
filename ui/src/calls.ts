@@ -1,6 +1,7 @@
 // How the page asks the backend. Every call goes through `ask`, so no call can wait for ever,
 // and Jira's request for access is never mistaken for a failure.
 import type { PageCalls } from '@bib/contracts';
+import type { PullCalls } from '../../app/src/deliver/pull-calls.ts';
 
 /** A Forge step can die with no reply. After this long the page ends the wait itself. */
 export const NO_REPLY_MS = 30_000;
@@ -84,6 +85,9 @@ const NAMES = {
   openWork: true,
   checkShipped: true,
   closeWork: true,
+  previewPull: true,
+  openPull: true,
+  pullState: true,
   practiceSpaces: true,
 } satisfies Record<keyof Backend, true>;
 
@@ -107,7 +111,7 @@ export interface More {
   practiceSpaces: { spaces: Space[]; why?: string; mine?: { batchId: string; projectId: string; name: string; made: number; ready: boolean; closing: boolean } };
 }
 
-export type Backend = PageCalls & {
+export type Backend = PageCalls & Partial<PullCalls> & {
   /** The spaces that can take practice items. It only reads, so a person sees them before the press. */
   practiceSpaces?(input: { projectId?: string; mineOnly?: boolean }): Promise<More['practiceSpaces']>;
 };

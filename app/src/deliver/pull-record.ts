@@ -1,0 +1,79 @@
+import { Plain } from '../plain.ts';
+import { PROOF_MS } from '../store/index.ts';
+import { put, take } from '../store/pack.ts';
+import type { Delivery } from './work-item.ts';
+import type { PullRecord } from './pull-calls.ts';
+import { connect, type GitHub } from './github-app.ts';
+import { findPull, head, verifyPull, type Pull, type Target } from './pull-git.ts';
+
+export type Attempt = {
+  target: Target; commit: string; patchSha256: string; at: number; proposalId: string; proofId: string; owner: string;
+};
+
+const key = (patch: string) => 'pull:attempt:' + patch;
+const busy = () => new Plain('A request for this patch is in progress. Check again in a minute.');
+const open = () => new Plain('This site already has an open pull request for this patch. Your patch file is ready.');
+
+// KVS belongs to one Forge install. One writer per patch, even when two different previews are approved.
+// A dead function cannot keep the lock. Its bucket is never reused after the full 25 second invocation.
+export async function exclusive<T>({ kv, tools }: Delivery, patch: string, run: () => Promise<T>) {
+  const now = tools.clock();
+  const minute = Math.floor(now / 60_000);
+  const prefix = 'pull:lock:' + patch + ':';
+  if (!await put(kv, prefix + minute, true, { now, ttlMs: 60_000, once: true })) throw busy();
+  try {
+    if (await take(kv, prefix + (minute - 1), now) || Math.floor(tools.clock() / 60_000) !== minute) throw busy();
+    return await run();
+  } finally {
+    await kv.delete(prefix + minute);
+  }
+}
+
+export async function remember(env: Delivery, attempt: Attempt) {
+  await put(env.kv, key(attempt.patchSha256), attempt, { now: env.tools.clock(), ttlMs: PROOF_MS });
+}
+
+export async function previous(env: Delivery, git: GitHub, patch: string, proposalId?: string) {
+  const prior = await take(env.kv, key(patch), env.tools.clock()) as Attempt | undefined;
+  if (!prior) return;
+  const last = prior.target.project === git.project ? git : await connect(prior.target.project);
+  const tip = await head(last, prior.target.branch);
+  const row = await findPull(last, prior.target, prior.commit);
+  if (row && prior.proposalId === proposalId) return { prior, row };
+  if (row?.state === 'open') throw open();
+  if (!row && tip && tip !== prior.commit) throw new Plain('The repair branch changed. Review it on GitHub.');
+  if (!row && tip && prior.proposalId === proposalId && env.tools.clock() - prior.at < 30_000) return { prior };
+  if (!row && tip && env.tools.clock() - prior.at < 60_000) throw busy();
+}
+
+export async function savePull(env: Delivery, attempt: Attempt, row: Pull) {
+  const { owner, proofId, target, commit, patchSha256, at } = attempt;
+  const record: PullRecord = { number: row.number, url: row.html_url, branch: target.branch, commit, patchSha256, at };
+  await env.tools.store.saveOwn(owner, 'pull:' + proofId, { record, target });
+  return record;
+}
+
+export async function savedPull(env: Delivery, owner: string, proofId: string) {
+  return await env.tools.store.openOwn(owner, 'pull:' + proofId) as { record: PullRecord; target: Target } | undefined;
+}
+
+export async function currentPull(env: Delivery, owner: string, proofId: string) {
+  let saved = await savedPull(env, owner, proofId);
+  if (!saved) {
+    const proof = await env.tools.store.openProof(owner, proofId);
+    const prior = proof && await take(env.kv, key(proof.pins.patchSha256), env.tools.clock()) as Attempt | undefined;
+    if (prior?.owner === owner && prior.proofId === proofId) {
+      const git = await connect(prior.target.project);
+      await head(git, prior.target.branch);
+      const row = await findPull(git, prior.target, prior.commit);
+      if (row) saved = { record: await savePull(env, prior, row), target: prior.target };
+    }
+  }
+  if (!saved) throw new Plain('No pull request saved for this check.');
+  const { record, target } = saved;
+  const git = await connect(target.project);
+  const row = verifyPull(git, await git.get<Pull>('/pulls/' + record.number), target, record.commit, record.number);
+  if (row.html_url !== record.url || typeof row.merged !== 'boolean') throw new Plain('Could not check the pull request.');
+  const state = row.merged ? 'merged' : row.state === 'open' ? 'open' : 'closed';
+  return { ...record, state } as const;
+}
