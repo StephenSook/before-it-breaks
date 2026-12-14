@@ -336,21 +336,31 @@ async function secondChecker(ctx) {
   return { count, unit: 'tests', problems };
 }
 
+/** Looks for the settings file in every folder. Looking in one place only once hid all of these tests behind "none yet". */
 async function browser(ctx) {
-  if (!has(ctx, 'playwright.config.ts')) return absent('no playwright.config.ts yet');
-  const report = ctx.file('browser.json');
-  const env = { CI: 'true', PLAYWRIGHT_JSON_OUTPUT_FILE: report };
+  const configs = (await namesUnder(ctx, /(^|\/)playwright\.config\.\w+$/)).map((file) => file.name);
+  if (!configs.length) return absent('no playwright.config file in any folder yet');
   const script = packageScript(ctx.root, '@playwright/test/cli.js');
-  const result = await ctx.node(script, ['test', '--forbid-only', '--reporter=list,json'], { env });
-  if (!fs.existsSync(report)) return { count: 0, unit: 'tests', problems: [...exitProblem(result), 'no report was written'] };
-  const { expected, unexpected, flaky, skipped } = readJson(report).stats;
-  const count = expected + unexpected + flaky;
   const problems = [];
-  if (unexpected) problems.push(`${unexpected} failed`);
-  if (flaky) problems.push(`${flaky} passed only on a second try`);
-  if (skipped) problems.push(skips(skipped));
-  if (count === 0) problems.push('0 tests ran');
-  if (!problems.length || result.problem) problems.push(...exitProblem(result));
+  let count = 0;
+  for (const [at, config] of configs.entries()) {
+    const report = ctx.file(`browser-${at}.json`);
+    const env = { CI: 'true', PLAYWRIGHT_JSON_OUTPUT_FILE: report };
+    const result = await ctx.node(script, ['test', '--config', config, '--forbid-only', '--reporter=list,json'], { env });
+    const found = [];
+    if (!fs.existsSync(report)) found.push(...exitProblem(result), 'no report was written');
+    else {
+      const { expected, unexpected, flaky, skipped } = readJson(report).stats;
+      const ran = expected + unexpected + flaky;
+      count += ran;
+      if (unexpected) found.push(`${unexpected} failed`);
+      if (flaky) found.push(`${flaky} passed only on a second try`);
+      if (skipped) found.push(skips(skipped));
+      if (ran === 0) found.push('0 tests ran');
+      if (!found.length || result.problem) found.push(...exitProblem(result));
+    }
+    problems.push(...found.map((problem) => `${config}: ${problem}`));
+  }
   return { count, unit: 'tests', problems };
 }
 
