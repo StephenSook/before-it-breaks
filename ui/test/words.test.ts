@@ -10,6 +10,9 @@ function everyLine(value: unknown): string[] {
   return Object.values(value).flatMap(everyLine);
 }
 
+/** Long dashes and curly quotes, named by their numbers so that none is written in this file. */
+const LONG_DASH_OR_CURLY_QUOTE = new RegExp(`[${String.fromCharCode(0x2012)}-${String.fromCharCode(0x2015)}${String.fromCharCode(0x2018)}-${String.fromCharCode(0x201f)}]`);
+
 describe('the words', () => {
   // The tables of sentences, then the sentences that are built from facts.
   const tables = Object.values(words).filter((value) => typeof value !== 'function');
@@ -30,8 +33,9 @@ describe('the words', () => {
 
   it('are plain: no long dash, no curly quote, no promise we cannot keep', () => {
     expect(lines.length).toBeGreaterThan(100);
+    expect(String.fromCharCode(0x2014)).toMatch(LONG_DASH_OR_CURLY_QUOTE);
     for (const line of lines) {
-      expect(line).not.toMatch(/[‒-―‘-‟]/);
+      expect(line).not.toMatch(LONG_DASH_OR_CURLY_QUOTE);
       expect(line).not.toMatch(NEVER);
       expect(line).not.toMatch(/\bdeleted after\b/i);
     }

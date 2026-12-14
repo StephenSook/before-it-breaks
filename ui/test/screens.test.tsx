@@ -27,6 +27,9 @@ beforeAll(async () => {
   states = await Promise.all(everyState());
 });
 
+/** Long dashes and curly quotes, named by their numbers so that none is written in this file. */
+const LONG_DASH_OR_CURLY_QUOTE = new RegExp(`[${String.fromCharCode(0x2012)}-${String.fromCharCode(0x2015)}${String.fromCharCode(0x2018)}-${String.fromCharCode(0x201f)}]`);
+
 describe('every screen', () => {
   it('has a state for each reason, stop and refusal in the plan', () => {
     const names = states.map(({ name }) => name);
@@ -53,9 +56,10 @@ describe('every screen', () => {
     for (const state of states) {
       const text = ourText(html(state));
       expect(text, state.name).not.toMatch(NEVER);
-      expect(text, state.name).not.toMatch(/[‒-―‘-‟]/);
+      expect(text, state.name).not.toMatch(LONG_DASH_OR_CURLY_QUOTE);
     }
     expect('This is safe').toMatch(NEVER);
+    expect(String.fromCharCode(0x2019)).toMatch(LONG_DASH_OR_CURLY_QUOTE);
   });
 
   it('writes no style into the page, because Jira blocks it', () => {
