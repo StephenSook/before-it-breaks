@@ -13,7 +13,7 @@ export interface ReceiptEngine {
 const firstBytes = (hash: string | undefined, bytes: number): string => (hash ?? '').slice(0, bytes * 2).padEnd(bytes * 2, '0');
 
 /** One line of at most 24 characters, whatever the maker typed. An emoji counts as one and is never cut in half. */
-const shortName = (name: string): string => [...name.replace(/\p{Cc}+/gu, ' ').trim()].slice(0, 24).join('');
+const shortName = (name: string): string => [...name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim()].slice(0, 24).join('');
 
 /** Everything in the receipt except the signature. No answer, no site and no person can be read from it. */
 export function factsOf(ended: ForReceipt, keyName: string): Receipt {
