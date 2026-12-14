@@ -565,6 +565,45 @@ label.call {
   border-top: var(--edge) solid var(--line-quiet);
 }
 
+/* Calls that stop and have no repair: where, which address, Atlassian's new address under it, and the day. */
+.named .call {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: baseline;
+  padding-block: var(--space-2);
+}
+
+.named .call > bdi:first-child {
+  font-weight: var(--weight-strong);
+}
+
+.addresses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The new address has an arrow before it, drawn the way the main button draws its own. */
+.call .to {
+  color: var(--ink);
+}
+
+.to::before {
+  content: '';
+  display: inline-block;
+  width: var(--size-body);
+  height: var(--space-3);
+  margin-inline-end: var(--space-2);
+  background: currentColor;
+  clip-path: polygon(0 43%, 78% 43%, 50% 10%, 60% 0, 100% 50%, 60% 100%, 50% 90%, 78% 57%, 0 57%);
+}
+
+@container (max-width: 40rem) {
+  .named .call {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .call:has(:checked) {
   color: var(--stop);
 }

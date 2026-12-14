@@ -151,18 +151,29 @@ export function Find({ state, flow, site }: StepProps) {
       ) : null}
       {named.length > 0 ? (
         <>
-          <ul className="frame calls">
-            {named.map((call) => (
-              <li key={call.id} className="call">
-                <Yours>
-                  {call.file}:{call.line}
-                </Yours>
-                <code>
-                  {call.method} {call.path}
-                </code>
-                <Yours>{day(entryNamed(site.entries, call.entryId)?.planFor ?? '')}</Yours>
-              </li>
-            ))}
+          <ul className="frame calls named">
+            {named.map((call) => {
+              const known = entryNamed(site.entries, call.entryId);
+              return (
+                <li key={call.id} className="call">
+                  <Yours>
+                    {call.file}:{call.line}
+                  </Yours>
+                  <span className="addresses">
+                    <code>
+                      {call.method} {call.path}
+                    </code>
+                    {/* Atlassian's own new address, when it has given one. We have no repair that moves the code to it. */}
+                    {known?.replacement ? (
+                      <code className="to" aria-label={`${DETAILS.newAddress}: ${known.replacement.method} ${known.replacement.path}`}>
+                        {known.replacement.method} {known.replacement.path}
+                      </code>
+                    ) : null}
+                  </span>
+                  <Yours>{day(known?.planFor ?? '')}</Yours>
+                </li>
+              );
+            })}
           </ul>
           <p>{FIND.noRepair[named.length === 1 ? 0 : 1]}</p>
         </>

@@ -80,6 +80,12 @@ const STATES: Record<string, Reach> = {
   'find-two-calls': (page) => toFind(page, 'two-calls'),
   'find-twelve-calls': (page) => toFind(page, 'many-calls'),
   'find-nothing': (page) => toFind(page, 'nothing-found'),
+  'find-stops-no-repair': async (page) => {
+    await toFind(page, 'stops-no-repair');
+    await expect(page.locator('.named .call')).toHaveCount(2);
+    await expect(page.locator('.named .to').last()).toHaveText('GET /rest/api/3/field/{fieldId}/context/defaultValues');
+  },
+  'find-one-of-each': (page) => toFind(page, 'one-of-each'),
   'find-no-code': (page) => toFind(page, 'no-code'),
   'find-files-skipped': (page) => toFind(page, 'files-skipped'),
   'find-calls-not-read': (page) => toFind(page, 'calls-not-read'),

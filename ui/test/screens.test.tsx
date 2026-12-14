@@ -227,6 +227,15 @@ describe('a file that was not sent because it may hold a key', () => {
     for (const part of ['src/rules.ts:12', '/rest/api/3/workflow', 'src/rules.ts:13', 'We have no repair for these yet.']) expect(alone).toContain(part);
     expect(alone).not.toContain('Nothing in this app stops working.');
     expect(alone).not.toContain(FIND.choose);
+    // Atlassian's own new address stands under the old one, when Atlassian has given one.
+    expect(alone).toContain('<code>GET /rest/api/3/field/{fieldId}/context/defaultValue</code><code class="to" aria-label="New address: GET /rest/api/3/field/{fieldId}/context/defaultValues">GET /rest/api/3/field/{fieldId}/context/defaultValues</code>');
+    // A call for which Atlassian has named no new address gets none from us.
+    const run = await reach('stops-no-repair', 'find');
+    const scan = run.flow.state.scan!;
+    const none = { ...scan, report: { ...scan.report, reportOnly: scan.report.reportOnly.map((call) => ({ ...call, path: '/rest/agile/1.0/epic/search', entryId: 'GET /rest/agile/1.0/epic/search' })) } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, scan: none }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('<code>GET /rest/agile/1.0/epic/search</code>');
+    expect(markup).not.toContain('class="to"');
     const both = html(await reach('one-of-each', 'find'));
     for (const part of ['src/backlog', 'src/rules.ts:12', 'We have no repair for this one yet.', FIND.choose]) expect(both).toContain(part);
   });

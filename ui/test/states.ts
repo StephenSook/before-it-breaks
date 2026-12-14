@@ -105,6 +105,8 @@ export function everyState(): Promise<Reached>[] {
     reach('two-calls', 'find'),
     reach('many-calls', 'find'),
     reach('nothing-found', 'find'),
+    reach('stops-no-repair', 'find'),
+    reach('one-of-each', 'find'),
     reach('no-code', 'find'),
     reach('files-skipped', 'find'),
     reach('calls-not-read', 'find'),
