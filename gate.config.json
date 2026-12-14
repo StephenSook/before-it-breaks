@@ -14,9 +14,10 @@
     "lint": 30,
     "rust-style": 4,
     "rust-lint": 4,
-    "rust-tests": 0,
-    "unit": 430,
+    "rust-tests": 85,
+    "unit": 2000,
     "build": 1,
+    "browser": 120,
     "npm-audit": 300,
     "clean-tree": 1
   },
