@@ -196,6 +196,8 @@ export const PRACTICE = {
 export const PROVE = {
   askTotal: 'How many items are in this backlog?',
   askPlain: 'Do the old code and the new code agree?',
+  /** The time of the first read, with its label. One status fact, like `50 rows`. */
+  checked: (time: string): string => `Checked ${time}`,
   old: 'App today',
   swap: 'New address, no repair',
   fixed: 'Repaired',

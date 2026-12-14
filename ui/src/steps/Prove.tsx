@@ -193,7 +193,7 @@ export function Prove({ state, flow, site }: StepProps) {
         <>
           <Yours>{state.appName}</Yours>
           {state.input ? <Yours>{state.input.label}</Yours> : null}
-          {first ? <Yours>{clock(first.run.startedAt)}</Yours> : null}
+          {first ? <Yours>{PROVE.checked(clock(first.run.startedAt))}</Yours> : null}
         </>
       }
       ask={wantsTotal ? PROVE.askTotal : PROVE.askPlain}

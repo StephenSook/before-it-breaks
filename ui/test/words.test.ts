@@ -76,6 +76,7 @@ describe('dates and times', () => {
     expect(day('2027-01-30')).toBe('30 January 2027');
     expect(day('2026-12-13T22:25:05+00:00')).toBe('13 December 2026');
     expect(clock('2026-12-14T15:00:09.000Z')).toBe('15:00 UTC');
+    expect(words.PROVE.checked(clock('2026-12-14T15:00:09.000Z'))).toBe('Checked 15:00 UTC');
   });
 
   it('never promise a date that has passed', () => {

@@ -78,6 +78,12 @@ describe('the three answers', () => {
     expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
   });
 
+  it('labels the time of the check in the status line', async () => {
+    expect(html(await reach('film', 'verdict'))).toContain('<bdi>Checked 15:00 UTC</bdi>');
+    // A screen with no read on it has no time, so it has no label.
+    expect(html(await reach('film', 'pick'))).not.toContain('Checked');
+  });
+
   it('shows a dash before a read comes back, never a number', async () => {
     const markup = html(await reach('not-finished', 'verdict', { pass: 0 }));
     const fresh = /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
