@@ -247,6 +247,7 @@ export const PRACTICE = {
   permission: 'Ask your Jira admin for permission to add work items.',
   deletion: 'Ask your Jira admin for permission to remove work items.',
   slow: 'Waiting for Jira to confirm the next items.',
+  stalled: 'Jira has not confirmed any more items. Try again or remove the practice items.',
   counting: 'Waiting for the backlog totals to match.',
   removing: 'Removing unchanged practice items.',
   cleanup: 'Practice items',

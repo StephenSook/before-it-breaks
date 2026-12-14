@@ -352,6 +352,25 @@ describe('states before the proof', () => {
     expect(run.flow.state.proof?.verdict?.result).toBe('SAME');
   });
 
+  it('offers cleanup if no more parts ever fit in a step', async () => {
+    let calls = 0;
+    const run = start('one-page', inner => ({
+      ...inner,
+      makePractice: async input => {
+        if (++calls === 1 || calls > 20) return inner.makePractice(input);
+        run.pass(10_000);
+        return { batchId: 'batch-1', made: 30, ready: false };
+      },
+    }));
+    await run.flow.sample();
+    await run.flow.addPractice();
+    expect(run.flow.state.stop).toMatchObject({ kind: 'failed', say: expect.stringContaining('remove') });
+    expect(run.flow.state.practice?.made).toBe(30);
+    expect(calls).toBeLessThan(20);
+    await run.flow.removePractice();
+    expect(run.flow.state.practice?.removed?.removed).toBe(28);
+  });
+
   it('finishes a long removal in one press and reports every item left', async () => {
     let attempts = 0;
     const { flow } = start('one-page', inner => ({

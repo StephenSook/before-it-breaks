@@ -795,6 +795,12 @@ export class Flow {
         return this.say(stop);
       }
       if (made.ready) break;
+      // Allow the full two-minute search window, then stop if even fresh steps keep running out of time.
+      if (this.timers.now() - since >= 150_000) {
+        this.again = again;
+        this.set({ stop: { kind: 'failed', say: PRACTICE.stalled } });
+        return this.say(PRACTICE.stalled);
+      }
       if (rateLimit) limited = true;
       // Give a slow Jira a short rest between groups of writes.
       const pause = retryMs ?? (progress && made.made < 60 && this.timers.now() - start >= 8_000 ? 2_500 : 0);
