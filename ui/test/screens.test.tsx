@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
 import { loadSquare } from '../src/square.ts';
-import { FIND, NEVER, WHY, countWords } from '../src/words.ts';
+import { FIND, NEVER, TEST, WHY, countWords } from '../src/words.ts';
 import { everyState, reach, type Reached } from './states.ts';
 
 const src = join(import.meta.dirname, '..', 'src');
@@ -83,7 +83,14 @@ describe('the three answers', () => {
   it('marks as wrong only an answer that is wrong', async () => {
     const wrong = (markup: string): string[] => [...markup.matchAll(/<figure[^>]*data-which="(\w+)"[^>]*data-wrong="true"/g)].map(([, which]) => which as string);
     expect(wrong(html(await reach('film', 'verdict')))).toEqual(['swap']);
-    expect(wrong(html(await reach('film', 'hidden')))).toEqual(['swap', 'new']);
+    // In both tests the repaired answer is the wrong one. With the row gone its number is right all the same.
+    const same = (markup: string): string[] => [...markup.matchAll(/<figure[^>]*data-which="(\w+)"[^>]*data-same="true"/g)].map(([, which]) => which as string);
+    const tested = await reach('film', 'hidden');
+    expect(wrong(html(tested))).toEqual(['swap', 'new']);
+    expect(same(html(tested))).toEqual(['new']);
+    await tested.flow.hideOne();
+    expect(wrong(html(tested))).toEqual(['swap', 'new']);
+    expect(same(html(tested))).toEqual([]);
     expect(wrong(html(await reach('different', 'verdict')))).toEqual(['swap', 'new']);
     expect(wrong(html(await reach('slow', 'verdict', { pass: 0 })))).toEqual([]);
     expect(html(await reach('film', 'verdict')).match(/data-wrong="false"/g)).toHaveLength(3);
@@ -148,7 +155,7 @@ describe('the three answers', () => {
 
   it('shows the first field that differs, with both values and Check again', async () => {
     const markup = html(await reach('different', 'verdict'));
-    expect(markup).toContain('First difference');
+    expect(markup).toMatch(/<p class="where">First difference <bdi>[^<]+<\/bdi><\/p>/);
     expect(markup).toMatch(/<dt>Old<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toMatch(/<dt>New<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toContain('>Check again</button>');
@@ -157,11 +164,38 @@ describe('the three answers', () => {
     expect(html(await reach('film', 'verdict'))).toContain('>Test it: hide one item</button>');
   });
 
-  it('shows the hidden item as caught, with the lower number in place of the repaired one', async () => {
-    const markup = html(await reach('film', 'hidden'));
-    expect(markup).toContain('We hid one item from the repaired code. <strong class="mark caught">Caught.</strong>');
-    expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,640</p>');
-    expect(markup).toContain('>Put it back</button>');
+  const repaired = (markup: string): string => /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+
+  it('shows the missing row first: caught, with the total as it was and its place marked', async () => {
+    const run = await reach('film', 'hidden');
+    const markup = html(run);
+    expect(markup).toContain('Both totals still match. One item is gone. <strong class="mark caught">Caught.</strong>');
+    expect(repaired(markup)).toContain('<p class="num">4,641</p>');
+    expect(repaired(markup)).toMatch(/data-wrong="true" data-same="true"/);
+    // The next test is the main action, and the way back stays beside it.
+    expect(markup).toContain('<button type="button" class="act act-main">Test it: lower the count</button><button type="button" class="act">Put it back</button>');
+  });
+
+  it('shows the lower count with the next press: caught, with the number that test gave', async () => {
+    const run = await reach('film', 'hidden');
+    await run.flow.hideOne();
+    const markup = html(run);
+    expect(markup).toContain('We played the count back one lower. <strong class="mark caught">Caught.</strong>');
+    expect(repaired(markup)).toContain('<p class="num">4,640</p>');
+    expect(repaired(markup)).toMatch(/data-wrong="true" data-same="false"/);
+    expect(markup).toContain('<button type="button" class="act act-main">Put it back</button>');
+    expect(markup).not.toContain('Test it:');
+  });
+
+  it('names the button after the one test a check has, and never says that Jira was changed', async () => {
+    const run = await reach('film', 'verdict');
+    const proof = run.flow.state.proof!;
+    const only = (what: string): string => renderToStaticMarkup(<View state={{ ...run.flow.state, proof: { ...proof, controls: proof.controls.filter(({ run: read }) => read.hid?.what === what) } }} flow={run.flow} site={run.site} />);
+    expect(only('count')).toContain('>Test it: lower the count</button>');
+    expect(only('count')).not.toContain('hide one item');
+    expect(only('item')).toContain('>Test it: hide one item</button>');
+    expect(only('none')).not.toContain('Test it:');
+    for (const line of Object.values(TEST)) expect(line).not.toMatch(/Jira/);
   });
 });
 
@@ -193,6 +227,15 @@ describe('a file that was not sent because it may hold a key', () => {
     for (const part of ['src/rules.ts:12', '/rest/api/3/workflow', 'src/rules.ts:13', 'We have no repair for these yet.']) expect(alone).toContain(part);
     expect(alone).not.toContain('Nothing in this app stops working.');
     expect(alone).not.toContain(FIND.choose);
+    // Atlassian's own new address stands under the old one, when Atlassian has given one.
+    expect(alone).toContain('<code>GET /rest/api/3/field/{fieldId}/context/defaultValue</code><code class="to" aria-label="New address: GET /rest/api/3/field/{fieldId}/context/defaultValues">GET /rest/api/3/field/{fieldId}/context/defaultValues</code>');
+    // A call for which Atlassian has named no new address gets none from us.
+    const run = await reach('stops-no-repair', 'find');
+    const scan = run.flow.state.scan!;
+    const none = { ...scan, report: { ...scan.report, reportOnly: scan.report.reportOnly.map((call) => ({ ...call, path: '/rest/agile/1.0/epic/search', entryId: 'GET /rest/agile/1.0/epic/search' })) } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, scan: none }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('<code>GET /rest/agile/1.0/epic/search</code>');
+    expect(markup).not.toContain('class="to"');
     const both = html(await reach('one-of-each', 'find'));
     for (const part of ['src/backlog', 'src/rules.ts:12', 'We have no repair for this one yet.', FIND.choose]) expect(both).toContain(part);
   });
@@ -253,5 +296,521 @@ describe('the look lives in one file', () => {
   it('has no fixed result typed into the page', () => {
     for (const file of sources(src)) expect(readFileSync(file, 'utf8'), file).not.toMatch(/4,?64[01]/);
     expect(readFileSync(join(import.meta.dirname, 'flow.test.ts'), 'utf8')).toMatch(/4,?641/);
+  });
+});
+
+describe('the sample app in one press', () => {
+  it('shows the board from the press on, with every frame waiting and no number', async () => {
+    for (const run of [reach('loading', 'verdict', { sample: true, pass: 0 }), reach('board-slow', 'verdict', { sample: true, pass: 0 })]) {
+      const markup = html(await run);
+      expect(markup).toContain('data-place="prove"');
+      expect(markup.match(/data-state="waiting"/g)).toHaveLength(4);
+      expect(markup).not.toMatch(/class="num"|class="mark/);
+    }
+    expect(html(await reach('loading', 'verdict', { sample: true, pass: 0 }))).toMatch(/<h1[^>]*>Reading the app\.<\/h1>/);
+    const board = html(await reach('board-slow', 'verdict', { sample: true, pass: 0 }));
+    expect(board).toContain('<p class="wait">Looking for a board with enough work.</p>');
+    expect(html(await reach('board-slow', 'verdict', { sample: true, pass: 11_000 }))).toContain('Still working. This can take a moment.');
+  });
+
+  it('carries the file, the line and the day the call stops in the status line', async () => {
+    const markup = html(await reach('film', 'verdict', { sample: true }));
+    expect(markup).toMatch(/<bdi>src\/backlog\.ts:21<\/bdi><span[^>]*><bdi>stops 30 January 2027<\/bdi><\/span>/);
+    expect(html(await reach('film', 'verdict', { now: '2027-02-03T00:00:00Z' }))).toContain('<bdi>past its date, 30 January 2027</bdi>');
+    // Once this site has switched the call off, no date is promised.
+    expect(html(await reach('old-call-gone', 'verdict'))).not.toContain('<bdi>stops ');
+  });
+
+  it('shows what the check will use and a way out while it runs, and neither once it is over', async () => {
+    const running = html(await reach('slow', 'verdict', { sample: true, pass: 0 }));
+    expect(running).toMatch(/<p class="cost">about [\d,]+ Jira points<\/p><button type="button" class="act">Stop<\/button>/);
+    const over = html(await reach('film', 'verdict', { sample: true }));
+    expect(over).not.toContain('class="cost"');
+    expect(over).not.toContain('>Stop</button>');
+  });
+
+  it('stops on the same screen as before when there is no board', async () => {
+    expect(html(await reach('empty-site', 'verdict', { sample: true }))).toContain('This Jira has no backlog with work in it.');
+  });
+});
+
+describe('the day that Jira itself sent', () => {
+  it('stands as one quiet line under the first frame, and only there', async () => {
+    const markup = html(await reach('film', 'verdict'));
+    expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="sent"><bdi>Jira sent: stops 30 January 2027</bdi></p>');
+    expect(markup.match(/class="sent"/g)).toHaveLength(1);
+    // A narrow window shows it in the status line, in the place of the catalogue's day.
+    expect(markup).toContain('<span class="if-wide"><bdi>stops 30 January 2027</bdi></span><span class="if-narrow"><bdi>Jira sent: stops 30 January 2027</bdi></span>');
+    expect(html(await reach('no-day-sent', 'verdict'))).toContain('<span><bdi>stops 30 January 2027</bdi></span>');
+  });
+
+  it('has no line when Jira sent no day, or sent something that is not a day', async () => {
+    for (const play of ['no-day-sent', 'odd-day-sent'] as const) {
+      const run = await reach(play, 'verdict');
+      expect(run.flow.state.proof?.sunset, play).toBeNull();
+      expect(html(run), play).not.toContain('Jira sent');
+    }
+    expect((await reach('film', 'verdict')).flow.state.proof?.sunset).toBe('2027-01-30');
+  });
+});
+
+describe('the receipt', () => {
+  const place = (run: Reached): string => /data-place="([^"]+)"/.exec(html(run))?.[1] ?? '';
+
+  it('can be reached from the verdict and from the change, before any patch is saved', async () => {
+    const verdict = await reach('film', 'verdict');
+    // On the verdict it is a picture of the square code with its name, because that screen has no word to spare.
+    expect(html(verdict)).toMatch(/>See the change<\/button><button type="button" class="act act-square" aria-label="Show the receipt" title="Show the receipt">/);
+    verdict.flow.go('receipt');
+    expect(place(verdict)).toBe('receipt');
+    expect(verdict.flow.state.patchSaved).toBe(false);
+    const change = await reach('film', 'change');
+    expect(html(change)).toContain('>Get the patch</button><button type="button" class="act">Show the receipt</button>');
+  });
+
+  it('is not offered for a result that has none', async () => {
+    for (const play of ['different', 'data-moved', 'old-call-gone'] as const) expect(html(await reach(play, 'verdict')), play).not.toContain('Show the receipt');
+    // After the date there is a change to see and no receipt, so the way on is to hand it over.
+    expect(html(await reach('old-call-gone', 'change'))).toContain('>Get the patch</button><button type="button" class="act">Hand it over</button>');
+  });
+});
+
+describe('another answer under totals that match', () => {
+  it('says which item differs in plain words, with both values and no quote marks', async () => {
+    const run = await reach('different-item', 'verdict');
+    expect(run.flow.state.proof?.verdict?.firstDifference).toEqual({ path: 'keys[0]', old: '"DEMO-1"', new: '"DEMO-2"' });
+    const markup = html(run);
+    expect(markup).toContain('<p class="where">First item</p><dl><dt>Old</dt><dd><bdi>DEMO-1</bdi></dd><dt>New</dt><dd><bdi>DEMO-2</bdi></dd></dl>');
+    // The place as code names it is not on the screen. It is behind Details.
+    expect(markup).not.toContain('keys[0]');
+  });
+
+  it('keeps the matching number light and marks only the frame as the wrong one', async () => {
+    const markup = html(await reach('different-item', 'verdict'));
+    const repaired = /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+    expect(repaired).toMatch(/data-wrong="true" data-same="true"/);
+    expect(repaired).toContain('<p class="num">4,641</p>');
+    // A total that did move is not called the same.
+    const moved = html(await reach('different', 'verdict'));
+    expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(moved)?.[0]).toMatch(/data-wrong="true" data-same="false"/);
+  });
+});
+
+describe('a repair that we broke on purpose', () => {
+  const broken = async (fault: 'lost-row' | 'page-length' | 'other-board'): Promise<Reached> => {
+    const run = await reach('film', 'verdict', { sample: true });
+    await run.flow.plant(fault);
+    return run;
+  };
+
+  it('says so above the board, for the whole result', async () => {
+    for (const fault of ['lost-row', 'page-length', 'other-board'] as const) {
+      expect(html(await broken(fault)), fault).toContain('<p class="label" role="note">We broke this repair on purpose.</p>');
+    }
+    expect(html(await reach('film', 'verdict', { sample: true }))).not.toContain('on purpose');
+  });
+
+  it('shows the lost row in plain words, under totals that match, with its place marked', async () => {
+    const markup = html(await broken('lost-row'));
+    expect(markup).toContain('<p class="where">First item: <bdi>DEMO-1</bdi> is missing</p>');
+    const repaired = /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+    expect(repaired).toMatch(/data-wrong="true" data-same="true"/);
+    expect(repaired).toContain('<p class="num">4,641</p>');
+    expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
+    // The advice about a person's own change is not given for a fault that we made ourselves.
+    expect(markup).not.toContain('Do not ship this change.');
+    expect(html(await reach('different-item', 'verdict'))).toContain('Do not ship this change.');
+    // Without the fault the same difference is not called a missing item: we only know that when we lost it ourselves.
+    expect(html(await reach('different-item', 'verdict'))).not.toContain('is missing');
+  });
+
+  it('has one way on, the check of the real repair, and no receipt, change or test', async () => {
+    for (const fault of ['lost-row', 'page-length', 'other-board'] as const) {
+      const markup = html(await broken(fault));
+      expect(markup, fault).toContain('<button type="button" class="act act-main">Check again</button>');
+      expect(markup, fault).not.toMatch(/Show the receipt|See the change|Test it:|Make a work item|Add 60/);
+    }
+  });
+});
+
+describe('the change', () => {
+  it('shows old beside new with only the changed part lit, and no empty frame', async () => {
+    const markup = html(await reach('film', 'change'));
+    expect(markup).toContain('data-shape="pair"');
+    expect(markup).toMatch(/<div class="frame side side-old"><p class="side-name">Today<\/p><pre class="code">.*?<mark>agile<\/mark>/s);
+    expect(markup).toMatch(/<div class="frame side side-new"><p class="side-name">Repaired<\/p><pre class="code">.*?<mark>software<\/mark>/s);
+    // Every frame holds code. None is drawn empty.
+    expect(markup).not.toMatch(/<pre class="code"><\/pre>/);
+    expect(markup.match(/<pre class="code">/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('may break a long address after a slash, so no word is cut', async () => {
+    const markup = html(await reach('film', 'change'));
+    expect(markup).toContain('/<wbr/>rest/<wbr/>');
+    expect(markup).toMatch(/1\.0\/<wbr\/>board/);
+  });
+
+  it('gives a line that was only added the whole width and its own name', async () => {
+    const run = await reach('film', 'change');
+    const repair = run.flow.state.repair;
+    if (repair?.kind !== 'patched') throw new Error('The film has a repair.');
+    const diff = ['--- a/src/a.ts', '+++ b/src/a.ts', '@@ -3,2 +3,3 @@', ' one();', '+two();', ' three();', ''].join('\n');
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, repair: { ...repair, diff } }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('data-shape="added"');
+    expect(markup).toContain('<p class="side-name">Added</p>');
+    expect(markup).not.toContain('side-old');
+    expect(markup).not.toContain('>Today<');
+  });
+});
+
+describe('what our checker cannot run', () => {
+  it('is not said on the screen before the check, where it means nothing to a person', async () => {
+    const markup = html(await reach('other-uses', 'pick'));
+    expect(markup).not.toMatch(/Also uses|saved settings|changes to Jira/);
+    expect(markup).toContain('We will ask');
+  });
+});
+
+describe('the file with the one line that stops', () => {
+  it('draws a mark for each line above the call and none below it', async () => {
+    const markup = html(await reach('film', 'find'));
+    const picture = /<div class="frame lines".*?<\/div><p class="call lines-lit">.*?<\/p><\/div>/s.exec(markup)?.[0] ?? '';
+    expect(picture).toContain('data-cut="false"');
+    // The call is on line 21, so twenty lines are above it.
+    expect(picture.match(/<i><\/i>/g)).toHaveLength(20);
+    expect(picture).toContain('<bdi>src/backlog.ts:21</bdi><code>GET /rest/agile/1.0/board/{boardId}/backlog</code>');
+  });
+
+  it('is drawn for one call only, and a long file is cut at the top and says so', async () => {
+    expect(html(await reach('two-calls', 'find'))).not.toContain('class="frame lines"');
+    const run = await reach('film', 'find');
+    const scan = run.flow.state.scan!;
+    const far = { ...scan, report: { ...scan.report, calls: scan.report.calls.map((call) => ({ ...call, line: 400 })) } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, scan: far }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('data-cut="true"');
+    expect(markup.match(/<i><\/i>/g)).toHaveLength(48);
+    const first = { ...scan, report: { ...scan.report, calls: scan.report.calls.map((call) => ({ ...call, line: 1 })) } };
+    expect(renderToStaticMarkup(<View state={{ ...run.flow.state, scan: first }} flow={run.flow} site={run.site} />)).not.toContain('<i></i>');
+  });
+});
+
+describe('the board before it is asked', () => {
+  it('is drawn on the screen before the check, and not when there is no board to draw', async () => {
+    const run = await reach('film', 'pick');
+    expect(html(run)).toContain('<div class="frame plot plot-ahead"><canvas aria-hidden="true"></canvas></div>');
+    const none = renderToStaticMarkup(<View state={{ ...run.flow.state, input: { ...run.flow.state.input!, items: 0 } }} flow={run.flow} site={run.site} />);
+    expect(none).not.toContain('plot-ahead');
+  });
+});
+
+describe('comparing the calls only', () => {
+  it('is the one way on where we refused to change the code and the calls can be compared', async () => {
+    const markup = html(await reach('refused-X4', 'pick'));
+    expect(markup).toContain('<button type="button" class="act act-main">Compare the calls only</button>');
+    expect(markup).not.toContain('Make a work item');
+    // A refusal that rules the comparison out keeps its own way on.
+    expect(html(await reach('refused-X11', 'pick'))).toContain('<button type="button" class="act act-main">Make a work item</button>');
+    for (const play of ['refused-X11', 'refused-X12'] as const) expect(html(await reach(play, 'pick')), play).not.toContain('Compare the calls only');
+  });
+
+  it('asks for the query first when only the maker of the code knows it', async () => {
+    const markup = html(await reach('refused-typed', 'pick'));
+    expect(markup).toMatch(/<form class="typed"><label><span>Type the query that your code sends\.<\/span><input type="text" required=""[^>]*\/><\/label><button type="submit" class="act act-main">Compare the calls only<\/button><\/form>/);
+    expect(markup.match(/act act-main/g)).toHaveLength(1);
+  });
+
+  it('runs a check that says on every screen that the code was not run', async () => {
+    const run = await reach('refused-X4', 'pick');
+    await run.flow.callsOnly();
+    expect(run.flow.state.proof).toMatchObject({ scope: 'call' });
+    expect(html(run)).toContain('<p class="label" role="note">Your code was not run.</p>');
+  });
+
+  it('is offered on a stop only when the facts of the call allow it', async () => {
+    // Our checker can pick this board itself, so the code can be run and nothing else is offered.
+    const run = await reach('empty-site', 'pick');
+    expect(html(run)).not.toContain('Compare the calls only');
+    // A function with an input that only its maker knows can't be run by us. Its calls can still be compared.
+    const scan = run.flow.state.scan!;
+    const call = scan.report.calls[0]!;
+    const entries = { ...scan.report.entries, [call.id]: { ...scan.report.entries[call.id]!, params: [{ name: 'view', kind: 'text' as const }] } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, scan: { ...scan, report: { ...scan.report, entries } } }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('This Jira has no backlog with work in it.');
+    expect(markup).toContain('>Compare the calls only</button>');
+  });
+});
+
+describe('while Jira catches up with new practice items', () => {
+  const ways = (markup: string): string[] => [...markup.matchAll(/<div class="frame way" data-known="(\w+)"><dt>([^<]+)<\/dt><dd><bdi>([^<]+)<\/bdi>/g)].map(([, known, name, value]) => `${name}: ${value} ${known}`);
+
+  it('shows what the list held before and what each way to count says now', async () => {
+    const markup = html(await reach('practice-adding', 'practice', { pass: 0 }));
+    expect(markup).toContain('Made 20 of 60 practice items.');
+    expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 32 true', 'New call: 32 true', 'Jira&#x27;s count: 32 true', 'Counted one by one: - false']);
+  });
+
+  it('says that it waits once all 60 are made, with the count that lags behind', async () => {
+    const markup = html(await reach('practice-lags', 'practice', { pass: 0 }));
+    expect(markup).toMatch(/<h1[^>]*>Waiting until Jira counts them all\.<\/h1>/);
+    expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 72 true', 'New call: 72 true', 'Jira&#x27;s count: 63 true', 'Counted one by one: - false']);
+  });
+
+  it('draws nothing when the backend sent neither', async () => {
+    const run = await reach('practice-adding', 'practice', { pass: 0 });
+    const { batchId, made, ready } = run.flow.state.practice!;
+    expect(renderToStaticMarkup(<View state={{ ...run.flow.state, practice: { batchId, made, ready } }} flow={run.flow} site={run.site} />)).not.toContain('class="ways"');
+  });
+});
+
+describe('a stop', () => {
+  it('shows the sentence that our backend sent, word for word, and the general one when none came', async () => {
+    const run = await reach('practice-not-counted', 'practice');
+    expect(run.flow.state.stop).toEqual({ kind: 'failed', say: 'Jira has not counted all 60 yet. Wait a minute.' });
+    const markup = html(run);
+    expect(markup).toMatch(/<h1[^>]*>Jira has not counted all 60 yet\. Wait a minute\.<\/h1>/);
+    // The items are made, so the press waits again for the same ones, with what each way to count says.
+    expect(markup).toContain('<button type="button" class="act act-main">Wait again</button>');
+    expect(markup).toContain('class="ways"');
+    expect(html(await reach('backend-failed', 'pick'))).toMatch(/<h1[^>]*>Our app did not answer\.<\/h1>/);
+    expect(html(await reach('backend-failed', 'pick'))).toContain('>Try again</button>');
+  });
+
+  it('says beside the button that Jira may send notices, before the press that makes the items', async () => {
+    const markup = html(await reach('one-page', 'pick'));
+    expect(markup).toContain('>Add 60 practice items</button><p class="cost">Jira may send notices to people in this space.</p>');
+  });
+
+  it('lists the spaces first when the page was opened outside a space, and makes nothing by that', async () => {
+    const run = await reach('pick-a-space', 'pick', { noSpace: true });
+    // Before the list is read, nothing can be made, so nothing is said about notices.
+    expect(html(run)).not.toContain('Jira may send notices');
+    await run.flow.findSpaces();
+    expect(run.flow.state.practice).toBeNull();
+    const markup = html(run);
+    expect(markup).toContain('<legend class="sr">Which space gets the 60 practice items?</legend>');
+    expect(markup).toMatch(/<input type="radio" name="space" checked=""\/><strong><bdi>Demo<\/bdi><\/strong><bdi>Demo board: 0 items now<\/bdi>/);
+    expect(markup).toContain('<bdi>Team board: 12 items now</bdi>');
+    expect(markup).toContain('Jira may send notices to people in this space.');
+    await run.flow.addPractice('10002');
+    expect(run.flow.state.practice).toMatchObject({ projectId: '10002', made: 60 });
+  });
+
+  it('says why when no space can take the items, and offers no button that would do nothing', async () => {
+    const run = await reach('empty-site', 'pick', { noSpace: true });
+    await run.flow.findSpaces();
+    const markup = html(run);
+    expect(markup).toContain('<bdi>You can add work items in no space of this Jira.</bdi>');
+    expect(markup).not.toContain('Add 60 practice items');
+    expect(markup).toContain('>Check another app</button>');
+  });
+});
+
+describe('our own count', () => {
+  const frames = (markup: string): string[] => [...markup.matchAll(/<figure[^>]*data-which="(\w+)"/g)].map(([, which]) => which as string);
+
+  it('has its frame also when only the calls are compared, whatever the repair holds', async () => {
+    const run = await reach('refused-X4', 'pick');
+    await run.flow.callsOnly();
+    expect(run.flow.state.repair?.kind).toBe('refused');
+    expect(run.flow.state.proof).toMatchObject({ scope: 'call', countDone: true });
+    expect(frames(html(run))).toEqual(['old', 'swap', 'new', 'walk']);
+    expect(/<figure[^>]*data-which="walk".*?<\/figure>/s.exec(html(run))?.[0]).toContain('<p class="num">4,641</p>');
+  });
+
+  it('has no frame for a check of code whose repair does not hold the total', async () => {
+    const run = await reach('film', 'verdict');
+    const repair = run.flow.state.repair;
+    if (repair?.kind !== 'patched') throw new Error('The film has a repair.');
+    expect(frames(renderToStaticMarkup(<View state={{ ...run.flow.state, repair: { ...repair, holdsTotal: false } }} flow={run.flow} site={run.site} />))).toEqual(['old', 'swap', 'new']);
+  });
+});
+
+describe('an old call that is off', () => {
+  const today = (markup: string): string => /<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+
+  it('is called off with its own status when it answers only 404 and the line says that it no longer answers', async () => {
+    // No recorded row holds this, so the reads of a failed check are changed by hand: every old read answers 404 with
+    // no items, and the new read brings its items with no failure.
+    const run = await reach('read-failed', 'verdict');
+    const proof = run.flow.state.proof!;
+    const silent = Object.fromEntries(
+      Object.entries(proof.reads).map(([which, read]) => {
+        const failures = which.startsWith('old') ? [{ role: 'old-call' as const, path: '/rest/agile/1.0/board/1/backlog', status: 404, kind: 'status' as const }] : [];
+        const items = which.startsWith('old') ? 0 : 50;
+        return [which, { ...read, run: { ...read.run, state: 'ok' as const, failures, items } }];
+      }),
+    );
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, proof: { ...proof, reads: silent, controls: [] } }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('This old call no longer answers.');
+    expect(today(markup)).toContain('<p class="word">Off</p><p class="sub"><bdi>404</bdi></p>');
+  });
+
+  it("is not called off when the same 404 means a board this person can't open", async () => {
+    const run = await reach('no-access-to-board', 'verdict');
+    expect(html(run)).toContain('You can&#x27;t open this board.');
+    expect(today(html(run))).not.toContain('>Off<');
+  });
+});
+
+describe('a result that was signed before', () => {
+  it('stands under a check that could not prove one, always with its day', async () => {
+    expect(html(await reach('signed-before', 'verdict'))).toContain('<p class="earlier"><bdi>Signed on 11 December 2026: same answer.</bdi></p>');
+    expect(html(await reach('data-moved', 'verdict'))).not.toContain('class="earlier"');
+  });
+});
+
+describe('the day the call stops, played before it comes', () => {
+  it('asks Jira nothing and says so on the screen, with the old call off', async () => {
+    const run = await reach('film', 'verdict');
+    await run.flow.playSwitchOff();
+    expect(run.flow.state.proof).toMatchObject({ origin: 'simulated', receipt: null });
+    const markup = html(run);
+    expect(markup).toContain('<p class="label" role="note">Simulated. No live request.</p>');
+    expect(markup).toContain('On that day the old call answers 410.');
+    expect(markup).not.toMatch(/This site|Show the receipt/);
+  });
+});
+
+describe('practice items that we left', () => {
+  it('are listed where the result is handed over, each with its reason', async () => {
+    const run = await reach('film', 'hand');
+    const practice = { batchId: 'batch-1', made: 60, ready: true, kept: [{ key: 'DEMO-7', why: 'changed by a person' }, { key: 'DEMO-9', why: 'moved to another space' }], removed: { removed: 58, left: 2 } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, practice }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('Removed 58. We left 2, and here is why.');
+    expect(markup).toContain('<li class="call"><strong><bdi>DEMO-7</bdi></strong><bdi>changed by a person</bdi></li><li class="call"><strong><bdi>DEMO-9</bdi></strong><bdi>moved to another space</bdi></li>');
+    // Nothing is listed when every item went.
+    const none = renderToStaticMarkup(<View state={{ ...run.flow.state, practice: { ...practice, kept: [], removed: { removed: 60, left: 0 } } }} flow={run.flow} site={run.site} />);
+    expect(none).toContain('Removed 60 practice items.');
+    expect(none).not.toContain('class="frame calls kept"');
+  });
+
+  it('are listed after the press that takes the items away', async () => {
+    const run = await reach('one-page', 'practice');
+    run.flow.go('hand');
+    await run.flow.removePractice();
+    expect(html(run)).toMatch(/<bdi>DEMO-7<\/bdi><\/strong><bdi>changed<\/bdi>/);
+  });
+});
+
+describe('the work item', () => {
+  const text = (markup: string): string => markup.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");
+
+  it('shows the exact text before it is made, with the space by name and the warning about the count set apart', async () => {
+    const run = await reach('film', 'proposed');
+    const work = run.flow.state.work;
+    if (work?.at !== 'proposed') throw new Error('The film has a proposal.');
+    const markup = html(run);
+    const preview = /<div class="frame preview" data-by="you">(.*?)<\/div>/s.exec(markup)?.[1] ?? '';
+    expect(preview).toContain('<p class="warn"><bdi>You just counted this space. Its count may change.</bdi></p>');
+    expect(preview).toContain('<strong>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</strong>');
+    // Word for word, in its own order: the lines of the preview are the lines on the screen.
+    expect(text(preview.replace(/<\/p>/g, '\n')).trim()).toBe(work.preview);
+    expect(markup).toContain('>Approve</button><button type="button" class="act">Cancel</button>');
+    expect(preview).not.toContain('From your agent');
+  });
+
+  it('shows what Jira confirmed word for word, and calls only one line a plain success', async () => {
+    const made = html(await reach('film', 'made'));
+    expect(made).toContain('<p class="frame outcome lead" data-tone="ok">Made <button type="button" class="link"><bdi>DEMO-4642</bdi></button>. <bdi>Saved as approved.</bdi> You close it after a new check.</p>');
+    const differs = html(await reach('work-differs', 'made'));
+    expect(differs).toContain('data-tone="look"');
+    expect(differs).toContain('<bdi>Saved but different: title, due date.</bdi>');
+    const unsure = html(await reach('work-not-checked', 'made'));
+    expect(unsure).toContain('data-tone="look"');
+    expect(unsure).toContain('<bdi>Could not check. Look in Jira before you try again.</bdi>');
+    // Without a saved note of the item we can't promise that a check closes it.
+    expect(unsure).not.toContain('You close it after a new check.');
+  });
+
+  it("draws an agent's proposal as one that waits, in the list and in its preview, and never as approved", async () => {
+    const run = await reach('work-from-agent', 'hand');
+    const list = html(run);
+    expect(list).toContain('<div class="frame preview waits" data-by="agent"><p class="by">From your agent. Not approved.</p>');
+    expect(list).toContain('<bdi>src/search.ts:40</bdi></strong><code>GET /rest/api/3/search</code><bdi>15:20 UTC</bdi><button type="button" class="act">Review</button>');
+    await run.flow.reviewWork(run.flow.state.pending[0]!);
+    expect(run.flow.state.work).toMatchObject({ at: 'proposed', by: 'agent' });
+    const preview = html(run);
+    expect(preview).toContain('<div class="frame preview" data-by="agent"><p class="by">From your agent. Not approved.</p>');
+    expect(preview).toContain('Proposed through Before It Breaks MCP (client name unknown) for the assignee.');
+    expect(preview).not.toMatch(/data-tone|Saved as approved|data-by="you"/);
+    expect(html(await reach('film', 'hand'))).not.toContain('From your agent');
+  });
+
+  it('asks which space gets it when the page was not opened from one', async () => {
+    const run = await reach('film', 'hand', { noSpace: true });
+    const markup = html(run);
+    expect(markup).toContain('<legend class="sr">Which space gets the work item?</legend>');
+    expect(markup).toMatch(/<input type="radio" name="target" checked=""\/><strong><bdi>Demo<\/bdi><\/strong><bdi>DEMO<\/bdi>/);
+    expect(markup).toContain('>Make a Jira work item</button>');
+    run.flow.chooseTarget('10002');
+    await run.flow.proposeWork();
+    expect(run.flow.state.work).toMatchObject({ at: 'proposed', by: 'you' });
+    // A Jira with no space that takes work items says so and offers no button that would do nothing.
+    const none = renderToStaticMarkup(<View state={{ ...run.flow.state, work: null, targets: [], target: null }} flow={run.flow} site={run.site} />);
+    expect(none).toContain('You can make work items in no space here.');
+    expect(none).not.toContain('Make a Jira work item');
+  });
+});
+
+describe('what changed at Atlassian', () => {
+  const read = async (play: 'watch' | 'watch-nothing-new' | 'film'): Promise<Reached> => {
+    const run = await reach(play, 'open');
+    await run.flow.peekWatch();
+    return run;
+  };
+
+  it('is offered on the first screen only when our backend gave the daily read', async () => {
+    expect(html(await read('watch'))).toContain('>What changed at Atlassian</button>');
+    // A backend that can't give it leaves no button that would lead nowhere.
+    const none = await read('film');
+    expect(none.flow.state.watch).toBeNull();
+    expect(html(none)).not.toContain('What changed at Atlassian');
+  });
+
+  it('shows each change: what it was, what it is now, the words, the link and the day we saw it', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup).toMatch(/<h1[^>]*>What changed at Atlassian\?<\/h1>/);
+    const row = /<tr data-status="waits">.*?<\/tr>/s.exec(markup)?.[0] ?? '';
+    expect(row).toContain('<bdi>GET /rest/agile/1.0/board/{boardId}/backlog</bdi><p><bdi>moved date</bdi></p>');
+    expect(row).toContain('<td data-label="Was"><strong><bdi>30 January 2027</bdi></strong><p><bdi>Removed after 30 January 2027.</bdi></p></td>');
+    expect(row).toContain('<td data-label="Now"><strong><bdi>1 March 2027</bdi></strong>');
+    expect(row).toContain('<bdi>We are extending the deprecation period for the board issue operations.</bdi>');
+    expect(row).toContain('<button type="button" class="link"><bdi>https://developer.atlassian.com/cloud/jira/software/changelog/</bdi></button>');
+    expect(row).toContain('<td data-label="We saw it"><bdi>13 December 2026</bdi></td>');
+    expect(row).toContain('<button type="button" class="act">Seen</button>');
+    // A change with nothing before it has a dash there, not an invented day.
+    expect(markup).toContain('<td data-label="Was"><bdi>-</bdi></td>');
+  });
+
+  it('keeps a change that was marked, without its button', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    expect(html(run).match(/>Seen<\/button>/g)).toHaveLength(2);
+    await run.flow.markSeen('c1');
+    const markup = html(run);
+    expect(markup.match(/>Seen<\/button>/g)).toHaveLength(1);
+    expect(markup.match(/<tr data-status="seen">/g)).toHaveLength(2);
+    expect(markup).toContain('GET /rest/agile/1.0/board/{boardId}/backlog');
+  });
+
+  it('shows each page with the day it was last read, and marks one that was not read lately', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup).toContain('<th scope="col">Pages we read</th><th scope="col">Last read</th><th scope="col">Not read on</th>');
+    expect(markup).toContain('<tr data-stale="false"><th scope="row"><bdi>jira-software</bdi></th><td><bdi>14 December 2026</bdi></td><td><bdi></bdi></td></tr>');
+    expect(markup).toContain('<tr data-stale="true" title="This page was not read for two days."><th scope="row"><bdi>jsm</bdi></th><td><bdi>11 December 2026</bdi></td><td><bdi>14 December 2026</bdi></td></tr>');
+  });
+
+  it('never says that nothing changed: with no change to show it shows what it read, and when', async () => {
+    const run = await read('watch-nothing-new');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup).not.toContain('class="frame changes"');
+    expect(markup.replace(/<[^>]+>/g, ' ')).not.toMatch(/no change|nothing|not changed|up to date/i);
+    expect(markup.match(/<tr data-stale=/g)).toHaveLength(4);
+    expect(markup).toContain('Last read');
   });
 });

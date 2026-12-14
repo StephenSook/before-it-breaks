@@ -63,10 +63,39 @@ export async function readFolder(picked: PickedFile[]): Promise<Folder> {
   return { ok: true, files, left, held };
 }
 
-/** Reads what a person typed as the address of a public repository. A link to a branch or a commit names the version. */
+const decoded = (part: string): string | null => {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
+};
+
+/** A name that a version can have in git: no space, no control sign, and none of the signs git keeps for itself. */
+const isVersion = (name: string): boolean => name !== '' && !/[\s\\~^:?*[\p{Cc}]|\.\.|^\/|\/$|\/\//u.test(name);
+
+/** The usual names of a main line, a version number, or the short or long name of one commit. */
+const STANDS_ALONE = /^(?:main|master|develop|dev|trunk|HEAD|v?\d+(?:\.\d+)*|[0-9a-f]{7,40})$/;
+
+/**
+ * Reads what a person typed or copied as the address of a public repository. The browser's own address of a folder
+ * or a file is taken too: the version is the name after `tree`, `blob` or `src`, and the path after it is left out.
+ * A question mark, a place in the page and names written with percent signs are read the way the browser means them.
+ * A branch with a slash in its name is taken whole from a `tree` address, unless its first part is a usual main line.
+ */
 export function repoOf(typed: string): { url: string; ref: string } | null {
-  const found = /^(?:https?:\/\/)?(?:www\.)?(github\.com|bitbucket\.org)\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree|commit|src|commits)\/([\w./-]+?))?\/?$/i.exec(typed.trim());
+  const [plain = ''] = typed.trim().split(/[?#]/);
+  const found = /^(?:https?:\/\/)?(?:www\.)?(github\.com|bitbucket\.org)\/([^/\s]+)\/([^/\s]+?)(?:\.git)?(?:\/(tree|blob|raw|blame|src|commit|commits)\/([^\s]+?))?\/?$/i.exec(plain);
   if (!found) return null;
-  const [, host, owner, name, ref] = found;
-  return { url: `https://${(host as string).toLowerCase()}/${owner}/${name}`, ref: ref ?? 'HEAD' };
+  const [, host, owner, name, kind, rest] = found;
+  const names = [decoded(owner as string), decoded(name as string)];
+  if (names.some((one) => one === null || !/^[\w.-]+$/.test(one))) return null;
+  const url = `https://${(host as string).toLowerCase()}/${names.join('/')}`;
+  if (rest === undefined) return { url, ref: 'HEAD' };
+  const parts = rest.split('/').map(decoded);
+  if (parts.some((part) => part === null)) return null;
+  const [first = ''] = parts as string[];
+  const whole = (kind as string).toLowerCase() === 'tree' && !STANDS_ALONE.test(first) && !first.includes('/');
+  const ref = whole ? (parts as string[]).join('/') : first;
+  return isVersion(ref) ? { url, ref } : null;
 }

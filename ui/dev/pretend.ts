@@ -1,6 +1,7 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
 import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
+import type { Backend, Plant, Space, Watch } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
@@ -21,6 +22,22 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  /** What the daily read of Atlassian's pages holds. Without it the backend can't give one, as a real one could not. */
+  watch?: Watch;
+  /** What Jira confirmed about the new work item, when it is not the plain success. */
+  workSays?: string;
+  /** Calls that the person's agent proposed and that wait for a decision. */
+  pending?: Awaited<ReturnType<PageCalls['pendingWork']>>;
+  /** A result of the same question that was signed on an earlier day. It comes back with a check that proves nothing. */
+  before?: { result: 'SAME' | 'DIFFERENT'; madeAt: number };
+  /** The spaces that can take practice items, for a page that was opened outside a space. */
+  spaces?: Space[];
+  /** The sentence the backend sends when the practice items are made and not all counted in time. */
+  practiceStops?: string;
+  /** Jira does not count the practice items at once: the 60 are made and the ways to count them lag behind. */
+  lags?: boolean;
+  /** The day that Jira sends with the old answer. `false` sends none, the way a site with no such header does. */
+  sunset?: string | false;
 }
 
 const plain = (row: PlayRow): boolean => row.reads.every(({ run }) => run.codeAskedAs === 'user') && row.verdict.scope === 'code';
@@ -57,27 +74,41 @@ const never = (): Promise<never> => new Promise(() => {});
 const allow = (): Error => Object.assign(new Error('Authentication required'), { code: 'NEEDS_AUTHENTICATION_ERR' });
 
 /** A backend for the page, made of recorded reads. `speed` is how long each call takes, in ms. */
-export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
-  const row = golden.rows.find(play.row ?? film);
-  if (!row) throw new Error(`No golden row fits this case: ${play.shows}`);
+export function pretend(golden: Golden, play: Case, speed = 0): Backend {
+  const base = golden.rows.find(play.row ?? film);
+  if (!base) throw new Error(`No golden row fits this case: ${play.shows}`);
   const shapes = (play.shapes ?? ['S02']).map((id) => {
     const shape = golden.shapes.find((one) => one.id === id);
     if (!shape) throw new Error(`No golden shape ${id}`);
     return shape;
   });
   const refusal = golden.refusals.find(({ code }) => code === play.refuse);
-  const reads: Partial<Record<Which, StepResult>> = { ...swapReads(golden, row) };
-  for (const read of row.reads) if (read.run.which !== 'control') reads[read.run.which] ??= read;
-  // A row that ends before the second new read has none. Asked again, the same read comes back.
-  if (reads.new && !reads.new2) reads.new2 = { ...reads.new, run: { ...reads.new.run, which: 'new2' } };
-  let controls = row.reads.filter(({ run }) => run.which === 'control');
-  let walk = row.walk;
-  if (play.board !== undefined) {
-    const by = (reads.old?.shown ?? play.board) - play.board;
-    for (const which of Object.keys(reads) as Which[]) reads[which] = moved(reads[which] as StepResult, by);
-    controls = controls.map((read) => moved(read, by));
-    walk = walk && { ...walk, items: walk.items - by, uniqueIds: walk.uniqueIds - by };
-  }
+  /** Everything one check plays: the row with its reads, its tests and our own count. */
+  const load = (row: PlayRow) => {
+    const reads: Partial<Record<Which, StepResult>> = { ...swapReads(golden, row) };
+    for (const read of row.reads) if (read.run.which !== 'control') reads[read.run.which] ??= read;
+    // A row that ends before the second new read has none. Asked again, the same read comes back.
+    if (reads.new && !reads.new2) reads.new2 = { ...reads.new, run: { ...reads.new.run, which: 'new2' } };
+    let controls = row.reads.filter(({ run }) => run.which === 'control');
+    let walk = row.walk;
+    if (play.board !== undefined) {
+      const by = (reads.old?.shown ?? play.board) - play.board;
+      for (const which of Object.keys(reads) as Which[]) reads[which] = moved(reads[which] as StepResult, by);
+      controls = controls.map((read) => moved(read, by));
+      walk = walk && { ...walk, items: walk.items - by, uniqueIds: walk.uniqueIds - by };
+    }
+    return { row, reads, controls, walk };
+  };
+  let { row, reads, controls, walk } = load(base);
+  /** A fault that the person put into the repair of the sample. The backend plays a row that such a repair gives. */
+  let planted: Plant | undefined;
+  /** True while the day after the date is played. No read of it is a question to Jira, and each says so. */
+  let played = false;
+  const broken: Record<Plant, (row: PlayRow) => boolean> = {
+    'lost-row': (one) => /\[0\]/.test(one.verdict.firstDifference?.path ?? '') && one.reads.some(({ run, shown }) => run.which === 'new' && shown !== null),
+    'page-length': (one) => one.verdict.firstDifference?.path === 'total' && /^\d+$/.test(one.verdict.firstDifference.new),
+    'other-board': (one) => one.verdict.reason === 'wrong-question',
+  };
   let walked = 0;
   let practiceMade = 0;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
@@ -105,10 +136,34 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
     return facts;
   };
 
-  const proposal = () => ({
-    proposalId: 'proposal-1',
+  /** The preview the way the backend writes it: the warning first when a check is attached, then the space, the title and the text. */
+  const proposal = (checked: boolean) => {
+    const call = callsOf()[0];
+    const address = `${call?.call.method ?? 'GET'} ${call?.call.path ?? '/rest/agile/1.0/board/{boardId}/backlog'}`;
+    const lines = [
+      ...(checked ? ['You just counted this space. Its count may change.'] : []),
+      'Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.',
+      `Replace ${address}`,
+      `${call?.file ?? 'src/backlog.ts'}:${call?.line ?? 21}`,
+      address,
+      'Plan for 2027-01-30 UTC.',
+      checked ? 'SAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.' : 'NOT PROVEN. No finished check attached.',
+      'Ship this to each version your customers still use.',
+    ];
+    return { proposalId: 'proposal-1', until: 900_000, preview: lines.join('\n') };
+  };
+  const fromAgent = () => ({
+    proposalId: 'proposal-2',
     until: 900_000,
-    preview: `Repair ${shapes[0]?.facts.call.path ?? 'this call'} in ${callsOf()[0]?.file ?? 'the app'} before Atlassian retires it.`,
+    preview: [
+      'Space Demo (DEMO). Task. Assigned to you. No due date.',
+      'Replace GET /rest/api/3/search',
+      'src/search.ts:40',
+      'GET /rest/api/3/search',
+      'Proposed through Before It Breaks MCP (client name unknown) for the assignee.',
+      'Reported reads: total, issues.',
+      'NOT PROVEN. Only call facts supplied. No patch or receipt. Close this item in Jira.',
+    ].join('\n'),
   });
 
   const report = (): ScanReport => {
@@ -132,11 +187,12 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
   };
 
   const old = reads.old;
+  const points = row.pointsEstimate;
   const input: BestInput = play.input ?? {
     args: shapes[0]?.args ?? [],
     label: 'Demo board backlog, Atlassian sample data',
     items: old?.run.jiraTotal ?? old?.run.items ?? 0,
-    pointsEstimate: row.pointsEstimate,
+    pointsEstimate: points,
   };
 
   return {
@@ -154,16 +210,26 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
         return level === 'fallback' && shape.fallback ? shape.fallback : shape.cheap;
       }),
     bestInput: () => answer('bestInput', undefined, () => (practiceMade >= 60 && play.input ? { args: [], label: 'Practice items', items: 60, pointsEstimate: 70 } : input)),
-    startProof: () =>
+    startProof: (asked) =>
       answer('startProof', undefined, () => {
         walked = 0;
-        return play.tooManyPoints ? { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 } : { proofId: `proof-${row.id}`, pointsEstimate: row.pointsEstimate };
+        planted = (asked as { planted?: Plant }).planted;
+        played = (asked as { play410?: boolean }).play410 === true;
+        const gone = (one: PlayRow): boolean => one.verdict.reason === 'old-call-gone' && ['old', 'new', 'old2', 'old3'].every((which) => one.reads.some(({ run }) => run.which === which));
+        const found = played ? golden.rows.find(gone) : planted === undefined ? base : golden.rows.find(broken[planted]);
+        if (!found) throw new Error(`No golden row shows the fault ${planted}.`);
+        ({ row, reads, controls, walk } = load(found));
+        if (play.tooManyPoints) return { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 };
+        return { proofId: `proof-${row.id}${planted ?? ''}${played ? 'played' : ''}`, pointsEstimate: played ? 0 : points, ...(played ? { origin: 'simulated' as const } : {}) };
       }),
     runStep: ({ which }) =>
       answer('runStep', which, () => {
         const read = which === 'control' ? reads.new : reads[which];
         if (!read) throw new Error(`The golden row ${row.id} has no ${which} read.`);
-        return which === 'new' || which === 'control' ? { ...read, controls } : read;
+        const sunset = play.sunset ?? '2027-01-30';
+        const mark = { ...(planted === undefined ? {} : { planted }), ...(played ? { origin: 'simulated' as const } : {}) };
+        if (which === 'old' && sunset !== false) return { ...read, ...mark, sunset };
+        return which === 'new' || which === 'control' ? { ...read, ...mark, controls } : { ...read, ...mark };
       }),
     walkStep: () =>
       answer('walkStep', undefined, () => {
@@ -174,13 +240,20 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
     finishProof: () =>
       answer('finishProof', undefined, () => {
         const judged = golden.rows.find((other) => other.verdict.reason === 'different-twice' && other.reads.some(({ run, shown }) => run.which === 'new' && shown === null));
-        const signed = row.verdict.result === 'NOT PROVEN' ? {} : { receipt: `pretend-receipt-${row.id}` };
-        return { verdict: row.verdict, swap: judged?.verdict ?? row.verdict, ...signed };
+        // A repair that was broken on purpose is never signed, and every sentence about it says so first.
+        if (planted !== undefined) return { verdict: { ...row.verdict, say: `We broke this repair on purpose. ${row.verdict.say}` }, swap: judged?.verdict ?? row.verdict, planted };
+        const signed = row.verdict.result === 'NOT PROVEN' || played ? {} : { receipt: `pretend-receipt-${row.id}` };
+        const earlier = row.verdict.result === 'NOT PROVEN' && play.before ? { before: { receipt: 'pretend-receipt-before', ...play.before } } : {};
+        return { verdict: row.verdict, swap: judged?.verdict ?? row.verdict, ...signed, ...earlier };
       }),
     makePractice: ({ batchId }) =>
       answer('makePractice', undefined, () => {
         practiceMade = Math.min(60, practiceMade + 20);
-        return { batchId: batchId ?? 'batch-1', made: practiceMade, ready: practiceMade === 60 };
+        // The list held 12 items before. The old call and the new one see the new items first, the count comes late.
+        const now = 12 + practiceMade;
+        const seen = { old: now, new: now, count: play.lags ? now - 9 : now, walk: practiceMade === 60 && !play.lags ? now : null };
+        const stop = practiceMade === 60 && play.practiceStops !== undefined ? { stop: play.practiceStops } : {};
+        return { batchId: batchId ?? 'batch-1', made: practiceMade, ready: practiceMade === 60 && !play.lags, before: 12, seen, ...stop };
       }),
     removePractice: ({ batchId }) =>
       answer('removePractice', undefined, () => {
@@ -188,14 +261,26 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
         practiceMade = 0;
         return { batchId, removed, left: [{ key: 'DEMO-7', why: 'changed' }, { key: 'DEMO-9', why: 'changed' }] };
       }),
+    ...(play.watch === undefined
+      ? {}
+      : {
+          getWatch: () => answer('startScan', undefined, () => structuredClone(play.watch as Watch)),
+          markWatchSeen: ({ id }: { id: string }) => answer('startScan', undefined, () => (play.watch as Watch).changes.some((change) => change.id === id)),
+        }),
+    practiceSpaces: ({ mineOnly }) =>
+      answer('makePractice', undefined, () => {
+        if (mineOnly) return { spaces: [] };
+        const spaces = play.spaces ?? [];
+        return spaces.length > 0 ? { spaces } : { spaces, why: 'You can add work items in no space of this Jira.' };
+      }),
     getPatch: () => answer('getPatch', undefined, (): never => {
       throw new Error('The pretend backend has no patch file of its own.');
     }),
-    listSpaces: () => answer('listSpaces', undefined, () => [{ id: '10001', name: 'Demo', key: 'DEMO' }]),
-    pendingWork: () => answer('pendingWork', undefined, () => []),
-    reviewWork: () => answer('reviewWork', undefined, proposal),
-    proposeWork: () => answer('proposeWork', undefined, proposal),
-    approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642', say: 'Saved as approved.' })),
+    listSpaces: () => answer('listSpaces', undefined, () => [{ id: '10001', name: 'Demo', key: 'DEMO' }, { id: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', key: 'ZK' }]),
+    pendingWork: () => answer('pendingWork', undefined, () => play.pending ?? []),
+    reviewWork: () => answer('reviewWork', undefined, fromAgent),
+    proposeWork: ({ proofId }) => answer('proposeWork', undefined, () => proposal(proofId !== undefined)),
+    approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642', say: play.workSays ?? 'Saved as approved.' })),
     openWork: ({ key }) => answer('openWork', undefined, () => ({ key, approvedAt: 0, checked: false, openId: 'open-1', say: 'Run a new check. Enter the commit you shipped.' })),
     checkShipped: ({ commit }) => answer('checkShipped', undefined, () => ({ closeId: 'close-1', until: 900_000, preview: `Close DEMO-4642 for commit ${commit}?` })),
     closeWork: () => answer('closeWork', undefined, () => ({ key: 'DEMO-4642', say: 'Saved as approved.' })),

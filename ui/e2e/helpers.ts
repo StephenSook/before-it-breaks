@@ -4,10 +4,13 @@ import { expect, type Page } from '@playwright/test';
 import type { CaseName } from '../dev/cases.ts';
 
 /** The sizes Jira gives our frame on a laptop with and without browser bars, on a small laptop, and a narrow window. */
+/** The tests use the tighter small laptop. SMALL_LAPTOP=749 takes the stills at the height a real Jira page gave. */
+const small = Number(process.env.SMALL_LAPTOP ?? 744);
+
 export const SIZES = [
   { name: '1120x714', width: 1120, height: 714 },
   { name: '1120x844', width: 1120, height: 844 },
-  { name: '960x744', width: 960, height: 744 },
+  { name: `960x${small}`, width: 960, height: small },
   { name: '390x844', width: 390, height: 844 },
 ] as const;
 
@@ -24,9 +27,15 @@ export const press = (page: Page, name: string): Promise<void> => page.getByRole
 
 export const sample = (page: Page): Promise<void> => press(page, 'Show me on a sample app');
 
+/** A person's own app, by its address. It keeps the two screens before the check, which the sample app goes past. */
+export async function own(page: Page): Promise<void> {
+  await page.getByLabel('Or check your own app').fill('github.com/you/your-app');
+  await press(page, 'Check');
+}
+
 export async function toFind(page: Page, play: CaseName, more = ''): Promise<void> {
   await open(page, play, more);
-  await sample(page);
+  await own(page);
   await expect(page.locator('main[data-place^="find:found"], main[data-place*=":stop:"]')).toBeVisible();
 }
 

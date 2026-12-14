@@ -8,14 +8,14 @@ test('a pending field, an active read and a returned answer have distinct shapes
   await page.goto('/dev.html?case=film&speed=' + delay);
   const press = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((button: HTMLButtonElement) => button.click());
   const next = () => page.clock.fastForward(delay);
+  // One press: the scan, the repair, the board and the start of the check follow by themselves.
   await press('Show me on a sample app');
-  await next();
-  await press('Choose the repair');
-  await next();
-  await next();
-  await press('Ask my Jira');
-  await next();
   const fields = page.locator('.plot');
+  for (let step = 0; step < 4; step += 1) {
+    await expect(fields).toHaveCount(4);
+    expect(await fields.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).borderStyle))).toEqual(['dashed', 'dashed', 'dashed', 'dashed']);
+    await next();
+  }
   await expect(fields).toHaveCount(4);
   await expect(fields.first()).toContainText('Asking your Jira');
   await expect(page.locator('canvas')).toHaveCount(0);

@@ -1,11 +1,17 @@
-import { callOf, countsTotal } from '../flow.ts';
+import { useState } from 'react';
+import { DotField } from '../DotField.tsx';
+import { callOf, countsTotal, offersCalls } from '../flow.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { DETAILS, NEXT, PICK, PRACTICE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
+import { CallsOnly, callsNeed } from './CallsOnly.tsx';
+import { Ways } from './Ways.tsx';
+import { DETAILS, NEXT, PICK, PRACTICE, PROVE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
 
 /** Before anything is asked: which repair, which board, and what it will cost. Or why we did not change the call. */
 export function Pick({ state, flow, site }: StepProps) {
+  // How many items one square of the board's picture stands for. More than one only on a very big board.
+  const [each, setEach] = useState(1);
   const call = callOf(state);
   const where = call ? (
     <>
@@ -18,26 +24,39 @@ export function Pick({ state, flow, site }: StepProps) {
 
   if (state.repair?.kind === 'refused') {
     const next = REFUSED_NEXT[state.repair.code];
+    // We did not change the code, and the two calls can still be compared without it. Where that can be done it is
+    // the one way on: its result goes to a work item as well, with the comparison in it.
+    const compare = offersCalls(state);
+    const typing = callsNeed(state, site).length > 0;
     return (
       <Screen
         place={`pick:refused:${state.repair.code}`}
         status={where}
         ask={PICK.refused}
         actions={
-          <Act main onPress={() => void flow.next(next)}>
-            {NEXT[next]}
-          </Act>
+          !compare ? (
+            <Act main onPress={() => void flow.next(next)}>
+              {NEXT[next]}
+            </Act>
+          ) : typing ? undefined : (
+            <CallsOnly main state={state} flow={flow} site={site} />
+          )
         }
       >
         <p className="frame say">{state.repair.message}</p>
+        {typing ? <CallsOnly main state={state} flow={flow} site={site} /> : null}
       </Screen>
     );
   }
 
   if (state.busy || state.input === null) {
-    const ask = state.busy?.what === 'practice' ? PRACTICE.making(state.practice?.made ?? 0) : state.busy?.what === 'board' ? PICK.looking : PICK.writing;
+    const making = state.busy?.what === 'practice';
+    // All 60 are made, and Jira's ways to count them do not all agree yet.
+    const lags = making && (state.practice?.made ?? 0) >= 60;
+    const ask = lags ? PRACTICE.waiting : making ? PRACTICE.making(state.practice?.made ?? 0) : state.busy?.what === 'board' ? PICK.looking : PICK.writing;
     return (
       <Screen place="pick:waiting" status={where} ask={ask}>
+        {making ? <Ways practice={state.practice} /> : null}
         {state.busy?.slow ? <p>{STOP.slow}</p> : null}
       </Screen>
     );
@@ -60,6 +79,12 @@ export function Pick({ state, flow, site }: StepProps) {
       details={
         <dl>
           <p>{PICK.asYou}</p>
+          {uses.length > 0 ? (
+            <Fact name={DETAILS.cantFollow}>
+              <p>{uses.map((use) => USES[use]).join(', ')}.</p>
+              <p>{DETAILS.thenNotProven}</p>
+            </Fact>
+          ) : null}
           {call ? (
             <Fact name={DETAILS.oldAddress}>
               <code>
@@ -98,11 +123,13 @@ export function Pick({ state, flow, site }: StepProps) {
         </strong>
         : {size}
       </p>
-      {uses.length > 0 ? (
-        <p className="quiet">
-          {PICK.uses} {uses.map((use) => USES[use]).join(', ')}.
-        </p>
+      {/* The board we will ask, a square for each item. None is lit, because nothing has been asked yet. */}
+      {state.input.items > 0 ? (
+        <div className="frame plot plot-ahead">
+          <DotField total={state.input.items} lit={0} onScale={setEach} />
+        </div>
       ) : null}
+      {each > 1 ? <p className="quiet">{PROVE.scale(each)}</p> : null}
     </Screen>
   );
 }

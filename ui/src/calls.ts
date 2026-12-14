@@ -85,6 +85,8 @@ const NAMES = {
   checkShipped: true,
   closeWork: true,
   practiceSpaces: true,
+  getWatch: true,
+  markWatchSeen: true,
 } satisfies Record<keyof Backend, true>;
 
 /** Where the answers of a check come from. Only `live` is a question to Jira, and only a live check can prove anything. */
@@ -99,15 +101,47 @@ export interface Space {
 }
 
 /** What our backend gives and takes beyond the shared types. It moves there as soon as they can change. */
+/** One wrong repair that a person can put into our own sample, to see whether a live check catches it. */
+export type Plant = 'lost-row' | 'page-length' | 'other-board';
+
 export interface More {
   startProof: { origin?: Origin };
+  /** A check of a repair that was broken on purpose says so with every answer. It is never signed. */
+  planted: { planted?: Plant };
+  /** `sunset` is the day that this person's own Jira sent with the old answer, when it sent one. */
+  runStep: { sunset?: string };
   finishProof: { before?: { receipt: string; result: 'SAME' | 'DIFFERENT'; madeAt: number } };
   makePractice: { before?: number; seen?: Record<'old' | 'new' | 'count' | 'walk', number | null> | null; stop?: string };
   removePractice: { again?: boolean; stop?: string };
   practiceSpaces: { spaces: Space[]; why?: string; mine?: { batchId: string; projectId: string; name: string; made: number; ready: boolean; closing: boolean } };
 }
 
+/** One thing that Atlassian's own pages said differently from the day before. */
+export interface Change {
+  id: string;
+  /** The call or the notice it is about. */
+  key: string;
+  source: string;
+  kind: string;
+  before: { date: string | null; words: string } | null;
+  after: { date: string | null; words: string } | null;
+  words: string;
+  url: string;
+  observedAt: string;
+  status: 'waits for a person' | 'seen';
+}
+
+/** What the daily read holds: every change it saw, and when each page was last read. */
+export interface Watch {
+  changes: Change[];
+  sources: { name: string; lastRead: string; failedAt: string | null; stale: boolean }[];
+}
+
 export type Backend = PageCalls & {
+  /** The daily read of Atlassian's pages. It only gives what our app has saved. */
+  getWatch?(input: Record<string, never>): Promise<Watch>;
+  /** A person has seen this change. True when it was marked. */
+  markWatchSeen?(input: { id: string }): Promise<boolean>;
   /** The spaces that can take practice items. It only reads, so a person sees them before the press. */
   practiceSpaces?(input: { projectId?: string; mineOnly?: boolean }): Promise<More['practiceSpaces']>;
 };

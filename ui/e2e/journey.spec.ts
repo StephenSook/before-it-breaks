@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SIZES, look, open, ourWords, press, sample, toFind, toHand, toPick, toVerdict } from './helpers.ts';
+import { SIZES, look, open, ourWords, own, press, toFind, toHand, toPick, toVerdict } from './helpers.ts';
 
 /** Tabs until the control with this name has the focus, checks that the focus can be seen, then presses Enter. */
 async function tabTo(page: Page, name: string, enter = true): Promise<void> {
@@ -8,7 +8,7 @@ async function tabTo(page: Page, name: string, enter = true): Promise<void> {
     const focused = await page.evaluate(() => {
       const at = document.activeElement as HTMLElement | null;
       const shown = at?.closest('label') ?? at;
-      return at ? { name: (at.innerText || at.closest('label')?.innerText || at.getAttribute('aria-label') || '').trim(), outline: getComputedStyle(shown as HTMLElement).outlineStyle, width: getComputedStyle(shown as HTMLElement).outlineWidth } : null;
+      return at ? { name: (at.innerText || at.closest('label')?.innerText || (at as HTMLInputElement).labels?.[0]?.innerText || at.getAttribute('aria-label') || '').trim(), outline: getComputedStyle(shown as HTMLElement).outlineStyle, width: getComputedStyle(shown as HTMLElement).outlineWidth } : null;
     });
     if (focused?.name !== name) continue;
     expect(focused.outline, `the focus on "${name}" can be seen`).toBe('solid');
@@ -19,10 +19,26 @@ async function tabTo(page: Page, name: string, enter = true): Promise<void> {
   throw new Error(`Tab never reached "${name}"`);
 }
 
-test('the whole path with the keyboard only', async ({ page }) => {
+test('one press on the sample app goes to its three answers, with the keyboard only', async ({ page }) => {
   await open(page, 'film');
   await expect(page.locator('h1')).toBeFocused();
   await tabTo(page, 'Show me on a sample app');
+  await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
+  await expect(page.locator('main')).toHaveAttribute('data-place', 'prove');
+  await expect(page.locator('h1')).toBeFocused();
+  // The status line carries the file, the line and the day the call stops.
+  await expect(page.locator('.status')).toContainText('src/backlog.ts:21');
+  await expect(page.locator('.status')).toContainText('stops 30 January 2027');
+  await tabTo(page, 'See the change');
+  await expect(page.locator('h1')).toHaveText('What changes in your code?');
+});
+
+test('the whole path of a person\'s own app with the keyboard only', async ({ page }) => {
+  await open(page, 'film');
+  await expect(page.locator('h1')).toBeFocused();
+  await tabTo(page, 'Or check your own app', false);
+  await page.keyboard.type('github.com/you/your-app');
+  await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toHaveText('1 of 3 Jira calls stops working on 30 January 2027.');
   await expect(page.locator('h1')).toBeFocused();
   await tabTo(page, 'Choose the repair');
@@ -34,7 +50,12 @@ test('the whole path with the keyboard only', async ({ page }) => {
   await tabTo(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
   await tabTo(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toHaveText('We hid one item from the repaired code. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('Both totals still match. One item is gone. Caught.');
+  await expect(page.locator('[data-which="new"] .num')).toHaveText('4,641');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await tabTo(page, 'Test it: lower the count');
+  await expect(page.locator('.verdict')).toHaveText('We played the count back one lower. Caught.');
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,640');
   await page.keyboard.press('Shift+Tab');
   await tabTo(page, 'Put it back');
@@ -61,12 +82,14 @@ test('each result is read out once, in order', async ({ page }) => {
     const live = document.querySelector('[role="status"]') as HTMLElement;
     new MutationObserver(() => live.textContent && heard.at(-1) !== live.textContent && heard.push(live.textContent)).observe(live, { childList: true, subtree: true, characterData: true });
   });
-  await sample(page);
+  await own(page);
   await press(page, 'Choose the repair');
   await press(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toBeVisible();
   await press(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toContainText('Caught.');
+  await expect(page.locator('.verdict')).toContainText('One item is gone.');
+  await press(page, 'Test it: lower the count');
+  await expect(page.locator('.verdict')).toContainText('one lower.');
   expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
     '1 of 3 Jira calls stops working on 30 January 2027. 2 files read.',
     'App today: 4,641.',
@@ -74,7 +97,8 @@ test('each result is read out once, in order', async ({ page }) => {
     'Repaired: 4,641.',
     'Counted one by one: 4,641.',
     'Same answer.',
-    'We hid one item from the repaired code. Caught.',
+    'Both totals still match. One item is gone. Caught.',
+    'We played the count back one lower. Caught.',
   ]);
   await expect(page.locator('[aria-live]')).toHaveCount(1);
 });
@@ -88,6 +112,29 @@ test('the three answers, the verdict and the next step fit the tightest frame wi
     }
     expect(await page.evaluate(() => document.getElementById('root')!.scrollTop)).toBe(0);
   }
+});
+
+test('a repair that we broke on purpose fits the laptop frames with its label, its verdict and the lost row', async ({ page }) => {
+  await open(page, 'film');
+  await press(page, 'Show me on a sample app');
+  await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
+  await press(page, 'Details');
+  await press(page, 'Lose one row');
+  await expect(page.locator('.where')).toHaveText('First item: DEMO-1 is missing');
+  // The new check opens as a new screen: Details are shut and the board is in sight.
+  await expect(page.locator('.more')).toHaveCount(0);
+  for (const size of [...SIZES.slice(0, 3), { name: '960x749', width: 960, height: 749 }]) {
+    await page.setViewportSize(size);
+    for (const part of ['.label', '[data-which="old"]', '[data-which="new"]', '.verdict .mark', '.difference', '.act-main']) {
+      await expect(page.locator(part).first(), `${part} at ${size.name}`).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => document.getElementById('root')!.scrollHeight - document.getElementById('root')!.clientHeight), `no scroll at ${size.name}`).toBe(0);
+  }
+  // The band is a band: light, across the whole width, with dark letters.
+  const band = await page.locator('.label').evaluate((node) => ({ width: node.getBoundingClientRect().width, all: document.getElementById('root')!.clientWidth, back: getComputedStyle(node).backgroundColor, ink: getComputedStyle(node).color }));
+  expect(band.width).toBe(band.all);
+  expect(band.back).toBe('rgb(245, 236, 232)');
+  expect(band.ink).toBe('rgb(0, 0, 0)');
 });
 
 test('the main action stays in sight when the answer is longer than the frame', async ({ page }) => {
@@ -209,7 +256,7 @@ test('a picked folder: keys stay on the computer and the page says so', async ({
   await page.keyboard.press('Enter');
   await expect(page.locator('#repo')).toBeFocused();
   await press(page, 'Pick a folder');
-  await expect(page.locator('.own')).toContainText('The files go to our app inside Atlassian. We delete our copy after 24 hours.');
+  await expect(page.locator('.own')).toContainText('The files go to our app inside Atlassian. Our copy is gone within 3 days.');
   await page.locator('input[type="file"]').setInputFiles(folder);
   await expect(page.locator('h1')).toHaveText('We did not send 2 files that may hold a key.');
   await expect(page.locator('main')).toContainText("So we can't say this app is fine.");

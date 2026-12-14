@@ -29,6 +29,8 @@ describe('the words', () => {
     words.callOnly({ result: 'NOT PROVEN' }),
     words.callOnly({ result: 'DIFFERENT' }),
     words.before({ result: 'SAME', madeAt: 0 }),
+    words.stopsOn('2027-01-30', false),
+    words.stopsOn('2027-01-30', true),
     ...words.board('a board', 60, 70),
   ];
   const lines = [...everyLine(tables), ...built];
@@ -40,7 +42,13 @@ describe('the words', () => {
       expect(line).not.toMatch(LONG_DASH_OR_CURLY_QUOTE);
       expect(line).not.toMatch(NEVER);
       expect(line).not.toMatch(/\bdeleted after\b/i);
+      // Forge can keep a value that has run out for up to 48 hours more, so no line may promise a day.
+      expect(line).not.toMatch(/\b24 hours\b/i);
     }
+  });
+
+  it('say how long our copy of a folder can stay, with the two days that Forge may add', () => {
+    expect(words.OPEN.folderSays).toBe('The files go to our app inside Atlassian. Our copy is gone within 3 days.');
   });
 
   it('keep every sentence short', () => {

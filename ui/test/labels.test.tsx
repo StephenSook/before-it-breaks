@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
 import { labelsOf, type Proof, type Stage, type State, type Stop } from '../src/flow.ts';
-import { NOT_RUN, ORIGIN, before, callOnly, countWords } from '../src/words.ts';
+import { NOT_RUN, ORIGIN, PLANT, before, callOnly, countWords } from '../src/words.ts';
 import { reach, type Reached } from './states.ts';
 
 // What stands on every screen of a check that is not a check of the person's own code on their own Jira.
@@ -15,15 +15,17 @@ describe('what stands on every screen', () => {
   const STOPS: Stop[] = [{ kind: 'allow' }, { kind: 'no-reply' }, { kind: 'failed' }, { kind: 'no-input', none: 'one-page' }, { kind: 'too-many-points', pointsEstimate: 12_000, limit: 10_000 }];
 
   it.each([
-    ['a played check', 'old-call-gone', { origin: 'simulated' }, ORIGIN.simulated],
-    ['a recorded run', 'film', { origin: 'recorded' }, ORIGIN.recorded],
-    ['a check of the calls only', 'call-only', { scope: 'call' }, NOT_RUN],
-  ] as const)('%s is named on each step and each stop', async (_, play, change, label) => {
+    ['a played check', 'old-call-gone', { origin: 'simulated' }, ORIGIN.simulated, STAGES],
+    ['a recorded run', 'film', { origin: 'recorded' }, ORIGIN.recorded, STAGES],
+    ['a check of the calls only', 'call-only', { scope: 'call' }, NOT_RUN, STAGES],
+    // A repair that we broke has no change to take away and no receipt, so those two screens can't be reached.
+    ['a repair that we broke on purpose', 'different-item', { planted: 'lost-row' }, PLANT.label, ['find', 'pick', 'prove', 'hand']],
+  ] as const)('%s is named on each step and each stop', async (_, play, change, label, stages) => {
     const seen = await reach(play, 'verdict');
     const { proof: live, ...state } = seen.flow.state;
     const reads = Object.fromEntries(Object.entries((live as Proof).reads).map(([which, read]) => [which, { ...read, ...change }]));
     const proof = { ...(live as Proof), ...change, reads };
-    const screens = [...STAGES.map((stage) => ({ stage, proof })), ...STOPS.map((stop) => ({ stop, proof }))].map((one) => [JSON.stringify({ ...one, proof: 0 }), html(seen, { ...state, ...one })] as const);
+    const screens = [...stages.map((stage) => ({ stage, proof })), ...STOPS.map((stop) => ({ stop, proof }))].map((one) => [JSON.stringify({ ...one, proof: 0 }), html(seen, { ...state, ...one })] as const);
     expect(screens.filter(([, markup]) => !markup.includes(label))).toEqual([]);
     expect(screens.map(([name, markup]) => [name, ourWords(markup)]).filter(([, words]) => (words as number) > 40)).toEqual([]);
     // A live check of the code has none of it.
