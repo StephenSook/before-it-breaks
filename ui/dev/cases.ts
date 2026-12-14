@@ -65,9 +65,9 @@ const MANY = {
 
 /** A site with many spaces. By letter a service desk comes first, and the board that was checked lies further down. */
 const MANY_SPACES = [
-  { id: '10004', name: 'Commercial Legal Service Desk', key: 'CLS', desk: true },
+  { id: '10004', name: 'Account Help Desk', key: 'AHD', desk: true },
   { id: '10005', name: 'Customer Support', key: 'CS', desk: true },
-  ...['Design System', 'Finance Operations', 'Growth', 'Hiring', 'Infrastructure', 'Marketing', 'Mobile Apps', 'Payments', 'Platform Development', 'Quality', 'Research', 'Sales Tools', 'Web'].map((name, n) => ({
+  ...['Design System', 'Finance Operations', 'Growth', 'Hiring', 'Infrastructure', 'Marketing', 'Mobile Apps', 'Payments', 'Platform Tools', 'Quality', 'Research', 'Sales Tools', 'Web'].map((name, n) => ({
     id: String(10010 + n),
     name,
     key: name.split(' ').map((word) => word[0]).join('').toUpperCase() + (name.includes(' ') ? '' : name.slice(1, 3).toUpperCase()),
@@ -80,7 +80,7 @@ export const CASES = {
   'pull-open': { shows: 'This check has an open pull request already', row: film, pull: 'open' },
   'pull-other-open': { shows: 'The same patch has an open pull request from another check', row: film, pull: 'other-open' },
   'pull-refused': { shows: 'The backend can open no pull request from here', row: film, pull: 'refused' },
-  'many-spaces': { shows: 'A site with many spaces, where a service desk comes first by letter', row: film, workSpaces: MANY_SPACES, home: 'PD' },
+  'many-spaces': { shows: 'A site with many spaces, where a service desk comes first by letter', row: film, workSpaces: MANY_SPACES, home: 'PT' },
   'no-home': { shows: 'A checked board whose space takes no work item from this person', row: film, workSpaces: MANY_SPACES, home: null },
   watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },
   'watch-many': { shows: 'The daily read holds more changes than one screen, with long words and a change that has no day', row: film, watch: MANY },

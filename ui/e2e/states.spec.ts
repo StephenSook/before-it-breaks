@@ -380,7 +380,7 @@ const STATES: Record<string, Reach> = {
   'hand-no-space': async (page) => {
     await toHand(page, 'many-spaces', '&no-space');
     // The page was not opened from a space, so it takes the space of the board that was checked, in one quiet line.
-    await expect(page.locator('.goes')).toHaveText('In Platform Development. Change');
+    await expect(page.locator('.goes')).toHaveText('In Platform Tools. Change');
     await expect(page.getByRole('radio')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeEnabled();
   },
@@ -392,18 +392,18 @@ const STATES: Record<string, Reach> = {
     await expect(page.getByRole('radio')).toHaveCount(15);
     await expect(page.locator('.spaces .call').first()).toContainText('Design System');
     await expect(page.locator('.spaces .call').last()).toContainText('Customer Support');
-    await expect(page.getByRole('radio', { name: 'Platform Development PD' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Platform Tools PT' })).toBeChecked();
   },
   'hand-space-searched': async (page) => {
     await toHand(page, 'many-spaces', '&no-space');
     await press(page, 'Change');
-    await page.getByRole('searchbox').fill('op');
+    await page.getByRole('searchbox').fill('ti');
     await expect(page.getByRole('radio')).toHaveCount(2);
     // One press on a space picks it and closes the list.
     await page.getByRole('radio', { name: 'Finance Operations FO' }).click();
     await expect(page.locator('.goes')).toHaveText('In Finance Operations. Change');
     await press(page, 'Change');
-    await page.getByRole('searchbox').fill('op');
+    await page.getByRole('searchbox').fill('ti');
     await expect(page.getByRole('radio')).toHaveCount(2);
   },
   'hand-space-none-fits': async (page) => {

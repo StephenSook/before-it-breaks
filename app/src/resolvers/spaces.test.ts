@@ -9,9 +9,9 @@ const WRONG = 'The page sent something that we do not understand. Reload the pag
 const reply = (status: number, data: unknown) => ({ status, body: JSON.stringify(data), headers: {} });
 
 const SPACES = [
-  { id: '10004', key: 'CLS', name: 'Commercial Legal Service Desk', projectTypeKey: 'service_desk' },
+  { id: '10004', key: 'AHD', name: 'Account Help Desk', projectTypeKey: 'service_desk' },
   { id: '10002', key: 'MKT', name: 'Marketing', projectTypeKey: 'business' },
-  { id: '10001', key: 'PD', name: 'Platform Development', projectTypeKey: 'software' },
+  { id: '10001', key: 'PT', name: 'Platform Tools', projectTypeKey: 'software' },
   { id: '10003', key: 'SUP', name: 'Support Desk', projectTypeKey: 'service_desk' },
 ];
 
@@ -43,7 +43,7 @@ async function said(run: () => Promise<unknown>): Promise<string> {
 describe('workSpaces', () => {
   it('names the space of the board that was just checked, and asks Jira for nothing else', async () => {
     const { calls, asked } = desk();
-    expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: { id: '10001', key: 'PD', name: 'Platform Development' }, spaces: [] });
+    expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: { id: '10001', key: 'PT', name: 'Platform Tools' }, spaces: [] });
     expect(asked).toEqual(['GET /rest/agile/1.0/board/7', 'GET /rest/api/3/project/search?maxResults=1&action=create&id=10001']);
   });
 
@@ -53,24 +53,24 @@ describe('workSpaces', () => {
       expect([JSON.stringify(board), await calls.workSpaces(anna, { boardId: '7' })]).toEqual([JSON.stringify(board), { home: null, spaces: [] }]);
     }
     // The same question about a board in a space this person can use does name it.
-    expect((await desk().calls.workSpaces(anna, { boardId: '7' })).home?.key).toBe('PD');
+    expect((await desk().calls.workSpaces(anna, { boardId: '7' })).home?.key).toBe('PT');
   });
 
   it('lists the spaces a person can make work in, and never puts a service desk first', async () => {
     const { calls, asked } = desk();
     const { home, spaces } = await calls.workSpaces(anna, { search: '' });
     expect(home).toBeNull();
-    expect(spaces.map(({ key }) => key)).toEqual(['MKT', 'PD', 'CLS', 'SUP']);
+    expect(spaces.map(({ key }) => key)).toEqual(['MKT', 'PT', 'AHD', 'SUP']);
     expect(spaces[0]).toEqual({ id: '10002', key: 'MKT', name: 'Marketing' });
     expect(asked).toEqual(['GET /rest/api/3/project/search?maxResults=50&action=create']);
     // A site that has service desks only still gets its list.
     const only = desk({ spaces: SPACES.filter(({ projectTypeKey }) => projectTypeKey === 'service_desk') });
-    expect((await only.calls.workSpaces(anna, { search: '' })).spaces.map(({ key }) => key)).toEqual(['CLS', 'SUP']);
+    expect((await only.calls.workSpaces(anna, { search: '' })).spaces.map(({ key }) => key)).toEqual(['AHD', 'SUP']);
   });
 
   it('sends the search to Jira as text, up to 50 spaces come back', async () => {
     const { calls, asked } = desk();
-    expect((await calls.workSpaces(anna, { search: '  desk ' })).spaces.map(({ key }) => key)).toEqual(['CLS', 'SUP']);
+    expect((await calls.workSpaces(anna, { search: '  desk ' })).spaces.map(({ key }) => key)).toEqual(['AHD', 'SUP']);
     expect(asked).toEqual(['GET /rest/api/3/project/search?maxResults=50&action=create&query=desk']);
     const many = desk({ spaces: Array.from({ length: 60 }, (_, n) => ({ id: String(n + 1), key: `K${n}`, name: `Space ${n}`, projectTypeKey: 'software' })) });
     expect((await many.calls.workSpaces(anna, { search: 'a&b #1' })).spaces).toHaveLength(0);

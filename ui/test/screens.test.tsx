@@ -1057,10 +1057,10 @@ describe('the space a work item goes to', () => {
 
   it('is the space of the board that was just checked, named in one quiet line with no list', async () => {
     const run = await reach('many-spaces', 'hand', { noSpace: true });
-    expect(run.flow.state.space).toEqual({ id: '10018', name: 'Platform Development', key: 'PD' });
+    expect(run.flow.state.space).toEqual({ id: '10018', name: 'Platform Tools', key: 'PT' });
     const markup = html(run);
-    expect(markup).toContain(line('Platform Development'));
-    expect(markup).not.toMatch(/type="radio"|type="search"|Commercial Legal/);
+    expect(markup).toContain(line('Platform Tools'));
+    expect(markup).not.toMatch(/type="radio"|type="search"|Account Help/);
     expect(markup).toContain('<button type="button" class="pick" aria-label="Make a Jira work item">');
     // A page that was opened from a space has its space already and shows no line.
     expect(html(await reach('many-spaces', 'hand'))).not.toContain('class="quiet goes"');
@@ -1075,9 +1075,9 @@ describe('the space a work item goes to', () => {
     const listed = names(markup);
     expect(listed).toHaveLength(15);
     expect(listed.slice(0, 2)).toEqual(['Design System', 'Finance Operations']);
-    expect(listed.slice(-2)).toEqual(['Commercial Legal Service Desk', 'Customer Support']);
+    expect(listed.slice(-2)).toEqual(['Account Help Desk', 'Customer Support']);
     // The space of the board stays chosen in the open list.
-    expect(markup).toMatch(/<input type="radio" name="target" checked=""\/><strong><bdi>Platform Development<\/bdi>/);
+    expect(markup).toMatch(/<input type="radio" name="target" checked=""\/><strong><bdi>Platform Tools<\/bdi>/);
     expect(markup).not.toContain('class="quiet goes"');
   });
 
@@ -1086,10 +1086,10 @@ describe('the space a work item goes to', () => {
     run.flow.changeSpace();
     const [slow, fast] = [run.flow.findTargets('s'), run.flow.findTargets('plat')];
     await Promise.all([slow, fast]);
-    expect(run.flow.state.targets).toEqual([{ id: '10018', name: 'Platform Development', key: 'PD' }]);
+    expect(run.flow.state.targets).toEqual([{ id: '10018', name: 'Platform Tools', key: 'PT' }]);
     await run.flow.findTargets('desk');
-    expect(names(html(run))).toEqual(['Commercial Legal Service Desk']);
-    expect(run.flow.state.space?.key).toBe('PD');
+    expect(names(html(run))).toEqual(['Account Help Desk']);
+    expect(run.flow.state.space?.key).toBe('PT');
     await run.flow.findTargets('no such space');
     expect(html(run)).toContain('<p class="quiet">You can make work items in no space here.</p>');
   });
