@@ -268,7 +268,7 @@ export const HAND = {
 export const STOP = {
   allow: 'Jira is asking for your yes. Press Allow access.',
   noReply: WHY['not-finished'].say,
-  failed: 'Our app did not answer. Nothing was changed.',
+  failed: 'Our app did not answer.',
   retry: 'Try again',
   slow: 'Still working. This can take a moment.',
   gone: 'Atlassian has switched calls off on this site.',
