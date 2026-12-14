@@ -12,7 +12,7 @@ import { PROOF_MS, SCAN_MS } from '../store/index.ts';
 import type { Kv } from '../store/kv.ts';
 import { put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
-import { contentOf, issue, issueKey, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields } from './jira.ts';
+import { contentOf, issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields, type Part } from './jira.ts';
 import { describeRevision, patchFile, type Revision } from './patch.ts';
 
 export interface Delivery {
@@ -55,9 +55,10 @@ function dates(entry: Entry, permission: boolean, now: number) {
   const date = entry.planFor;
   const exact = date && /^\d{4}-\d\d-\d\d$/.test(date) && iso(Date.parse(date)) === date;
   const due = permission ? iso(now) : exact ? iso(Date.parse(date) - 7 * SCAN_MS) : undefined;
-  const lines = ['Plan for ' + (date ? date + ' UTC.' : 'a date Jira has not given yet.')];
+  const lines: Part[] = ['Plan for ' + (date ? date + ' UTC.' : 'a date Jira has not given yet.')];
   for (const d of entry.dates) {
-    lines.push(d.source + ', ' + d.date + ' (read ' + d.readAt.slice(0, 10) + '): ' + (d.words || 'No wording available.'), d.url);
+    lines.push(d.source + ', ' + d.date + ' (read ' + d.readAt.slice(0, 10) + '): ' + (d.words || 'No wording available.'));
+    if (d.url.startsWith('https://developer.atlassian.com/') && oneLine(d.url) === d.url) lines.push({ href: d.url });
   }
   if (!entry.dates.length) lines.push('No source text available.');
   if (permission) lines.push('Due today because this repair adds a permission.');
@@ -80,7 +81,7 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
   const repair = engine.repair(files, callId, level);
   const source = filesSha256(files);
   const revision = await revisionOf(env, scanId, source);
-  const patch = repair.kind === 'patched' ? patchFile(files, repair, revision) : undefined;
+  const patch = repair.kind === 'patched' ? patchFile(files, repair, { ...revision, name: oneLine(revision.name) }) : undefined;
   if (proof && (proof.scanId !== scanId || proof.callId !== callId || input.level && input.level !== level ||
       !patch || outOfDate(proof, { files, patchSha256: patch.patchSha256, args: proof.args, who: who(salt, person) }) ||
       filesSha256(engine.toJs(files)) !== proof.pins.oldExecutedSha256 ||
@@ -89,10 +90,15 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
   const result = summary
     ? summary.word + ' on ' + day(summary.at) + ' UTC for ' + describeRevision(revision) + '.'
     : 'NOT PROVEN. No finished check attached.';
-  const lines = [
-    result, summary?.notes ?? '', summary?.receipt ?? 'No receipt available.',
-    patch?.note ?? (repair.kind === 'refused' ? repair.code + ': ' + repair.message : ''),
+  const lines: Part[] = [
+    result, ...(summary?.notes.split('\n') ?? []),
+    summary?.receipt ? { href: summary.receipt } : 'No receipt available.',
+    ...(patch?.note.split('\n') ?? []),
   ];
+  if (repair.kind === 'refused') lines.push(repair.code + ': ' + repair.message);
+  if (revision.url && /^https:\/\/(?:github\.com|bitbucket\.org)\/[\w.-]+\/[\w.-]+$/.test(revision.url)) {
+    lines.push({ href: revision.url });
+  }
   const binding = {
     source, revision, level, patch: patch?.patchSha256, recipe: repair.kind === 'patched' ? repair.recipe : repair.code,
     after: repair.kind === 'patched' ? filesSha256(repair.files) : undefined,
@@ -143,14 +149,14 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   const fields: Fields = {
     project: { id: projectId }, issuetype: { id: type.id }, assignee: { id: person.account },
     ...(due ? { duedate: due } : {}),
-    summary: ('Replace ' + data.entry.method + ' ' + data.entry.path).slice(0, 240),
+    summary: oneLine('Replace ' + data.entry.method + ' ' + data.entry.path).slice(0, 240),
     description: contentOf([
       data.file + ':' + data.line, data.entry.method + ' ' + data.entry.path,
       ...lines, ...data.lines, 'Ship this to each version your customers still use.',
     ]),
   };
   const preview = [
-    'Space ' + project.name + ' (' + project.key + '). ' + type.name + '. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
+    'Space ' + project.name + ' (' + project.key + '). ' + oneLine(type.name) + '. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
     fields.summary, ...fields.description.content.map(p => p.content[0]!.text),
   ].join('\n');
   const { binding } = data;

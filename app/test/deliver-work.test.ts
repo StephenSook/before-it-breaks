@@ -47,6 +47,7 @@ it('shows the exact target and history first, stores the key before reading back
   expect(events).toEqual(['post', 'saved', 'read']);
   expect(fields).toMatchObject({ project: { id: projectId }, assignee: { id: ANNA.account }, duedate: '2027-01-23' });
   expect(draft.preview).toContain(String(fields.summary));
+  expect(JSON.stringify(fields.description)).toContain('"href":"' + CHECKER_URL);
   const retry = await proposeWork(env, { ...input, proofId });
   expect(await approveWork(env, { proposalId: retry.proposalId })).toMatchObject({ key });
   expect(posts).toHaveLength(1);
@@ -310,4 +311,23 @@ it.each(['attributes', 'word', 'link'])('checks paragraph text and links after J
   const { proposalId } = await proposeWork(env, input);
   expect(await approveWork(env, { proposalId })).toEqual({ key, say: change === 'attributes' ?
     'Saved as approved.' : 'Saved but different: description.' });
+});
+
+it('makes links only from our notice, checker and repository parts', async () => {
+  const { env, tools, input, fields } = await desk();
+  const url = 'https://github.com/example/sample';
+  const foreign = 'https://outside.invalid/file';
+  await saveRevision(env, input.scanId, { kind: 'branch', name: 'one\n' + foreign, url });
+  const draft = await proposeWork(env, input);
+  expect(draft.preview).not.toContain('\n' + foreign);
+  await approveWork(env, { proposalId: draft.proposalId });
+  expect(JSON.stringify(fields.description)).toContain('"href":"' + url + '"');
+  expect(JSON.stringify(fields.description)).not.toContain('"href":"' + foreign);
+  const refused = await desk();
+  refused.tools.engine = { ...rust, repair: () => ({ kind: 'refused', code: 'X5', message: 'No\r\n' + foreign + '\u2028line' }) };
+  const preview = await proposeWork(refused.env, refused.input);
+  expect(preview.preview).toContain('No ' + foreign + ' line');
+  await approveWork(refused.env, { proposalId: preview.proposalId });
+  expect(JSON.stringify(refused.fields.description)).not.toContain('"href":"' + foreign);
+  expect(JSON.stringify(refused.fields.description)).toContain('"href":"https://developer.atlassian.com/');
 });

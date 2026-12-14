@@ -48,10 +48,15 @@ export async function taskType(tools: Tools, projectId: string, due: boolean) {
   throw new Plain('This space needs different fields. Pick another space.');
 }
 
-export function contentOf(lines: string[]) {
-  return { type: 'doc', version: 1, content: lines.flatMap(line => line.split('\n')).filter(Boolean).map(text => ({
-    type: 'paragraph', content: [{ type: 'text', text, ...(/^https:\/\//.test(text) ? { marks: [{ type: 'link', attrs: { href: text } }] } : {}) }],
-  })) };
+export type Part = string | { href: string };
+export const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+
+export function contentOf(lines: Part[]) {
+  return { type: 'doc', version: 1, content: lines.filter(Boolean).map(part => {
+    const text = oneLine(typeof part === 'string' ? part : part.href);
+    const marks = typeof part === 'string' ? {} : { marks: [{ type: 'link', attrs: { href: text } }] };
+    return { type: 'paragraph', content: [{ type: 'text', text, ...marks }] };
+  }) };
 }
 
 export interface Fields {
