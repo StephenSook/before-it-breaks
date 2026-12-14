@@ -1,0 +1,104 @@
+{
+  "id": "S04",
+  "name": "Loop while startAt is under the total",
+  "recipe": "A4",
+  "family": "board-issues",
+  "files": [
+    {
+      "path": "src/sprint-keys.ts",
+      "text": "import api, { route } from \"@forge/api\";\n\n/**\n * Every item key in a sprint, in rank order.\n * GET /rest/agile/1.0/sprint/{sprintId}/issue\n */\nexport async function sprintKeys(sprintId: number): Promise<string[]> {\n  const keys: string[] = [];\n  let startAt = 0;\n  let total = 1;\n  while (startAt < total) {\n    const res = await api.asUser().requestJira(\n      route`/rest/agile/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=50&startAt=${startAt}`,\n    );\n    const page = await res.json();\n    keys.push(...page.issues.map((issue: { key: string }) => issue.key)); // keep the rank order\n    total = page.total;\n    startAt += page.issues.length;\n  }\n  return keys;\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/sprint-keys.ts",
+    "line": 12,
+    "call": {
+      "method": "GET",
+      "family": "board-issues",
+      "path": "/rest/agile/1.0/sprint/{sprintId}/issue",
+      "entryId": "GET /rest/agile/1.0/sprint/{sprintId}/issue",
+      "which": "8"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "moves-in-loop"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 50
+      },
+      "jql": {
+        "kind": "none"
+      },
+      "fields": {
+        "kind": "fixed",
+        "names": [
+          "summary"
+        ]
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "loop-end-only",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "while",
+      "stops": [
+        "total"
+      ]
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/sprint-keys.ts",
+    "fn": "sprintKeys",
+    "exported": true,
+    "params": [
+      {
+        "name": "sprintId",
+        "kind": "sprint"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "two-pages",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/sprint-keys.ts",
+      "text": "import api, { route } from \"@forge/api\";\n\n/**\n * Every item key in a sprint, in rank order.\n * GET /rest/agile/1.0/sprint/{sprintId}/issue\n */\nexport async function sprintKeys(sprintId: number): Promise<string[]> {\n  const keys: string[] = [];\n  let startAt = 0;\n  let total = 1;\n  while (startAt < total) {\n    const res = await api.asUser().requestJira(\n      route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=50&startAt=${startAt}`,\n    );\n    const page = await res.json();\n    keys.push(...page.issues.map((issue: { key: string }) => issue.key)); // keep the rank order\n    total = page.total;\n    startAt += page.issues.length;\n  }\n  return keys;\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/sprint-keys.ts",
+      "text": "import api, { route } from \"@forge/api\";\n\n/**\n * Every item key in a sprint, in rank order.\n * GET /rest/software/1.0/sprint/{sprintId}/issue\n */\nexport async function sprintKeys(sprintId: number): Promise<string[]> {\n  const keys: string[] = [];\n  let nextPageToken: string | undefined;\n  do {\n    const res = await api.asUser().requestJira(\n      nextPageToken\n        ? route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=50&nextPageToken=${nextPageToken}`\n        : route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=50`,\n    );\n    const page = await res.json();\n    keys.push(...page.issues.map((issue: { key: string }) => issue.key)); // keep the rank order\n    nextPageToken = page.isLast ? undefined : page.nextPageToken;\n  } while (nextPageToken);\n  return keys;\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    1
+  ],
+  "mock": {
+    "dataset": "sprint-231",
+    "pageSize": 50
+  }
+}
