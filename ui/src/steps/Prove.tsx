@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField } from '../DotField.tsx';
 import { callOf, countsTotal, readsOf, reasonOf, type Proof } from '../flow.ts';
@@ -15,7 +16,9 @@ interface AnswerProps {
   instead?: number | null | undefined;
   /** True when this code is meant to give a total, so an answer without one has lost it. */
   wantsTotal: boolean;
-  reference: number;
+  /** How many items the board holds. The same in every frame, so the pictures can be compared. */
+  total: number;
+  onScale: (each: number) => void;
 }
 
 function Asking({ proof, now }: Pick<AnswerProps, 'proof' | 'now'>) {
@@ -23,7 +26,7 @@ function Asking({ proof, now }: Pick<AnswerProps, 'proof' | 'now'>) {
 }
 
 /** One of the answers. Before the read comes back it shows a dash or the wait, never a number. */
-function Answer({ label, which, proof, now, instead, wantsTotal, reference }: AnswerProps) {
+function Answer({ label, which, proof, now, instead, wantsTotal, total, onScale }: AnswerProps) {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
   const off = read?.run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410) ?? false;
@@ -68,7 +71,7 @@ function Answer({ label, which, proof, now, instead, wantsTotal, reference }: An
       <div className="frame plot">
         {proof.asking === which ? <Asking proof={proof} now={now} /> : null}
         {picture !== null && Number.isSafeInteger(picture) && picture >= 0 ? (
-          <DotField value={picture} reference={reference} />
+          <DotField total={Math.max(total, picture)} lit={picture} marked={instead != null} onScale={onScale} />
         ) : null}
       </div>
       {value}
@@ -78,6 +81,8 @@ function Answer({ label, which, proof, now, instead, wantsTotal, reference }: An
 
 /** The proof: three answers, our own count, then the verdict. Everything on it comes from a read that really ran. */
 export function Prove({ state, flow, site }: StepProps) {
+  // How many items one square stands for. The board says so itself once it is drawn, and only when it is more than one.
+  const [each, setEach] = useState(1);
   const proof = state.proof;
   if (proof === null) return null;
   const call = callOf(state);
@@ -93,9 +98,9 @@ export function Prove({ state, flow, site }: StepProps) {
   const wantsTotal = countsTotal(call);
   const previous = proof.reads.old;
   const baseline = previous?.run.state === 'ok' ? previous.shown : null;
-  const reference = wantsTotal && baseline !== null && Number.isSafeInteger(baseline) ? Math.max(0, baseline) : 0;
+  const total = wantsTotal && baseline !== null && Number.isSafeInteger(baseline) ? Math.max(0, baseline) : 0;
   const checking = proof.asking !== null && !['old', 'swap', 'new', 'walk'].includes(proof.asking);
-  const common = { proof, now: site.now, wantsTotal, reference };
+  const common = { proof, now: site.now, wantsTotal, total, onScale: setEach };
 
   let result = null;
   let next = null;
@@ -197,6 +202,7 @@ export function Prove({ state, flow, site }: StepProps) {
         </>
       }
       ask={wantsTotal ? PROVE.askTotal : PROVE.askPlain}
+      aside={each > 1 ? PROVE.scale(each) : ''}
       actions={next}
       details={
         <dl>
@@ -258,7 +264,7 @@ export function Prove({ state, flow, site }: StepProps) {
             <figcaption>{PROVE.ours}</figcaption>
             <div className="frame plot">
               {proof.counted !== null ? (
-                <DotField value={proof.counted} reference={proof.countDone ? proof.counted : reference} walk complete={proof.countDone} />
+                <DotField total={Math.max(total, proof.counted)} lit={proof.counted} onScale={setEach} />
               ) : null}
               {proof.asking === 'walk' && proof.counted === null ? <Asking proof={proof} now={site.now} /> : null}
             </div>

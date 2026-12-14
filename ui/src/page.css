@@ -142,6 +142,22 @@ pre {
   outline: none;
 }
 
+/* The question with a short note beside it. The note keeps its place while it is empty, so nothing moves when it comes. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-5);
+}
+
+.aside {
+  min-height: calc(var(--size-label) * var(--line-text));
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  white-space: nowrap;
+}
+
 .answer {
   display: flex;
   flex-direction: column;
@@ -564,6 +580,8 @@ label.call {
 
 .ours .plot {
   --rail: var(--ink);
+  --square-dim: var(--square-dim-ours);
+  --square-hollow: var(--square-hollow-ours);
   color: var(--ink);
 }
 

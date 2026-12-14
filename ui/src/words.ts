@@ -209,6 +209,8 @@ export const PROVE = {
   asking: 'Asking your Jira',
   slow: 'Still asking. Jira can be slow.',
   ours: 'Counted one by one',
+  /** Only on a board too big to give every item its own square. */
+  scale: (each: number): string => `1 square, ${number(each)} items`,
   hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
   caught: 'We hid one item from the repaired code. Caught.',

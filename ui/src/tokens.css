@@ -52,6 +52,11 @@
   --pending: repeating-linear-gradient(-45deg, var(--field) 0 var(--edge-strong), transparent var(--edge-strong) var(--space-3));
   --size-seconds: clamp(1rem, min(17cqw, 6vh), 3rem);
   --missing: #c83b32;
+  --square-dim: var(--line-quiet);
+  --square-hollow: var(--missing);
+  --square-mark: var(--ink);
+  --square-dim-ours: #3a3331;
+  --square-hollow-ours: var(--ink-quiet);
   --size-verdict: clamp(2rem, min(15cqw, 20vh), 13rem);
   --size-dispute: clamp(2rem, min(8.25cqw, 13vh), 8rem);
   --size-scope: clamp(1.5rem, min(6cqw, 9vh), 5rem);

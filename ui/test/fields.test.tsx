@@ -1,16 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
-import { fieldSize } from '../src/DotField.tsx';
 import { reach } from './states.ts';
-
-it.each([50, 51, 60, 4641, 10_000])('shows the share returned for %i items', (total) => {
-  const { filled, slots } = fieldSize(50, total, false);
-  expect(Math.abs(filled / slots - 50 / total)).toBeLessThan(1 / slots);
-  expect(fieldSize(total, total, true)).toEqual({ filled: total, slots: total });
-  expect(fieldSize(total - 1, total, false).filled).toBe(slots - 1);
-  if (total === 60) expect(slots - filled).toBe(10);
-});
 
 it('draws only answers that arrived and updates the fourth field during the count', async () => {
   const { flow, site } = await reach('film', 'verdict');

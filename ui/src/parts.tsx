@@ -17,6 +17,8 @@ interface ScreenProps {
   status?: ReactNode;
   /** The one question, or the one answer when there is nothing left to ask. */
   ask: ReactNode;
+  /** A short note beside the question, about how to read the picture. Its place is kept also while it is empty. */
+  aside?: ReactNode;
   children?: ReactNode;
   /** The one main action, then any quiet ones. */
   actions?: ReactNode;
@@ -26,7 +28,7 @@ interface ScreenProps {
   after?: ReactNode;
 }
 
-export function Screen({ place, status, ask, children, actions, details, after }: ScreenProps) {
+export function Screen({ place, status, ask, aside, children, actions, details, after }: ScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -52,9 +54,18 @@ export function Screen({ place, status, ask, children, actions, details, after }
         </svg>
         {status ? <p className="status">{status}</p> : null}
       </header>
-      <h1 className="ask" tabIndex={-1} ref={heading}>
-        {ask}
-      </h1>
+      {aside === undefined ? (
+        <h1 className="ask" tabIndex={-1} ref={heading}>
+          {ask}
+        </h1>
+      ) : (
+        <div className="head">
+          <h1 className="ask" tabIndex={-1} ref={heading}>
+            {ask}
+          </h1>
+          <p className="aside">{aside}</p>
+        </div>
+      )}
       {children ? <div className="answer">{children}</div> : null}
       {actions || details ? (
         <div className={after ? 'acts acts-inline' : 'acts'}>
