@@ -974,17 +974,36 @@ label.call {
   font-size: var(--size-scope);
 }
 
+/* The first difference: which item, then both values, big enough to read in a film at half size. */
 .difference {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  padding-block: var(--space-3);
+}
+
+.where {
+  font-size: var(--size-lead);
+  font-weight: var(--weight-strong);
+}
+
+.difference dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
   gap: var(--space-1) var(--space-4);
-  max-width: var(--measure);
   font-family: var(--font-data);
-  font-size: var(--size-label);
 }
 
 .difference dt {
   color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.difference dd {
+  font-size: var(--size-said);
+  line-height: var(--line-said);
 }
 
 @container page (width > 48rem) {

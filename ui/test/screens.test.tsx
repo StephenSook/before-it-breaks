@@ -155,7 +155,7 @@ describe('the three answers', () => {
 
   it('shows the first field that differs, with both values and Check again', async () => {
     const markup = html(await reach('different', 'verdict'));
-    expect(markup).toContain('First difference');
+    expect(markup).toMatch(/<p class="where">First difference <bdi>[^<]+<\/bdi><\/p>/);
     expect(markup).toMatch(/<dt>Old<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toMatch(/<dt>New<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toContain('>Check again</button>');
@@ -363,5 +363,26 @@ describe('the receipt', () => {
     for (const play of ['different', 'data-moved', 'old-call-gone'] as const) expect(html(await reach(play, 'verdict')), play).not.toContain('Show the receipt');
     // After the date there is a change to see and no receipt, so the way on is to hand it over.
     expect(html(await reach('old-call-gone', 'change'))).toContain('>Get the patch</button><button type="button" class="act">Hand it over</button>');
+  });
+});
+
+describe('another answer under totals that match', () => {
+  it('says which item differs in plain words, with both values and no quote marks', async () => {
+    const run = await reach('different-item', 'verdict');
+    expect(run.flow.state.proof?.verdict?.firstDifference).toEqual({ path: 'keys[0]', old: '"DEMO-1"', new: '"DEMO-2"' });
+    const markup = html(run);
+    expect(markup).toContain('<p class="where">First item</p><dl><dt>Old</dt><dd><bdi>DEMO-1</bdi></dd><dt>New</dt><dd><bdi>DEMO-2</bdi></dd></dl>');
+    // The place as code names it is not on the screen. It is behind Details.
+    expect(markup).not.toContain('keys[0]');
+  });
+
+  it('keeps the matching number light and marks only the frame as the wrong one', async () => {
+    const markup = html(await reach('different-item', 'verdict'));
+    const repaired = /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+    expect(repaired).toMatch(/data-wrong="true" data-same="true"/);
+    expect(repaired).toContain('<p class="num">4,641</p>');
+    // A total that did move is not called the same.
+    const moved = html(await reach('different', 'verdict'));
+    expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(moved)?.[0]).toMatch(/data-wrong="true" data-same="false"/);
   });
 });

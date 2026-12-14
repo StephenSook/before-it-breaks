@@ -177,6 +177,16 @@ const STATES: Record<string, Reach> = {
   },
   'verdict-call-only': (page) => toVerdict(page, 'call-only'),
   'verdict-different': (page) => toVerdict(page, 'different'),
+  'verdict-different-item': async (page) => {
+    await toVerdict(page, 'different-item');
+    await expect(page.locator('.where')).toHaveText('First item');
+  },
+  'verdict-different-item-details': async (page) => {
+    await toVerdict(page, 'different-item');
+    await press(page, 'Details');
+    // The place as the engine names it, with both values word for word.
+    await expect(page.locator('.more')).toContainText('keys[0] "DEMO-1", "DEMO-2"');
+  },
   ...Object.fromEntries(REASONS.map((reason): [string, Reach] => [`not-proven-${reason}`, (page) => toVerdict(page, reason)])),
   'not-proven-board-not-open': (page) => toVerdict(page, 'no-access-to-board'),
   'not-proven-slow-down': (page) => toVerdict(page, 'slow-down'),

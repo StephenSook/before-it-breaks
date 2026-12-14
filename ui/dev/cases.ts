@@ -23,6 +23,11 @@ export const CASES = {
   'call-only': { shows: 'Only the calls were compared', row: (row) => row.verdict.result === 'SAME' && row.verdict.scope === 'call' },
   different: { shows: 'The repaired code gives another answer, twice', row: because('different-twice', (row) => row.verdict.firstDifference !== undefined && hasAllReads(row)) },
 
+  'different-item': {
+    shows: 'The totals match and the first item of the list is another one',
+    row: because('different-twice', (row) => /\[0\]/.test(row.verdict.firstDifference?.path ?? '') && row.reads.some(({ run, shown }) => run.which === 'new' && shown !== null)),
+  },
+
   'not-pinned': { shows: 'A part of the code could not be read', row: because('not-pinned', hasAllReads) },
   'read-missing': { shows: 'One read is missing', row: because('read-missing', (row) => hasAllReads(row) && !cut('rate')(row)) },
   'read-failed': { shows: 'A read failed', row: because('read-failed', (row) => hasAllReads(row) && !failedWith(403)(row) && !failedWith(429)(row)) },

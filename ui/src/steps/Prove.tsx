@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField } from '../DotField.tsx';
+import { plainOf } from '../difference.ts';
 import { callOf, countsTotal, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
@@ -55,9 +56,11 @@ function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | nu
   const missing = valid && wantsTotal && shown === null;
   // Wrong: the total is gone, this is the answer in a test, or the check found that this version gives another answer.
   const other = (which === 'new' ? proof.verdict : which === 'swap' ? proof.swap : null)?.result === 'DIFFERENT';
-  // A row that is gone under a total that did not move: the number is right, and the place of the row is marked.
-  const same = test !== null && test.sameTotal;
-  const out = same && test.what === 'item' ? Math.max(0, (test.position ?? 1) - 1) : null;
+  // The number can be right although the answer is not: a row is gone and the total did not move, or the answers
+  // differ somewhere else. Then the number stays light, so a person sees that the totals match.
+  const today = proof.reads.old;
+  const same = test ? test.sameTotal : valid && other && shown != null && today?.run.state === 'ok' && shown === today.shown;
+  const out = test?.sameTotal && test.what === 'item' ? Math.max(0, (test.position ?? 1) - 1) : null;
   const base = { lit, wrong: missing || test !== null || (valid && other), same, marked: test !== null, out, right: valid, long: shown != null && number(shown).length > 5 };
   if (proof.asking === which) return { ...base, state: 'asking', value: dash };
   if (read === undefined) {
@@ -164,6 +167,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const tests = hidden ? hidden.tests : fresh ? testsOf(fresh, proof.controls) : [];
   const coming = tests[hidden ? hidden.at + 1 : 0];
   const line = reason ? why(reason, reads) : null;
+  const plain = verdict?.firstDifference ? plainOf(verdict.firstDifference) : null;
   const first = proof.reads.old ?? proof.reads.new;
   const entry = call ? entryOf(site.entries, call) : undefined;
   const asApp = verdict?.cautions.includes('asked-as-you-not-as-the-app') ?? false;
@@ -246,21 +250,33 @@ export function Prove({ state, flow, site }: StepProps) {
       <>
         <Mark kind="hollow">{VERDICT.DIFFERENT}</Mark>
         <p className="say">{DIFFERENT}</p>
-        {verdict.firstDifference ? (
-          <dl className="frame difference">
-            <dt>{PROVE.firstDifference}</dt>
-            <dd>
-              <Yours>{verdict.firstDifference.path}</Yours>
-            </dd>
-            <dt>{PROVE.was}</dt>
-            <dd>
-              <Yours>{verdict.firstDifference.old}</Yours>
-            </dd>
-            <dt>{PROVE.is}</dt>
-            <dd>
-              <Yours>{verdict.firstDifference.new}</Yours>
-            </dd>
-          </dl>
+        {plain && verdict.firstDifference ? (
+          <div className="frame difference">
+            {/* Which item it is, in a person's words. The place as the engine names it is in Details. */}
+            <p className="where">
+              {plain.item === null ? (
+                <>
+                  {PROVE.firstDifference} <Yours>{verdict.firstDifference.path}</Yours>
+                </>
+              ) : plain.item === 1 ? (
+                PROVE.firstItem
+              ) : (
+                <>
+                  {PROVE.item} <Yours>{number(plain.item)}</Yours>
+                </>
+              )}
+            </p>
+            <dl>
+              <dt>{PROVE.was}</dt>
+              <dd>
+                <Yours>{plain.old}</Yours>
+              </dd>
+              <dt>{PROVE.is}</dt>
+              <dd>
+                <Yours>{plain.new}</Yours>
+              </dd>
+            </dl>
+          </div>
         ) : null}
       </>
     );
@@ -363,6 +379,14 @@ export function Prove({ state, flow, site }: StepProps) {
               <code>
                 {entry.replacement.method} {entry.replacement.path}
               </code>
+            </Fact>
+          ) : null}
+          {verdict?.firstDifference ? (
+            <Fact name={PROVE.firstDifference}>
+              <code>{verdict.firstDifference.path}</code>{' '}
+              <Yours>
+                {verdict.firstDifference.old}, {verdict.firstDifference.new}
+              </Yours>
             </Fact>
           ) : null}
           <Fact name={DETAILS.reads}>

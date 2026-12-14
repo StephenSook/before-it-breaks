@@ -127,6 +127,7 @@ export function everyState(): Promise<Reached>[] {
     reach('asks-as-app', 'hidden'),
     reach('call-only', 'verdict'),
     reach('different', 'verdict'),
+    reach('different-item', 'verdict'),
     ...REASONS.map((reason) => reach(reason, 'verdict')),
     reach('no-access-to-board', 'verdict'),
     reach('slow-down', 'verdict'),
