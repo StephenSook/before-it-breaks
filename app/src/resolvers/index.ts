@@ -15,6 +15,9 @@ const unfinished = (name: keyof PageCalls) => (): never => {
   throw new Error(notBuilt(name).say);
 };
 
+/** The page shows these words where the preview goes, and again after a press. No work item is made. */
+const NO_WORK = 'Work items are not built yet. Nothing was made.';
+
 const calls = makeCalls({ tools: liveTools, sample });
 const built = <Name extends keyof Calls>(name: Name) =>
   ((request: Request<unknown>) => calls[name](() => personOf(request.context), request.payload)) as unknown as Answers[Name];
@@ -29,9 +32,9 @@ const answers: Answers = {
   finishProof: built('finishProof'),
   makePractice: unfinished('makePractice'),
   removePractice: unfinished('removePractice'),
-  proposeWork: unfinished('proposeWork'),
-  approveWork: unfinished('approveWork'),
-  rejectWork: unfinished('rejectWork'),
+  proposeWork: async () => ({ proposalId: 'not-built', preview: NO_WORK }),
+  approveWork: async () => ({ refused: NO_WORK }),
+  rejectWork: async () => ({ rejected: true }),
 };
 
 /** Everything our pages can ask for. */

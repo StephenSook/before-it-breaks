@@ -73,12 +73,18 @@ describe('the built app', () => {
     expect(names.length).toBeGreaterThanOrEqual(12);
     const answers = inForgeFolder(`const out = {}; console.log = () => {};
       for (const functionKey of ${JSON.stringify([...names, 'noSuchCall'])}) {
-        out[functionKey] = await app.page({ call: { functionKey, payload: {} }, context: {} }).then(() => 'answered', (error) => error.message);
+        out[functionKey] = await app.page({ call: { functionKey, payload: {} }, context: {} }).then((answer) => JSON.stringify(answer), (error) => error.message);
       }
       return out;`) as Record<string, string>;
     const built = ['startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof'];
     expect(names).toEqual(expect.arrayContaining(built));
-    for (const name of names) expect(answers[name]).toBe(built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`);
+    // The page can show these three, and all of them say that nothing was made.
+    const shown: Record<string, string> = {
+      proposeWork: '{"proposalId":"not-built","preview":"Work items are not built yet. Nothing was made."}',
+      approveWork: '{"refused":"Work items are not built yet. Nothing was made."}',
+      rejectWork: '{"rejected":true}',
+    };
+    for (const name of names) expect(answers[name]).toBe(shown[name] ?? (built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`));
     expect(answers['noSuchCall']).toContain('no definition');
   });
 
