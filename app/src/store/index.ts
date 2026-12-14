@@ -14,7 +14,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** We delete our copy after 24 hours. */
+/** A scan opens for 24 hours. Forge may take up to 48 hours more to delete an expired value, so it is gone within 3 days. */
 export const SCAN_MS = DAY;
 /** How long a check can be carried on. The answers are kept for the same time. */
 export const ANSWER_MS = 30 * MINUTE;
