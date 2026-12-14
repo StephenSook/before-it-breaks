@@ -13,7 +13,8 @@ pub use to_js::to_js;
 pub use wire::run_json;
 
 pub use bib_core::types::{
-    CallFacts, Catalogue, Entry, EntryPoint, Level, RepairOutcome, ScanReport, SourceFile,
+    CallFacts, Catalogue, Entry, EntryPoint, Level, RepairOutcome, ReportedCall, ScanReport,
+    SourceFile,
 };
 use bib_core::types::{
     CallFactsAs as Identity, CallFactsCallMethod as Method, CallFactsCallWhich as Endpoint,
@@ -38,6 +39,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         files_read: 0,
         skipped: vec![],
         calls: vec![],
+        report_only: vec![],
         unreadable: vec![],
         entries: Default::default(),
         other_atlassian_calls: 0,

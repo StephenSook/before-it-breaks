@@ -71,12 +71,26 @@ export interface EntryPoint {
 /** Shown before a proof starts, because the box cannot follow these. */
 export type OtherUse = 'storage' | 'writes' | 'other-sites' | 'sql' | 'llm' | 'unknown-package';
 
+/** A call that Atlassian is retiring and that we can't repair. We still say where it is. */
+export interface ReportedCall {
+  /** File, start byte, end byte and a hash of the text, like `CallFacts.id`. */
+  id: string;
+  file: string;
+  line: number;
+  method: string;
+  /** The path as the catalogue writes it. */
+  path: string;
+  entryId: string;
+}
+
 export interface ScanReport {
   /** Always equal to `filesRead` plus the length of `skipped`. */
   filesFound: number;
   filesRead: number;
   skipped: { path: string; why: string }[];
   calls: CallFacts[];
+  /** Calls that stop and have no repair yet. Never left out, and never counted as fine. */
+  reportOnly: ReportedCall[];
   /** Calls to Atlassian whose address is made at run time, so we can't tell which call it is. Always shown. */
   unreadable: { file: string; line: number; why: string }[];
   /** By call id. */

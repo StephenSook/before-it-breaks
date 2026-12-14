@@ -30,6 +30,7 @@ for (let i = 1; i <= 17; ++i) {
   const { files } = row;
   const scan = compare('scan', { files, catalogue });
   assert.equal(scan.calls.length, 1, id);
+  assert.deepEqual(scan.reportOnly, [], id);
   const callId = scan.calls[0].id;
   assert.deepEqual(scan.entries[callId], row.entry);
   assert.deepEqual(compare('swapOnly', { files, callId }), row.swap);

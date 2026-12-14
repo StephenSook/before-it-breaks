@@ -103,6 +103,7 @@ export function engineFor(made: Made, more: Partial<ProofEngine> = {}): ProofEng
         filesRead: files.length,
         skipped: made.skipped ?? [],
         calls: [made.facts],
+        reportOnly: [],
         unreadable: made.unreadable ?? [],
         entries: { [made.facts.id]: made.entry },
         otherAtlassianCalls: 0,

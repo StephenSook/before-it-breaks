@@ -97,6 +97,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
       filesRead,
       skipped,
       calls,
+      reportOnly: [],
       unreadable: play.scan?.unreadable ?? [],
       entries: Object.fromEntries(calls.map((call, i) => [call.id, shapes[i]?.entry ?? { file: call.file, fn: 'unknown', exported: true, params: [] }])),
       otherAtlassianCalls: play.scan?.otherAtlassianCalls ?? 2,

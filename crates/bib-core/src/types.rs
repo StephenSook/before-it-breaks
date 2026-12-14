@@ -368,6 +368,17 @@ pub enum OtherUse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportedCall {
+    pub id: String,
+    pub file: String,
+    pub line: u64,
+    pub method: String,
+    pub path: String,
+    #[serde(rename = "entryId")]
+    pub entry_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanReportSkipped {
     pub path: String,
     pub why: String,
@@ -388,6 +399,8 @@ pub struct ScanReport {
     pub files_read: u64,
     pub skipped: Vec<ScanReportSkipped>,
     pub calls: Vec<CallFacts>,
+    #[serde(rename = "reportOnly")]
+    pub report_only: Vec<ReportedCall>,
     pub unreadable: Vec<ScanReportUnreadable>,
     pub entries: std::collections::BTreeMap<String, EntryPoint>,
     #[serde(rename = "otherAtlassianCalls")]
