@@ -13,7 +13,7 @@ import { filesSha256, sha256 } from '../../src/proof/hash.ts';
 import type { PlantId } from '../../src/proof/planted.ts';
 import { ownerOf } from '../../src/proof/check.ts';
 import { makeStore, runsOf } from '../../src/store/index.ts';
-import { memoryKv } from '../../src/store/kv.ts';
+import { memoryKv, type AfterEnd } from '../../src/store/kv.ts';
 import { pretendJira, type Pretend } from './jira.ts';
 
 export const shape = (id: string): GoldenShape => {
@@ -143,10 +143,10 @@ export interface Bench extends Tools {
 }
 
 /** Everything a check needs, with a pretend Jira, storage in memory and a clock that a test can move. */
-export function bench(engine: ProofEngine, jira: Pretend = {}): Bench {
+export function bench(engine: ProofEngine, jira: Pretend = {}, after?: AfterEnd): Bench {
   let ahead = 0;
   const clock = () => Date.now() + ahead;
-  const kv = memoryKv();
+  const kv = memoryKv(clock, after);
   const lines: Record<string, unknown>[] = [];
   const pretend = pretendJira(jira);
   return {

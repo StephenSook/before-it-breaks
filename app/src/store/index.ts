@@ -8,7 +8,7 @@ import type { Counting } from '../proof/walk.ts';
 import { book, settle, type Booking, type Full } from './hour.ts';
 import type { Kv } from './kv.ts';
 import { hasPaths, withoutPaths } from './hide.ts';
-import { drop, put, putSqueezed, squeeze, take } from './pack.ts';
+import { drop, put, putNew, putSqueezed, squeeze, take } from './pack.ts';
 
 // Everything we keep, and for how long. A scan and a proof open only for the person who made them. For anybody else the
 // answer is the same as for something that was never there.
@@ -160,7 +160,12 @@ export function makeStore(kv: Kv, now: () => number) {
       const there = await kv.get('salt');
       if (typeof there === 'string') return there;
       await kv.set('salt', randomBytes(32).toString('hex'), { ttlMs: SALT_MS, once: true });
-      const salt = await kv.get('salt');
+      let salt = await kv.get('salt');
+      // One that is over can still be in the way for two days, and a read may not give it any more.
+      if (salt === undefined) {
+        await kv.set('salt', randomBytes(32).toString('hex'), { ttlMs: SALT_MS });
+        salt = await kv.get('salt');
+      }
       if (typeof salt !== 'string') throw new Error('Storage did not keep the salt.');
       return salt;
     },
@@ -305,9 +310,10 @@ export function makeStore(kv: Kv, now: () => number) {
     /**
      * A small record of one person, under a name of ours. The person is in the key, so nobody can open the record of
      * somebody else, whatever name they ask for. With `once`, a record that is there already stays and the answer is false.
+     * These names come back, so a record that is over does not count.
      */
     async saveOwn(owner: string, name: string, value: object, once = false): Promise<boolean> {
-      return put(kv, keys.own(owner, name), value, keep(PROOF_MS, once));
+      return (once ? putNew : put)(kv, keys.own(owner, name), value, keep(PROOF_MS));
     },
     async openOwn(owner: string, name: string): Promise<unknown> {
       return take(kv, keys.own(owner, name), now());
