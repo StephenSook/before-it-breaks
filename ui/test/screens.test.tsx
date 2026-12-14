@@ -344,3 +344,24 @@ describe('the day that Jira itself sent', () => {
     expect((await reach('film', 'verdict')).flow.state.proof?.sunset).toBe('2027-01-30');
   });
 });
+
+describe('the receipt', () => {
+  const place = (run: Reached): string => /data-place="([^"]+)"/.exec(html(run))?.[1] ?? '';
+
+  it('can be reached from the verdict and from the change, before any patch is saved', async () => {
+    const verdict = await reach('film', 'verdict');
+    // On the verdict it is a picture of the square code with its name, because that screen has no word to spare.
+    expect(html(verdict)).toMatch(/>See the change<\/button><button type="button" class="act act-square" aria-label="Show the receipt" title="Show the receipt">/);
+    verdict.flow.go('receipt');
+    expect(place(verdict)).toBe('receipt');
+    expect(verdict.flow.state.patchSaved).toBe(false);
+    const change = await reach('film', 'change');
+    expect(html(change)).toContain('>Get the patch</button><button type="button" class="act">Show the receipt</button>');
+  });
+
+  it('is not offered for a result that has none', async () => {
+    for (const play of ['different', 'data-moved', 'old-call-gone'] as const) expect(html(await reach(play, 'verdict')), play).not.toContain('Show the receipt');
+    // After the date there is a change to see and no receipt, so the way on is to hand it over.
+    expect(html(await reach('old-call-gone', 'change'))).toContain('>Get the patch</button><button type="button" class="act">Hand it over</button>');
+  });
+});

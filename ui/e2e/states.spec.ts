@@ -190,6 +190,13 @@ const STATES: Record<string, Reach> = {
     await press(page, 'See the change');
   },
   'receipt': (page) => toReceipt(page),
+  'receipt-from-the-verdict': async (page) => {
+    await toVerdict(page, 'film');
+    await press(page, 'Show the receipt');
+    await expect(page.locator('main[data-place="receipt"]')).toBeVisible();
+    await expect(page.locator('.square')).toBeVisible();
+    expect(await page.evaluate(() => window.pretendSaw.downloads)).toEqual([]);
+  },
   'hand': (page) => toHand(page),
   'hand-no-space': (page) => toHand(page, 'film', '&no-space'),
   'hand-proposed': async (page) => {

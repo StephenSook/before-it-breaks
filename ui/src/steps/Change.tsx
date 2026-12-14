@@ -18,21 +18,21 @@ export function Change({ state, flow, site }: StepProps) {
     site.download('before-it-breaks.patch', repair.diff);
     flow.patchWasSaved();
   };
+  const next = hasReceipt ? CHANGE.receipt : CHANGE.hand;
+  const onward = (): void => flow.go(hasReceipt ? 'receipt' : 'hand');
   return (
     <Screen
       place="change"
       status={<Yours>{state.appName}</Yours>}
       ask={CHANGE.ask}
       actions={
-        state.patchSaved ? (
-          <Act main onPress={() => flow.go(hasReceipt ? 'receipt' : 'hand')}>
-            {hasReceipt ? CHANGE.receipt : CHANGE.hand}
+        // The main action stays the same button when the patch is saved, so the focus stays on it.
+        <>
+          <Act main onPress={state.patchSaved ? onward : save}>
+            {state.patchSaved ? next : CHANGE.get}
           </Act>
-        ) : (
-          <Act main onPress={save}>
-            {CHANGE.get}
-          </Act>
-        )
+          {state.patchSaved ? null : <Act onPress={onward}>{next}</Act>}
+        </>
       }
       details={
         <dl>

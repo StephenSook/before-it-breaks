@@ -5,7 +5,7 @@ import { callOf, countsTotal, readsOf, reasonOf, testOf, testsOf, type Proof, ty
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { ASKED, DETAILS, DIFFERENT, FIND, NEXT, PICK, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, PICK, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -289,6 +289,14 @@ export function Prove({ state, flow, site }: StepProps) {
         <Act main onPress={() => void flow.next('change')}>
           {NEXT.change}
         </Act>
+        {/* The receipt is there as soon as the result is signed. It waits for nothing. */}
+        {proof.receipt !== null && repair ? (
+          <button type="button" className="act act-square" aria-label={CHANGE.receipt} title={CHANGE.receipt} onClick={() => flow.go('receipt')}>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path fillRule="evenodd" d="M0 0h8v8H0zM2 2v4h4V2zM12 0h8v8h-8zM14 2v4h4V2zM0 12h8v8H0zM2 14v4h4v-4zM3 3h2v2H3zM15 3h2v2h-2zM3 15h2v2H3zM12 12h3v3h-3zM17 12h3v3h-3zM15 15h2v2h-2zM12 17h3v3h-3zM17 17h3v3h-3z" />
+            </svg>
+          </button>
+        ) : null}
         {verdict.control === 'caught' && coming ? (
           <Act onPress={() => void flow.hideOne()} disabled={proof.hidden === 'asking'}>
             {proof.hidden === 'asking' ? PROVE.hiding : coming.what === 'count' ? PROVE.lower : PROVE.hide}

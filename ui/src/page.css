@@ -246,6 +246,18 @@ pre {
   clip-path: polygon(0 43%, 78% 43%, 50% 10%, 60% 0, 100% 50%, 60% 100%, 50% 90%, 78% 57%, 0 57%);
 }
 
+/* A button that is a picture: the square code of the receipt. Its name is read out and shown on hover. */
+.act-square {
+  width: var(--target);
+  padding: 0;
+}
+
+.act-square svg {
+  width: var(--stamp);
+  height: var(--stamp);
+  fill: currentColor;
+}
+
 .act-more {
   margin-inline-start: auto;
   border-color: transparent;
