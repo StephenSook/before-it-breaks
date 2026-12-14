@@ -1099,11 +1099,22 @@ label.call {
   }
 }
 
-/* The change: today's lines beside the repaired lines. */
+/*
+ * The change: what our engine wrote, to be seen in two seconds. Old beside new, with only the changed letters lit.
+ * The code is the picture here, so the question is small, as on the proof.
+ */
+[data-place='change'] .ask {
+  font-size: var(--size-question);
+}
+
+[data-place='change'] .answer {
+  gap: var(--space-3);
+}
+
 .change {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .change figcaption {
@@ -1115,17 +1126,62 @@ label.call {
 .sides {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap);
+  gap: var(--plot-gap);
+}
+
+/* Lines that were only added or only taken away have no twin, so they take the whole width. */
+.change:is([data-shape='added'], [data-shape='removed']) .sides {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* One line became many: the side with more lines gets more room. */
+.change[data-shape='uneven'][data-more='new'] .sides {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+}
+
+.change[data-shape='uneven'][data-more='old'] .sides {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+}
+
+.side {
+  padding: var(--space-2) var(--space-4) var(--space-3);
 }
 
 .side-name {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
   color: var(--ink-quiet);
   font-size: var(--size-label);
 }
 
-.side:last-child {
+.side-new {
   --rail: var(--ink);
+}
+
+/* Code breaks between its parts and never inside a word, unless one part alone is longer than the line. */
+.code {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.line {
+  display: block;
+  padding-inline-start: var(--hang);
+  text-indent: calc(var(--hang) * -1);
+}
+
+.side-old .line {
+  color: var(--ink-quiet);
+}
+
+/* Only what changed is lit: red for what goes, light for what our engine wrote. */
+.code mark {
+  background: var(--line-quiet);
+  color: var(--ink);
+}
+
+.side-new mark {
+  background: var(--ink);
+  color: var(--page);
 }
 
 /* The receipt: the square first, the words beside it. */
@@ -1208,6 +1264,7 @@ label.call {
 
   .choice,
   .sides,
+  .change[data-shape] .sides,
   .receipt {
     grid-template-columns: minmax(0, 1fr);
   }

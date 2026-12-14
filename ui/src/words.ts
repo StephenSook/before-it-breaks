@@ -316,6 +316,8 @@ export const CHANGE = {
   ask: 'What changes in your code?',
   today: 'Today',
   fixed: 'Repaired',
+  added: 'Added',
+  removed: 'Removed',
   approximate: 'Atlassian calls this count approximate.',
   get: 'Get the patch',
   saved: 'Patch saved.',

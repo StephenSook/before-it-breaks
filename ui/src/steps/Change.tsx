@@ -1,9 +1,32 @@
-import { useEffect } from 'react';
-import { changedLines } from '../diff.ts';
+import { Fragment, useEffect, type ReactNode } from 'react';
+import { changedLines, sidesOf, type Part } from '../diff.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
 import { loadSquare } from '../square.ts';
 import { CHANGE, DETAILS } from '../words.ts';
+
+/** Code may break after these signs, so a long address is cut between its parts and never inside a word. */
+const soft = (text: string): ReactNode[] =>
+  text.split(/(?<=[/(,?&=])/).map((piece, i) => (
+    <Fragment key={i}>
+      {i > 0 ? <wbr /> : null}
+      {piece}
+    </Fragment>
+  ));
+
+/** Lines of code with the changed letters lit. A long line hangs in under its own start. */
+function Code({ lines }: { lines: Part[][] }) {
+  return (
+    <pre className="code">
+      {lines.map((parts, n) => (
+        <span className="line" key={n}>
+          {parts.map(({ text, lit }, i) => (lit ? <mark key={i}>{soft(text)}</mark> : <Fragment key={i}>{soft(text)}</Fragment>))}
+          {'\n'}
+        </span>
+      ))}
+    </pre>
+  );
+}
 
 /** The repair itself: today's lines beside the repaired lines, and the patch to take away. */
 export function Change({ state, flow, site }: StepProps) {
@@ -49,25 +72,33 @@ export function Change({ state, flow, site }: StepProps) {
         </dl>
       }
     >
-      {changes.map((change) => (
-        <figure className="change" key={`${change.path}:${change.line}`}>
-          <figcaption>
-            <Yours>
-              {change.path}:{change.line}
-            </Yours>
-          </figcaption>
-          <div className="sides">
-            <div className="frame side">
-              <p className="side-name">{CHANGE.today}</p>
-              <pre>{change.gone.join('\n')}</pre>
+      {changes.map((change) => {
+        const { shape, gone, came } = sidesOf(change);
+        return (
+          <figure className="change" key={`${change.path}:${change.line}`} data-shape={shape} data-more={came.length > gone.length ? 'new' : 'old'}>
+            <figcaption>
+              <Yours>
+                {change.path}:{change.line}
+              </Yours>
+            </figcaption>
+            {/* A line that was only added has no old line beside it, so it gets no empty frame either. */}
+            <div className="sides">
+              {gone.length > 0 ? (
+                <div className="frame side side-old">
+                  <p className="side-name">{came.length > 0 ? CHANGE.today : CHANGE.removed}</p>
+                  <Code lines={gone} />
+                </div>
+              ) : null}
+              {came.length > 0 ? (
+                <div className="frame side side-new">
+                  <p className="side-name">{gone.length > 0 ? CHANGE.fixed : CHANGE.added}</p>
+                  <Code lines={came} />
+                </div>
+              ) : null}
             </div>
-            <div className="frame side">
-              <p className="side-name">{CHANGE.fixed}</p>
-              <pre>{change.came.join('\n')}</pre>
-            </div>
-          </div>
-        </figure>
-      ))}
+          </figure>
+        );
+      })}
       {repair.usesApproximate ? <p className="quiet">{CHANGE.approximate}</p> : null}
       {state.patchSaved ? <p className="quiet">{CHANGE.saved}</p> : null}
     </Screen>

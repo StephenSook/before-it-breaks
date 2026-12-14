@@ -423,3 +423,33 @@ describe('a repair that we broke on purpose', () => {
     }
   });
 });
+
+describe('the change', () => {
+  it('shows old beside new with only the changed part lit, and no empty frame', async () => {
+    const markup = html(await reach('film', 'change'));
+    expect(markup).toContain('data-shape="pair"');
+    expect(markup).toMatch(/<div class="frame side side-old"><p class="side-name">Today<\/p><pre class="code">.*?<mark>agile<\/mark>/s);
+    expect(markup).toMatch(/<div class="frame side side-new"><p class="side-name">Repaired<\/p><pre class="code">.*?<mark>software<\/mark>/s);
+    // Every frame holds code. None is drawn empty.
+    expect(markup).not.toMatch(/<pre class="code"><\/pre>/);
+    expect(markup.match(/<pre class="code">/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('may break a long address after a slash, so no word is cut', async () => {
+    const markup = html(await reach('film', 'change'));
+    expect(markup).toContain('/<wbr/>rest/<wbr/>');
+    expect(markup).toMatch(/1\.0\/<wbr\/>board/);
+  });
+
+  it('gives a line that was only added the whole width and its own name', async () => {
+    const run = await reach('film', 'change');
+    const repair = run.flow.state.repair;
+    if (repair?.kind !== 'patched') throw new Error('The film has a repair.');
+    const diff = ['--- a/src/a.ts', '+++ b/src/a.ts', '@@ -3,2 +3,3 @@', ' one();', '+two();', ' three();', ''].join('\n');
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, repair: { ...repair, diff } }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('data-shape="added"');
+    expect(markup).toContain('<p class="side-name">Added</p>');
+    expect(markup).not.toContain('side-old');
+    expect(markup).not.toContain('>Today<');
+  });
+});

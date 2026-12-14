@@ -40,6 +40,8 @@
   --size-open: clamp(3.25rem, min(8.85cqw, 14.7vh), 8.5rem);
   --size-open-narrow: clamp(2rem, 15cqw, 5rem);
   --word-gap: 0.16em;
+  /* A long line of code that wraps hangs in under its own start. */
+  --hang: 2ch;
   --halo: 0 0 0.07em color-mix(in srgb, var(--go) 40%, transparent);
   --figure-open: min(32cqw, 52vh);
   --mat: 6px;
