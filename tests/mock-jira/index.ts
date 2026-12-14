@@ -5,7 +5,7 @@ import { page, type Route } from './pages.ts';
 
 export { madeUpModes };
 export type Mode = 'normal' | 'forbidden' | 'gone' | 'server-error' | keyof typeof madeUpModes
-  | 'short-page' | 'stuck-token' | 'repeated-id' | 'lost-item' | 'moving' | 'late-count' | 'broken-json';
+  | 'short-page' | 'lost-token' | 'stuck-token' | 'repeated-id' | 'lost-item' | 'moving' | 'late-count' | 'broken-json';
 
 export interface MockOptions {
   dataset?: 'backlog-4641' | 'sprint-231' | 'search-mixed' | 'workflows' | 'empty';
@@ -13,7 +13,7 @@ export interface MockOptions {
   items?: number;
   pageSize?: number;
   mode?: Mode;
-  /** How many reads see the original data in moving mode. */
+  /** Good reads before the data moves (moving) or before the one answer that loses its token (lost-token). */
   afterCalls?: number;
   delayMs?: number;
 }

@@ -1,0 +1,111 @@
+{
+  "id": "S16",
+  "name": "New call, then the old call, and an empty list when both fail",
+  "recipe": "A9",
+  "family": "board-issues",
+  "files": [
+    {
+      "path": "src/backlog-keys.ts",
+      "text": "import api, { route } from \"@forge/api\";\n\nconst keysOf = (page: { issues: { key: string }[] }) => page.issues.map((issue) => issue.key);\n\nexport async function backlogKeys(boardId: string): Promise<string[]> {\n  const jira = api.asUser();\n  const res = await jira.requestJira(route`/rest/software/1.0/board/${boardId}/backlog?fields=summary&maxResults=100`);\n  if (res.ok) return keysOf(await res.json());\n  const second = await jira.requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?fields=summary&maxResults=100`);\n  if (second.ok) return keysOf(await second.json());\n  return []; // nothing to show\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/backlog-keys.ts",
+    "line": 9,
+    "call": {
+      "method": "GET",
+      "family": "board-issues",
+      "path": "/rest/agile/1.0/board/{boardId}/backlog",
+      "entryId": "GET /rest/agile/1.0/board/{boardId}/backlog",
+      "which": "2"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "none"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 100
+      },
+      "jql": {
+        "kind": "none"
+      },
+      "fields": {
+        "kind": "fixed",
+        "names": [
+          "summary"
+        ]
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "no",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/backlog-keys.ts",
+    "fn": "backlogKeys",
+    "exported": true,
+    "params": [
+      {
+        "name": "boardId",
+        "kind": "board"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "fields-present"
+  ],
+  "mustCatch": {
+    "cheap": [
+      "item"
+    ],
+    "fallback": null
+  },
+  "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
+  "swap": [
+    {
+      "path": "src/backlog-keys.ts",
+      "text": "import api, { route } from \"@forge/api\";\n\nconst keysOf = (page: { issues: { key: string }[] }) => page.issues.map((issue) => issue.key);\n\nexport async function backlogKeys(boardId: string): Promise<string[]> {\n  const jira = api.asUser();\n  const res = await jira.requestJira(route`/rest/software/1.0/board/${boardId}/backlog?fields=summary&maxResults=100`);\n  if (res.ok) return keysOf(await res.json());\n  const second = await jira.requestJira(route`/rest/software/1.0/board/${boardId}/backlog?fields=summary&maxResults=100`);\n  if (second.ok) return keysOf(await second.json());\n  return []; // nothing to show\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/backlog-keys.ts",
+      "text": "import api, { route } from \"@forge/api\";\n\nconst keysOf = (page: { issues: { key: string }[] }) => page.issues.map((issue) => issue.key);\n\nexport async function backlogKeys(boardId: string): Promise<string[]> {\n  const jira = api.asUser();\n  const res = await jira.requestJira(route`/rest/software/1.0/board/${boardId}/backlog?fields=summary&maxResults=100`);\n  if (res.ok) return keysOf(await res.json());\n  return []; // nothing to show\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    "1"
+  ],
+  "mock": {
+    "dataset": "backlog-4641",
+    "pageSize": 50
+  }
+}

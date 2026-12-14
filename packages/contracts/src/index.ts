@@ -265,6 +265,8 @@ export interface RunRecord {
   who: string;
   usedOld: boolean;
   usedNew: boolean;
+  /** A count call is in the tape. */
+  usedCount: boolean;
   /** Every status outside 200 to 299 and every unreadable body, even when the code hid it. */
   failures: { role: CallRole; path: string; status: number; kind: 'status' | 'bad-body' }[];
   wantedWrites: { method: string; path: string; bodySha256: string }[];
