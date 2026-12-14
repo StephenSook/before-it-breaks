@@ -1,0 +1,96 @@
+{
+  "id": "S10",
+  "name": "Total only compared with zero",
+  "recipe": "A6",
+  "family": "board-issues",
+  "files": [
+    {
+      "path": "src/badge.js",
+      "text": "import api, { route } from \"@forge/api\"\n\nexport async function sprintBadge(sprintId) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue?maxResults=0`)\n  const { total } = await res.json()\n  return total > 0 ? \"has work\" : \"empty\"\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/badge.js",
+    "line": 4,
+    "call": {
+      "method": "GET",
+      "family": "board-issues",
+      "path": "/rest/agile/1.0/sprint/{sprintId}/issue",
+      "entryId": "GET /rest/agile/1.0/sprint/{sprintId}/issue",
+      "which": "8"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "none"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 0
+      },
+      "jql": {
+        "kind": "none"
+      },
+      "fields": {
+        "kind": "none"
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "zero-check-only",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "no",
+      "fieldPaths": [],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/badge.js",
+    "fn": "sprintBadge",
+    "exported": true,
+    "params": [
+      {
+        "name": "sprintId",
+        "kind": "sprint"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "zero-and-some"
+  ],
+  "swap": [
+    {
+      "path": "src/badge.js",
+      "text": "import api, { route } from \"@forge/api\"\n\nexport async function sprintBadge(sprintId) {\n  const res = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=0`)\n  const { total } = await res.json()\n  return total > 0 ? \"has work\" : \"empty\"\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/badge.js",
+      "text": "import api, { route } from \"@forge/api\"\n\nexport async function sprintBadge(sprintId) {\n  const res = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=1`)\n  const { issues } = await res.json()\n  return issues.length > 0 ? \"has work\" : \"empty\"\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    1
+  ],
+  "mock": {
+    "dataset": "sprint-231",
+    "pageSize": 50
+  }
+}

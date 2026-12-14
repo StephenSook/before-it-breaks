@@ -1,0 +1,18 @@
+{
+  "id": "X11",
+  "name": "Signs in the Connect way",
+  "files": [
+    {
+      "path": "manifest.yml",
+      "text": "app:\n  id: ari:cloud:ecosystem::app/00000000-0000-4000-8000-000000000011\n  connect:\n    key: com.example.sprint-items\n    remote: server\n  runtime:\n    name: nodejs24.x\nconnectModules:\n  jira:webPanels:\n    - key: sprint-items\n      name:\n        value: Sprint items\n      url: /panel\n      location: atl.jira.view.issue.right.context\nremotes:\n  - key: server\n    baseUrl: https://app.example.com\npermissions:\n  scopes:\n    - read:sprint:jira-software\n    - read:issue-details:jira\n    - read:jql:jira\n"
+    },
+    {
+      "path": "src/sprint.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function sprintItems(sprintId) {\n  const res = await api.asApp().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue`);\n  const page = await res.json();\n  return page.issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X11",
+    "message": "This app signs in the Connect way. One developer reported a 403 on the new call there. We could not test it, so we did not change it."
+  }
+}

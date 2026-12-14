@@ -1,0 +1,396 @@
+// The golden files are the answer key for the finder, the repairs, the box and the verdict.
+//
+// How to read them, where the types leave room:
+// - `facts` matches value by value: every value listed must be the same, a value left out does not matter, and a list
+//   must match as a whole. `fieldPaths` is sorted and starts at one item (`key`, `fields.status.name`). `stops` keeps
+//   the order of its type. `call.path` is the address with names in curly brackets, as in Atlassian's own description.
+// - When the function returns the whole answer, every name the old answer had counts as read.
+// - `swap` changes the address of the call and nothing else, not even a comment that names the old address.
+//   `cheap` and `fallback` correct that comment too.
+// - The needs follow from the facts by the rule in `needsFrom` below.
+// - Inserted text copies the file: quotes, semicolons, indent, line endings and the maker's own way to ask Jira.
+import { createHash } from 'node:crypto';
+import ts from 'typescript';
+import { describe, expect, test } from 'vitest';
+import type { Need, SourceFile, Tagged } from '@bib/contracts';
+import { lookup } from '../packages/catalogue/src/index.ts';
+import { type MockOptions, mockDoor } from './mock-jira/index.ts';
+import { canonical, firstDifference, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
+import { type GoldenShape, REASONS, refusal, refusalFiles, refusals, shape, shapeFiles, shapes, verdictRow, verdicts } from './reference/golden-files.ts';
+
+const inOrder = (letter: string, count: number, width: number) => Array.from({ length: count }, (_, i) => `${letter}${String(i + 1).padStart(width, '0')}`);
+const exact = (tagged: string | undefined) => {
+  const found = canonical(tagged ?? '');
+  if (!found.ok) throw new Error(`no exact text: ${found.why}`);
+  return found.text;
+};
+const versions = (one: GoldenShape) => [one.files, one.swap, one.cheap, ...(one.fallback ? [one.fallback] : [])];
+const syntaxErrors = (file: SourceFile) =>
+  /\.(ts|js)$/.test(file.path) ? (ts.transpileModule(file.text, { fileName: file.path, reportDiagnostics: true, compilerOptions: { allowJs: true, target: ts.ScriptTarget.ES2023 } }).diagnostics ?? []) : [];
+
+describe('the golden files', () => {
+  test('there are 14 shapes, 12 refusals and 112 verdict rows, in order', () => {
+    expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 14, 2));
+    expect(shapeFiles).toEqual(shapes.map((one) => `${one.id}.json`));
+    expect(refusals.map((one) => one.id)).toEqual(inOrder('X', 12, 1));
+    expect(refusalFiles).toEqual(refusals.map((one) => `${one.id}.json`));
+    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 112, 3));
+    expect(new Set(verdicts.map((one) => one.name)).size).toBe(verdicts.length);
+  });
+
+  test('every file has exactly the fields of its type', () => {
+    expect(shapes.flatMap((one) => shape(one, one.id))).toEqual([]);
+    expect(refusals.flatMap((one) => refusal(one, one.id))).toEqual([]);
+    expect(verdicts.flatMap((one) => verdictRow(one, one.id))).toEqual([]);
+  });
+
+  test('that check sees a missing field, an extra field, a wrong word and a bad hash', () => {
+    const [row] = structuredClone(verdicts);
+    const [first] = structuredClone(shapes);
+    if (!row?.runs[0] || !first) throw new Error('the golden files are empty');
+    expect(verdictRow({ ...row, walk: undefined, extra: 1 }, 'row')).toEqual(['row.extra is not in the type', 'row.walk must be an object']);
+    const { who, ...noWho } = row.runs[0];
+    expect(verdictRow({ ...row, runs: [noWho] }, 'row')).toEqual(['row.runs[0].who is missing']);
+    expect(verdictRow({ ...row, runs: [{ ...row.runs[0], who: who.slice(1), which: 'third' }] }, 'row')).toEqual(['row.runs[0].which has an unknown word: third', 'row.runs[0].who must be a SHA-256']);
+    expect(shape({ ...first, facts: { loop: { kind: 'until' } } }, 'S')).toEqual(['S.facts.loop.kind has an unknown word: until']);
+  });
+});
+
+describe('shapes', () => {
+  test.each(shapes)('$id $name: every version has the same files and no syntax error', (one) => {
+    for (const files of versions(one)) {
+      expect(files.map((file) => file.path)).toEqual(one.files.map((file) => file.path));
+      expect(files.flatMap(syntaxErrors)).toEqual([]);
+    }
+    expect(syntaxErrors({ path: 'broken.ts', text: 'const a = (;' })).not.toEqual([]);
+  });
+
+  test.each(shapes)('$id: the address is the only change in `swap`', (one) => {
+    const back = (text: string) => text.replaceAll('/rest/software/1.0/', '/rest/agile/1.0/').replaceAll('/rest/api/3/search/jql', '/rest/api/3/search');
+    if (one.recipe === 'A9') return expect(one.swap).toEqual(one.files); // it already has the new address
+    expect(one.swap.map((file) => ({ ...file, text: back(file.text) }))).toEqual(one.files);
+    expect(one.swap).not.toEqual(one.files);
+  });
+
+  test.each(shapes)('$id: the facts point at the real call', (one) => {
+    const file = one.files.find(({ path }) => path === one.facts.file);
+    const line = file?.text.split('\n')[Number(one.facts.line) - 1];
+    expect(line).toContain('requestJira(');
+    expect(one.family).toBe(one.facts.call?.family);
+    expect(file?.text).toContain(one.facts.call?.path?.replace(/\{\w+\}.*/, '') ?? 'no path');
+    expect(one.files.find(({ path }) => path === one.entry.file)?.text).toMatch(new RegExp(`export (async function|const) ${one.entry.fn}\\b`));
+    expect(one.facts.unread).toEqual([]);
+    const { method = '', path = '', entryId } = one.facts.call ?? {};
+    expect(entryId).toBe(one.recipe === 'A9' ? undefined : lookup(method, path)?.id);
+  });
+
+  test.each(shapes)('$id: the needs follow from the facts', (one) => {
+    expect(one.needs).toEqual(needsFrom(one.facts));
+  });
+
+  test.each(shapes)('$id: no reason to refuse it', (one) => {
+    expect(propertiesOf(one.files)).toEqual([]);
+  });
+
+  test.each(shapes)('$id: a repair leaves no old address and changes at most 40 lines', (one) => {
+    for (const files of [one.cheap, ...(one.fallback ? [one.fallback] : [])]) {
+      expect(files.map((file) => file.text).join('\n')).not.toMatch(/\/rest\/agile\/1\.0\/|\/rest\/api\/3\/search[?`]/);
+      expect(files.reduce((sum, file, i) => sum + changedLines(one.files[i]?.text ?? '', file.text), 0)).toBeLessThanOrEqual(40);
+    }
+  });
+
+  test('the maker keeps their line endings, byte-order mark and emoji', () => {
+    const texts = (id: string) => versions(shapes.find((one) => one.id === id) as GoldenShape).map((files) => files[0]?.text ?? '');
+    for (const text of texts('S07')) expect(text.replaceAll('\r\n', '')).not.toMatch(/[\r\n]/);
+    for (const text of texts('S11')) expect(text.startsWith('\ufeff')).toBe(true);
+    for (const text of texts('S05')) expect(text).toContain('\u{1F4CB}');
+  });
+
+  test('a count call always has its own address, and a failed one is an error unless the maker hides it', () => {
+    const counting = shapes.filter((one) => one.cheap.some((file) => file.text.includes('/approximate-count`')));
+    expect(counting.map((one) => [one.id, one.recipe])).toEqual([['S02', 'A2'], ['S03', 'A2'], ['S08', 'A5'], ['S09', 'A2']]);
+    for (const one of counting.filter(({ recipe }) => recipe === 'A2')) {
+      const text = one.cheap.map((file) => file.text).join('\n');
+      expect(text.match(/route`/g)).toHaveLength(2);
+      expect(text).toMatch(/if \(!count\.ok\) throw new Error\(`(Backlog|Issue) count failed: \$\{count\.status\}`\)/);
+    }
+  });
+});
+
+// The whole returned value is compared, always. S14 has no old call left, so it is compared with the true list of keys.
+describe('shapes on the mock Jira', () => {
+  const SIZES = [0, 1, 19, 20, 21, 49, 50, 51, 99, 100, 101, 231, 300, 301, 1234];
+  const run = (one: GoldenShape, files: SourceFile[], jira: MockOptions) => runFiles({ files, entry: one.entry, args: one.args, door: mockDoor({ ...one.mock, ...jira }) });
+  const oldAnswer = async (one: GoldenShape, items: number) => {
+    if (one.recipe === 'A9') return exact(JSON.stringify(tag(Array.from({ length: items }, (_, i) => `DEMO-${i + 1}`))));
+    const ran = await run(one, one.files, { items });
+    if (ran.state !== 'ok') throw new Error(`${one.id} does not run: ${ran.error}`);
+    return exact(ran.tagged);
+  };
+  const right = async (one: GoldenShape, files: SourceFile[], world: MockOptions) => {
+    const sizes = [];
+    for (const items of SIZES) {
+      const ran = await run(one, files, { items, ...world });
+      if (ran.state === 'ok' && exact(ran.tagged) === (await oldAnswer(one, items))) sizes.push(items);
+    }
+    return sizes;
+  };
+
+  test.each(shapes)('$id: the cheap repair gives the old answer at every size', async (one) => {
+    expect(await right(one, one.cheap, {})).toEqual(SIZES);
+  });
+
+  test.each(shapes.filter((one) => one.fallback))('$id: the fallback also holds with short pages and a late count', async (one) => {
+    const files = one.fallback ?? [];
+    for (const mode of ['normal', 'short-page', 'late-count'] as const) expect([mode, await right(one, files, { mode })]).toEqual([mode, SIZES]);
+  });
+
+  test.each(shapes)('$id: changing only the address is wrong once there is more than one page, except for S01', async (one) => {
+    const sizes = await right(one, one.swap, {});
+    if (one.id === 'S01') expect(sizes).toEqual(SIZES);
+    else expect(sizes.filter((items) => items > 100)).toEqual([]);
+  });
+
+  test('the film case: 4,641, then 50 rows and no total, then 4,641', async () => {
+    const one = shapes.find(({ id }) => id === 'S02') as GoldenShape;
+    const answers = [];
+    for (const files of [one.files, one.swap, one.cheap, one.fallback ?? []]) {
+      const ran = await runFiles({ files, entry: one.entry, args: one.args, door: mockDoor(one.mock) });
+      const value = ran.state === 'ok' ? (untag(JSON.parse(ran.tagged) as Tagged) as { total?: number; issues: unknown[] }) : undefined;
+      answers.push([value?.total, value?.issues.length]);
+    }
+    expect(answers).toEqual([[4641, 50], [undefined, 50], [4641, 50], [4641, 50]]);
+  });
+
+  test('S02 keeps every name of the old answer, `expand` too, and adds none', async () => {
+    const one = shapes.find(({ id }) => id === 'S02') as GoldenShape;
+    const names = async (files: SourceFile[], items: number) => {
+      const ran = await run(one, files, { items });
+      return ran.state === 'ok' ? Object.keys(untag(JSON.parse(ran.tagged) as Tagged) as object).sort() : ran.error;
+    };
+    for (const files of [one.files, one.cheap, one.fallback ?? []]) {
+      expect(await names(files, 60)).toEqual(['expand', 'issues', 'maxResults', 'startAt', 'total']);
+      expect(await names(files, 0)).toEqual(['issues', 'maxResults', 'startAt', 'total']);
+    }
+    const noExpand = one.cheap.map((file) => ({ ...file, text: file.text.replace('...(body.expand && { expand: body.expand }), ', '') }));
+    expect(noExpand).not.toEqual(one.cheap);
+    expect(await right(one, noExpand, {})).toEqual([0]);
+  });
+
+  test('a repair asks as the same person as the maker did', async () => {
+    for (const one of shapes) {
+      for (const files of [one.files, one.cheap, ...(one.fallback ? [one.fallback] : [])]) {
+        const door = mockDoor({ ...one.mock, items: 120 });
+        await runFiles({ files, entry: one.entry, args: one.args, door });
+        expect(new Set(door.log.map(({ as }) => as))).toEqual(new Set([one.facts.as]));
+      }
+    }
+  });
+});
+
+describe('refusals', () => {
+  test.each(refusals)('$id $name: the code has this reason and no other', (one) => {
+    expect(propertiesOf(one.files)).toEqual([one.id]);
+    expect(one.want.code).toBe(one.id);
+  });
+
+  test.each(refusals)('$id: the message is filled in and every place it names is real', (one) => {
+    expect(one.want.message).not.toMatch(/[{}]/);
+    for (const [, path, line] of one.want.message.matchAll(/(src\/[\w-]+\.js):(\d+)/g)) {
+      const text = one.files.find((file) => file.path === path)?.text.split('\n')[Number(line) - 1];
+      expect(text).toMatch(/requestJira\(|backlogPage\(|flatten\(body\)/);
+    }
+  });
+
+  test('five messages carry a place, a number or a name, the other seven are fixed words', () => {
+    const filled = refusals.filter((one) => /src\/|item 200|\(transitions\)/.test(one.want.message)).map(({ id }) => id);
+    expect(filled).toEqual(['X1', 'X2', 'X4', 'X5', 'X8']);
+  });
+});
+
+describe('exact text', () => {
+  const values = [undefined, null, '', 'text', '\u{1F4CB} \u00e9', 0, -0, NaN, 4641, 1.5, 1e-7, true, false, [], {}, [undefined, null, [1]], new Date('2026-12-13T00:00:00.000Z'), { b: 1, a: { $: 'missing' }, '': [''] }];
+
+  test('a value survives the trip to tagged text and back', () => {
+    for (const value of values) {
+      const text = JSON.stringify(tag(value));
+      expect(untag(JSON.parse(text) as Tagged)).toEqual(value);
+      expect(Object.is(untag(JSON.parse(text) as Tagged), -0)).toBe(Object.is(value, -0));
+      expect(exact(exact(text))).toBe(exact(text));
+    }
+  });
+
+  test('every golden answer survives the same trip', () => {
+    const answers = verdicts.flatMap((row) => row.runs.flatMap((one) => (one.answerText === undefined || one.notComparable ? [] : [one.answerText])));
+    expect(answers.length).toBeGreaterThan(500);
+    for (const text of answers) expect(JSON.stringify(tag(untag(JSON.parse(text) as Tagged)))).toBe(text);
+  });
+
+  test('values that only look alike have different texts', () => {
+    const alike = [...values, ['u'], ['z'], ['n', '0'], 'u', '0', { $: 'missing' }, { a: undefined }, { a: null }, 'NaN'];
+    expect(new Set(alike.map((value) => exact(JSON.stringify(tag(value))))).size).toBe(alike.length);
+  });
+
+  test('the order of names does not matter, the order of a list does', () => {
+    expect(exact(JSON.stringify(tag({ b: 1, a: 2 })))).toBe(exact(JSON.stringify(tag({ a: 2, b: 1 }))));
+    expect(exact(JSON.stringify(tag([1, 2])))).not.toBe(exact(JSON.stringify(tag([2, 1]))));
+    // By UTF-8 bytes U+FF61 comes before U+1F600. By JavaScript's own order it would come after.
+    expect(exact('["o",[["\u{1F600}",["z"]],["\uff61",["z"]]]]')).toBe('["o",[["\uff61",["z"]],["\u{1F600}",["z"]]]]');
+  });
+
+  test.each([
+    ['["n","9007199254740992"]', 'too big'],
+    ['["n","9007199254740993"]', 'too big'],
+    ['["x","a function"]', 'a function'],
+    ['["n","Infinity"]', 'not valid'],
+    ['["q","?"]', 'do not know'],
+    ['["o",[["a",["z"]],["a",["z"]]]]', 'one name twice'],
+    ['["s","\\ud800"]', 'broken text'],
+    ['["n","1.0"]', 'not valid'],
+    ['["u","extra"]', 'not valid'],
+    ['4641', 'not valid'],
+    ['not json', 'not valid'],
+    [`${'["a",['.repeat(5000)}["z"]${']]'.repeat(5000)}`, 'too deep'],
+  ])('broken or unknown text %# has no exact text, and says why', (text, why) => {
+    const found = canonical(text);
+    expect(found.ok ? found.text : found.why).toContain(why);
+  });
+
+  test('the first difference has a path a person can follow', () => {
+    const at = (a: unknown, b: unknown) => firstDifference(JSON.stringify(tag(a)), JSON.stringify(tag(b)));
+    expect(at({ issues: [{ key: 'A' }, { key: 'B' }] }, { issues: [{ key: 'A' }, { key: 'C' }] })).toEqual({ path: 'issues[1].key', old: '"B"', new: '"C"' });
+    expect(at({ total: 4641 }, {})).toEqual({ path: 'total', old: '4641', new: 'not there' });
+    expect(at({ a: 1 }, { a: 1 })).toBeNull();
+  });
+});
+
+describe('verdicts', () => {
+  const ask = (row: Row, rules?: typeof RULES) => {
+    const { result, reason, control, cautions } = verdict(row.pins, row.needs, row.runs, row.walk, rules);
+    return { result, reason, control, cautions };
+  };
+
+  test.each(verdicts)('$id $name', (row) => {
+    expect(ask(row)).toEqual(row.want);
+  });
+
+  test('every reason is in the table, and every SAME caught the hidden item', () => {
+    expect(new Set(verdicts.map((row) => row.want.reason))).toEqual(new Set(Object.keys(REASONS)));
+    const same = verdicts.filter((row) => row.want.result === 'SAME');
+    expect(same.map((row) => row.id)).toEqual(inOrder('V', 13, 3));
+    expect(same.every((row) => row.want.control === 'caught')).toBe(true);
+  });
+
+  // This is the proof that the table can fail: an engine that forgets one rule gets at least one row wrong.
+  test.each(RULES.map((rule) => [rule.name, rule] as const))('without the rule %s the table notices', (_, rule) => {
+    const rest = RULES.filter((other) => other !== rule);
+    const wrong = verdicts.filter((row) => {
+      try {
+        return JSON.stringify(ask(row, rest)) !== JSON.stringify(row.want);
+      } catch {
+        return true; // a later rule could not work without this one
+      }
+    });
+    expect(wrong.length).toBeGreaterThan(0);
+  });
+
+  test('every hash in the table is the hash of the exact text, except in the two rows about a wrong one', () => {
+    const hashOf = (text: string) => createHash('sha256').update(exact(text)).digest('hex');
+    const wrong = verdicts.filter((row) => row.runs.some((one) => one.answerText && one.answerSha256 && hashOf(one.answerText) !== one.answerSha256));
+    expect(wrong.map((row) => row.name)).toEqual(['The text of one answer does not give its hash', 'One hash was made before the names were sorted']);
+  });
+
+  // Change one thing in a proof that is SAME. Whatever it is, the word may not stay SAME.
+  test('a good proof with any one part broken is NOT PROVEN', () => {
+    const good = verdicts[0] as Row;
+    const broken = breakEach(good);
+    const still = broken.filter(([, row]) => ask(row).result !== 'NOT PROVEN').map(([name]) => name);
+    expect(ask(good).result).toBe('SAME');
+    expect(broken.length).toBeGreaterThan(120);
+    expect(still).toEqual([]);
+  });
+
+  test('every sentence is short, plain and has no banned character', () => {
+    for (const row of verdicts) {
+      const { say } = verdict(row.pins, row.needs, row.runs, row.walk);
+      expect(say.length).toBeGreaterThan(20);
+      expect(say).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d]/);
+      expect(say).toMatch(/\.$/);
+    }
+  });
+});
+
+type Row = (typeof verdicts)[number];
+
+/** Copies of one proof, each with one thing wrong, and the name of that thing. */
+function breakEach(good: Row): [string, Row][] {
+  const out: [string, Row][] = [];
+  const add = (name: string, change: (row: Row) => void) => {
+    const row = structuredClone(good);
+    change(row);
+    out.push([name, row]);
+  };
+  const other = 'f'.repeat(64);
+  for (const name of ['attemptId', 'who', 'argsSha256', 'oldExecutedSha256', 'swapExecutedSha256', 'newExecutedSha256', 'sourceSha256', 'patchSha256', 'targetSha256'] as const) {
+    add(`pin ${name} is empty`, ({ pins }) => void (pins[name] = ''));
+  }
+  for (const name of ['now', 'seed', 'unread'] as const) add(`pin ${name}`, ({ pins }) => void (pins[name] += 1));
+  add('nothing to hide', ({ pins }) => void (pins.mustCatch = []));
+  good.runs.forEach((run, i) => {
+    const change = (name: string, how: (one: typeof run) => void) => add(`${run.which}: ${name}`, ({ runs }) => how(runs[i] as typeof run));
+    add(`${run.which} is gone`, ({ runs }) => void runs.splice(i, 1));
+    add(`${run.which} is there twice`, ({ runs }) => void runs.push(structuredClone(run)));
+    for (const name of ['attemptId', 'who', 'argsSha256', 'executedSha256', 'answerSha256'] as const) change(name, (one) => void (one[name] = other));
+    for (const name of ['now', 'seed'] as const) change(name, (one) => void (one[name] += 1));
+    for (const state of ['error', 'cut'] as const) change(state, (one) => void (one.state = state));
+    change('cannot be compared', (one) => void (one.notComparable = 'a Map'));
+    change('a call failed', (one) => void one.failures.push({ role: 'other', path: '/rest/api/3/myself', status: 200, kind: 'bad-body' }));
+    change('a call was refused', (one) => void one.refusals.push({ method: 'GET', path: '//x', reason: 'bad-path', detail: 'Not a path in Jira.' }));
+    if (run.patchSha256) change('patchSha256', (one) => void (one.patchSha256 = other));
+    if (run.which === 'control') {
+      change('inCall', (one) => void (one.hid && (one.hid.inCall = '')));
+      change('tried', (one) => void (one.hid && (one.hid.tried = 0)));
+      change('role', (one) => void (one.hid && (one.hid.role = 'old-call')));
+      change('nothing hidden', (one) => void delete one.hid);
+      change('same answer as new', (one) => void Object.assign(one, { answerText: good.runs[1]?.answerText, answerSha256: good.runs[1]?.answerSha256 }));
+      return;
+    }
+    change('wanted a change', (one) => void one.wantedWrites.push({ method: 'PUT', path: '/rest/api/3/issue/A-1', bodySha256: other }));
+    change('read settings', (one) => void (one.readStorage = true));
+    change('usedOld', (one) => void (one.usedOld = !one.usedOld));
+    change('usedNew', (one) => void (one.usedNew = !one.usedNew));
+    change('another board', (one) => void (one.targetsSha256 = [other]));
+    change('covers nothing', (one) => void (one.covers = []));
+    if (run.which.startsWith('old')) change('no total from Jira', (one) => void delete one.jiraTotal);
+  });
+  for (const name of ['attemptId', 'who', 'targetSha256'] as const) add(`walk ${name}`, ({ walk }) => void (walk && (walk[name] = other)));
+  for (const name of ['failures', 'items', 'uniqueIds'] as const) add(`walk ${name}`, ({ walk }) => void (walk && (walk[name] += 1)));
+  add('walk is gone', (row) => void (row.walk = null));
+  return out;
+}
+
+/** Each need comes from one thing the code does. `not-empty` is always there. */
+function needsFrom(facts: GoldenShape['facts']): Need[] {
+  const { reads, loop, call } = facts;
+  const needs: Need[] = ['not-empty'];
+  // A call that asks for no items has no page, so its total cannot be mixed up with the length of one.
+  const hasPage = facts.params?.maxResults?.value !== 0;
+  if (hasPage && (reads?.total === 'number' || reads?.total === 'guarded-fallback')) needs.push('total-over-one-page');
+  if (loop?.kind !== 'none') needs.push('two-pages');
+  if (reads?.total === 'zero-check-only') needs.push('zero-and-some');
+  if (reads?.fieldPaths?.length) needs.push('fields-present');
+  if (call?.family === 'workflow-search') needs.push('scope-seen');
+  return needs;
+}
+
+/** Lines taken out plus lines put in, as a patch would show them. */
+function changedLines(before: string, after: string): number {
+  const [a, b] = [before.split('\n'), after.split('\n')];
+  let row = new Array<number>(b.length + 1).fill(0);
+  for (const line of a) {
+    const next = [0];
+    b.forEach((other, j) => next.push(line === other ? (row[j] ?? 0) + 1 : Math.max(row[j + 1] ?? 0, next[j] ?? 0)));
+    row = next;
+  }
+  return a.length + b.length - 2 * (row[b.length] ?? 0);
+}

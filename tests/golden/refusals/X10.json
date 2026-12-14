@@ -1,0 +1,14 @@
+{
+  "id": "X10",
+  "name": "Also runs on Data Center",
+  "files": [
+    {
+      "path": "src/both.js",
+      "text": "import api, { route } from '@forge/api';\n\n// Our test Jira is Data Center and our real one is Cloud. This file serves both.\nexport async function sprintItems(sprintId, deploymentType) {\n  const res = deploymentType === 'Server'\n    ? await fetch(`https://jira.example.com/rest/agile/1.0/sprint/${sprintId}/issue`)\n    : await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue`);\n  const page = await res.json();\n  return page.issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X10",
+    "message": "This code also runs on Data Center, where the old call is the right one. We changed nothing. Split the Cloud path first."
+  }
+}

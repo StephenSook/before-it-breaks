@@ -1,0 +1,111 @@
+{
+  "id": "S12",
+  "name": "Search by POST, with startAt 0 and expand as a list",
+  "recipe": "A8",
+  "family": "search",
+  "files": [
+    {
+      "path": "src/picker.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function pickerRows(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, {\n    method: 'POST',\n    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },\n    body: JSON.stringify({ jql, startAt: 0, maxResults: 100, fields: ['summary'], expand: ['names', 'schema'] }),\n  });\n  const body = await res.json();\n  return (body.issues ?? []).map((issue) => `${issue.key} ${issue.fields.summary}`);\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/picker.js",
+    "line": 4,
+    "call": {
+      "method": "POST",
+      "family": "search",
+      "path": "/rest/api/3/search",
+      "entryId": "POST /rest/api/3/search",
+      "which": "search"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "zero"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 100
+      },
+      "jql": {
+        "kind": "from-caller",
+        "bounded": "unknown"
+      },
+      "fields": {
+        "kind": "fixed",
+        "names": [
+          "summary"
+        ]
+      },
+      "expand": [
+        "names",
+        "schema"
+      ]
+    },
+    "reads": {
+      "total": "no",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "fields.summary",
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/picker.js",
+    "fn": "pickerRows",
+    "exported": true,
+    "params": [
+      {
+        "name": "jql",
+        "kind": "jql"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/picker.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function pickerRows(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {\n    method: 'POST',\n    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },\n    body: JSON.stringify({ jql, startAt: 0, maxResults: 100, fields: ['summary'], expand: ['names', 'schema'] }),\n  });\n  const body = await res.json();\n  return (body.issues ?? []).map((issue) => `${issue.key} ${issue.fields.summary}`);\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/picker.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function pickerRows(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {\n    method: 'POST',\n    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },\n    body: JSON.stringify({ jql, maxResults: 100, fields: ['summary'], expand: 'names,schema' }),\n  });\n  const body = await res.json();\n  return (body.issues ?? []).map((issue) => `${issue.key} ${issue.fields.summary}`);\n}\n"
+    }
+  ],
+  "fallback": [
+    {
+      "path": "src/picker.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function pickerRows(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {\n    method: 'POST',\n    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },\n    body: JSON.stringify({ jql, maxResults: 100, fields: ['summary'], expand: 'names,schema' }),\n  });\n  const body = await res.json();\n  // A page may come back short, so read on until we have 100.\n  let nextPageToken = body.isLast ? undefined : body.nextPageToken;\n  while (nextPageToken && body.issues.length < 100) {\n    const more = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {\n      method: 'POST',\n      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },\n      body: JSON.stringify({ jql, nextPageToken, maxResults: 100, fields: ['summary'], expand: 'names,schema' }),\n    });\n    if (!more.ok) throw new Error(`Issue read failed: ${more.status}`);\n    const next = await more.json();\n    body.issues.push(...next.issues.slice(0, 100 - body.issues.length));\n    nextPageToken = next.isLast ? undefined : next.nextPageToken;\n  }\n  return (body.issues ?? []).map((issue) => `${issue.key} ${issue.fields.summary}`);\n}\n"
+    }
+  ],
+  "args": [
+    "project = DEMO"
+  ],
+  "mock": {
+    "dataset": "search-mixed",
+    "pageSize": 50
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "X7",
+  "name": "Broken queries allowed on purpose",
+  "files": [
+    {
+      "path": "src/saved.js",
+      "text": "import api, { route } from '@forge/api';\n\n// People type their own queries here. A half-finished one should still show something.\nexport async function savedQuery(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search?jql=${jql}&validateQuery=none&fields=summary&maxResults=20`);\n  const { issues } = await res.json();\n  return issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X7",
+    "message": "This code accepts broken queries on purpose. The new call does not have that setting. We did not change it."
+  }
+}
