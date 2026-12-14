@@ -5,7 +5,8 @@ import type { Backend, Plant, Space, Watch } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
-export type Fault = { on: keyof PageCalls; which?: Which | undefined; kind: 'allow' | 'throw' | 'hang' | 'slow'; times?: number; skip?: number };
+/** `says` is the plain sentence that the backend sends with the failure, for example when a limit is reached. Without it the failure is a bare code. */
+export type Fault = { on: keyof PageCalls; which?: Which | undefined; kind: 'allow' | 'throw' | 'hang' | 'slow'; times?: number; skip?: number; says?: string };
 
 export interface Case {
   /** In plain words, what this case shows. */
@@ -14,7 +15,7 @@ export interface Case {
   row?: (row: PlayRow) => boolean;
   /** The golden shapes that the scan finds. The first one is the call that gets repaired. */
   shapes?: string[];
-  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string; /** Catalogue ids of calls that stop and have no repair. */ reportOnly?: string[] };
+  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string; /** Catalogue ids of calls that stop and have no repair. */ reportOnly?: string[]; /** More such calls, each group with the reason the engine gives for it. */ reasons?: { message: string; planFor: string | null; count: number; entryId?: string }[] };
   refuse?: RefusalId;
   input?: { none: 'empty-site' | 'one-page' | 'too-big' };
   tooManyPoints?: boolean;
@@ -36,6 +37,16 @@ export interface Case {
   practiceStops?: string;
   /** Jira does not count the practice items at once: the 60 are made and the ways to count them lag behind. */
   lags?: boolean;
+  /**
+   * What the backend says about a pull request. `ready`: it can open one. `asking`: its answer does not come.
+   * `open`: this check has one already. `other-open`: this patch has one that another check opened. `refused`: it can't.
+   * Without it the backend has no pull request calls at all.
+   */
+  pull?: 'ready' | 'asking' | 'open' | 'other-open' | 'refused';
+  /** The spaces that can take a work item, in Jira's own order by name. Each may be a service desk. */
+  workSpaces?: { id: string; name: string; key: string; desk?: boolean }[];
+  /** The key of the space that the checked board lies in. `null` is a board whose space takes no work item from this person. */
+  home?: string | null;
   /** The day that Jira sends with the old answer. `false` sends none, the way a site with no such header does. */
   sunset?: string | false;
 }
@@ -68,6 +79,12 @@ function moved(read: StepResult, by: number): StepResult {
   const most = total ?? shown ?? read.run.items;
   return { ...read, shown, run: { ...read.run, items: Math.min(read.run.items, most), ...(total === undefined ? {} : { jiraTotal: total }) } };
 }
+
+/** The spaces of the pretend site: the one our sample board lies in, and one with other people's letters. */
+const SPACES = [{ id: '10001', name: 'Demo', key: 'DEMO' }, { id: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', key: 'ZK' }];
+
+/** The record of a pull request, the way our backend gives it once one is open. */
+const PULLED = { number: 12, url: 'https://github.com/example/backlog-brief/pull/12', branch: 'bib/821b8c7e6906-7960', commit: '9d2e4f6a8b0c1d3e5f7a9b1c3d5e7f9a1b3c5d7e', patchSha256: '821b8c7e6906'.padEnd(64, '0'), at: Date.parse('2026-12-14T15:02:00Z') };
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const never = (): Promise<never> => new Promise(() => {});
@@ -110,6 +127,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     'other-board': (one) => one.verdict.reason === 'wrong-question',
   };
   let walked = 0;
+  let pulled = false;
   let practiceMade = 0;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
   let skip = play.fault?.skip ?? 0;
@@ -121,7 +139,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       if (fault.kind === 'hang') return never();
       if (fault.kind === 'slow') await wait(20_000);
       if (fault.kind === 'allow') throw allow();
-      if (fault.kind === 'throw') throw new Error('The pretend backend was told to fail here.');
+      if (fault.kind === 'throw') throw new Error(fault.says ?? 'PRETEND_FAULT');
     }
     if (speed > 0) await wait(speed);
     return value();
@@ -170,15 +188,25 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     const calls = callsOf();
     const filesRead = play.scan?.filesRead ?? (refusal ? refusal.files.length : new Set(shapes.flatMap((shape) => shape.files.map(({ path }) => path))).size);
     const skipped = play.scan?.skipped ?? [];
+    const reportOnly: ScanReport['reportOnly'] = [
+      ...(play.scan?.reportOnly ?? []).map((entryId, i) => {
+        const [method = '', path = ''] = entryId.split(' ');
+        return { id: `named-${i}`, file: 'src/rules.ts', line: 12 + i, method, path, entryId };
+      }),
+      // Calls the engine can only name, with its own reason. Each group lies in a file of its own.
+      ...(play.scan?.reasons ?? []).flatMap(({ message, planFor, count, entryId = 'GET /rest/api/3/workflow' }, group) =>
+        Array.from({ length: count }, (_, i) => {
+          const [method = '', path = ''] = entryId.split(' ');
+          return { id: `reason-${group}-${i}`, file: `src/client-${group + 1}.ts`, line: 8 + i * 7, method, path, entryId, reason: { message, planFor } };
+        }),
+      ),
+    ];
     return {
       filesFound: play.scan?.filesFound ?? filesRead + skipped.length,
       filesRead,
       skipped,
       calls,
-      reportOnly: (play.scan?.reportOnly ?? []).map((entryId, i) => {
-        const [method = '', path = ''] = entryId.split(' ');
-        return { id: `named-${i}`, file: 'src/rules.ts', line: 12 + i, method, path, entryId };
-      }),
+      reportOnly,
       unreadable: play.scan?.unreadable ?? [],
       entries: Object.fromEntries(calls.map((call, i) => [call.id, shapes[i]?.entry ?? { file: call.file, fn: 'unknown', exported: true, params: [] }])),
       otherAtlassianCalls: play.scan?.otherAtlassianCalls ?? 2,
@@ -273,10 +301,44 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         const spaces = play.spaces ?? [];
         return spaces.length > 0 ? { spaces } : { spaces, why: 'You can add work items in no space of this Jira.' };
       }),
+    ...(play.pull === undefined
+      ? {}
+      : {
+          pullState: () => answer('getPatch', undefined, () => (play.pull === 'open' || pulled ? { ...PULLED, state: 'open' as const } : { refused: 'No pull request saved for this check.' })),
+          previewPull: () =>
+            play.pull === 'asking' ? never() : answer('getPatch', undefined, () => {
+              if (play.pull === 'refused') return { refused: 'Scan a GitHub branch or open the sample first.', say: 'Scan a GitHub branch or open the sample first.' };
+              const said = 'This site already has an open pull request for this patch. Your patch file is ready.';
+              if (play.pull === 'other-open') return { refused: said, say: said };
+              const shape = shapes[0];
+              const diff = shape?.cheap.kind === 'patched' ? shape.cheap.diff : '';
+              const title = `Jira repair checked on ${(old?.shown ?? 0).toLocaleString('en-US')} items: SAME ANSWER`;
+              const body = `The original and repaired code gave the same answer on ${(old?.shown ?? 0).toLocaleString('en-US')} items on live Jira at 14 Dec 2026, 15:00 UTC.\n\nA person must review the change before merging.`;
+              return {
+                proposalId: '0a1b2c3d-0000-4000-8000-00000000000a',
+                preview: ['example/backlog-brief', 'main at 5f0c1d2', PULLED.branch, title, body, 'For commit 5f0c1d2.', diff].join('\n'),
+                until: Date.parse('2100-01-01T00:00:00Z'),
+                branch: PULLED.branch,
+                repo: 'example/backlog-brief',
+                base: 'main',
+                patch: { name: 'before-it-breaks.patch', diff, patchSha256: PULLED.patchSha256, note: 'For commit 5f0c1d2.', addsPermission: false, changed: [] },
+                say: 'Check the full patch and branch before you approve.',
+              };
+            }),
+          openPull: () => answer('getPatch', undefined, () => ((pulled = true), PULLED)),
+        }),
+    workSpaces: (asked) =>
+      answer('listSpaces', undefined, () => {
+        const all: NonNullable<Case['workSpaces']> = play.workSpaces ?? SPACES;
+        const plain = ({ id, name, key }: (typeof all)[number]) => ({ id, name, key });
+        if ('boardId' in asked) return { home: all.filter(({ key }) => key === (play.home === undefined ? 'DEMO' : play.home)).map(plain)[0] ?? null, spaces: [] };
+        const found = all.filter(({ name }) => name.toLowerCase().includes(asked.search.trim().toLowerCase()));
+        return { home: null, spaces: [...found.filter(({ desk }) => !desk), ...found.filter(({ desk }) => desk)].slice(0, 50).map(plain) };
+      }),
     getPatch: () => answer('getPatch', undefined, (): never => {
       throw new Error('The pretend backend has no patch file of its own.');
     }),
-    listSpaces: () => answer('listSpaces', undefined, () => [{ id: '10001', name: 'Demo', key: 'DEMO' }, { id: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', key: 'ZK' }]),
+    listSpaces: () => answer('listSpaces', undefined, () => (play.workSpaces ?? SPACES).map(({ id, name, key }) => ({ id, name, key }))),
     pendingWork: () => answer('pendingWork', undefined, () => play.pending ?? []),
     reviewWork: () => answer('reviewWork', undefined, fromAgent),
     proposeWork: ({ proofId }) => answer('proposeWork', undefined, () => proposal(proofId !== undefined)),

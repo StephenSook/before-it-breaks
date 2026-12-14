@@ -59,20 +59,34 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
     siteHash: hashParts(['site', salt, person.site]), accountHash: hashParts(['account', salt, person.site, person.account]),
   });
   if (!receipt || !/^[\w-]{390,540}$/.test(receipt)) throw new Plain('Run a new check with a signed receipt first.');
+  // A pull request is public. It names a number only when our own count was held against it.
   const items = forAll.shown.counted;
-  const count = items === null ? '' : ' on ' + items + ' items';
-  const title = 'Jira repair checked' + count + ': SAME ANSWER';
+  const on = items === null ? '' : ' on ' + count(items) + ' items';
+  const title = 'Jira repair checked' + on + ': SAME ANSWER';
   // This number lets the App find its own open patch even after local records expire.
   const marker = '<!-- ' + BigInt('0x' + hashParts(['pull', salt, patch.patchSha256])).toString() + ' -->';
   const body = [
-    'The original and repaired code gave the same answer' + count + ' on live Jira at ' + new Date(summary.at).toISOString() + '.',
-    forAll.notes, 'Receipt: ' + CHECKER_URL + receipt, 'A person must review the change before merging.',
+    'The original and repaired code gave the same answer' + on + ' on live Jira at ' + when(summary.at) + '.',
+    readable(forAll.notes), 'Receipt: ' + CHECKER_URL + receipt, 'A person must review the change before merging.',
     marker,
   ].filter(Boolean).join('\n\n');
   return { revision, files, patch, title, body, marker };
 }
 
 export type Checked = Awaited<ReturnType<typeof checkedPatch>>;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A count the way a person reads it: `4,641`. */
+export const count = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+/** The notes of a check with each count written that way. Only the two lines that hold counts are touched. */
+export const readable = (notes: string) =>
+  notes.split('\n').map(line => /^(Before|Counted one by one): /.test(line) ? line.replace(/\d+/g, digits => count(Number(digits))) : line).join('\n');
+/** A time the way a person reads it, always in UTC: `14 Dec 2026, 18:43 UTC`. */
+export function when(ms: number) {
+  const at = new Date(ms);
+  const clock = at.toISOString().slice(11, 16);
+  return at.getUTCDate() + ' ' + MONTHS[at.getUTCMonth()] + ' ' + at.getUTCFullYear() + ', ' + clock + ' UTC';
+}
 
 export async function destination(env: Delivery, { files, revision }: Checked) {
   if (revision.sample) {

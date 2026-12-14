@@ -65,7 +65,7 @@ const full: Extract<PanelView, { is: 'ours' }> = {
   result: { result: 'SAME', at: day, shown: { old: 101, new: 101, counted: 101 }, receipt },
   next: { step: 'check', say: 'Run a new check. Enter the commit you shipped.', openId: '0'.repeat(36) },
 };
-const facts = ['`src/backlog.js:5`', 'The old call ends on 30 Jan 2027 UTC.', 'Approved by', '@anna', 'on 14 Dec 2026 UTC'];
+const facts = ['`src/backlog.js:5`', 'The old call ends on 30 Jan 2027 UTC.', '@anna', 'Approved 14 Dec 2026 UTC'];
 
 it('draws an open item with its result first and one next step last', () => {
   expect(show(full)).toEqual([
@@ -75,6 +75,18 @@ it('draws an open item with its result first and one next step last', () => {
     'label shipped-commit: Commit that shipped', 'field shipped-commit: ',
     'button: Check the commit',
   ]);
+});
+
+it('groups large counts and keeps zero distinct from a missing number', () => {
+  const shown = { old: 4641, new: 0, counted: 1234567 };
+  expect(show({ ...full, result: { ...full.result!, shown } })[2]).toBe('Before 4,641, after 0, counted 1,234,567.');
+});
+
+it('keeps the approver and day together in one row', () => {
+  const panel = parts(Panel({ ...quiet, screen: { at: 'view', view: full } }));
+  const row = panel.find(p => p.type === 'Inline' && parts(p.props.children).some(c => c.type === 'User'));
+  expect(row?.props.shouldWrap).toBe(false);
+  expect(drawn(row)).toEqual(['@anna', 'Approved 14 Dec 2026 UTC']);
 });
 
 it('draws the other results, a missing number and a missing receipt without making anything up', () => {
@@ -116,7 +128,7 @@ it('draws an item from an agent with the agent, what it said it read, and no res
     '<moved> Not proven', 'No finished check came with this item.',
     '`main.js`', 'The old call ends on 30 Jan 2027 UTC.',
     'Proposed through Before It Breaks MCP (client name unknown). Reported reads: issues, total.',
-    'Approved by', '@anna', 'on 14 Dec 2026 UTC',
+    '@anna', 'Approved 14 Dec 2026 UTC',
     "Close it in Jira yourself. We can't check this one.", '[Open Before It Breaks](' + page + ')',
   ]);
 });
@@ -148,6 +160,20 @@ it('draws the close offer in place of the fields, and a refusal under them', () 
     .toEqual(['Saved as approved.', 'Checked before closing. Commit `aaaaaaaaaaaa`']);
 });
 
+it('offers the merge commit until the person changes or clears it', () => {
+  const mergeCommit = 'a'.repeat(40);
+  const view: PanelView = { ...full, next: { step: 'check', say: 'Enter a commit.', openId: 'abc', mergeCommit } };
+  for (const typed of [undefined, '', 'b'.repeat(40)]) {
+    const onCheck = vi.fn();
+    const panel = Panel({ ...quiet, typed, onCheck, screen: { at: 'view', view } });
+    const lines = drawn(panel);
+    expect(lines).toContain('field shipped-commit: ' + (typed ?? mergeCommit));
+    expect(lines.some(line => line.includes('merge commit'))).toBe(typed === undefined);
+    (parts(panel).find(part => part.type === 'LoadingButton')!.props.onClick as () => void)();
+    expect(onCheck).toHaveBeenCalledWith(typed ?? mergeCommit);
+  }
+});
+
 it('hands what is typed and pressed to its owner and keeps no state', () => {
   const onType = vi.fn();
   const onCheck = vi.fn();
@@ -170,7 +196,7 @@ it('uses at most 40 of our own words on any screen', () => {
   ];
   expect(ownWords(['Before 101, after 101. [Receipt](https://x.y/r#abc) `src/a.js:5` on 14 Dec 2026 UTC'])).toEqual(['Before', 'after', 'Receipt', 'on']);
   for (const lines of screens) expect(ownWords(lines).length).toBeLessThanOrEqual(40);
-  expect(screens.map(lines => ownWords(lines).length)).toEqual([33, 28, 35, 12]);
+  expect(screens.map(lines => ownWords(lines).length)).toEqual([31, 26, 33, 12]);
 });
 
 /** The panel's steps against the real backend: our note of the item, the pretend Jira and real checks. */

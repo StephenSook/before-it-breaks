@@ -16,7 +16,7 @@ const calls: Calls = {
 
 function App() {
   const [screen, setScreen] = useState<Screen>({ at: 'loading' });
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState<string>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void load(calls).then(setScreen);
@@ -31,7 +31,7 @@ function App() {
   return (
     <Panel
       screen={screen} typed={typed} busy={busy} onType={setTyped}
-      onCheck={() => view && press(() => check(calls, view, typed))}
+      onCheck={commit => view && press(() => check(calls, view, commit))}
       onClose={closeId => view && press(() => close(calls, view, closeId))}
     />
   );

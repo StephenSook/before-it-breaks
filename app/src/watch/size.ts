@@ -3,7 +3,7 @@ import type { WatchState } from './daily.ts';
 
 export const OPEN_LIMIT = 8 * 1024 * 1024;
 const SAVED_LIMIT = 220 * 1024;
-const WAITING = 12; // The watch page shows this many unseen changes.
+export const WAITING = 200; // The watch page shows at most this many. The size limit below can leave fewer.
 
 // Test the actual bytes in both directions. Leave room for timestamps when admitting a source.
 export function encode(state: WatchState, reserve = 0) {

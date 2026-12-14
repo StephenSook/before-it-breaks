@@ -1,10 +1,13 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
 import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
-import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type Space, type Timers, type Watch } from './calls.ts';
+import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
 import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+
+/** An offer of a pull request is asked for again when it has less than this left. */
+const OFFER_MARGIN_MS = 30_000;
 
 export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch';
 
@@ -18,7 +21,7 @@ export type Stop =
   | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
-export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch';
+export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull';
 
 /** One test that must fail: the repaired code read again, on answers played back with one thing changed. */
 export interface Test {
@@ -79,6 +82,11 @@ export interface Proof {
   /** A step gave no reply. The page then says NOT PROVEN itself, at once. */
   notFinished: boolean;
   hidden: Hidden | 'asking' | null;
+  /**
+   * Why the test of a hidden item can't be shown again, in the sentence of our backend: one check shows it a few
+   * times, and not for ever. Null while it can be shown.
+   */
+  testSays: string | null;
 }
 
 /** One call that the person's agent found and that waits for the person's own yes or no. */
@@ -87,9 +95,26 @@ export type Pending = Awaited<ReturnType<Backend['pendingWork']>>[number];
 export type Work =
   /** `by` is who asked for it. A proposal from an agent never looks like one the person made, and never looks approved. */
   | { at: 'proposed'; proposalId: string; preview: string; by: 'you' | 'agent' }
-  | { at: 'made'; key: string; say: string }
+  /** `preview` is the text that was approved, kept so the last screen can show what is in the item. */
+  | { at: 'made'; key: string; say: string; preview: string }
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
+
+/** What our backend answers when it can open a pull request from this result: the exact text, and where it would go. */
+type Offer = { proposalId: string; preview: string; say: string; repo: string; base: string; branch: string; patchSha256: string; until: number };
+
+/**
+ * A pull request for this result. The page draws that way on only once the backend has answered that it can open one.
+ */
+export type Pull =
+  /** We have asked and wait. The place of the picture is kept, so nothing moves when the answer comes. */
+  | { at: 'asking' }
+  /** It can be opened. `review` is the same offer with its exact text open, before the person's yes. */
+  | ({ at: 'offered' | 'review' } & Offer)
+  /** It is there. `fresh` is true when this person just opened it here. `where` is its repository and base, when we know them. */
+  | { at: 'open'; number: number; url: string; branch: string; state: 'open' | 'merged' | 'closed'; fresh: boolean; where: { repo: string; base: string } | null }
+  /** It can't be opened, with the sentence of our backend, word for word. */
+  | { at: 'no'; why: string };
 
 export interface Practice {
   batchId: string;
@@ -116,6 +141,8 @@ export interface State {
   appName: string;
   /** True for our own sample app. Only its repair may be broken on purpose. */
   sample: boolean;
+  /** How many files went to be read, when the page knows: the files of a folder. Null for an address and for our sample. */
+  sending: number | null;
   scan: { scanId: string; report: ScanReport } | null;
   /** Files the browser kept on this computer, for example keys and tool folders. */
   left: { path: string; why: string }[];
@@ -131,10 +158,19 @@ export interface State {
   /** The spaces that can take practice items, or why none can. Null until the person asks. */
   spaces: { list: Space[]; why: string | null } | null;
   work: Work | null;
-  /** The spaces that can take a work item, for a page that was not opened from one. Null until they are read. */
-  targets: { id: string; name: string; key: string }[] | null;
-  /** The space the person picked among them. */
-  target: string | null;
+  /** The pull request for this result. Null when the page has not asked, or has no reason to ask. */
+  pull: Pull | null;
+  /**
+   * The space a work item goes to, for a page that was not opened from one. It starts as the space of the board that
+   * was just checked, because that is where a maker's work is. Null until we know one.
+   */
+  space: Target | null;
+  /** The spaces the person can pick instead, as the last search gave them. Null until the list was read. */
+  targets: Target[] | null;
+  /** True while the list is open, after the person asked to change the space. */
+  picking: boolean;
+  /** True once we have asked for a space, whatever came back. Until then the page says nothing about spaces. */
+  spaceAsked: boolean;
   /** What the person's agent proposed and nobody has decided yet. */
   pending: Pending[];
   /** What the daily read of Atlassian's pages holds. Null until our backend has given it, and when it can't. */
@@ -155,6 +191,12 @@ export interface Site {
 /** How many files stayed on the computer because they may hold a key. Code in them was not checked. */
 export const heldBack = (left: { why: string }[]): number => left.filter(({ why }) => why === KEY_REASON).length;
 
+/** A call that stops and has no repair, with the reason of the engine when it sent one. */
+export type Reported = ScanReport['reportOnly'][number];
+
+/** The day such a call stops: the catalogue's own day, or the one that came with the reason when the catalogue has none. */
+export const stopsOf = (call: Reported, entries: Entry[]): string | null => entryNamed(entries, call.entryId)?.planFor ?? call.reason?.planFor ?? null;
+
 /**
  * The headline of a scan: how many calls stop, and when, from the catalogue and today's date.
  * It never says that nothing stops while a call could not be read or a file was not sent.
@@ -162,13 +204,15 @@ export const heldBack = (left: { why: string }[]): number => left.filter(({ why 
 export function headline(report: ScanReport, entries: Entry[], now: number, gone: boolean, held = 0): string {
   // A call that we can't repair stops all the same, so it counts here.
   const stopping = [...report.calls.map((call) => call.call.entryId), ...report.reportOnly.map((call) => call.entryId)];
+  // The day each of them stops: the catalogue's own, or the one the engine sent with a call that is not in the catalogue.
+  const days = [...report.calls.map((call) => entryNamed(entries, call.call.entryId)?.planFor ?? null), ...report.reportOnly.map((call) => stopsOf(call, entries))];
   if (stopping.length === 0) {
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
     if (held > 0) return notSent(held);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
   }
   // One date in the headline only when every call found shares it. If not, each row shows its own.
-  const dates = new Set(stopping.map((id) => entryNamed(entries, id)?.planFor ?? null));
+  const dates = new Set(days);
   const [only = null] = dates;
   const date = dates.size === 1 ? only : null;
   const passed = hasPassed(date, now);
@@ -183,6 +227,7 @@ const START: State = {
   auto: false,
   appName: '',
   sample: false,
+  sending: null,
   scan: null,
   left: [],
   held: [],
@@ -195,8 +240,11 @@ const START: State = {
   practice: null,
   spaces: null,
   work: null,
+  pull: null,
+  space: null,
   targets: null,
-  target: null,
+  picking: false,
+  spaceAsked: false,
   pending: [],
   watch: null,
   gone: false,
@@ -304,6 +352,8 @@ export class Flow {
   private round = 0;
   /** What "Check again" does again. */
   private mode: Mode = { scope: 'code', play410: false };
+  /** Goes up with every search for a space, so only the answer to the last one is shown. */
+  private searches = 0;
 
   constructor(
     private calls: Backend,
@@ -347,9 +397,10 @@ export class Flow {
 
   private stopWith(answer: Extract<Asked<unknown>, { ok: false }>, retry: () => Promise<void>): void {
     this.again = retry;
-    const stop: Stop = answer.why === 'allow' ? { kind: 'allow' } : answer.why === 'no-reply' ? { kind: 'no-reply' } : { kind: 'failed' };
+    // A sentence that our backend sent, such as a limit that is reached, says more than our general line.
+    const stop: Stop = answer.why === 'allow' ? { kind: 'allow' } : answer.why === 'no-reply' ? { kind: 'no-reply' } : answer.says === undefined ? { kind: 'failed' } : { kind: 'failed', say: answer.says };
     this.set({ stop });
-    this.say(stop.kind === 'allow' ? STOP.allow : stop.kind === 'no-reply' ? STOP.noReply : STOP.failed);
+    this.say(stop.kind === 'allow' ? STOP.allow : stop.kind === 'no-reply' ? STOP.noReply : (answer.says ?? STOP.failed));
   }
 
   /** Does the last thing again, after a stop. */
@@ -381,7 +432,7 @@ export class Flow {
     this.startAgain();
     this.sent = source;
     this.heldFiles = held;
-    this.set({ stage: 'find', auto, appName: appNameOf(source), sample: source.kind === 'sample', left, held: held.map(({ path }) => path) });
+    this.set({ stage: 'find', auto, appName: appNameOf(source), sample: source.kind === 'sample', sending: source.kind === 'files' ? source.files.length : null, left, held: held.map(({ path }) => path) });
     const round = this.round;
     this.set({ busy: { what: 'scan', slow: false } });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what: 'scan', slow: true } }), SLOW_MS);
@@ -432,7 +483,7 @@ export class Flow {
   toPick = async (): Promise<void> => {
     const { scan, callId } = this.state;
     if (!scan || callId === null) return;
-    this.set({ stage: 'pick', repair: null, input: null, proof: null, patchSaved: false, work: null });
+    this.set({ stage: 'pick', repair: null, input: null, proof: null, patchSaved: false, work: null, pull: null });
     const repair = await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level: this.state.level }), this.toPick);
     if (!repair) return;
     this.set({ repair });
@@ -524,7 +575,8 @@ export class Flow {
       auto: false,
       patchSaved: false,
       work: null,
-      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
+      pull: null,
+      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null },
     });
     if (planted !== undefined) this.say(PLANT.label);
     if (origin !== 'live') this.say(ORIGIN[origin]);
@@ -535,7 +587,10 @@ export class Flow {
      * One step of the proof. `stop` ends the proof here: no reply in 30 seconds, Jira asking for access, or the person
      * moved on. A step that fails is left out and the proof goes on, so the verdict can say what was missing.
      */
+    /** The sentence that came with the step that was asked last, when that step failed and sent one. */
+    let said: string | undefined;
     const step = async <T>(asking: Proof['asking'], start: () => Promise<T>): Promise<{ value: T } | 'failed' | 'stop'> => {
+      said = undefined;
       this.setProof({ asking, since: this.timers.now(), slow: false });
       const slow = this.timers.set(() => live() && this.state.proof?.asking === asking && this.setProof({ slow: true }), SLOW_MS);
       const answer = await ask(start, this.timers);
@@ -543,7 +598,10 @@ export class Flow {
       if (!live()) return 'stop';
       this.setProof({ asking: null, slow: false });
       if (answer.ok) return { value: answer.value };
-      if (answer.why === 'failed') return 'failed';
+      if (answer.why === 'failed') {
+        said = answer.says;
+        return 'failed';
+      }
       if (answer.why === 'allow') this.stopWith(answer, again);
       else this.notFinished();
       return 'stop';
@@ -599,6 +657,8 @@ export class Flow {
 
     const finished = await step('finish', () => this.calls.finishProof({ proofId }));
     if (finished === 'stop') return;
+    // A check that our backend ends with a sentence of its own did get a reply, so the page says that sentence.
+    if (finished === 'failed' && said !== undefined) return this.stopWith({ ok: false, why: 'failed', says: said }, again);
     if (finished === 'failed') return this.notFinished();
     const { verdict } = finished.value;
     const broken = (finished.value as More['planted']).planted;
@@ -637,9 +697,10 @@ export class Flow {
     if (round !== this.round || this.state.proof?.proofId !== proof.proofId) return;
     if (!answer.ok) {
       this.setProof({ hidden: null });
-      if (answer.why === 'allow') this.stopWith(answer, this.hideOne);
-      else this.say(STOP.failed);
-      return;
+      if (answer.why === 'allow') return this.stopWith(answer, this.hideOne);
+      // The backend shows this test a few times for one check. Its sentence stands beside the result, which stays as it is.
+      if (answer.says !== undefined) this.setProof({ testSays: answer.says });
+      return this.say(answer.says ?? STOP.failed);
     }
     const { controls = [], ...fresh } = answer.value;
     const tests = testsOf(fresh, controls);
@@ -688,7 +749,99 @@ export class Flow {
     // Practice items of an earlier visit can be taken away from here.
     if (this.state.practice === null) void this.findPractice();
     void this.findPending();
-    if (this.site.project === null && this.state.targets === null) void this.findTargets();
+    void this.findPull();
+    if (this.site.project === null && !this.state.spaceAsked) void this.findSpace();
+  };
+
+  /**
+   * Asks quietly whether a pull request can be opened from this result, or is open already. Only for a result that
+   * could have one: a live check of the whole repair that gave the same answer and was signed, on code that came from
+   * a repository or from our sample. Nothing is opened by asking.
+   */
+  findPull = async (): Promise<void> => {
+    const { scan, callId, proof, level } = this.state;
+    const { pullState, previewPull } = this.calls;
+    if (pullState === undefined || previewPull === undefined || this.state.pull !== null || !scan || callId === null) return;
+    if (!proof?.receipt || proof.verdict?.result !== 'SAME' || proof.origin !== 'live' || proof.planted !== null || proof.scope !== 'code' || this.sent?.kind === 'files') return;
+    const round = this.round;
+    const { proofId } = proof;
+    const here = (): boolean => round === this.round && this.state.proof?.proofId === proofId;
+    this.set({ pull: { at: 'asking' } });
+    // One that is open already comes first: it is shown as it is, and no new one is offered beside it.
+    const was = await ask(() => pullState({ proofId }), this.timers);
+    if (!here()) return;
+    if (was.ok && 'number' in was.value) return this.set({ pull: { at: 'open', number: was.value.number, url: was.value.url, branch: was.value.branch, state: was.value.state, fresh: false, where: null } });
+    const offer = await ask(() => previewPull({ scanId: scan.scanId, callId, proofId, level }), this.timers);
+    if (here()) this.set({ pull: this.offered(offer, 'offered') });
+  };
+
+  /** The answer to a preview as the page holds it. Anything less than a whole offer is a no, with the backend's sentence. */
+  private offered(answer: Asked<Awaited<ReturnType<NonNullable<Backend['previewPull']>>>>, at: 'offered' | 'review'): Pull {
+    if (!answer.ok) return { at: 'no', why: answer.why === 'allow' ? STOP.allow : (answer.says ?? STOP.failed) };
+    const { proposalId, preview, say, repo, base, branch, patch, until, refused } = answer.value;
+    if (refused !== undefined || !proposalId || !preview || !repo || !base || !branch || !patch || until === undefined) return { at: 'no', why: refused ?? say };
+    return { at, proposalId, preview, say, repo, base, branch, patchSha256: patch.patchSha256, until };
+  }
+
+  /**
+   * Opens the exact text of the pull request, before the person's yes. An offer that has run out, or soon will, is
+   * asked for again first, so the yes is never given to a text that the backend no longer holds.
+   */
+  reviewPull = async (): Promise<void> => {
+    const { scan, callId, proof, level, pull } = this.state;
+    const previewPull = this.calls.previewPull;
+    if (pull?.at !== 'offered' || !scan || callId === null || !proof || previewPull === undefined) return;
+    if (this.timers.now() < pull.until - OFFER_MARGIN_MS) return this.set({ pull: { ...pull, at: 'review' } });
+    const round = this.round;
+    this.set({ busy: { what: 'pull', slow: false } });
+    const offer = await ask(() => previewPull({ scanId: scan.scanId, callId, proofId: proof.proofId, level }), this.timers);
+    if (round !== this.round) return;
+    this.set({ busy: null, pull: this.offered(offer, 'review') });
+  };
+
+  /** Back from the text of the pull request to the ways on. Nothing was opened. */
+  leavePull = (): void => {
+    const pull = this.state.pull;
+    if (pull?.at === 'review') this.set({ pull: { ...pull, at: 'offered' } });
+  };
+
+  /** The person's yes. The backend opens one pull request for this patch and never a second one. */
+  openPull = async (): Promise<void> => {
+    const pull = this.state.pull;
+    const open = this.calls.openPull;
+    if (pull?.at !== 'review' || open === undefined) return;
+    const made = await this.call('pull', () => open({ proposalId: pull.proposalId, patchSha256: pull.patchSha256 }), this.openPull);
+    if (!made) return;
+    if (!('number' in made)) {
+      this.set({ pull: { at: 'no', why: made.refused } });
+      return this.say(made.refused);
+    }
+    this.set({ pull: { at: 'open', number: made.number, url: made.url, branch: made.branch, state: 'open', fresh: true, where: { repo: pull.repo, base: pull.base } } });
+    this.say(`${HAND.pulled} ${made.number}. ${HAND.pullNext}`);
+  };
+
+  /** The board that was just checked, by Jira's own number. Null when the check asked for something else. */
+  private boardId(): string | null {
+    const { scan, callId, input } = this.state;
+    const params = scan?.report.entries[callId ?? '']?.params ?? [];
+    const [id] = input?.args ?? [];
+    return params.length === 1 && params[0]?.kind === 'board' && typeof id === 'string' && /^\d{1,19}$/.test(id) ? id : null;
+  }
+
+  /**
+   * Where the work item goes when the page was not opened from a space: the space of the board that was just checked.
+   * When we can't tell, the first space of the list. Read quietly, and nothing is made by it.
+   */
+  findSpace = async (): Promise<void> => {
+    const round = this.round;
+    const boardId = this.boardId();
+    const spaces = this.calls.workSpaces;
+    if (boardId !== null && spaces !== undefined) {
+      const answer = await ask(() => spaces({ boardId }), this.timers);
+      if (round !== this.round) return;
+      if (answer.ok && answer.value.home) return this.set({ space: this.state.space ?? answer.value.home, spaceAsked: true });
+    }
+    await this.findTargets('');
   };
 
   /** What the person's agent proposed. Read quietly: a failure here must not stand in the way of the person's own work item. */
@@ -698,18 +851,38 @@ export class Flow {
     if (answer.ok && round === this.round) this.set({ pending: answer.value });
   };
 
-  /** The spaces that can take a work item. Only read, and only when the page was not opened from a space. */
-  findTargets = async (): Promise<void> => {
+  /**
+   * The spaces that can take a work item and whose name holds `search`. Only read. Our own call puts every service
+   * desk after the other spaces. A backend that does not have it yet gives Jira's own order.
+   */
+  findTargets = async (search = ''): Promise<void> => {
     const round = this.round;
-    const answer = await ask(() => this.calls.listSpaces({ search: '' }), this.timers);
-    if (answer.ok && round === this.round) this.set({ targets: answer.value, target: this.state.target ?? answer.value[0]?.id ?? null });
+    const turn = (this.searches += 1);
+    const ours = this.calls.workSpaces;
+    let answer: Asked<Target[]> = ours === undefined ? { ok: false, why: 'failed' } : await ask(() => ours({ search }).then(({ spaces }) => spaces), this.timers);
+    if (!answer.ok && answer.why === 'failed') answer = await ask(() => this.calls.listSpaces({ search }), this.timers);
+    // An answer to an older search, or to a result that is gone, changes nothing.
+    if (round !== this.round || turn !== this.searches) return;
+    if (!answer.ok) return this.set({ spaceAsked: true });
+    // Only the whole list may choose for the person. A search never does.
+    this.set({ targets: answer.value, spaceAsked: true, space: this.state.space ?? (search === '' ? (answer.value[0] ?? null) : null) });
   };
 
-  chooseTarget = (target: string): void => this.set({ target });
+  /** Opens the list of spaces. The space that is chosen stays chosen until the person picks another one. */
+  changeSpace = (): void => {
+    this.set({ picking: true });
+    void this.findTargets('');
+  };
 
-  /** The space a work item goes to: the one the page was opened from, or the one the person picked. */
+  /** Picks one space of the list. `close` shuts the list again, the way a press with the pointer does. */
+  chooseTarget = (id: string, close = true): void => {
+    const space = this.state.targets?.find((one) => one.id === id);
+    if (space) this.set({ space, picking: this.state.picking && !close });
+  };
+
+  /** The space a work item goes to: the one the page was opened from, or the one that is chosen. */
   private spaceId(): string | undefined {
-    return this.site.project?.id ?? this.state.target ?? undefined;
+    return this.site.project?.id ?? this.state.space?.id;
   }
 
   patchWasSaved = (): void => {
@@ -802,8 +975,8 @@ export class Flow {
     if (work?.at !== 'proposed') return;
     const made = await this.call('work', () => this.calls.approveWork({ proposalId: work.proposalId }), this.approveWork);
     if (!made) return;
-    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say } : { at: 'refused', why: made.refused } });
-    if ('key' in made) this.say(`${HAND.made[0]} ${made.key}. ${made.say}`);
+    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say, preview: work.preview } : { at: 'refused', why: made.refused } });
+    if ('key' in made) this.say(`${HAND.made} ${made.key}. ${made.say}`);
     // What was decided no longer waits.
     if (work.by === 'agent') void this.findPending();
   };

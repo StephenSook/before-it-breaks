@@ -8,7 +8,8 @@ async function tabTo(page: Page, name: string, enter = true): Promise<void> {
     const focused = await page.evaluate(() => {
       const at = document.activeElement as HTMLElement | null;
       const shown = at?.closest('label') ?? at;
-      return at ? { name: (at.innerText || at.closest('label')?.innerText || (at as HTMLInputElement).labels?.[0]?.innerText || at.getAttribute('aria-label') || '').trim(), outline: getComputedStyle(shown as HTMLElement).outlineStyle, width: getComputedStyle(shown as HTMLElement).outlineWidth } : null;
+      // A control that carries its own name, such as a picture that is one button, is known by that name.
+      return at ? { name: (at.getAttribute('aria-label') || at.innerText || at.closest('label')?.innerText || (at as HTMLInputElement).labels?.[0]?.innerText || '').trim(), outline: getComputedStyle(shown as HTMLElement).outlineStyle, width: getComputedStyle(shown as HTMLElement).outlineWidth } : null;
     });
     if (focused?.name !== name) continue;
     expect(focused.outline, `the focus on "${name}" can be seen`).toBe('solid');
@@ -71,7 +72,12 @@ test('the whole path of a person\'s own app with the keyboard only', async ({ pa
   await tabTo(page, 'Hand it over');
   await tabTo(page, 'Make a Jira work item');
   await tabTo(page, 'Approve');
-  await expect(page.locator('.answer')).toContainText('Made DEMO-4642. Saved as approved. You close it after a new check.');
+  // The end of the story: the key of the new item, what Jira confirmed, and what happens next.
+  await expect(page.locator('h1')).toHaveText('Made');
+  await expect(page.locator('h1')).toBeFocused();
+  await expect(page.locator('.made-key')).toHaveText('DEMO-4642');
+  await expect(page.locator('.made-says')).toContainText('Saved as approved.');
+  await expect(page.locator('.made-says')).toContainText('Close it after a new check.');
 });
 
 test('each result is read out once, in order', async ({ page }) => {
@@ -222,9 +228,13 @@ test('the page is still once it has settled, with and without reduced motion', a
   for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await toVerdict(page, 'film');
     await page.emulateMedia({ reducedMotion });
-    await page.waitForTimeout(600);
-    const moving = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
-    expect(moving, reducedMotion).toBe(0);
+    const moving = () => page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
+    // A slow machine needs longer for the last movement. After that nothing may move again.
+    await expect.poll(moving, { message: reducedMotion, timeout: 5_000 }).toBe(0);
+    for (let look = 0; look < 5; look++) {
+      await page.waitForTimeout(150);
+      expect(await moving(), reducedMotion).toBe(0);
+    }
   }
 });
 
