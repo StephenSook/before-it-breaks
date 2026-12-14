@@ -66,3 +66,29 @@ it('checks the page cost again even if the picker was bypassed', async () => {
   expect(await pick()).toMatchObject({ none: 'too-big' });
   expect(await startProof(tools, ANNA, start)).toMatchObject({ refused: 'too-many-points', limit: START_LIMIT });
 });
+
+it('cannot break a different question in the same sample', async () => {
+  const { tools, start } = await open();
+  await expect(startProof(tools, ANNA, { ...start, planted: 'lost-row' })).rejects.toThrow('This fault does not fit');
+  expect(tools.jira.log).toEqual([]);
+});
+
+it('sees the wrong parent = null count twice on the same board', async () => {
+  const { tools, start } = await open();
+  const started = await startProof(tools, ANNA, { ...start, planted: 'parent-null' });
+  if ('refused' in started) throw new Error('No proof');
+  const { steps, counted, verdict, ended } = await carryOn(tools, started.proofId);
+  expect([steps.old?.shown, steps.new?.shown, steps.new2?.shown, counted]).toEqual([1086, 24, 24, 1086]);
+  expect(verdict).toMatchObject({ result: 'DIFFERENT', reason: 'different-twice' });
+  expect(ended.receipt).toBeUndefined();
+  expect(tools.jira.log.filter(({ query }) => new URLSearchParams(query).get('jql') === 'parent = null')).toHaveLength(2);
+});
+
+it('cannot claim a difference when the wrong filter returned no count', async () => {
+  const { tools, start } = await open();
+  tools.jira.before = ({ path }) => path.includes('approximate-count') ? { status: 200, headers: {}, body: '{}' } : undefined;
+  const started = await startProof(tools, ANNA, { ...start, planted: 'parent-null' });
+  if ('refused' in started) throw new Error('No proof');
+  const { verdict } = await carryOn(tools, started.proofId);
+  expect(verdict.result).toBe('NOT PROVEN');
+});

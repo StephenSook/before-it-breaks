@@ -21,6 +21,10 @@ describe('a repair that we broke on purpose', () => {
 
     const seen: Record<string, string> = {};
     for (const planted of PLANTS) {
+      if (planted === 'parent-null') {
+        await expect(prove(tools, { files: sample, args: ['1'], planted })).rejects.toThrow('This fault does not fit');
+        continue;
+      }
       const before = tools.jira.log.length;
       const done = await prove(tools, { files: sample, args: ['1'], planted });
       seen[planted] = told(done.verdict);
