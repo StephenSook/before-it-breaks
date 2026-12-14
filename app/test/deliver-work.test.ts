@@ -331,3 +331,26 @@ it('makes links only from our notice, checker and repository parts', async () =>
   expect(JSON.stringify(refused.fields.description)).not.toContain('"href":"' + foreign);
   expect(JSON.stringify(refused.fields.description)).toContain('"href":"https://developer.atlassian.com/');
 });
+
+it('reports work in progress when two claims straddle a minute', async () => {
+  const { env, tools, input, posts } = await desk();
+  const first = await proposeWork(env, input);
+  const second = await proposeWork(env, input);
+  let now = Math.ceil(tools.clock() / 60_000) * 60_000 - 1;
+  tools.clock = () => now;
+  const set = tools.kv.set.bind(tools.kv);
+  let winner;
+  let firstClaim = true;
+  vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+    if (firstClaim && k.startsWith('work:claim:')) {
+      firstClaim = false;
+      now++;
+      winner = await approveWork(env, { proposalId: second.proposalId });
+    }
+    return set(k, v, opts);
+  });
+  const loser = await approveWork(env, { proposalId: first.proposalId });
+  expect(winner).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+  expect(loser).toMatchObject({ refused: expect.stringContaining('in progress') });
+});

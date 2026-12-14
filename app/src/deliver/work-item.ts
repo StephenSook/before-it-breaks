@@ -256,7 +256,8 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   // Expiry never deletes a successor. Separate the short claim from a durable fence at dispatch:
   // after a timeout with no returned key, Jira may have saved the item. Never repeat that POST.
   const sent = 'work:sent:' + operation;
-  if (await kv.get(sent) !== undefined) throw new Plain(uncertain);
+  const prior = await take(kv, sent, now) as { approvedAt: number } | undefined;
+  if (prior) throw new Plain(now < prior.approvedAt + lease ? busy : uncertain);
   const bucket = Math.floor(now / lease);
   const claim = 'work:claim:' + operation + ':';
   if (await take(kv, claim + (bucket - 1), now) ||
@@ -272,7 +273,10 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
     await release(false);
     throw invalid();
   }
-  if (!await put(kv, sent, { id, approvedAt }, keep)) throw new Plain(uncertain);
+  if (!await put(kv, sent, { id, approvedAt }, keep)) {
+    await release(false);
+    throw new Plain(busy);
+  }
   let reply;
   try {
     reply = await tools.ask({ method: 'POST', path: issue, body });
