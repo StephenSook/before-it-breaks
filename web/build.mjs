@@ -53,6 +53,7 @@ const assets = {
   'scan.js': scan,
   'engine.bin': engine,
   'app.webmanifest': readFileSync(join(web, 'app.webmanifest')),
+  'icon.svg': readFileSync(join(root, 'app', 'icons', 'icon.svg')),
   'icon-192.png': icon(192),
   'icon-512.png': icon(512),
   'index.html': readFileSync(join(web, 'index.html')),

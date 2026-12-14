@@ -4,12 +4,13 @@ import { COMMIT } from '../engine.ts';
 import { loadRepo } from '../input/index.ts';
 import { repository } from '../input/refs.ts';
 import { wantsAccess } from '../jira/ask.ts';
+import { rememberCheck, rememberScan } from '../mcp/last.ts';
 import { waiting } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
 import { openScan } from '../proof/check.ts';
 import { filesSha256 } from '../proof/hash.ts';
 import { makeCalls, type Calls } from '../resolvers/calls.ts';
-import { asInput, callIdIn, levelIn, scanIdIn } from '../resolvers/edge.ts';
+import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn } from '../resolvers/edge.ts';
 import { page as other } from '../resolvers/index.ts';
 import { liveTools, personOf, sample } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
@@ -45,7 +46,15 @@ export async function startScan(env: Delivery, input: unknown) {
   });
   const found = await calls.startScan(() => env.person, input);
   if (revision) await saveRevision(env, found.scanId, revision);
+  await rememberScan(env, found);
   return found;
+}
+
+async function finishProof(env: Delivery, input: unknown) {
+  const calls = makeCalls({ tools: () => env.tools, sample });
+  const result = await calls.finishProof(() => env.person, input);
+  await rememberCheck(env, proofIdIn(asInput(input)));
+  return result;
 }
 
 export async function getPatch(env: Delivery, raw: unknown) {
@@ -83,7 +92,7 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
     } catch (error) {
       if (wantsAccess(error)) throw error;
       // A resolver's general failure text assumes a read. A write can lose its reply after Jira saved it.
-      const message = error instanceof Plain || (run === startScan && error instanceof Error && error.stack === error.message)
+      const message = error instanceof Plain || ((run === startScan || run === finishProof) && error instanceof Error && error.stack === error.message)
         ? error.message : uncertain;
       throw Object.assign(new Error(message), { stack: message });
     }
@@ -92,14 +101,14 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
 
 type Backend = PageCalls & PanelCalls & PullCalls;
 const calls = {
-  startScan: pageCall(startScan), getPatch: pageCall(getPatch),
+  startScan: pageCall(startScan), finishProof: pageCall(finishProof), getPatch: pageCall(getPatch),
   previewPull: pageCall(previewPull), openPull: pageCall(openPull), pullState: pageCall(pullState),
   listSpaces: pageCall(listSpaces), pendingWork: pageCall(pendingWork), reviewWork: pageCall(reviewWork),
   proposeWork: pageCall(proposeWork), approveWork: pageCall(approveWork), rejectWork: pageCall(rejectWork),
   openWork: pageCall(openWork), checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
   // The panel asks about the work item it stands on. Forge names that item in the context.
   panel: (request: Request<unknown>) => pageCall((env, input) => panelOf(env, input, placeOf(request.context)))(request),
-} satisfies { [K in Exclude<keyof Backend, keyof Calls> | 'startScan']: (request: Request<Parameters<Backend[K]>[0]>) => ReturnType<Backend[K]> };
+} satisfies { [K in Exclude<keyof Backend, keyof Calls> | 'startScan' | 'finishProof']: (request: Request<Parameters<Backend[K]>[0]>) => ReturnType<Backend[K]> };
 const deliver = makeResolver(calls);
 
 // Check the remaining page calls before forwarding them to their own handlers.
@@ -108,11 +117,11 @@ const fields = {
   startProof: ['scanId', 'callId', 'args', 'level', 'app', 'scope', 'play410', 'planted'], runStep: ['proofId', 'which'],
   walkStep: ['proofId'], finishProof: ['proofId'], makePractice: ['projectId', 'batchId'], removePractice: ['batchId'],
   practiceSpaces: ['projectId', 'mineOnly'],
-} satisfies Record<Exclude<keyof Calls, keyof typeof calls>, string[]>;
+} satisfies Record<Exclude<keyof Calls, keyof typeof calls> | 'finishProof', string[]>;
 
 export const page: typeof other = async (...args) => {
   const { functionKey, payload } = args[0].call;
-  if (Object.hasOwn(calls, functionKey)) return deliver(...args);
   if (Object.hasOwn(fields, functionKey)) just(payload, fields[functionKey as keyof typeof fields]);
+  if (Object.hasOwn(calls, functionKey)) return deliver(...args);
   return other(...args);
 };

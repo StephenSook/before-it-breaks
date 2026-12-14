@@ -1,13 +1,5 @@
-import type { Check } from '../packages/contracts/src/index.ts';
 import { offline } from './offline.ts';
-
-type Report = Check & { message?: string };
-interface Checker {
-  memory: WebAssembly.Memory;
-  bib_alloc(size: number): number;
-  bib_free(ptr: number, size: number): void;
-  check(ptr: number, size: number): bigint;
-}
+import { appName, checker, type Report } from './verify.ts';
 
 // Only these two fixed resources are fetched. Read the fragment after both arrive.
 async function load() {
@@ -17,26 +9,7 @@ async function load() {
   if (!wasm.ok || !list.ok) throw Error();
   const keys = await list.json();
   const { instance } = await WebAssembly.instantiate(await wasm.arrayBuffer());
-  const rust = instance.exports as unknown as Checker;
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const check = (receipt: string, changeNumber: boolean): Report => {
-    const input = new TextEncoder().encode(JSON.stringify({ receipt, keys, now: Date.now(), changeNumber }));
-    const ptr = rust.bib_alloc(input.byteLength);
-    try {
-      new Uint8Array(rust.memory.buffer, ptr, input.byteLength).set(input);
-      const result = BigInt.asUintN(64, rust.check(ptr, input.byteLength));
-      const start = Number(result >> 32n);
-      const length = Number(result & 0xffffffffn);
-      try {
-        return JSON.parse(decoder.decode(new Uint8Array(rust.memory.buffer, start, length)));
-      } finally {
-        rust.bib_free(start, length);
-      }
-    } finally {
-      rust.bib_free(ptr, input.byteLength);
-    }
-  };
-  return { check, hasKeys: Object.keys(keys).length > 0 };
+  return { check: checker(instance, keys), hasKeys: Object.keys(keys).length > 0 };
 }
 
 const output = document.querySelector<HTMLElement>('#result')!;
@@ -51,15 +24,6 @@ function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K,
   element.className = name;
   parent.append(element);
   return element;
-}
-
-// Only read the name after Rust verified the signature and accepted the record.
-// In version 1 the two flag bytes follow the key name. Text lengths count bytes.
-function appName(receipt: string) {
-  const bytes = Uint8Array.from(atob(receipt.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
-  const offset = 2 + bytes[1]! + 2;
-  if (bytes[0] !== 1) throw Error();
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(offset + 1, offset + 1 + bytes[offset]!));
 }
 
 function plot(parent: HTMLElement, value: number | null, top: number) {

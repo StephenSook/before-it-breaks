@@ -13,6 +13,10 @@ beforeAll(() => {
   data = samples();
 }, 240_000);
 
+test('the card icon is the same mark Jira uses for the app', () => {
+  expect(readFileSync('web/dist/icon.svg')).toEqual(readFileSync('app/icons/icon.svg'));
+});
+
 test('the download restores every byte of the same Rust engine', () => {
   const packed = readFileSync('web/dist/engine.bin');
   const app = readFileSync('app/assets/bib.wasm');

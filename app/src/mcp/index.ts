@@ -6,6 +6,7 @@ import { SIMULATED } from '../proof/retired.ts';
 import { liveTools, personOf } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
 import { advice, fieldText, inspect, many, one, pullId, Refusal, uuid } from './facts.ts';
+import { nextAnswer } from './next.ts';
 import { requestPull, requestReview } from './pending.ts';
 
 interface Context {
@@ -22,7 +23,7 @@ interface Answer {
 }
 const fields = {
   'check-calls': 'calls_json', 'get-repair': 'facts_json', 'check-repair': 'facts_json',
-  'get-proof': 'proof_id', 'propose-work': 'items_json',
+  'get-proof': 'proof_id', 'propose-work': 'items_json', 'next-breaks': null,
 } as const;
 
 // Forge passes the fields and the trusted context separately. Never unwrap a page payload here.
@@ -31,12 +32,20 @@ function handler(tool: keyof typeof fields) {
     const field = fields[tool];
     const meta = {
       tool, app: 'Before It Breaks', version: app.version, commit: COMMIT, site: '',
-      assumed: tool === 'get-proof' ? 'Only your saved run in this install. No new check.' :
+      assumed: tool === 'next-breaks' ? 'Only your latest scan and saved check on this site. No new check.' :
+        tool === 'get-proof' ? 'Only your saved run in this install. No new check.' :
         'Only the reported calls and the catalogue. No source or Jira data was read.',
     };
     const answer = (data: Answer) => ({ ...meta, ...data });
     try {
-      const text = fieldText(raw, field);
+      // Rovo can attach page details to these two actions. They never identify the person or the site.
+      if ((tool === 'next-breaks' || tool === 'get-proof') && raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        raw = Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'context'));
+      }
+      if (!field && raw !== undefined && (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length)) {
+        throw new Refusal('Send next-breaks with no inputs.');
+      }
+      const text = field ? fieldText(raw, field) : '';
       const fromCloud = typeof context?.cloudId === 'string' && context.cloudId ? 'ari:cloud:jira::site/' + context.cloudId : undefined;
       const installContext = context?.installContext ?? fromCloud;
       const accountId = context?.accountId ?? context?.principal?.accountId;
@@ -45,6 +54,7 @@ function handler(tool: keyof typeof fields) {
           (context?.principal?.accountId && context.principal.accountId !== accountId) ||
           (fromCloud && fromCloud !== installContext)) throw new Refusal('Sign in to the same Jira site and try again.');
       const person = personOf({ accountId, installContext });
+      if (tool === 'next-breaks') return answer(await nextAnswer({ kv: forgeKv, person, tools: liveTools() }));
       if (field === 'calls_json') return answer(inspect(many(text, field)));
       if (field === 'facts_json') return answer(advice(one(text), tool === 'check-repair'));
       if (field === 'items_json') {
@@ -70,7 +80,7 @@ function handler(tool: keyof typeof fields) {
         say: told(history.summary.word) });
     } catch (error) {
       return answer({ known: false, complete: false, say: error instanceof Refusal ? error.message :
-        field + '. Could not check this request. Use the app page to check it before trying again.' });
+        (field ?? tool) + '. Could not check this request. Use the app page to check it before trying again.' });
     }
   };
 }
@@ -80,3 +90,4 @@ export const getRepair = handler('get-repair');
 export const checkRepair = handler('check-repair');
 export const getProof = handler('get-proof');
 export const proposeWork = handler('propose-work');
+export const nextBreaks = handler('next-breaks');
