@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RunRecord } from '@bib/contracts';
 import { oldCallIn, sayOldCall, timeOf } from '../src/proof/retired.ts';
-import { bench, engineFor, prove, rust, sample, type Bench } from './help/app.ts';
+import { finishProof } from '../src/proof/check.ts';
+import { ANNA, BEN, bench, engineFor, prove, rust, sample, type Bench } from './help/app.ts';
 import { good, told } from './help/small.ts';
 
 // What we may say about a retiring call, and when. The answers decide. The date never does.
@@ -114,5 +115,41 @@ describe('a whole check when the old call gives nothing', () => {
     const bare = { ...made, files: made.files.map(({ path, text }) => ({ path, text: text.replace('total: page.total, ', '') })) };
     const done = await prove(bench(engineFor(bare)), { files: bare.files, args: ['1'] });
     expect([done.steps.old?.shown, done.steps.new?.shown]).toEqual([null, null]);
+  });
+});
+
+describe('the signed result from before', () => {
+  const signing = (tools: Bench): Bench => {
+    let n = 0;
+    return { ...tools, receipt: async () => `receipt ${(n += 1)}` };
+  };
+  const turnOff = (tools: Bench): void => oldCall(tools, json(410, '{}'));
+
+  it('stays readable with its date when the old call is gone, also after a reload', async () => {
+    const tools = signing(bench(rust));
+    const first = await prove(tools, { files: sample, args: ['1'] });
+    expect([first.verdict.result, first.ended.receipt, first.ended.before]).toEqual(['SAME', 'receipt 1', undefined]);
+    const then = tools.clock();
+    tools.later(30 * 24 * 3_600_000);
+    turnOff(tools);
+    const now = await prove(tools, { files: sample, args: ['1'] });
+    expect(told(now)).toEqual(['NOT PROVEN', 'old-call-gone']);
+    const before = { receipt: 'receipt 1', result: 'SAME', madeAt: expect.any(Number), shown: { old: 4641, new: 4641, counted: 4641 } };
+    expect(now.ended.before).toEqual(before);
+    expect(Math.abs((now.ended.before?.madeAt ?? 0) - then)).toBeLessThan(60_000);
+    expect((await finishProof(tools, ANNA, { proofId: now.proofId })).before).toEqual(before);
+    // A result that proved nothing never takes its place.
+    expect((await prove(tools, { files: sample, args: ['1'] })).ended.before?.receipt).toBe('receipt 1');
+  });
+
+  it('is not shown for another input, another person or other code', async () => {
+    const tools = signing(bench(rust));
+    await prove(tools, { files: sample, args: ['1'] });
+    tools.jira.before = ({ path }) => (path.startsWith('/rest/agile/') ? { status: 410, headers: {}, body: '{}' } : undefined);
+    const other = sample.map(({ path, text }) => ({ path, text: path.endsWith('backlog.js') ? `${text}// one more line\n` : text }));
+    expect((await prove(tools, { files: sample, args: ['2'] })).ended.before).toBeUndefined();
+    expect((await prove(tools, { files: sample, args: ['1'], person: BEN })).ended.before).toBeUndefined();
+    expect((await prove(tools, { files: other, args: ['1'] })).ended.before).toBeUndefined();
+    expect((await prove(tools, { files: sample, args: ['1'] })).ended.before?.receipt).toBe('receipt 1');
   });
 });

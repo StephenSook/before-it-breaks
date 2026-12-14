@@ -371,6 +371,26 @@ export interface Finished {
   receipt?: string;
   /** What these answers showed about the old call on this site. */
   oldCall: OldCall;
+  /** The last signed result of the same code, change and question, when this check could not prove one. */
+  before?: Before;
+}
+
+/** A signed result from an earlier day. It says what held then, so it is never shown without its date. */
+export interface Before {
+  receipt: string;
+  result: 'SAME' | 'DIFFERENT';
+  madeAt: number;
+  shown: ForReceipt['shown'];
+}
+
+/** The same code, the same change, the same call and the same input. Another byte in any of them is another question. */
+const beforeName = ({ callId, pins }: Pick<Proof, 'callId' | 'pins'>): string =>
+  `before-${hashParts([pins.scope, pins.sourceSha256, callId, pins.patchSha256, pins.argsSha256])}`;
+
+async function beforeThis(store: Store, proof: Proof, verdict: Verdict): Promise<{ before?: Before }> {
+  if (verdict.result !== 'NOT PROVEN') return {};
+  const before = (await store.openOwn(proof.owner, beforeName(proof))) as Before | undefined;
+  return before ? { before } : {};
 }
 
 /** The same verdict with the sentence that the old call's own answers allow. Nothing but the sentence changes. */
@@ -385,9 +405,11 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const [kept, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
   const known = tools.catalogue.entries.find(({ id }) => id === proof.facts.call.entryId);
   const oldCall = oldCallIn(Object.values(runsOf(kept)), known?.status ?? 'unknown');
-  if (ended) return { verdict: ended.verdict, swap: ended.swap, oldCall, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }) };
+  if (ended) return { verdict: ended.verdict, swap: ended.swap, oldCall, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(await beforeThis(store, proof, ended.verdict)) };
   const judged = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
   const found = { verdict: told(judged.verdict, oldCall), swap: told(judged.swap, oldCall) };
+  const madeAt = tools.clock();
+  const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null };
   // The one place where a receipt is made: after the verdict, before anything is saved or given back.
   const receipt = await receiptFor(tools, {
     pins: { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET },
@@ -397,10 +419,12 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
     siteHash: hashParts(['site', salt, person.site]),
     accountHash: hashParts(['account', salt, person.site, person.account]),
     reads: Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run])),
-    shown: { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null },
-    madeAt: tools.clock(),
+    shown,
+    madeAt,
   });
-  const result: Finished = { ...found, oldCall, ...(receipt === undefined ? {} : { receipt }) };
+  const { result: word } = found.verdict;
+  if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
+  const result: Finished = { ...found, oldCall, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
   await store.saveEnd(proofId, result);
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
   await store.saveMoved(question(proof), moved);
