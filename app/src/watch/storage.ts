@@ -27,11 +27,25 @@ export async function loadWatch(): Promise<WatchState> {
   return value === undefined ? initialState() : unpack(value);
 }
 
+/** Another run is reading or saving the watch of this site right now. */
+export class Busy extends Error {
+  constructor() {
+    super('The watch is busy.');
+    this.name = 'Busy';
+  }
+}
+
 // Forge scopes keys to one installation. Exclude concurrent runs and acknowledgements.
 // A stopped invocation cannot outlive the lease (the function's limit is five minutes).
 export async function updateWatch(change: (state: WatchState) => Promise<WatchState | null>) {
   const { kvs } = await import('@forge/kvs');
-  await kvs.set('watch:running', true, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { unit: 'MINUTES', value: 6 } });
+  try {
+    await kvs.set('watch:running', true, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { unit: 'MINUTES', value: 6 } });
+  } catch (error) {
+    // Another run holds the lock when it is there now. Anything else is a real failure.
+    if (await kvs.get('watch:running') !== undefined) throw new Busy();
+    throw error;
+  }
   try {
     const state = await change(await loadWatch());
     if (!state) return false;

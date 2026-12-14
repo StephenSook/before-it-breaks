@@ -1,8 +1,9 @@
 import { Plain } from '../plain.ts';
 import type { Person } from '../proof/check.ts';
-import { getWatch } from '../watch/index.ts';
+import { getWatch, markWatchSeen } from '../watch/index.ts';
 import type { Fact } from '../watch/sources.ts';
-import { asInput, atTheEdge, nothingIn } from './edge.ts';
+import { Busy } from '../watch/storage.ts';
+import { asInput, atTheEdge, changeIdIn, nothingIn } from './edge.ts';
 
 // The page calls about the daily read of Atlassian's own pages. The read belongs to one Jira site, and Forge keeps
 // each site's storage apart. So the rule here is the rule of every page call: a signed-in person on a Jira site.
@@ -15,6 +16,7 @@ type Log = (line: Record<string, string | number>) => void;
 export interface WatchTools {
   /** What the daily read has saved for this site. A test puts its own in here. */
   read?: typeof getWatch;
+  mark?: typeof markWatchSeen;
   log: Log;
 }
 
@@ -26,7 +28,10 @@ function onSite(person: () => Person): void {
 /** A day and the words beside it. Our own marks on a fact stay with us. */
 const shown = (fact: Fact | null): { date: string | null; words: string } | null => (fact === null ? null : { date: fact.date, words: fact.words });
 
-export function makeWatchCalls({ read = getWatch, log }: WatchTools) {
+/** The mark is in our own storage. If its reply is lost, the next look at the page shows whether it was saved. */
+const MAYBE_MARKED = 'Something went wrong on our side. Open the page again to see whether the change is marked.';
+
+export function makeWatchCalls({ read = getWatch, mark = markWatchSeen, log }: WatchTools) {
   return {
     /** Every change the daily read saw, the newest first, and when each page was last read. It only reads. */
     getWatch: (person: () => Person, input: unknown) =>
@@ -42,5 +47,19 @@ export function makeWatchCalls({ read = getWatch, log }: WatchTools) {
           sources: sources.map(({ name, lastRead, failedAt, stale }) => ({ name, lastRead, failedAt, stale })),
         };
       }, log),
+
+    /** A person has seen one change. True when it was marked, false when we do not hold a change with this name. */
+    markWatchSeen: (person: () => Person, input: unknown) =>
+      atTheEdge(async () => {
+        const id = changeIdIn(asInput(input));
+        onSite(person);
+        try {
+          return await mark(id);
+        } catch (error) {
+          // The daily read and a mark never write at the same time, so the one that comes second waits.
+          if (error instanceof Busy) throw new Plain('The daily read is running now. Try again in a few minutes.');
+          throw error;
+        }
+      }, log, MAYBE_MARKED),
   };
 }

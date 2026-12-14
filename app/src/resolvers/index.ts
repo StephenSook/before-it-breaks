@@ -32,6 +32,7 @@ const daily = makeWatchCalls({ log: (line) => console.log(JSON.stringify(line)) 
 export const page = makeResolver({
   engineVersion: () => ({ engine: engine().version(), commit: COMMIT }),
   getWatch: (request: Request<unknown>) => daily.getWatch(() => personOf(request.context), request.payload),
+  markWatchSeen: (request: Request<unknown>) => daily.markWatchSeen(() => personOf(request.context), request.payload),
   practiceSpaces: (request: Request<unknown>) => calls.practiceSpaces(() => personOf(request.context), request.payload),
   ...answers,
 });
