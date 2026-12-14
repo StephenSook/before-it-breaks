@@ -24,6 +24,34 @@ pub(crate) fn unsupported() -> RepairOutcome {
     )
 }
 
+pub(crate) fn unmatched(f: &CallFacts) -> RepairOutcome {
+    use bib_core::types::CallFactsCaller as Caller;
+    let why = if f.r#loop.kind != LoopKind::None {
+        "reads pages in a loop. We cannot match its startAt step and stop test to a full page walk."
+    } else if f.call.family == Family::WorkflowSearch {
+        if !f.params.expand.is_empty() {
+            "uses expand on a workflow search. We cannot match the extra fields to the new workflow format."
+        } else {
+            "reads workflows. We cannot keep both the global filter and the old workflow fields for this use."
+        }
+    } else if f.params.max_results.value == Some(0.into()) {
+        "asks for zero rows. We can replace this request only when the answer is used for a count or a zero check."
+    } else if f.caller == Caller::Fetch {
+        "uses fetch. We cannot reuse this address and its options for each page. Keep the Jira path separate from the host."
+    } else if f.caller == Caller::Wrapper {
+        "calls a helper. We can follow only a direct path to a helper that returns the JSON unchanged."
+    } else if f.params.max_results.kind == MaxKind::FromCaller {
+        "sets maxResults at run time. We cannot keep the requested page size with this request."
+    } else if f.reads.body_escapes != Escape::No {
+        "passes the page on. We cannot rebuild the old page for this request. Return only the fields the caller needs."
+    } else if f.reads.total != Total::No {
+        "uses total. We cannot match the count to this request. Keep the filter and page size on the same call."
+    } else {
+        "reads a page. We cannot keep the same fields and page size here. Put the Jira path directly in the call."
+    };
+    no(RefusalId::X5, format!("Line {} {why}", f.line))
+}
+
 fn callers(files: &[SourceFile], entry: &EntryPoint) -> String {
     let mut locations = Vec::new();
     for file in files {
@@ -72,7 +100,7 @@ pub(crate) fn check(
             "This code reads several pages at once. The new call gives each page only after the one before. A repair would be slower, so you decide. We did not change it.",
         ));
     }
-    if params.start_at.kind == StartKind::FromCaller {
+    if f.r#loop.kind != LoopKind::None && params.start_at.kind == StartKind::FromCaller {
         return Some(no(
             RefusalId::X1,
             format!(
@@ -81,7 +109,9 @@ pub(crate) fn check(
             ),
         ));
     }
-    if let Some(n) = &params.start_at.value {
+    if (f.r#loop.kind != LoopKind::None || refusal.connect_sign_in)
+        && let Some(n) = &params.start_at.value
+    {
         return Some(no(
             RefusalId::X2,
             format!("This code jumps to item {n}. The new call cannot jump. We did not change it."),
@@ -150,7 +180,37 @@ pub(crate) fn check(
             "This app signs in the Connect way. One developer reported a 403 on the new call there. We could not test it, so we did not change it.",
         ));
     }
-    if let Some(at) = f.unread.first() {
+    if let Some(part) = f
+        .unread
+        .iter()
+        .find_map(|s| s.strip_prefix("response."))
+        .or_else(|| {
+            params.expand.iter().map(String::as_str).find(|s| {
+                matches!(*s, "names" | "schema" | "warningMessages")
+                    && (f.reads.body_escapes != Escape::No || !f.unread.is_empty())
+            })
+        })
+    {
+        return Some(no(
+            RefusalId::X8,
+            format!(
+                "The new call cannot keep {part} on line {}. We did not change it.",
+                f.line
+            ),
+        ));
+    }
+    if let Some(at) = f.unread.first()
+        && !recipes::can_wrap(f)
+    {
+        if f.r#loop.kind != LoopKind::None {
+            return Some(no(
+                RefusalId::X5,
+                format!(
+                    "Line {} reads pages in a loop. We could not trace the use of the page at {at}.",
+                    f.line
+                ),
+            ));
+        }
         return Some(no(
             RefusalId::X5,
             format!(

@@ -1,6 +1,110 @@
 //! A retry can be removed only when the first read asks the same question.
 use super::*;
 
+/// A search already moved to /jql can keep asking for the first page forever.
+pub(super) fn partial<'a>(
+    p: &Parsed<'a>,
+    call: &'a CallExpression<'a>,
+    f: &CallFacts,
+) -> Option<String> {
+    if f.call.method != Method::Get || f.reads.body_escapes != Escape::No || !f.reads.is_last {
+        return None;
+    }
+    let body = p
+        .sem
+        .nodes()
+        .ancestor_kinds(call.node_id.get())
+        .find_map(|k| match k {
+            AstKind::FunctionBody(b) => Some(b),
+            _ => None,
+        })?;
+    let index = body
+        .statements
+        .iter()
+        .position(|s| s.span().contains_inclusive(call.span))?;
+    let [.., init, flag] = &body.statements[..index] else {
+        return None;
+    };
+    let Statement::WhileStatement(w) = &body.statements[index] else {
+        return None;
+    };
+    let Statement::BlockStatement(block) = &w.body else {
+        return None;
+    };
+    let [request, json, collect, stop] = block.body.as_slice() else {
+        return None;
+    };
+    let page = a4::binding(json)?;
+    let more = a4::binding(flag)?;
+    let res = a4::binding(request)?;
+    let indent = p.file.text[..request.span().start as usize]
+        .rsplit('\n')
+        .next()?;
+    if !indent.trim().is_empty() {
+        return None;
+    }
+    let (off, query) = a4::route(p, call, &f.call.path, indent, "  ")?;
+    let size = f.params.max_results.value.as_ref()?;
+    let code = |span| paging::compact(p.src(span));
+    let Statement::ForOfStatement(items) = collect else {
+        return None;
+    };
+    if code(init.span()) != format!("let{off}=0")
+        || code(flag.span()) != format!("let{more}=true")
+        || p.src(w.test.span()) != more
+        || code(request.span()) != format!("const{res}=await{}", code(call.span))
+        || !code(json.span()).starts_with(&format!("const{page}=(await{res}.json())as"))
+        || p.src(items.right.span()) != format!("{page}.issues")
+        || code(stop.span())
+            != format!(
+                "if({page}.isLast!==false||{page}.issues.length===0){more}=false;else{off}+={size}"
+            )
+    {
+        return None;
+    }
+    for n in p.sem.nodes().iter() {
+        let span = n.kind().span();
+        if !body.span.contains_inclusive(span) {
+            continue;
+        }
+        let name = match n.kind() {
+            AstKind::IdentifierReference(i) => i.name.as_str(),
+            AstKind::BindingIdentifier(i) => i.name.as_str(),
+            _ => continue,
+        };
+        if name == "nextPageToken"
+            || (name == off
+                && ![init.span(), query.span, stop.span()]
+                    .iter()
+                    .any(|s| s.contains_inclusive(span)))
+        {
+            return None;
+        }
+    }
+    let nl = edit::newline(&p.file.text);
+    let ty = if parse::source_type(p.file)?.is_typescript() {
+        ": string | undefined"
+    } else {
+        ""
+    };
+    edit::apply(
+        &p.file.text,
+        vec![
+            query,
+            Edit {
+                span: init.span(),
+                text: format!("let nextPageToken{ty};"),
+            },
+            Edit {
+                span: stop.span(),
+                text: format!(
+                    "if ({page}.isLast === false && !{page}.nextPageToken) throw new Error('Jira stopped before the last page');{nl}{indent}if ({page}.isLast !== false || !{page}.nextPageToken) {more} = false;{nl}{indent}else nextPageToken = {page}.nextPageToken;"
+                ),
+            },
+        ],
+    )
+}
+
 pub(super) fn retry(p: &Parsed<'_>, call: &CallExpression<'_>, address: &Edit) -> Option<Edit> {
     let nodes = p.sem.nodes();
     let mut expected = p.src(call.span).to_owned();

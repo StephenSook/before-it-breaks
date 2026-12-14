@@ -2,10 +2,13 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { CallFacts, EntryPoint, Level, Need, Pins, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
 import { Plain } from '../plain.ts';
 import type { Origin } from '../proof/retired.ts';
+import type { Cost } from '../proof/budget.ts';
 import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
+import { book, settle, type Booking, type Full } from './hour.ts';
 import type { Kv } from './kv.ts';
-import { drop, put, putSqueezed, squeeze, take } from './pack.ts';
+import { hasPaths, withoutPaths } from './hide.ts';
+import { drop, put, putNew, putSqueezed, squeeze, take } from './pack.ts';
 
 // Everything we keep, and for how long. A scan and a proof open only for the person who made them. For anybody else the
 // answer is the same as for something that was never there.
@@ -14,13 +17,19 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** We delete our copy after 24 hours. */
+/** A scan opens for 24 hours. Forge may take up to 48 hours more to delete an expired value, so it is gone within 3 days. */
 export const SCAN_MS = DAY;
 /** How long a check can be carried on. The answers are kept for the same time. */
 export const ANSWER_MS = 30 * MINUTE;
+/** How often the hidden item can be shown live for one check. Each time asks Jira again. */
+const MOST_SHOWS = 3;
 /** The result of a check, without any answer in it. */
 export const PROOF_MS = 90 * DAY;
 const SALT_MS = 365 * DAY;
+/** A step ends by itself after 22 seconds, and Forge ends our function after 25. A step that is older than this has died. */
+const STEP_LIFE_MS = 30_000;
+/** Each try may ask Jira for everything that the step needs, so a step that dies again and again is not started for ever. */
+const MOST_TRIES = 5;
 
 export const MAX_FILES = 400;
 export const MAX_FILE_BYTES = 200_000;
@@ -57,6 +66,10 @@ export interface Proof {
   /** The address-only version has its own hash, because it is another change. */
   swapPatchSha256: string;
   pointsEstimate: number;
+  /** The same estimate, step by step. Each step may ask for its part, and has to book whatever it needs on top. */
+  cost: Pick<Cost, 'read' | 'newRead' | 'walk'>;
+  /** The list that this estimate is about, and how long Jira said it is. Null when nobody could say before the reads. */
+  list: { targetSha256: string; items: number } | null;
   madeAt: number;
 }
 
@@ -67,17 +80,23 @@ export interface Asked {
   walkPath: string | null;
   /** Where in the answer the total stands. */
   totalAt: string[] | null;
+  /** The number of the board, when the list belongs to one. */
+  board: string | null;
+  /** How long Jira said this list is. Null when it never did. */
+  items: number | null;
 }
 
 export interface Ended {
   verdict: Verdict;
   swap: Verdict;
   receipt?: string;
+  /** True when our own count was held against the numbers on screen. Only then may a stranger see them. */
+  held: boolean;
   at: number;
 }
 
 export type ReadName = Exclude<Which, 'control'>;
-const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 'new2'];
+export const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 'new2'];
 export type Reads = Partial<Record<ReadName, RunRecord>>;
 /** A read and the one number that a person saw for it. The number stays when the answer is gone. */
 export interface Kept {
@@ -92,12 +111,14 @@ export interface Kept {
   sunset?: string;
 }
 
-/** The parts of a read that can hold text from Jira. */
-type Texts = Pick<RunRecord, 'answerText' | 'error'>;
+/** The parts of a read that can hold text from Jira. The last three hold the addresses that the code asked for. */
+type Texts = Pick<RunRecord, 'answerText' | 'error'> & Partial<Pick<RunRecord, 'failures' | 'wantedWrites' | 'refusals'>>;
+/** The same for the question: the maker's query is in the path, and the names in the maker's answer are in the place. */
+type AskedTexts = Pick<Asked, 'walkPath' | 'totalAt'>;
 
 export const runsOf = (kept: Partial<Record<ReadName, Kept>>): Reads => Object.fromEntries(Object.entries(kept).map(([name, { run }]) => [name, run]));
 
-/** A read without the parts that can hold text from Jira. */
+/** A read without what the code gave back or threw. */
 export function withoutTexts({ run, shown }: Kept): Kept {
   const bare = { ...run };
   delete bare.answerText;
@@ -122,12 +143,14 @@ export function makeStore(kv: Kv, now: () => number) {
     scan: (id: string) => `scan:${id}`,
     proof: (id: string) => `proof:${id}`,
     asked: (id: string) => `proof:${id}:asked`,
+    askedTexts: (id: string) => `answer:${id}:asked`,
     read: (id: string, name: ReadName) => `proof:${id}:read:${name}`,
     walk: (id: string) => `proof:${id}:walk`,
     end: (id: string) => `proof:${id}:end`,
     answer: (id: string, name: ReadName) => `answer:${id}:${name}`,
-    shows: (id: string) => `proof:${id}:shows`,
+    show: (id: string, n: number) => `proof:${id}:show:${n}`,
     counting: (id: string) => `answer:${id}:counting`,
+    claim: (id: string, step: string, n: number) => `claim:${id}:${step}:${n}`,
     tries: (question: string) => `tries:${question}`,
     own: (owner: string, name: string) => `own:${owner}:${name}`,
   };
@@ -139,7 +162,12 @@ export function makeStore(kv: Kv, now: () => number) {
       const there = await kv.get('salt');
       if (typeof there === 'string') return there;
       await kv.set('salt', randomBytes(32).toString('hex'), { ttlMs: SALT_MS, once: true });
-      const salt = await kv.get('salt');
+      let salt = await kv.get('salt');
+      // One that is over can still be in the way for two days, and a read may not give it any more.
+      if (salt === undefined) {
+        await kv.set('salt', randomBytes(32).toString('hex'), { ttlMs: SALT_MS });
+        salt = await kv.get('salt');
+      }
       if (typeof salt !== 'string') throw new Error('Storage did not keep the salt.');
       return salt;
     },
@@ -165,26 +193,55 @@ export function makeStore(kv: Kv, now: () => number) {
       return proof?.owner === owner ? proof : undefined;
     },
 
+    /**
+     * Takes one step of a check, so that nobody else makes it at the same moment. Gives the number of this try and the way
+     * to hand it back, or null while somebody else has it. After 30 seconds a step can be taken again under its next number. A number is never used
+     * twice, because Forge can keep an old value for two more days, and then "only when it is not there" says no.
+     */
+    async claim(id: string, step: string): Promise<{ n: number; handBack: () => Promise<void> } | null> {
+      for (let n = 1; n <= MOST_TRIES; n++) {
+        const key = keys.claim(id, step, n);
+        const there = (await take(kv, key, now())) as { until: number } | undefined;
+        if (there === undefined) return (await put(kv, key, { until: now() + STEP_LIFE_MS }, keep(HOUR, true))) ? { n, handBack: () => kv.delete(key) } : null;
+        if (there.until > now()) return null;
+      }
+      throw new Plain('This read broke off too often. Start a new check.');
+    },
+
+    /** True when somebody has taken this step, also when nothing of it was saved. Then nobody can say what it has cost. */
+    async wasClaimed(id: string, step: string): Promise<boolean> {
+      return (await take(kv, keys.claim(id, step, 1), now())) !== undefined;
+    },
+
+    /** Books points of this hour. Gives null, or the sum that has no room left. */
+    book: (booking: Booking, most: Record<Full, number>): Promise<Full | null> => book(kv, now(), booking, most),
+    settle: (id: string, points: number): Promise<void> => settle(kv, now(), id, points),
+
     /** The first read asks the question, and it stays. */
-    async saveAsked(id: string, asked: Asked): Promise<void> {
+    async saveAsked(id: string, { walkPath, totalAt, ...asked }: Asked): Promise<void> {
+      await put(kv, keys.askedTexts(id), { walkPath, totalAt } satisfies AskedTexts, keep(ANSWER_MS, true));
       await put(kv, keys.asked(id), asked, keep(PROOF_MS, true));
     },
     async openAsked(id: string): Promise<Asked | undefined> {
-      return (await take(kv, keys.asked(id), now())) as Asked | undefined;
+      const [asked, texts] = await Promise.all([take(kv, keys.asked(id), now()), take(kv, keys.askedTexts(id), now())]);
+      return asked === undefined ? undefined : { ...(asked as Omit<Asked, keyof AskedTexts>), ...((texts as AskedTexts | undefined) ?? { walkPath: null, totalAt: null }) };
     },
 
     /**
      * Keeps one read. The first one stays: when two windows ask for the same read at once, both get the same result back.
-     * What the code gave back or threw can hold text from Jira. It goes to its own place for 30 minutes, and only when
-     * it is small enough.
+     * What the code gave back, threw or asked for can hold text from Jira. It goes to its own place for 30 minutes, and
+     * only when it is small enough.
      */
     async saveRead(id: string, name: ReadName, read: Kept): Promise<Kept> {
-      const { answerText, error } = read.run;
-      const controls = read.controls?.map(withoutTexts);
-      const first = await put(kv, keys.read(id, name), { ...withoutTexts(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
+      const { answerText, error, failures, wantedWrites, refusals } = read.run;
+      const asked = hasPaths(read.run);
+      const salt = asked || read.controls?.some(({ run }) => hasPaths(run)) ? await this.salt() : '';
+      const lasting = (one: Kept): Kept => ({ ...withoutTexts(one), run: withoutPaths(withoutTexts(one).run, salt) });
+      const controls = read.controls?.map(lasting);
+      const first = await put(kv, keys.read(id, name), { ...lasting(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
-      if (answerText !== undefined || error !== undefined) {
-        const squeezed = squeeze({ answerText, error });
+      if (answerText !== undefined || error !== undefined || asked) {
+        const squeezed = squeeze({ answerText, error, ...(asked ? { failures, wantedWrites, refusals } : {}) } as Texts);
         if (squeezed.length <= MAX_ANSWER_CHARACTERS) await putSqueezed(kv, keys.answer(id, name), squeezed, keep(ANSWER_MS));
       }
       return { ...read, ...(controls ? { controls } : {}) };
@@ -193,8 +250,8 @@ export function makeStore(kv: Kv, now: () => number) {
     async openRead(id: string, name: ReadName): Promise<Kept | undefined> {
       const kept = (await take(kv, keys.read(id, name), now())) as Kept | undefined;
       if (!kept) return undefined;
-      const { answerText, error } = ((await take(kv, keys.answer(id, name), now())) ?? {}) as Texts;
-      return { ...kept, run: { ...kept.run, ...(answerText === undefined ? {} : { answerText }), ...(error === undefined ? {} : { error }) } };
+      const texts = ((await take(kv, keys.answer(id, name), now())) ?? {}) as Texts;
+      return { ...kept, run: { ...kept.run, ...texts } };
     },
 
     async openReads(id: string): Promise<Partial<Record<ReadName, Kept>>> {
@@ -202,12 +259,25 @@ export function makeStore(kv: Kv, now: () => number) {
       return Object.fromEntries(found.filter(([, kept]) => kept !== undefined)) as Partial<Record<ReadName, Kept>>;
     },
 
-    /** What the live demonstrations of this check have cost. Their answers are never kept. */
-    async saveShows(id: string, points: number): Promise<void> {
-      await put(kv, keys.shows(id), points, keep(SCAN_MS));
+    /**
+     * Takes one of the three live demonstrations of a check, and writes down what it will cost. Gives its number, or null
+     * when there is none left. Each has a place of its own, so two at the same moment can not write over each other.
+     */
+    async takeShow(id: string, points: number): Promise<number | null> {
+      for (let n = 1; n <= MOST_SHOWS; n++) if (await put(kv, keys.show(id, n), points, keep(SCAN_MS, true))) return n;
+      return null;
     },
+    /** What it did cost. Its answer is never kept. */
+    async saveShow(id: string, n: number, points: number): Promise<void> {
+      await put(kv, keys.show(id, n), points, keep(SCAN_MS));
+    },
+    async dropShow(id: string, n: number): Promise<void> {
+      await drop(kv, keys.show(id, n));
+    },
+    /** What all of them cost together. */
     async openShows(id: string): Promise<number> {
-      return ((await take(kv, keys.shows(id), now())) as number | undefined) ?? 0;
+      const costs = await Promise.all(Array.from({ length: MOST_SHOWS }, (_, n) => take(kv, keys.show(id, n + 1), now())));
+      return costs.reduce<number>((sum, points) => sum + ((points as number | undefined) ?? 0), 0);
     },
 
     async saveCounting(id: string, counting: Counting): Promise<void> {
@@ -226,14 +296,14 @@ export function makeStore(kv: Kv, now: () => number) {
     },
 
     /** Keeps the result and deletes every answer. The first difference holds text from Jira, so it is not kept. */
-    async saveEnd(id: string, { verdict, swap, receipt }: Omit<Ended, 'at'>): Promise<void> {
+    async saveEnd(id: string, { verdict, swap, receipt, held }: Omit<Ended, 'at'>): Promise<void> {
       const bare = (one: Verdict): Verdict => {
         const kept = { ...one };
         delete kept.firstDifference;
         return kept;
       };
-      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), at: now() } satisfies Ended, keep(PROOF_MS, true));
-      await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.counting(id))]);
+      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
+      await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.askedTexts(id)), drop(kv, keys.counting(id))]);
     },
     async openEnd(id: string): Promise<Ended | undefined> {
       return (await take(kv, keys.end(id), now())) as Ended | undefined;
@@ -242,9 +312,10 @@ export function makeStore(kv: Kv, now: () => number) {
     /**
      * A small record of one person, under a name of ours. The person is in the key, so nobody can open the record of
      * somebody else, whatever name they ask for. With `once`, a record that is there already stays and the answer is false.
+     * These names come back, so a record that is over does not count.
      */
     async saveOwn(owner: string, name: string, value: object, once = false): Promise<boolean> {
-      return put(kv, keys.own(owner, name), value, keep(PROOF_MS, once));
+      return (once ? putNew : put)(kv, keys.own(owner, name), value, keep(PROOF_MS));
     },
     async openOwn(owner: string, name: string): Promise<unknown> {
       return take(kv, keys.own(owner, name), now());

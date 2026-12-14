@@ -98,7 +98,7 @@ describe('what the page gets', () => {
     const ask = (person: typeof anna, id: string) => said(() => calls.getRepair(person, { scanId: id, callId, level: 'cheap' }));
     expect(await ask(anna, scanId)).toBe('it answered');
     expect(await ask(() => BEN, scanId)).toBe(await ask(() => BEN, ID));
-    expect(await ask(() => BEN, ID)).toBe('We could not find these files. We keep them for 24 hours. Scan the app again.');
+    expect(await ask(() => BEN, ID)).toBe('We could not find these files. A scan can be used for 24 hours. Scan the app again.');
   });
 
   it('the files and the patch of our sample, and "1 of 3 calls"', async () => {

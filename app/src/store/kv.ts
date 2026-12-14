@@ -13,23 +13,34 @@ export const MAX_VALUE_BYTES = 240 * 1024;
 export const MAX_KEY = 500;
 const KEY = /^(?!\s+$)[a-zA-Z0-9:._\s-#]+$/;
 
-export function memoryKv(): Kv & { readonly keys: () => string[]; readonly dump: () => string } {
+/**
+ * What storage does with a value after its end. Forge says that it deletes it within 48 hours, and that a read may still
+ * give it until then. It does not say what "only when it is not there" answers in that time. So we are ready for all three:
+ * the value is `kept`, it is `hidden` from a read and still in the way, or it is `gone`.
+ * https://developer.atlassian.com/platform/forge/storage-reference/kvs-api/
+ */
+export type AfterEnd = 'kept' | 'hidden' | 'gone';
+
+export function memoryKv(clock: () => number = () => 0, after: AfterEnd = 'kept'): Kv & { readonly keys: () => string[]; readonly dump: () => string } {
   const values = new Map<string, string>();
+  const ends = new Map<string, number>();
+  const ended = (key: string): boolean => (ends.get(key) ?? Infinity) <= clock();
   const checked = (key: string): string => {
     if (!KEY.test(key) || key.length > MAX_KEY) throw new Error(`Storage does not take this key: ${key}`);
     return key;
   };
   return {
     async get(key) {
-      const text = values.get(checked(key));
+      const text = after !== 'kept' && ended(key) ? undefined : values.get(checked(key));
       return text === undefined ? undefined : (JSON.parse(text) as unknown);
     },
     async set(key, value, { ttlMs, once = false }) {
       if (!(ttlMs > 0)) throw new Error('A value needs a time to live.');
       const text = JSON.stringify(value);
       if (Buffer.byteLength(text) > MAX_VALUE_BYTES) throw new Error(`Storage does not take ${Buffer.byteLength(text)} bytes in one value.`);
-      if (once && values.has(checked(key))) return false;
+      if (once && values.has(checked(key)) && !(after === 'gone' && ended(key))) return false;
       values.set(checked(key), text);
+      ends.set(key, clock() + ttlMs);
       return true;
     },
     async delete(key) {

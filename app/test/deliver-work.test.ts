@@ -248,24 +248,90 @@ it.each(['work:done:', 'work:item:'])('keeps the new key through failures saving
   }
 });
 
-it('shows earlier work only to a person Jira lets read it, without comparing new text', async () => {
-  const { env, tools, input, as, posts, mode } = await desk();
-  const make = async (person = ANNA, request = input) => {
-    const { proposalId } = await proposeWork(as(person), request);
-    return approveWork(as(person), { proposalId });
+/** A Jira that gives each new item its own key, and answers for the ones that are still there. */
+async function counter() {
+  const d = await desk();
+  const before = d.tools.jira.before;
+  const items = new Map<string, unknown>();
+  let status = 200;
+  d.tools.jira.before = (req, n) => {
+    if (req.method === 'POST') {
+      const made = 'WORK-' + (41 + items.size);
+      items.set(made, (JSON.parse(req.body!) as { fields: object }).fields);
+      d.posts.push(req.body!);
+      return reply(201, { key: made });
+    }
+    const asked = /\/issue\/(WORK-\d+)/.exec(req.path)?.[1];
+    if (!asked) return before?.(req, n);
+    return reply(items.get(asked) === undefined ? 404 : status, { key: asked, fields: items.get(asked) });
   };
-  expect(await make()).toEqual({ key, say: 'Saved as approved.' });
-  mode.changed = true;
-  const earlier = { key, say: key + ' already covers this call.' };
-  expect(await make()).toEqual(earlier);
-  const scan = await saveApp(tools, BEN, sample);
-  const other = { ...scan, projectId: '123' };
-  expect(await make(BEN, other)).toEqual(earlier);
-  expect(tools.jira.log.at(-1)).toMatchObject({ method: 'GET', path: '/rest/api/3/issue/' + key, query: 'fields=project' });
-  mode.failed = true;
-  const hidden = { refused: 'Somebody else on this site already made a work item for this call.' };
-  expect(await make(BEN, other)).toEqual(hidden);
-  expect(await make(env.person)).toEqual(hidden);
+  const make = async (person = ANNA, projectId = d.input.projectId) => {
+    const scan = await saveApp(d.tools, person, sample);
+    const { proposalId } = await proposeWork(d.as(person), { ...scan, projectId });
+    return approveWork(d.as(person), { proposalId });
+  };
+  return { ...d, make, items, answer: (next: number) => void (status = next) };
+}
+const saved = (made: string) => ({ key: made, say: 'Saved as approved.' });
+
+it('never lets the work item of one person stand in the way of another, or speak of it', async () => {
+  const { make, posts, tools } = await counter();
+  expect(await make(ANNA)).toEqual(saved('WORK-41'));
+  // Ben checks the same code in the same space. He hears nothing about Anna's item, and gets his own.
+  expect(await make(BEN)).toEqual(saved('WORK-42'));
+  expect(await make(BEN)).toEqual({ key: 'WORK-42', say: 'WORK-42 already covers this call.' });
+  expect(tools.jira.log.at(-1)).toMatchObject({ method: 'GET', path: '/rest/api/3/issue/WORK-42', query: 'fields=project' });
+  expect(await make(ANNA)).toEqual({ key: 'WORK-41', say: 'WORK-41 already covers this call.' });
+  // Another space is another item.
+  expect(await make(ANNA, '123')).toEqual(saved('WORK-43'));
+  expect(posts).toHaveLength(3);
+});
+
+it('makes a new item when the first one is gone, and only then', async () => {
+  const { make, posts, items, answer, tools } = await counter();
+  await make();
+  for (const status of [403, 429, 500]) {
+    answer(status);
+    expect(await make()).toEqual({ refused: expect.stringContaining('Could not check') });
+  }
+  answer(200);
+  expect(await make()).toMatchObject({ say: 'WORK-41 already covers this call.' });
+  expect(posts).toHaveLength(1);
+  items.set('WORK-41', undefined);
+  tools.later(120_000);
+  // Two windows press at the same moment. One makes the new item.
+  const two = await Promise.all([make(), make()]);
+  expect(two).toContainEqual(saved('WORK-42'));
+  for (const one of two) expect(JSON.stringify(one)).toMatch(/WORK-42|in progress/);
+  expect(await make()).toEqual({ key: 'WORK-42', say: 'WORK-42 already covers this call.' });
+  expect(posts).toHaveLength(2);
+});
+
+it('does not send a new item twice when Jira gave no clear answer to it', async () => {
+  const { make, tools, items, posts } = await counter();
+  await make();
+  items.set('WORK-41', undefined);
+  tools.later(120_000);
+  const before = tools.jira.before;
+  let sent = 0;
+  tools.jira.before = (req, n) => {
+    if (req.method !== 'POST') return before?.(req, n);
+    sent++;
+    return reply(503, {});
+  };
+  for (let n = 0; n < 3; n++) {
+    expect(await make()).toEqual({ refused: expect.stringContaining('Could not check') });
+    tools.later(120_000);
+  }
+  expect([sent, posts.length]).toEqual([1, 1]);
+});
+
+it('gives the key that the item has now when it moved', async () => {
+  const { make, tools, posts } = await counter();
+  await make();
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => req.path.includes('/issue/WORK-41') ? reply(200, { key: 'OTHER-7', fields: {} }) : before?.(req, n);
+  expect(await make()).toEqual({ key: 'OTHER-7', say: 'OTHER-7 already covers this call.' });
   expect(posts).toHaveLength(1);
 });
 

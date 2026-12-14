@@ -19,7 +19,7 @@ Every Jira read and write is made as the signed-in person. The app can never see
 | `read:jira-work` | Searches and counts work items, reads one work item, and lists projects |
 | `read:jira-user` | Reads who is signed in, so that a result belongs to one person |
 | `write:jira-work` | Makes or updates a work item, and only after you press the button. Also adds and removes practice items, when you ask for them |
-| `storage:app` | Keeps scan files for 24 hours. Results, receipts and a short summary of your latest scan stay inside Atlassian for up to 90 days. |
+| `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. The files of a scan can be used for 24 hours and are gone within 3 days. A short summary of your latest scan, without any code, stays for 90 days, like your results. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares |
 
 We tried these on a real Jira site on 14 December 2026. Every call the app plans to make was let in.
 

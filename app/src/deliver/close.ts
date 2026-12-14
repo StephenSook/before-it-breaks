@@ -6,7 +6,7 @@ import { Plain } from '../plain.ts';
 import { ownerOf } from '../proof/check.ts';
 import { filesSha256, hashParts, newestName } from '../proof/hash.ts';
 import { ANSWER_MS, PROOF_MS } from '../store/index.ts';
-import { put, take } from '../store/pack.ts';
+import { lock, put, take } from '../store/pack.ts';
 import { historyOf, who } from './history.ts';
 import { issue, issueKey, read, uncertain } from './jira.ts';
 import { invalid, just, PREVIEW_MS, type Delivery, type Saved } from './work-item.ts';
@@ -122,8 +122,8 @@ export async function closeWork(env: Delivery, raw: unknown) {
   const opened = await take(kv, 'work:open:' + draft.input.openId, now) as Opened | undefined;
   if (!opened || opened.actor !== who(await tools.store.salt(), env.person)) throw again();
   // Serialize the live status check as well as the write. The lease outlasts the page invocation.
-  const lock = 'work:closing:' + opened.key;
-  if (!await put(kv, lock, closeId, { now, ttlMs: 60_000, once: true })) throw new Plain('Closing is in progress.');
+  const handBack = await lock(kv, 'work:closing:' + opened.key, { now, ttlMs: 30_000 });
+  if (!handBack) throw new Plain('Closing is in progress. Check again in a minute.');
   try {
     const used = 'work:used-close:' + draft.input.proofId;
     if (await take(kv, used, now) === closeId) {
@@ -135,7 +135,7 @@ export async function closeWork(env: Delivery, raw: unknown) {
         !await put(kv, used, closeId, { now, ttlMs: PROOF_MS, once: true })) throw again();
     return await transition(env, draft.input, checked);
   } finally {
-    await kv.delete(lock);
+    await handBack();
   }
 }
 

@@ -2,7 +2,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { repository } from '../input/refs.ts';
 import { validPath } from '../input/paths.ts';
 import { Plain } from '../plain.ts';
-import { judge, openScan, outOfDate } from '../proof/check.ts';
+import { judge, openScan, outOfDate, sealed } from '../proof/check.ts';
 import { filesSha256, hashParts } from '../proof/hash.ts';
 import { runsOf } from '../store/index.ts';
 import { changed, historyOf, who } from './history.ts';
@@ -24,7 +24,7 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
       history.proof.planted !== undefined || history.summary.scope !== 'code' || !history.target) {
     throw new Plain('Run the whole repair on live Jira first. It must give SAME ANSWER.');
   }
-  const { proof, summary, target } = history;
+  const { proof, summary, target, forAll } = history;
   const { pins, level } = proof;
   if (pins.scope !== 'code' || proof.scanId !== scanId || proof.callId !== callId ||
       (input.level && input.level !== level) || !person.site) throw changed();
@@ -51,8 +51,10 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
   const { verdict } = judge(engine, proof, target, reads, (kept.new?.controls ?? []).map(c => c.run), walk);
   if (verdict.result !== 'SAME' || verdict.control !== 'caught' || verdict.scope !== 'code') throw changed();
   // The original receipt encodes a free-text label. Sign the same facts without that label for the public link.
+  // It is sealed like the first one. A pull request is public, so only numbers that a stranger may see go in.
   const receipt = summary.receipt && await tools.receipt?.({
-    pins: { ...pins, targetSha256: target }, verdict, app: '', reads, shown: summary.counts, madeAt: summary.at,
+    ...sealed(salt, { ...pins, targetSha256: target }, reads), verdict, app: '', madeAt: summary.at,
+    shown: forAll.shown,
     callEnds: tools.catalogue.entries.find(e => e.id === facts.call.entryId)?.planFor ?? null,
     siteHash: hashParts(['site', salt, person.site]), accountHash: hashParts(['account', salt, person.site, person.account]),
   });
@@ -64,7 +66,7 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
   const marker = '<!-- ' + BigInt('0x' + hashParts(['pull', salt, patch.patchSha256])).toString() + ' -->';
   const body = [
     'The original and repaired code gave the same answer on ' + items + ' items on live Jira at ' + new Date(summary.at).toISOString() + '.',
-    summary.notes, 'Receipt: ' + CHECKER_URL + receipt, 'A person must review the change before merging.',
+    forAll.notes, 'Receipt: ' + CHECKER_URL + receipt, 'A person must review the change before merging.',
     marker,
   ].filter(Boolean).join('\n\n');
   return { revision, files, patch, title, body, marker };

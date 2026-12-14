@@ -10,7 +10,7 @@ import { filesSha256, hashParts } from '../proof/hash.ts';
 import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn } from '../resolvers/edge.ts';
 import { PROOF_MS, SCAN_MS } from '../store/index.ts';
 import type { Kv } from '../store/kv.ts';
-import { put, take } from '../store/pack.ts';
+import { lock, put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
 import { contentOf, issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields, type Part } from './jira.ts';
 import { describeRevision, patchFile, type Revision } from './patch.ts';
@@ -171,7 +171,8 @@ async function prepare(env: Delivery, salt: string, input: Input) {
     }),
   ].join('\n');
   const { binding } = data;
-  const operation = hashParts(['work', salt, person.site, binding.revision.url ?? binding.source, binding.callId]);
+  // One person has one item for a call in a space. What somebody else on this site has made is never looked at.
+  const operation = hashParts(['work', salt, person.site, person.account, projectId, binding.revision.url ?? binding.source, binding.callId]);
   return { fields, preview, operation, binding, board: data.board };
 }
 
@@ -244,37 +245,41 @@ export async function rejectWork(env: Delivery, raw: unknown) {
   return { rejected: true as const };
 }
 
-const lease = 60_000;
+/** Longer than any function of ours lives. A press after one that died waits at most twice this. */
+const lease = 30_000;
 const busy = 'Work is in progress. Check again in a minute.';
 
 async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) {
   const { kv, tools } = env;
   const { operation, fields } = item;
   const now = tools.clock();
-  const keep = { now, ttlMs: PROOF_MS, once: true };
   const doneKey = 'work:done:' + operation;
   const done = await take(kv, doneKey, now) as Saved | undefined;
   if (done) {
-    // The operation belongs to the site. Visibility belongs to the current reader in Jira.
-    try {
-      const earlier = await read<{ key: string }>(tools, issue + '/' + done.key + '?fields=project');
-      if (earlier.key === done.key) return { key: done.key, say: done.key + ' already covers this call.' };
-    } catch (error) {
-      if (wantsAccess(error)) throw error;
+    const earlier = await tools.ask({ method: 'GET', path: issue + '/' + done.key + '?fields=project' });
+    if (earlier.status === 200) {
+      // An item that moved to another space has a new key there.
+      const { key } = JSON.parse(earlier.body) as { key?: unknown };
+      if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
+      return { key, say: key + ' already covers this call.' };
     }
-    throw new Plain('Somebody else on this site already made a work item for this call.');
+    if (earlier.status !== 404) throw new Plain(uncertain);
   }
-  // Expiry never deletes a successor. Separate the short claim from a durable fence at dispatch:
+  // Only one function at a time goes on from here, so it can write over what an item left behind that is gone or over.
+  // After a success nobody hands this back: whoever looked for an earlier item before it was made must not get in.
+  const handBack = await lock(kv, 'work:claim:' + operation, { now, ttlMs: lease });
+  if (!handBack) throw new Plain(busy);
+  // Separate the short claim from a durable fence at dispatch:
   // after a timeout with no returned key, Jira may have saved the item. Never repeat that POST.
+  const keep = { now, ttlMs: PROOF_MS };
   const sent = 'work:sent:' + operation;
-  const prior = await take(kv, sent, now) as { approvedAt: number } | undefined;
-  if (prior) throw new Plain(now < prior.approvedAt + lease ? busy : uncertain);
-  const bucket = Math.floor(now / lease);
-  const claim = 'work:claim:' + operation + ':';
-  if (await take(kv, claim + (bucket - 1), now) ||
-      !await put(kv, claim + bucket, { state: 'in progress', id }, { now, ttlMs: lease, once: true })) throw new Plain(busy);
+  const prior = await take(kv, sent, now) as { id: string } | undefined;
+  if (prior && prior.id !== done?.proposalId) {
+    await handBack();
+    throw new Plain(uncertain);
+  }
   const release = async (fenced: boolean) => {
-    await kv.delete(claim + bucket);
+    await handBack();
     if (fenced) await kv.delete(sent);
     if ('requestId' in draft.input) await kv.delete('work:decision:' + decisionId(draft.input, id));
   };
@@ -284,10 +289,7 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
     await release(false);
     throw invalid();
   }
-  if (!await put(kv, sent, { id, approvedAt }, keep)) {
-    await release(false);
-    throw new Plain(busy);
-  }
+  await put(kv, sent, { id, approvedAt }, keep);
   let reply;
   try {
     reply = await tools.ask({ method: 'POST', path: issue, body });
@@ -304,12 +306,12 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const { key } = JSON.parse(reply.body) as { key: string };
   if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
   const record: Saved = { key, owner: draft.owner, binding: item.binding, projectId: draft.input.projectId, approvedAt, proposalId: id };
-  // A storage reply can also get lost. Only accept a pre-existing value if it is ours.
+  // A storage reply can also get lost. Writing the same note twice does no harm.
   const save = async (name: string, value: Saved | string) => {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        if (await put(kv, name, value, keep) ||
-            JSON.stringify(await take(kv, name, now)) === JSON.stringify(value)) return true;
+        await put(kv, name, value, keep);
+        return true;
       } catch { /* Retry storage only. Jira already made the item. */ }
     }
     return false;
