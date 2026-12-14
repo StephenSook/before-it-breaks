@@ -1,0 +1,14 @@
+{
+  "id": "X5",
+  "name": "Whole answer handed to a package",
+  "files": [
+    {
+      "path": "src/table.js",
+      "text": "import api, { route } from '@forge/api';\nimport { flatten } from 'flat';\n\nexport async function sprintTable(sprintId) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue`);\n  const body = await res.json();\n  return flatten(body);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X5",
+    "message": "The whole answer is passed on from here (src/table.js:7). We cannot see which parts are used. We did not change it."
+  }
+}

@@ -77,6 +77,8 @@ export interface ScanReport {
   filesRead: number;
   skipped: { path: string; why: string }[];
   calls: CallFacts[];
+  /** Calls to Atlassian whose address is made at run time, so we can't tell which call it is. Always shown. */
+  unreadable: { file: string; line: number; why: string }[];
   /** By call id. */
   entries: Record<string, EntryPoint>;
   otherAtlassianCalls: number;
@@ -100,6 +102,13 @@ export interface Patched {
   needs: Need[];
   /** True when the repair asks Jira's count call, which Atlassian names "approximate". */
   usesApproximate: boolean;
+  /**
+   * What the hidden-item test must be caught on: `item` when the repaired code uses the list or counts pages, `count`
+   * when it asks a count call. Never empty. Goes into `Pins`.
+   */
+  mustCatch: Hid['what'][];
+  /** True when the total that the old call reported can reach the answer. Goes into `Pins`. */
+  holdsTotal: boolean;
 }
 
 export interface Refused {
@@ -115,33 +124,52 @@ export type RepairOutcome = Patched | Refused;
 // ---------------------------------------------------------------------------
 
 /**
- * Which read this is. `control` runs the repaired code on played-back answers with one item hidden on purpose.
- * It must come out different, or the checker cannot see a lost item.
+ * Which read this is. `control` runs the repaired code again on played-back answers after we hide something on purpose.
+ * It must come out different, or the checker cannot see a loss. There is at most one `control` for each kind in `hid`.
+ * `swap` and `swap2` are judged on their own, as if they were `new` and `new2`.
  */
 export type Which = 'old' | 'swap' | 'new' | 'old2' | 'old3' | 'swap2' | 'new2' | 'control';
 
 /** Our own one-by-one count. Our code, never the maker's. */
 export interface Walk {
+  attemptId: string;
+  who: string;
+  targetSha256: string;
+  /** Pages that failed or could not be read. Any is too many. */
+  failures: number;
   items: number;
   uniqueIds: number;
   idsSha256: string;
   pages: number;
-  ended: 'isLast' | 'no-token' | 'cut';
+  /** Only `isLast` and `empty-page` are a real end. A page that just stops giving a token is not. */
+  ended: 'isLast' | 'empty-page' | 'no-token' | 'cut';
   startedAt: string;
 }
+
+export type CallRole = 'old-call' | 'new-call' | 'count-call' | 'other';
 
 export interface TapeEntry {
   n: number;
   method: 'GET' | 'POST';
   path: string;
-  role: 'old-call' | 'new-call' | 'count-call' | 'other';
+  role: CallRole;
   /** Hash of the board, sprint or epic id, the query and the filters. */
   targetSha256: string;
   asked: 'user';
   codeAskedAs: 'user' | 'app';
   status: number;
+  /** False when the body could not be read, even with status 200. */
+  bodyValid: boolean;
+  /** The total or count that Jira itself reported, if this answer had one. */
+  total?: number;
+  pageSize?: number;
   items: number;
+  /** Items that no earlier page of the same call had. */
+  newItems: number;
   fieldsSeen: string[];
+  /** Workflow search only. */
+  scopesSeen?: ('global' | 'project')[];
+  /** Hash of the sorted item ids. */
   idsSha256: string;
   /** True when this page said it was the last one. */
   ended: boolean;
@@ -155,6 +183,7 @@ export interface Refusal {
   path: string;
   reason: 'write' | 'other-site' | 'bad-path' | 'limit' | 'storage' | 'missing-part';
   detail: string;
+  bodySha256?: string;
 }
 
 export interface Limits {
@@ -168,9 +197,10 @@ export interface Limits {
   maxResultBytes: number;
 }
 
+/** One read and its hidden-item tests share one page call of 25 seconds, so a read gets 15. */
 export const LIMITS: Limits = {
   cpuMs: 8_000,
-  wallMs: 20_000,
+  wallMs: 15_000,
   memBytes: 100_663_296,
   maxCalls: 200,
   maxLog: 40,
@@ -216,25 +246,36 @@ export interface RunRecord {
   executedSha256: string;
   patchSha256?: string;
   argsSha256: string;
+  /** The frozen clock and the fixed random seed. The same for every read of one attempt. */
+  now: number;
+  seed: number;
   state: 'ok' | 'error' | 'cut';
-  /** The tagged answer, exactly as it left the box. Never sent to the page. */
+  /**
+   * The tagged answer, exactly as it left the box. Kept only while the proof is open, only for the person who asked,
+   * and left out when it is over 200 KB. Never sent to the page.
+   */
   answerText?: string;
+  /** Hash of the exact text from `canonical`. Always there when `state` is `ok` and the answer can be compared. */
   answerSha256?: string;
+  /** Why this answer can't be compared, for example "a Map". */
+  notComparable?: string;
   error?: string;
-  cutWhy?: 'time' | 'calls' | 'rate' | 'points' | 'memory';
+  cutWhy?: 'time' | 'calls' | 'rate' | 'points' | 'memory' | 'size';
   /** Salted hash of site, account and scopes. */
   who: string;
   usedOld: boolean;
   usedNew: boolean;
   /** Every status outside 200 to 299 and every unreadable body, even when the code hid it. */
-  failures: { path: string; status: number }[];
+  failures: { role: CallRole; path: string; status: number; kind: 'status' | 'bad-body' }[];
   wantedWrites: { method: string; path: string; bodySha256: string }[];
   /** Every other refusal by the box. */
   refusals: Refusal[];
   /** Every board, sprint, epic, query and filter the old, new and count calls asked about. */
   targetsSha256: string[];
-  /** Only on `control`: what our own door hid. */
-  hid?: { what: 'first-item'; inCall: string; itemSha256: string };
+  /** The last total or count that Jira reported to the code through the old call or the count call. */
+  jiraTotal?: number;
+  /** Only on `control`. See `Hid`. */
+  hid?: Hid;
   readStorage: boolean;
   codeAskedAs: 'user' | 'app' | 'both';
   covers: Need[];
@@ -245,6 +286,22 @@ export interface RunRecord {
   startedAt: string;
 }
 
+/**
+ * What our own door hid before it played the answers back. `item`: one item is gone from every list that held it. The
+ * door tries the first item, then the last, then the others, until the answer changes (at most 100 tries or 3 seconds),
+ * and writes down the one that was noticed, or the first one if none was. `count`: every count is one less, and the
+ * lists are left alone. A count of 0 is never hidden.
+ */
+export interface Hid {
+  what: 'item' | 'count';
+  inCall: string;
+  role: CallRole;
+  /** 1 is the first item. For `count` it is the number before we changed it. */
+  position: number;
+  tried: number;
+  itemSha256: string;
+}
+
 // ---------------------------------------------------------------------------
 // 3. The verdict
 // ---------------------------------------------------------------------------
@@ -253,7 +310,9 @@ export interface Pins {
   attemptId: string;
   who: string;
   argsSha256: string;
-  /** How many calls in the code we could not read. */
+  now: number;
+  seed: number;
+  /** Calls we could not read, plus files the function needs that we skipped or could not read. */
   unread: number;
   scope: 'code' | 'call';
   oldExecutedSha256: string;
@@ -262,8 +321,13 @@ export interface Pins {
   sourceSha256: string;
   patchSha256: string;
   targetSha256: string;
-  /** True when the answer holds a total. Then our own count must be there and must agree. */
+  /** True when the total that the old call reported can reach the answer. Then our own count must be there and agree. */
   holdsTotal: boolean;
+  /**
+   * What a `control` must be caught on. `item` when the code uses the list, `count` when the repair asks a count call.
+   * Never empty.
+   */
+  mustCatch: Hid['what'][];
 }
 
 export interface FirstDifference {
@@ -316,6 +380,9 @@ export interface Verdict {
 // 4. The receipt
 // ---------------------------------------------------------------------------
 
+/** The public page that checks a receipt. The receipt goes after the `#`, so it is never sent to the page's server. */
+export const CHECKER_URL = 'https://beforeitbreaks.vercel.app/r#';
+
 export interface Receipt {
   v: 1;
   keyName: string;
@@ -340,7 +407,8 @@ export interface Receipt {
   /** First 8 bytes of `executedSha256`. */
   executed: { old: string; new: string };
   madeAt: number;
-  callEnds: string;
+  /** Null when Atlassian has given no date. */
+  callEnds: string | null;
   /** Ed25519, 64 bytes. */
   signature: string;
 }
@@ -408,13 +476,21 @@ export interface PageCalls {
     callId: string;
     args: unknown[];
     level: Level;
-  }): Promise<{ proofId: string; pointsEstimate: number }>;
-  /** `new` and `control` also give the hidden-item read. */
-  runStep(input: { proofId: string; which: Which }): Promise<StepResult & { control?: StepResult }>;
+    /** The name that goes on the receipt, at most 24 characters. */
+    app: string;
+  }): Promise<{ proofId: string; pointsEstimate: number } | { refused: 'too-many-points'; pointsEstimate: number; limit: number }>;
+  /**
+   * `new` also gives the `control` reads that were saved with it. Asking for `control` later is a live demonstration: it
+   * reads the repaired code once more, hides something again, and saves nothing.
+   */
+  runStep(input: { proofId: string; which: Which }): Promise<StepResult & { controls?: StepResult[] }>;
   walkStep(input: { proofId: string }): Promise<{ done: boolean; items: number }>;
-  finishProof(input: { proofId: string }): Promise<{ verdict: Verdict; receipt?: string }>;
+  finishProof(input: { proofId: string }): Promise<{ verdict: Verdict; swap: Verdict; receipt?: string }>;
   makePractice(input: { projectId: string; batchId?: string }): Promise<{ batchId: string; made: number; ready: boolean }>;
   removePractice(input: {
     batchId: string;
   }): Promise<{ batchId: string; removed: number; left: { key: string; why: string }[] }>;
+  proposeWork(input: { scanId: string; callId: string; proofId?: string; projectId: string }): Promise<{ proposalId: string; preview: string }>;
+  approveWork(input: { proposalId: string }): Promise<{ key: string } | { refused: string }>;
+  rejectWork(input: { proposalId: string }): Promise<{ rejected: true }>;
 }

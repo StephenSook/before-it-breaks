@@ -1,0 +1,105 @@
+{
+  "id": "S06",
+  "name": "Loop that stops at a short page",
+  "recipe": "A4",
+  "family": "search",
+  "files": [
+    {
+      "path": "src/export.js",
+      "text": "import { asUser, route } from '@forge/api'\n\nexport async function exportKeys(jql) {\n  const out = []\n  for (let startAt = 0; ; startAt += 100) {\n    const res = await asUser().requestJira(route`/rest/api/3/search?jql=${jql}&fields=summary&maxResults=100&startAt=${startAt}`)\n    const { issues } = await res.json()\n    for (const issue of issues) out.push(issue.key)\n    if (issues.length < 100) return out\n  }\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/export.js",
+    "line": 6,
+    "call": {
+      "method": "GET",
+      "family": "search",
+      "path": "/rest/api/3/search",
+      "entryId": "GET /rest/api/3/search",
+      "which": "search"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "moves-in-loop"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 100
+      },
+      "jql": {
+        "kind": "from-caller",
+        "bounded": "unknown"
+      },
+      "fields": {
+        "kind": "fixed",
+        "names": [
+          "summary"
+        ]
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "no",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "for",
+      "stops": [
+        "short-page"
+      ]
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/export.js",
+    "fn": "exportKeys",
+    "exported": true,
+    "params": [
+      {
+        "name": "jql",
+        "kind": "jql"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "two-pages",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/export.js",
+      "text": "import { asUser, route } from '@forge/api'\n\nexport async function exportKeys(jql) {\n  const out = []\n  for (let startAt = 0; ; startAt += 100) {\n    const res = await asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100&startAt=${startAt}`)\n    const { issues } = await res.json()\n    for (const issue of issues) out.push(issue.key)\n    if (issues.length < 100) return out\n  }\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/export.js",
+      "text": "import { asUser, route } from '@forge/api'\n\nexport async function exportKeys(jql) {\n  const out = []\n  for (let nextPageToken; ; ) {\n    const res = await asUser().requestJira(nextPageToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100&nextPageToken=${nextPageToken}`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100`)\n    const { issues, isLast, nextPageToken: next } = await res.json()\n    for (const issue of issues) out.push(issue.key)\n    if (isLast || !next) return out\n    nextPageToken = next\n  }\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    "project = DEMO"
+  ],
+  "mock": {
+    "dataset": "search-mixed",
+    "pageSize": 50
+  }
+}
