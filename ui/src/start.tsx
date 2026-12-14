@@ -25,35 +25,64 @@ function firstVisit() {
   }
 }
 
-function Loader({ context, fonts }: { context: boolean; fonts: boolean }) {
+/**
+ * The way in, once in a session. The corner squares are there first. The bar runs up to what is really ready and
+ * waits there. At 100 the bar goes, the frame opens out to the corner squares, and `done` hands over to the page,
+ * whose headline then arrives. Every time comes from tokens.css.
+ */
+function Loader({ context, fonts, done }: { context: boolean; fonts: boolean; done: () => void }) {
   const scope = useRef<HTMLDivElement>(null);
+  const shown = useRef({ percent: 0 });
+  const run = useRef<gsap.core.Tween | null>(null);
+  const born = useRef<number | null>(null);
   // The catalogue is bundled (40) and the frame has a size (30) before the first render.
   const progress = 70 + (context ? 15 : 0) + (fonts ? 15 : 0);
   useGSAP(() => {
-    const media = gsap.matchMedia();
-    media.add(motion, () => {
-      const style = getComputedStyle(scope.current!);
-      const seconds = (name: string) => parseFloat(style.getPropertyValue(name)) / 1000;
-      gsap.timeline({ defaults: { ease: 'power3.out' } })
-        .from('.loading-line', { opacity: 0, duration: seconds('--time-state') })
-        .fromTo('.aperture', { width: 0, height: 0 }, {
-          width: '35%', height: '35%', duration: seconds('--time-open'),
-        }, 0)
+    const root = scope.current!;
+    const style = getComputedStyle(root);
+    const seconds = (name: string) => parseFloat(style.getPropertyValue(name)) / 1000;
+    const blocks = [...root.querySelectorAll<HTMLElement>('.blocks i')];
+    const number = root.querySelector('.percent')!;
+    const paint = () => {
+      const at = Math.round(shown.current.percent);
+      number.textContent = `${at}%`;
+      for (const [i, block] of blocks.entries()) block.dataset.done = String((i + 1) * 100 <= at * blocks.length);
+    };
+    const leave = () => {
+      gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: done })
+        .to('.loading-line', { autoAlpha: 0, duration: seconds('--time-out'), ease: 'power1.in' })
+        // The frame stays shut and out of sight until the bar has gone.
+        .fromTo('.aperture', { width: 0, height: 0, autoAlpha: 1 }, { width: '35%', height: '35%', duration: seconds('--time-open'), immediateRender: false })
         .to('.aperture', { width: '100%', height: '100%', duration: seconds('--time-grow') }, '+=' + seconds('--time-pause'));
+    };
+    // The corner squares have the screen to themselves for a moment. Then the bar comes and starts to run.
+    born.current ??= gsap.ticker.time;
+    const first = Math.max(0, seconds('--time-first') - (gsap.ticker.time - born.current));
+    gsap.set('.loading-line', { autoAlpha: 1, delay: first });
+    run.current?.kill();
+    run.current = gsap.to(shown.current, {
+      percent: progress,
+      duration: (seconds('--time-run') * (progress - shown.current.percent)) / 100,
+      delay: first,
+      ease: 'none',
+      onUpdate: paint,
+      onComplete: () => {
+        paint();
+        if (progress >= 100) leave();
+      },
     });
-    return () => media.revert();
-  }, { scope });
+  }, { scope, dependencies: [progress] });
   return (
     <div className="loader" ref={scope}>
+      <div className="corners" aria-hidden="true" />
       <div className="aperture-track" aria-hidden="true">
         <div className="aperture frame" />
       </div>
       <div className="loading-line" aria-hidden="true">
         <span>Before It Breaks</span>
-        <span>{context ? 'Loading fonts' : 'Reading Jira'}</span>
-        <span>{progress}%</span>
+        <span className="percent">0%</span>
         <div className="blocks">
-          {Array.from({ length: 24 }, (_, i) => <i key={i} data-done={(i + 1) * 100 <= progress * 24} />)}
+          {Array.from({ length: 24 }, (_, i) => <i key={i} />)}
         </div>
       </div>
       <button type="button" className="act">Skip</button>
@@ -82,8 +111,7 @@ export async function startPage(element: HTMLElement, calls: PageCalls, site: Pa
     render();
   }
   function render() {
-    if (loading && contextReady && fontsReady) return skip();
-    root.render(loading ? <Loader context={contextReady} fonts={fontsReady} /> : (
+    root.render(loading ? <Loader context={contextReady} fonts={fontsReady} done={skip} /> : (
       <StrictMode><App calls={calls} site={site} /></StrictMode>
     ));
   }

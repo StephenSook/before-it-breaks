@@ -114,9 +114,13 @@
 
   --time-tick: 100ms;
   --time-state: 240ms;
-  --time-open: 360ms;
-  --time-pause: 120ms;
-  --time-grow: 640ms;
+  /* The way in: corner squares, the bar runs, the bar goes, the frame opens in two steps, the headline arrives. 1160 ms in all. */
+  --time-first: 40ms;
+  --time-run: 240ms;
+  --time-out: 80ms;
+  --time-open: 140ms;
+  --time-pause: 40ms;
+  --time-grow: 200ms;
   --time-limit: 1200ms;
   --time-reveal: 420ms;
   --loader-width: min(66cqw, 48rem);
