@@ -96,7 +96,7 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   const stop = (limit: keyof Limits): void => {
     stoppedBy ??= limit;
   };
-  const refuse = (reason: Refusal['reason'], detail: string): void => outside.refuse({ method: '', path: '', reason, detail });
+  const refuse = (reason: Refusal['reason'], detail: string, method = '', path = ''): void => outside.refuse({ method, path, reason, detail });
 
   /** Promises that failed with nobody to catch them. Node ends the program then, so it can't count as an answer. */
   const uncaught = new Map<number, { promise: JSValueHandle; error: JSValueHandle }>();
@@ -214,7 +214,7 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   };
   const text = (handle: JSValueHandle | undefined): string => (handle === undefined || !handle.isString ? '' : handle.toString());
   hand('line', (line) => outside.line(text(line)));
-  hand('refuse', (reason, detail) => refuse(text(reason) as Refusal['reason'], text(detail)));
+  hand('refuse', (reason, detail, method, path) => refuse(text(reason) as Refusal['reason'], text(detail), text(method), text(path)));
   hand('stop', (limit) => stop(text(limit) as keyof Limits));
   hand('ask', (id, method, path, as, body) => {
     waiting++;

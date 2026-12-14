@@ -7,7 +7,7 @@ import type { addLanguages, addUrls } from './web.ts';
 /** The only functions of ours that the box can call. The maker's code never holds one: they live in this function only. */
 export interface Hands {
   line(text: string): void;
-  refuse(reason: Refusal['reason'], detail: string): void;
+  refuse(reason: Refusal['reason'], detail: string, method: string, path: string): void;
   stop(limit: keyof Limits): void;
   ask(id: number, method: string, path: string, as: 'user' | 'app', body: string | null): void;
   done(state: 'ok' | 'threw', text: string, message: string): void;
@@ -61,7 +61,13 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   class NotInTheBox extends Error {
     override name = 'NotInTheBox';
   }
-  const note = (reason: Refusal['reason'], what: string): void => hands.refuse(reason, slice(what, 300));
+  const note = (reason: Refusal['reason'], what: string): void => hands.refuse(reason, slice(what, 300), '', '');
+  /** A call to anything but Jira. */
+  const notJira = (address: unknown, options: unknown): never => {
+    const method = (options as { method?: unknown } | undefined)?.method;
+    hands.refuse('other-site', 'Only calls to Jira go out.', method === undefined ? 'GET' : slice(text(method), 12), slice(text(address), 300));
+    throw new NotInTheBox(`${slice(text(address), 300)} is not Jira. Other sites are not in the sealed box`);
+  };
   const refuse = (reason: Refusal['reason'], what: string): never => {
     note(reason, what);
     throw new NotInTheBox(`${slice(what, 300)} is not in the sealed box`);
@@ -246,7 +252,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     // Not globals in a module, but code that was written for another loader looks for them.
     'require', 'module', 'exports', '__filename', '__dirname',
   ]) missingGlobal(name);
-  give('fetch', (address: unknown) => later.reject(failure(() => refuse('other-site', `fetch ${text(address)}`))));
+  give('fetch', (address: unknown, options: unknown) => later.reject(failure(() => notJira(address, options))));
   const failure = (fn: () => never): unknown => {
     try {
       return fn();
@@ -380,7 +386,8 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
       }
     };
     const isObject = typeof error === 'object' && error !== null;
-    return stringify([slice((isObject && read('name')) || 'Error', 100), slice(isObject ? read('message') || whole() : whole(), 600)]);
+    // Each text on its own: a list would ask the maker's code for a `toJSON`.
+    return `[${stringify(slice((isObject && read('name')) || 'Error', 100))},${stringify(slice(isObject ? read('message') || whole() : whole(), 600))}]`;
   };
   const run = async (namespace: object, name: string, args: string): Promise<void> => {
     let out: string;
@@ -395,6 +402,6 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     }
     hands.done('ok', out, '');
   };
-  const standIns = parts.makeStandIns({ request, refuse, note, missing });
+  const standIns = parts.makeStandIns({ request, notJira, refuse, note, missing });
   return { standIns, names: () => stringify(entries(standIns).map(([name, all]) => [name, keys(all)])), run, answer, tick, describe };
 }

@@ -190,10 +190,12 @@ describe('asking Jira', () => {
       { reason: 'missing-part', detail: 'asUser with an account id' },
     ]);
     expect(await refused('await api.asUser().requestConfluence(route`/wiki/rest/api/space`)')).toMatchObject([
-      { reason: 'other-site', detail: 'requestConfluence /wiki/rest/api/space' },
+      { method: 'GET', path: '/wiki/rest/api/space', reason: 'other-site', detail: 'Only calls to Jira go out.' },
     ]);
-    expect(await refused("await api.fetch('https://other.example/a')")).toMatchObject([{ reason: 'other-site', detail: 'fetch https://other.example/a' }]);
-    expect(await refused("await fetch('https://other.example/a').catch(() => {})")).toMatchObject([{ reason: 'other-site', detail: 'fetch https://other.example/a' }]);
+    expect(await refused("await api.fetch('https://other.example/a')")).toMatchObject([{ method: 'GET', path: 'https://other.example/a', reason: 'other-site' }]);
+    expect(await refused("await fetch('https://other.example/b', { method: 'POST' }).catch(() => {})")).toMatchObject([
+      { method: 'POST', path: 'https://other.example/b', reason: 'other-site' },
+    ]);
   });
 
   it('refuses an answer from Jira that is too large', async () => {

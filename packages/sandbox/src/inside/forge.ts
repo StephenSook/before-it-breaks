@@ -4,15 +4,17 @@ export interface Asking {
   /** Sends one question out through the door. */
   request(as: 'user' | 'app', path: unknown, options: unknown): Promise<unknown>;
   /** Writes down what the box does not do, and throws. */
-  refuse(reason: 'other-site' | 'storage' | 'missing-part', what: string): never;
+  refuse(reason: 'missing-part', what: string): never;
+  /** The same for a call to anything but Jira. */
+  notJira(address: unknown, options: unknown): never;
   /** Writes it down and goes on. */
-  note(reason: 'storage' | 'missing-part', what: string): void;
+  note(reason: 'storage', what: string): void;
   /** A value that says what it is as soon as somebody uses it. */
   missing(what: string): unknown;
 }
 
 /** Our own stand-ins for the Forge packages, with the documented behaviour of `@forge/api` 8, `@forge/bridge` 7, `@forge/resolver` 2 and `@forge/kvs` 2. */
-export function makeStandIns({ request, refuse, note, missing }: Asking): Record<string, Record<string, unknown>> {
+export function makeStandIns({ request, refuse, notJira, note, missing }: Asking): Record<string, Record<string, unknown>> {
   // --- @forge/api -------------------------------------------------------------------------------------------------
   class ReadonlyRoute {
     #value: string;
@@ -62,15 +64,15 @@ export function makeStandIns({ request, refuse, note, missing }: Asking): Record
     throw new Error("You must create your route using the 'route' export from '@forge/api'.\nSee https://go.atlassian.com/forge-fetch-route for more information.");
   };
 
-  const otherProduct = (name: string) => (path: unknown): never => refuse('other-site', `${name} ${safe(path)}`);
+  const otherProduct = (path: unknown, options: unknown): never => notJira(safe(path), options);
   const askAs = (as: 'user' | 'app', other?: unknown) => ({
     requestJira: (path: unknown, options: unknown) => {
       const address = safe(path);
       // We can ask only as the person who is signed in.
       return other === undefined ? request(as, address, options) : refuse('missing-part', 'asUser with an account id');
     },
-    requestConfluence: otherProduct('requestConfluence'),
-    requestBitbucket: otherProduct('requestBitbucket'),
+    requestConfluence: otherProduct,
+    requestBitbucket: otherProduct,
     requestGraph: missing('requestGraph'),
     requestConnectedData: missing('requestConnectedData'),
     requestAtlassian: missing('requestAtlassian'),
@@ -79,8 +81,7 @@ export function makeStandIns({ request, refuse, note, missing }: Asking): Record
   });
   const asUser = (accountId?: unknown) => askAs('user', accountId);
   const asApp = () => askAs('app');
-  const fetch = (address: unknown): never =>
-    refuse('other-site', `fetch ${isRoute(address) ? address.value : typeof address === 'object' && address !== null && 'url' in address ? String(address.url) : String(address)}`);
+  const fetch = (address: unknown, options: unknown): never => notJira(isRoute(address) ? address.value : address, options);
   // Without asUser() Forge does not ask as the signed-in person, so we count it as the app.
   const { requestJira, requestConfluence, requestBitbucket } = askAs('app');
 
