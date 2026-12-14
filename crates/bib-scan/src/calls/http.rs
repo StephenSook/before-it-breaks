@@ -1,0 +1,498 @@
+//! Resolve only the address argument of an HTTP call. None of these
+//! approximations can reach the editor or produce a proof.
+use super::*;
+use bib_core::types::ReportedCallReason;
+
+const OUTSIDE: &str = "This call doesn't go through Forge, so we can't check it on your Jira.";
+const PARTIAL: &str = "We can't read the whole address here.";
+
+fn property<'a>(
+    p: &Parsed<'a>,
+    obj: &'a Expression<'a>,
+    keys: &[&str],
+) -> Option<&'a Expression<'a>> {
+    let Expression::ObjectExpression(obj) = p.resolve(obj) else {
+        return None;
+    };
+    obj.properties.iter().rev().find_map(|prop| {
+        let ObjectPropertyKind::ObjectProperty(k) = prop else {
+            return None;
+        };
+        keys.contains(&k.key.static_name()?.as_str()?)
+            .then_some(&k.value)
+    })
+}
+
+fn arg<'a>(args: &'a [Argument<'a>], n: usize) -> Option<&'a Expression<'a>> {
+    args.get(n)?.as_expression()
+}
+
+// Do not use this more permissive reader for repairs. An unknown host
+// or a URL object can still tell us which endpoint will go away.
+fn address<'a>(
+    p: &Parsed<'a>,
+    e: &'a Expression<'a>,
+    bindings: &Bindings,
+    depth: u8,
+) -> Option<String> {
+    let next = depth.checked_sub(1)?;
+    let e = p.resolve(e);
+    let read = |e| address(p, e, bindings, next);
+    match e {
+        Expression::NewExpression(n) if matches!(name(&n.callee), "URL" | "Request") => {
+            read(arg(&n.arguments, 0)?)
+        }
+        Expression::CallExpression(c) if name(&c.callee) == "toString" => {
+            read(c.callee.get_member_expr()?.object())
+        }
+        Expression::CallExpression(c)
+            if matches!(name(&c.callee), "route" | "assumeTrustedRoute") =>
+        {
+            read(arg(&c.arguments, 0)?)
+        }
+        Expression::StaticMemberExpression(m) if m.property.name == "href" => read(&m.object),
+        Expression::BinaryExpression(b) if b.operator.as_str() == "+" => {
+            let left = read(&b.left);
+            let right = read(&b.right);
+            if left.is_none() && right.is_none() {
+                return None;
+            }
+            let mut url = left.unwrap_or_else(|| "{...}".into());
+            url.push_str(right.as_deref().unwrap_or("{...}"));
+            (url.len() <= 8192).then_some(url)
+        }
+        _ => {
+            let (kind, url) = route(p, Some(e), bindings);
+            (kind != Route::NotReadable).then_some(url)
+        }
+    }
+}
+
+fn package<'a>(p: &Parsed<'a>, e: &'a Expression<'a>) -> Option<&'a str> {
+    match p.resolve(e) {
+        Expression::Identifier(i) => {
+            let AstKind::ImportDefaultSpecifier(d) = p.decl(i)? else {
+                return None;
+            };
+            p.sem
+                .nodes()
+                .ancestor_kinds(d.node_id.get())
+                .find_map(|k| match k {
+                    AstKind::ImportDeclaration(d) => d.source.value.as_str(),
+                    _ => None,
+                })
+        }
+        Expression::CallExpression(c) if name(&c.callee) == "require" => {
+            let Expression::StringLiteral(s) = arg(&c.arguments, 0)? else {
+                return None;
+            };
+            s.value.as_str()
+        }
+        _ => None,
+    }
+}
+
+fn client<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> bool {
+    if base(p, receiver).is_some() {
+        return true;
+    }
+    if matches!(p.resolve(receiver),Expression::NewExpression(n) if matches!(name(&n.callee), "Map" | "WeakMap" | "Set" | "URLSearchParams"))
+    {
+        return false;
+    }
+    if let Expression::CallExpression(c) = p.resolve(receiver)
+        && matches!(name(&c.callee), "create" | "extend" | "defaults")
+        && let Some(m) = c.callee.get_member_expr()
+    {
+        return matches!(name(m.object()), "axios" | "got" | "request")
+            || matches!(package(p, m.object()), Some("axios" | "got" | "request"));
+    }
+    let n = name(receiver).to_ascii_lowercase();
+    matches!(
+        n.as_str(),
+        "axios" | "got" | "request" | "http" | "https" | "jira" | "api" | "rest"
+    ) || n.ends_with("client")
+        || n.ends_with("api")
+        || n.ends_with("http")
+        || matches!(
+            package(p, receiver),
+            Some("axios" | "got" | "request" | "http" | "https" | "node:http" | "node:https")
+        )
+}
+
+fn base<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
+    let obj = match p.resolve(receiver) {
+        Expression::CallExpression(c) => arg(&c.arguments, 0)?,
+        Expression::NewExpression(c) => arg(&c.arguments, 0)?,
+        obj => obj,
+    };
+    property(p, obj, &["baseURL", "baseUrl", "prefixUrl"])
+}
+
+#[derive(Clone)]
+pub(super) struct Client {
+    pub site: (String, u32),
+    pub forge: bool,
+    path: usize,
+    prefix: String,
+    verb: String,
+}
+
+pub(super) enum Owner<'a> {
+    Binding(&'a BindingIdentifier<'a>),
+    Method(u32, &'a str),
+}
+
+// Follow one parameter into a real request, even when the function also
+// parses the response. This summary is never a repairable forwarder.
+pub(super) fn forwarded<'a>(
+    p: &Parsed<'a>,
+    c: &'a CallExpression<'a>,
+    bindings: &Bindings,
+) -> Option<(Owner<'a>, Client)> {
+    let (direct, receiver, _) = request(p, c);
+    let (target, verb) = if direct == "requestJira" {
+        (arg(&c.arguments, 0)?, method(p, c.arguments.get(1)))
+    } else {
+        let request = request_parts(p, c, direct, receiver)?;
+        (request.target, request.verb)
+    };
+    let nodes = p.sem.nodes();
+    let (id, binding, params) =
+        nodes
+            .ancestor_ids(c.node_id.get())
+            .find_map(|id| match nodes.kind(id) {
+                AstKind::Function(f) => Some((id, f.id.as_ref(), &f.params)),
+                AstKind::ArrowFunctionExpression(a) => Some((id, None, &a.params)),
+                _ => None,
+            })?;
+    let mut target = p.resolve(target);
+    // Look through the URL object and a fixed query, but never drop a
+    // path suffix. A suffix like /jql changes which call this is.
+    if let Expression::StaticMemberExpression(m) = target
+        && m.property.name == "href"
+    {
+        target = p.resolve(&m.object);
+    }
+    if let Expression::BinaryExpression(b) = target
+        && b.operator.as_str() == "+"
+        && matches!(p.resolve(&b.right), Expression::StringLiteral(s) if s.value.as_str().is_some_and(|v|v.starts_with('?')))
+    {
+        target = p.resolve(&b.left);
+    }
+    let (key, prefix) = match target {
+        Expression::BinaryExpression(b) if b.operator.as_str() == "+" => (
+            &b.right,
+            address(p, &b.left, bindings, 8).unwrap_or_default(),
+        ),
+        Expression::TemplateLiteral(t) if t.quasis.last()?.value.raw.is_empty() => {
+            let key = t.expressions.last()?;
+            let mut prefix = address(p, target, bindings, 8)?;
+            prefix.truncate(prefix.rfind('{')?);
+            (key, prefix)
+        }
+        Expression::TaggedTemplateExpression(t)
+            if name(&t.tag) == "route"
+                && t.quasi.expressions.len() == 1
+                && t.quasi.quasis.iter().all(|q| q.value.raw.is_empty()) =>
+        {
+            (t.quasi.expressions.first()?, String::new())
+        }
+        Expression::CallExpression(t)
+            if matches!(name(&t.callee), "assumeTrustedRoute" | "route" | "URL") =>
+        {
+            (arg(&t.arguments, 0)?, String::new())
+        }
+        Expression::NewExpression(t) if name(&t.callee) == "URL" => {
+            (arg(&t.arguments, 0)?, String::new())
+        }
+        _ => (target, String::new()),
+    };
+    let Expression::Identifier(reference) = p.resolve(key) else {
+        return None;
+    };
+    let symbol = p.symbol(reference)?;
+    let path = params.items.iter().position(|param| {
+        matches!(&param.pattern, BindingPattern::BindingIdentifier(b) if b.symbol_id.get() == Some(symbol))
+    })?;
+    if p.sem.scoping().symbol_is_mutated(symbol) || prefix.contains(['?', '#']) {
+        return None;
+    }
+    let owner = match nodes.parent_kind(id) {
+        AstKind::VariableDeclarator(d) if let BindingPattern::BindingIdentifier(b) = &d.id => {
+            Owner::Binding(b)
+        }
+        AstKind::MethodDefinition(m) => Owner::Method(class(p, c)?, p.src(m.key.span())),
+        _ => Owner::Binding(binding?),
+    };
+    Some((
+        owner,
+        Client {
+            site: (p.file.path.clone(), c.span.start),
+            forge: direct == "requestJira",
+            path,
+            prefix,
+            verb,
+        },
+    ))
+}
+
+pub(super) fn class(p: &Parsed<'_>, c: &CallExpression<'_>) -> Option<u32> {
+    p.sem
+        .nodes()
+        .ancestor_kinds(c.node_id.get())
+        .find_map(|kind| match kind {
+            AstKind::Class(d) => Some(d.span.start),
+            _ => None,
+        })
+}
+
+impl Client {
+    pub(super) fn read<'a>(
+        &self,
+        p: &Parsed<'a>,
+        c: &'a CallExpression<'a>,
+        bindings: &Bindings,
+        cat: &Catalogue,
+    ) -> Option<ReportedCall> {
+        let path = address(p, arg(&c.arguments, self.path)?, bindings, 10)?;
+        let url = format!("{}{}", self.prefix, path);
+        let verb = client_method(p, c, &self.verb);
+        report(
+            p,
+            c,
+            cat,
+            &verb,
+            &url,
+            if self.forge { PARTIAL } else { OUTSIDE },
+        )
+    }
+}
+
+// Clients may pass the method separately, or spread the caller's
+// options into fetch. A fixed method at the request site wins.
+fn client_method<'a>(p: &Parsed<'a>, c: &'a CallExpression<'a>, verb: &str) -> String {
+    if verb != "?" {
+        return verb.into();
+    }
+    for arg in c.arguments.iter().filter_map(Argument::as_expression) {
+        let expr = p.resolve(arg);
+        let value = match method_property(expr) {
+            Ok(Some(value)) => method_name(p.resolve(value)),
+            _ => method_name(expr),
+        };
+        if matches!(
+            value.as_str(),
+            "GET" | "POST" | "DELETE" | "PATCH" | "PUT" | "HEAD" | "OPTIONS"
+        ) {
+            return value;
+        }
+    }
+    verb.into()
+}
+
+struct Request<'a> {
+    target: &'a Expression<'a>,
+    verb: String,
+    base: Option<&'a Expression<'a>>,
+}
+
+fn request_parts<'a>(
+    p: &Parsed<'a>,
+    c: &'a CallExpression<'a>,
+    direct: &str,
+    receiver: Option<&'a Expression<'a>>,
+) -> Option<Request<'a>> {
+    let first = arg(&c.arguments, 0)?;
+    let factory = matches!(p.resolve(&c.callee), Expression::CallExpression(call)
+        if matches!(name(&call.callee),"create"|"extend"|"defaults") && client(p,&c.callee));
+    let helper = matches!(
+        direct,
+        "makeRequest"
+            | "jiraRequest"
+            | "fetchJira"
+            | "jiraFetch"
+            | "executeJiraRequest"
+            | "agileFetch"
+            | "fetchJson"
+            | "fetchJSON"
+            | "getJson"
+            | "getJSON"
+    );
+    let mut verb = match direct {
+        "get" | "post" | "put" | "patch" | "delete" | "del"
+            if receiver.is_some_and(|r| client(p, r)) =>
+        {
+            Some(if direct == "del" {
+                "DELETE".into()
+            } else {
+                direct.to_ascii_uppercase()
+            })
+        }
+        _ if factory || helper => None,
+        "fetch" | "axios" | "request" | "got" => None,
+        _ if receiver.is_none()
+            && matches!(
+                package(p, &c.callee),
+                Some(
+                    "node-fetch" | "cross-fetch" | "axios" | "got" | "request" | "request-promise"
+                )
+            ) =>
+        {
+            None
+        }
+        _ => return None,
+    };
+    let mut target = first;
+    let mut options = arg(&c.arguments, 1);
+    if direct != "fetch"
+        && let Some(url) = property(p, first, &["url", "uri", "path"])
+    {
+        target = url;
+        options = Some(first);
+    } else if verb.is_none()
+        && direct != "fetch"
+        && let Some(second) = options
+    {
+        let method = method_name(p.resolve(first));
+        if matches!(method.as_str(), "GET" | "POST" | "PUT" | "DELETE" | "PATCH") {
+            verb = Some(method);
+            target = second;
+        } else if helper
+            && matches!(
+                p.resolve(first),
+                Expression::Identifier(_) | Expression::ThisExpression(_)
+            )
+        {
+            // Some helpers take a site or context before the URL.
+            if matches!(
+                p.resolve(second),
+                Expression::StringLiteral(_)
+                    | Expression::TemplateLiteral(_)
+                    | Expression::TaggedTemplateExpression(_)
+            ) {
+                target = second;
+                options = arg(&c.arguments, 2);
+            }
+        }
+    }
+    let verb =
+        verb.unwrap_or_else(|| options.map_or_else(|| "GET".into(), |o| options_method(p, o)));
+    let verb = if helper {
+        client_method(p, c, &verb)
+    } else {
+        verb
+    };
+    let base = options
+        .and_then(|o| base(p, o))
+        .or_else(|| receiver.and_then(|r| base(p, r)))
+        .or_else(|| if factory { base(p, &c.callee) } else { None });
+    Some(Request { target, verb, base })
+}
+
+pub(super) fn external<'a>(
+    p: &Parsed<'a>,
+    c: &'a CallExpression<'a>,
+    direct: &str,
+    receiver: Option<&'a Expression<'a>>,
+    bindings: &Bindings,
+    cat: &Catalogue,
+) -> Option<ReportedCall> {
+    let Request { target, verb, base } = request_parts(p, c, direct, receiver)?;
+    if let Expression::ConditionalExpression(choice) = p.resolve(target) {
+        return [&choice.consequent, &choice.alternate]
+            .into_iter()
+            .find_map(|branch| {
+                report(
+                    p,
+                    c,
+                    cat,
+                    &verb,
+                    &address(p, branch, bindings, 10)?,
+                    OUTSIDE,
+                )
+            });
+    }
+    let mut url = address(p, target, bindings, 10)?;
+    if !url.contains("://")
+        && !url.contains("/rest/")
+        && let Some(prefix) = base
+        && let Some(root) = address(p, prefix, bindings, 10)
+    {
+        url = format!(
+            "{}/{}",
+            root.trim_end_matches('/'),
+            url.trim_start_matches('/')
+        );
+    }
+    report(p, c, cat, &verb, &url, OUTSIDE)
+}
+
+pub(super) fn partial<'a>(
+    p: &Parsed<'a>,
+    c: &'a CallExpression<'a>,
+    cat: &Catalogue,
+    bindings: &Bindings,
+    target: &'a Expression<'a>,
+    verb: &str,
+) -> Option<ReportedCall> {
+    let check = |e| report(p, c, cat, verb, &address(p, e, bindings, 10)?, PARTIAL);
+    match p.resolve(target) {
+        Expression::ConditionalExpression(choice) => {
+            check(&choice.consequent).or_else(|| check(&choice.alternate))
+        }
+        e => check(e),
+    }
+}
+
+fn report(
+    p: &Parsed<'_>,
+    c: &CallExpression<'_>,
+    cat: &Catalogue,
+    verb: &str,
+    url: &str,
+    message: &str,
+) -> Option<ReportedCall> {
+    let path = url.split(['?', '#']).next()?.trim_end_matches('/');
+    let path = path
+        .strip_prefix("rest/")
+        .map(|rest| format!("/rest/{rest}"))
+        .unwrap_or_else(|| path.to_owned());
+    let start = path.find("/rest/")?;
+    let original = &path[start..];
+    // A trailing expression can supply a query. Keep a slash before a
+    // hole, since /search/{resource} can be a different endpoint.
+    let original = match original.rsplit_once('{') {
+        Some((prefix, tail)) if tail.ends_with('}') && !prefix.ends_with('/') => prefix,
+        _ => original,
+    };
+    let lookup = match original {
+        "/rest/api/2/search" | "/rest/api/latest/search" => "/rest/api/3/search",
+        _ => original,
+    };
+    let entry = cat
+        .entries
+        .iter()
+        .filter(|e| {
+            (e.method == verb || (verb == "?" && e.family.is_some()))
+                && e.status != EntryStatus::Withdrawn
+                && matches_path(&e.path, lookup)
+        })
+        .min_by_key(|e| (e.path.matches('{').count(), e.method != "GET"))?;
+    Some(ReportedCall {
+        id: id(p, c),
+        file: p.file.path.clone(),
+        line: p.line(c.span.start) as u64,
+        method: verb.to_owned(),
+        path: if lookup == original {
+            entry.path.clone()
+        } else {
+            original.to_owned()
+        },
+        entry_id: entry.id.clone(),
+        reason: Some(ReportedCallReason {
+            message: message.into(),
+            plan_for: entry.plan_for.clone(),
+        }),
+    })
+}

@@ -44,16 +44,20 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
   const word = result === 'NOT PROVEN' ? result : result + ' ANSWER';
   const counts = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: kept.old?.shown == null ? null : walk?.uniqueIds ?? null };
   if (!Number.isSafeInteger(end.at) || Object.values(counts).some(n => n !== null && (!Number.isSafeInteger(n) || n < 0))) throw changed();
-  const notes = [
+  const held = end.held === true;
+  const notesOf = (numbers: typeof counts) => [
     flags.includes('asked-as-you-not-as-the-app') && 'Asked as you: ' + word + '\nAsked as the app: NOT PROVEN',
     scope === 'call' && 'Only the call was checked. Your code was not run.',
     approximate && 'The Jira count is approximate.',
-    counts.old !== null && 'Before: ' + counts.old + '. After: ' + (counts.new ?? 'missing') + '.',
-    counts.counted !== null && 'Counted one by one: ' + counts.counted + '.',
+    numbers.old !== null && 'Before: ' + numbers.old + '. After: ' + (numbers.new ?? 'missing') + '.',
+    numbers.counted !== null && 'Counted one by one: ' + numbers.counted + '.',
   ].filter(Boolean).join('\n');
+  // A number that our own count was not held against is the maker's own. It never goes where a stranger can read it.
+  const open = held ? counts : { old: null, new: null, counted: null };
   // Project into a small public record. In particular, never spread a verdict or a read into a reply.
   return {
     proof, running: false as const, target: asked?.targetSha256, board: asked?.board ?? undefined,
-    summary: { proofId: id, result, word, reason, control, scope, cautions: flags, counts, notes, at: end.at, receipt: receipt ? CHECKER_URL + receipt : null },
+    forAll: { shown: open, notes: notesOf(open) },
+    summary: { proofId: id, result, word, reason, control, scope, cautions: flags, counts, notes: notesOf(counts), at: end.at, receipt: receipt ? CHECKER_URL + receipt : null },
   };
 }

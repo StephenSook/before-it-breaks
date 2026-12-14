@@ -162,9 +162,11 @@ test('a headline never shows in another typeface first: it waits for ours and it
   expect(late).toBe(2);
   const shown = seen.filter((frame) => frame.shown);
   const held = seen.filter((frame) => !frame.shown);
-  // It was held back while the files were on their way, and the button was there all that time.
-  expect(held.length).toBeGreaterThan(5);
-  expect(shown.length).toBeGreaterThan(5);
+  // It was held back while the files were on their way, and once it showed it stayed. A slow machine draws few frames, so
+  // this looks at their order and not at their number.
+  expect(held.length).toBeGreaterThan(0);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(held.at(-1)!.at).toBeLessThan(shown[0]!.at);
   // From the first frame it could be seen, it was in our typeface and its box never changed.
   expect(shown.every((frame) => frame.face)).toBe(true);
   expect(new Set(shown.map((frame) => frame.box)).size).toBe(1);

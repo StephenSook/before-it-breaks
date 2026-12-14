@@ -144,7 +144,7 @@ const facts = partOf<CallFacts>({
 export const shape = exactly<GoldenShape>({
   id: text,
   name: text,
-  recipe: oneOf<RecipeId>({ A1: true, A2: true, A3: true, A4: true, A5: true, A6: true, A7: true, A8: true, A9: true, A10: true, W1: true }),
+  recipe: oneOf<RecipeId>({ A1: true, A2: true, A3: true, A4: true, A5: true, A6: true, A7: true, A8: true, A9: true, A10: true, A11: true, W1: true }),
   family,
   files,
   facts,

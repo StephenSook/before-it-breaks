@@ -3,6 +3,59 @@ use bib_scan::{Level, repair, scan};
 use common::{catalogue, fixture};
 
 #[test]
+fn exact_page_restart_fits_the_existing_patch_budget() {
+    let cat = catalogue();
+    let files = [bib_scan::SourceFile {
+        path: "read.js".into(),
+        text: r#"import api, { route } from '@forge/api';
+export async function read() {
+  const res = await api.asUser().requestJira(
+    route`/rest/api/3/search?jql=project=DEMO&maxResults=25`,
+    { headers: { Accept: 'application/json' } },
+  );
+  return res.json();
+}
+"#
+        .into(),
+    }];
+    let report = scan(&files, &cat);
+    let bib_scan::RepairOutcome::Patched(patch) =
+        repair(&files, &report.calls[0].id, Level::Fallback, &cat)
+    else {
+        panic!("exact search page")
+    };
+    // The original helper used 32 edits here. Keep the same headroom.
+    let changes = patch
+        .diff
+        .lines()
+        .filter(|line| {
+            line.starts_with(['+', '-']) && !line.starts_with("+++") && !line.starts_with("---")
+        })
+        .count();
+    assert!(changes <= 32, "{changes} lines");
+    assert!(patch.diff.contains("seen.clear()"));
+}
+
+#[test]
+fn adapter_avoids_existing_names_including_escaped_identifiers() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("X1");
+    let source = files
+        .iter_mut()
+        .find(|f| f.text.contains("requestJira"))
+        .unwrap();
+    source
+        .text
+        .push_str("\nconst withOldShape = 1, withOldSh\\u0061pe2 = 2;\n");
+    let id = &scan(&files, &cat).calls[0].id;
+    let bib_scan::RepairOutcome::Patched(patch) = repair(&files, id, Level::Cheap, &cat) else {
+        panic!("a free name is available")
+    };
+    assert!(patch.diff.contains("function withOldShape3("));
+    assert!(patch.diff.contains("withOldShape3(new URLSearchParams("));
+}
+
+#[test]
 fn explain_workflow_refusal_at_the_call() {
     let cat = catalogue();
     let rows: Vec<serde_json::Value> =
@@ -13,7 +66,7 @@ fn explain_workflow_refusal_at_the_call() {
     let call = |files: &[_]| scan(files, &cat).calls[0].clone();
     assert!(matches!(
         repair(&files, &call(&files).id, Level::Cheap, &cat),
-        bib_scan::RepairOutcome::Patched(_)
+        bib_scan::RepairOutcome::Patched(p) if p.diff.starts_with("NOT PROVEN.") && p.diff.contains("project workflows")
     ));
     files[0].text = files[0].text.replace("orderBy=name", "expand=transitions");
     let site = call(&files);
@@ -93,8 +146,13 @@ fn breadth() {
         assert!(f.unread.is_empty(), "{} {:?}", row["id"], f.unread);
         if let bib_scan::RepairOutcome::Patched(p) = result {
             assert!(scan(&p.files, &cat).calls.is_empty());
-            if row["recipe"] == "A10" {
+            if row["recipe"] == "A11" {
                 assert!(p.holds_total);
+                let only_count = f.params.max_results.value == Some(0.into());
+                assert_eq!(
+                    p.must_catch.contains(&bib_core::types::HidWhat::Item),
+                    !only_count || level == Level::Fallback
+                );
                 assert_eq!(p.uses_approximate, level == Level::Cheap);
                 assert!(
                     p.diff.contains("withOldShape") && p.diff.contains("developer.atlassian.com")
@@ -150,6 +208,13 @@ fn golden(id: &str, level: Level, recipe: &str) {
     assert_eq!(out["kind"], "patched", "{id} {key}: {}", out["message"]);
     assert_eq!(out["level"], key);
     assert_eq!(out["recipe"], recipe);
+    assert_eq!(
+        out["diff"]
+            .as_str()
+            .expect("patch text")
+            .starts_with("NOT PROVEN."),
+        recipe == "A6"
+    );
     assert_eq!(
         out["usesApproximate"],
         recipe == "A2" || (recipe == "A5" && level == Level::Cheap)

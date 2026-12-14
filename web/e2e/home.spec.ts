@@ -144,6 +144,14 @@ test('a retiring call with no repair stays visible beside a repair and on its ow
   }
 });
 
+test('a call through another client is named with the reason why we only name it', async ({ page, site }) => {
+  await page.goto(site.origin);
+  await paste(page, 'export const left = async (id) => (await fetch(`https://example.atlassian.net/rest/agile/1.0/board/${id}/backlog`)).json();');
+  await expect(page.getByRole('heading')).toHaveText('1 retiring call');
+  await expect(page.locator('.address')).toContainText("This call doesn't go through Forge, so we can't check it on your Jira.");
+  await expect(page.getByRole('button', { name: 'Copy patch' })).toHaveCount(0);
+});
+
 test('pasted code stays here, including on the first scan and refusals', async ({ page, site }) => {
   await page.goto(site.origin);
   const privateText = 'OnlyOnThisDevice';
@@ -157,7 +165,7 @@ test('pasted code stays here, including on the first scan and refusals', async (
   for (const [name, text, why] of [
     ['refused', "import api, { route } from '@forge/api';\n" + everything, NO_LIMIT],
     ['unreadable', 'const x = requestJira(foo);', 'We could not read the address'],
-    ['invalid', 'this is not code!', 'This file was not checked.'],
+    ['invalid', 'this is not code!', 'pasted.ts: The code is broken at line 1.'],
     ['none', 'const x = 1;', 'No retiring call found'],
   ] as const) {
     await page.getByRole('button', { name: 'Start again' }).click();

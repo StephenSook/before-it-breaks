@@ -1,5 +1,5 @@
-//! Keep small, static summaries across files. Only a single return can be a
-//! builder or forwarder. No app code runs and no imports are followed twice.
+//! Keep small, static summaries across files. Repairs require a single
+//! return. A client summary can only name a request. No app code runs.
 use super::*;
 use oxc::semantic::SymbolId;
 use std::collections::{HashMap, HashSet};
@@ -15,6 +15,7 @@ pub(crate) struct Links {
 
 #[derive(Clone)]
 enum Helper {
+    Client(http::Client),
     Value(Route, String),
     Builder(Route, String, Vec<(usize, String)>),
     Forward {
@@ -35,13 +36,33 @@ enum Verb {
 }
 
 #[derive(Default)]
-pub(super) struct Bindings(HashMap<SymbolId, Helper>);
+pub(super) struct Bindings(
+    HashMap<SymbolId, Helper>,
+    HashMap<u32, HashMap<String, http::Client>>,
+);
 
 impl Links {
     pub(crate) fn index(&mut self, p: &Parsed<'_>) {
         let empty = Bindings::default();
         let mut exports = HashMap::new();
         for node in p.sem.nodes().iter() {
+            if let AstKind::CallExpression(c) = node.kind()
+                && let Some((http::Owner::Binding(b), client)) = http::forwarded(p, c, &empty)
+                && p.sem
+                    .nodes()
+                    .ancestor_kinds(b.node_id.get())
+                    .take(3)
+                    .any(|kind| {
+                        matches!(
+                            kind,
+                            AstKind::ExportDeclaration(_) | AstKind::ExportNamedDeclaration(_)
+                        )
+                    })
+            {
+                exports
+                    .entry(b.name.to_string())
+                    .or_insert(Helper::Client(client));
+            }
             if !matches!(
                 node.kind(),
                 AstKind::Function(_) | AstKind::VariableDeclarator(_)
@@ -91,6 +112,26 @@ impl Links {
         // Resolve local builders against imports, never against other builders.
         let mut locals = HashMap::new();
         for node in p.sem.nodes().iter() {
+            if let AstKind::CallExpression(c) = node.kind()
+                && let Some((owner, client)) = http::forwarded(p, c, &values)
+            {
+                match owner {
+                    http::Owner::Binding(b) => {
+                        if let Some(symbol) = b.symbol_id.get()
+                            && !p.sem.scoping().symbol_is_mutated(symbol)
+                        {
+                            locals.entry(symbol).or_insert(Helper::Client(client));
+                        }
+                    }
+                    http::Owner::Method(class, name) => {
+                        values
+                            .1
+                            .entry(class)
+                            .or_default()
+                            .insert(name.into(), client);
+                    }
+                }
+            }
             if let Some((id, value)) = definition(p, node.kind(), &values)
                 && let Some(symbol) = id.symbol_id.get()
             {
@@ -293,6 +334,29 @@ fn definition<'a>(
 }
 
 impl Bindings {
+    pub(super) fn client<'a>(
+        &self,
+        p: &Parsed<'a>,
+        c: &'a CallExpression<'a>,
+        links: &mut Links,
+        cat: &Catalogue,
+    ) -> Option<(ReportedCall, bool)> {
+        let client = match self.get(p, &c.callee) {
+            Some(Helper::Client(client)) => client,
+            _ if matches!(
+                c.callee.get_member_expr()?.object(),
+                Expression::ThisExpression(_)
+            ) =>
+            {
+                self.1.get(&http::class(p, c)?)?.get(name(&c.callee))?
+            }
+            _ => return None,
+        };
+        let found = client.read(p, c, self, cat)?;
+        links.forwarded.insert(client.site.clone());
+        Some((found, client.forge))
+    }
+
     fn get(&self, p: &Parsed<'_>, expr: &Expression<'_>) -> Option<&Helper> {
         let Expression::Identifier(i) = expr.get_inner_expression() else {
             return None;

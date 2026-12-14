@@ -13,6 +13,7 @@ import { sha256 } from '../src/proof/hash.ts';
 import { startProof } from '../src/proof/check.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { makeStore } from '../src/store/index.ts';
+import { put, take } from '../src/store/pack.ts';
 import { ANNA, BEN, carryOn, rust, sample } from './help/app.ts';
 import { desk, projectId, reply } from './deliver-help.ts';
 import { base, gitData, moved, samplePackage, site } from './help/git-data.ts';
@@ -63,6 +64,23 @@ async function setup(which = demo, marker?: string) {
 }
 
 type Preview = Awaited<ReturnType<typeof previewPull>>;
+
+it.each([true, false])('shows a number in public only when our own count was held against it: %s', async (held) => {
+  const { env, tools, input } = await setup();
+  const write = tools.receipt!;
+  let signed: unknown;
+  tools.receipt = (facts) => ((signed = facts.shown), write(facts));
+  // Without our own count the number on screen is only what the maker's code gave back.
+  const key = 'proof:' + input.proofId + ':end';
+  const now = tools.clock();
+  const end = (await take(env.kv, key, now)) as object;
+  expect(end).toMatchObject({ held: true });
+  await put(env.kv, key, { ...end, held }, { now, ttlMs: 60_000 });
+  const { preview } = await previewPull(env, input);
+  const numbers = held ? { old: expect.any(Number), new: expect.any(Number), counted: expect.any(Number) } : { old: null, new: null, counted: null };
+  expect(signed).toEqual(numbers);
+  expect([/Before: \d/.test(preview!), /Counted one by one: \d/.test(preview!)]).toEqual([held, held]);
+});
 
 it('lets the words and settings of the public sample differ, and no source file', async () => {
   const { env, input, add, writes } = await setup();
