@@ -160,7 +160,13 @@ fn params(p: &Parsed<'_>, c: &CallExpression<'_>, query: &str, f: &mut CallFacts
     };
     for pair in query.split('&').filter(|s| !s.is_empty()) {
         let Some((key, value)) = pair.split_once('=') else {
-            f.unread.push("query parameters".into());
+            if pair.contains('{') {
+                f.params.jql.kind = JqlKind::Built;
+                f.params.fields.kind = FieldsKind::Built;
+                f.params.max_results.kind = MaxKind::FromCaller;
+            } else {
+                f.unread.push("query parameters".into());
+            }
             continue;
         };
         if let Some(n) = value.strip_prefix('{').and_then(|x| x.strip_suffix('}'))
@@ -196,11 +202,12 @@ fn params(p: &Parsed<'_>, c: &CallExpression<'_>, query: &str, f: &mut CallFacts
                 {
                     from_expr(p, f, key.as_str().unwrap_or_default(), &k.value);
                 } else {
-                    f.unread.push("request property".into());
+                    f.params.jql.kind = JqlKind::Built;
                 }
             }
         } else {
-            f.unread.push("request body".into());
+            f.params.jql.kind = JqlKind::Built;
+            f.params.max_results.kind = MaxKind::FromCaller;
         }
     }
 }

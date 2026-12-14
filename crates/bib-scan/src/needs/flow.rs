@@ -142,6 +142,17 @@ impl<'a> Flow<'_, 'a> {
                     None
                 }
                 "expand" => None,
+                "names"
+                | "schema"
+                | "warningMessages"
+                | "changelog"
+                | "transitions"
+                | "operations"
+                | "editmeta"
+                | "versionedRepresentations" => {
+                    self.f.unread.push(format!("response.{key}"));
+                    None
+                }
                 _ => {
                     self.unknown(id);
                     None
@@ -226,6 +237,14 @@ impl<'a> Flow<'_, 'a> {
         }
     }
     fn helper(&mut self, e: &'a Expression<'a>, index: usize, v: Value, used: bool, id: NodeId) {
+        if let Expression::Identifier(i) = e.get_inner_expression()
+            && matches!(
+                self.p.decl(i),
+                Some(AstKind::ImportSpecifier(_) | AstKind::ImportDefaultSpecifier(_))
+            )
+        {
+            self.f.unread.push("unresolved import".into());
+        }
         let params = match self.p.resolve(e) {
             Expression::ArrowFunctionExpression(a) => Some(a.params.as_ref()),
             Expression::FunctionExpression(f) => Some(f.params.as_ref()),
@@ -272,7 +291,11 @@ impl<'a> Flow<'_, 'a> {
             _ => None,
         });
         let Some(ty) = ty else {
-            self.unknown(id);
+            if self.f.r#as == crate::Identity::Unknown {
+                self.unknown(id);
+            } else {
+                self.whole_page();
+            }
             return;
         };
         let ty = self.p.src(ty.type_annotation.span());
@@ -299,12 +322,23 @@ impl<'a> Flow<'_, 'a> {
                     "maxResults" => self.f.reads.max_results = true,
                     "issues" => self.item(),
                     "expand" if prop.optional => {}
-                    _ => self.unknown(id),
+                    _ => {
+                        self.f.unread.push("unknown return field".into());
+                        self.unknown(id);
+                    }
                 }
             } else {
                 self.unknown(id);
             }
         }
+    }
+
+    fn whole_page(&mut self) {
+        self.f.reads.body_escapes = Escape::Returned;
+        self.f.reads.start_at = true;
+        self.f.reads.max_results = true;
+        self.total(Total::Number);
+        self.item();
     }
 
     fn step(&mut self, id: NodeId, v: Value, helper: bool) {
@@ -392,6 +426,22 @@ impl<'a> Flow<'_, 'a> {
                 {
                     match (&v, key) {
                         (Value::Response, "json") => self.work.push((call_id, Value::Body, helper)),
+                        (Value::Response, "text") => {
+                            if !nodes
+                                .ancestor_kinds(call_id)
+                                .any(|n| matches!(n, AstKind::ThrowStatement(_)))
+                            {
+                                self.whole_page();
+                            }
+                        }
+                        (Value::Response, "then") => {
+                            if let Some(cb) = c.arguments.first().and_then(Argument::as_expression)
+                            {
+                                self.helper(cb, 0, Value::Response, helper, id);
+                            } else {
+                                self.unknown(id);
+                            }
+                        }
                         (
                             Value::Issues,
                             "map" | "forEach" | "filter" | "find" | "some" | "every" | "flatMap",
@@ -418,6 +468,7 @@ impl<'a> Flow<'_, 'a> {
                     Expression::StringLiteral(s) => s.value.as_str().unwrap_or_default(),
                     Expression::NumericLiteral(n) => self.p.src(n.span),
                     _ => {
+                        self.f.unread.push("unknown item key".into());
                         self.unknown(id);
                         return;
                     }

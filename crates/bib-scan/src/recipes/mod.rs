@@ -1,5 +1,6 @@
 mod a1;
 mod a10;
+mod a11;
 mod a2;
 mod a3;
 mod a4;
@@ -13,20 +14,52 @@ use oxc::{
     span::{GetSpan, Span},
 };
 
+pub(super) use a11::can_wrap;
+
+pub(super) struct Recipe {
+    pub id: RecipeId,
+    pub old_shape: bool,
+}
+
 pub(super) fn build(
     files: &[SourceFile],
     f: &CallFacts,
     level: Level,
     entry: &Entry,
-) -> Option<(Vec<SourceFile>, RecipeId)> {
+) -> Option<(Vec<SourceFile>, Recipe)> {
     if files.iter().filter(|x| x.path == f.file).count() != 1 {
         return None;
     }
     let mut result = files.to_vec();
     let file = result.iter_mut().find(|x| x.path == f.file)?;
-    let (text, recipe) = parse::with_file(file, |p| plan(p, f, level, entry))??;
+    let (text, recipe) = parse::with_file(file, |p| {
+        if f.unread.is_empty()
+            && let Some((text, id)) = plan(p, f, level, entry)
+        {
+            return Some((
+                text,
+                Recipe {
+                    id,
+                    old_shape: false,
+                },
+            ));
+        }
+        if !can_wrap(f) {
+            return None;
+        }
+        let text = a11::rewrite(p, f, level, entry)?;
+        // A11 is a page fill with a response adapter. The shared contract
+        // has only A10 for page fills. Keep proof requirements separate.
+        Some((
+            text,
+            Recipe {
+                id: RecipeId::A10,
+                old_shape: true,
+            },
+        ))
+    })??;
     file.text = text;
-    if matches!(recipe, RecipeId::A2 | RecipeId::A5)
+    if (recipe.old_shape || matches!(recipe.id, RecipeId::A2 | RecipeId::A5))
         && level == Level::Cheap
         && matches!(f.call.which, Endpoint::V6 | Endpoint::V8 | Endpoint::Search)
         && !f.scopes.iter().any(|s| s == "read:jira-work")
@@ -81,6 +114,16 @@ fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(S
     let mut edits = vec![];
     let recipe = match (level, f.reads.total) {
         (Level::Cheap, Total::No) if a1::eligible(f) => RecipeId::A1,
+        (Level::Cheap, Total::No)
+            if f.call.family == Family::Search
+                && f.params.fields.kind != FieldsKind::None
+                && f.reads.issues != Issues::No
+                && f.reads.body_escapes == Escape::No
+                && !f.reads.start_at
+                && !f.reads.max_results =>
+        {
+            RecipeId::A1
+        }
         (Level::Cheap, Total::No) if f.call.family == Family::Search => {
             edits.push(a7::fields(p, call, f)?);
             RecipeId::A7

@@ -72,7 +72,7 @@ pub(crate) fn check(
             "This code reads several pages at once. The new call gives each page only after the one before. A repair would be slower, so you decide. We did not change it.",
         ));
     }
-    if params.start_at.kind == StartKind::FromCaller {
+    if f.r#loop.kind != LoopKind::None && params.start_at.kind == StartKind::FromCaller {
         return Some(no(
             RefusalId::X1,
             format!(
@@ -81,7 +81,9 @@ pub(crate) fn check(
             ),
         ));
     }
-    if let Some(n) = &params.start_at.value {
+    if f.r#loop.kind != LoopKind::None
+        && let Some(n) = &params.start_at.value
+    {
         return Some(no(
             RefusalId::X2,
             format!("This code jumps to item {n}. The new call cannot jump. We did not change it."),
@@ -150,7 +152,28 @@ pub(crate) fn check(
             "This app signs in the Connect way. One developer reported a 403 on the new call there. We could not test it, so we did not change it.",
         ));
     }
-    if let Some(at) = f.unread.first() {
+    if let Some(part) = f
+        .unread
+        .iter()
+        .find_map(|s| s.strip_prefix("response."))
+        .or_else(|| {
+            params.expand.iter().map(String::as_str).find(|s| {
+                matches!(*s, "names" | "schema" | "warningMessages")
+                    && (f.reads.body_escapes != Escape::No || !f.unread.is_empty())
+            })
+        })
+    {
+        return Some(no(
+            RefusalId::X8,
+            format!(
+                "The new call cannot keep {part} on line {}. We did not change it.",
+                f.line
+            ),
+        ));
+    }
+    if let Some(at) = f.unread.first()
+        && !recipes::can_wrap(f)
+    {
         return Some(no(
             RefusalId::X5,
             format!(

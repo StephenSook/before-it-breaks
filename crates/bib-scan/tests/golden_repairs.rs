@@ -8,6 +8,17 @@ fn refusal_words() {
     for n in 1..=12 {
         let (files, row) = fixture(&format!("X{n}"));
         let report = scan(&files, &cat);
+        // These used to require a jump. Walking from the first token is slower but keeps the page.
+        if matches!(n, 1 | 2) {
+            for level in [Level::Cheap, Level::Fallback] {
+                let result = repair(&files, &report.calls[0].id, level, &cat);
+                assert!(
+                    matches!(result, bib_scan::RepairOutcome::Patched(ref p) if p.diff.contains("withOldShape") && p.diff.contains("skip")),
+                    "X{n} {level:?}"
+                );
+            }
+            continue;
+        }
         if n == 12 {
             assert_eq!(report.skipped.len(), 2);
         } else if n == 4 {
@@ -35,6 +46,62 @@ fn refusal_words() {
                 assert_eq!(result["message"], row["want"]["message"], "X{n}");
             }
         }
+    }
+}
+
+#[test]
+fn breadth() {
+    let cat = catalogue();
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tests/golden/breadth.json")).unwrap();
+    assert!(!rows.is_empty());
+    for row in rows {
+        let files: Vec<_> = serde_json::from_value(row["files"].clone()).unwrap();
+        let report = scan(&files, &cat);
+        let f = &report.calls[0];
+        let level = if row["level"] == "fallback" {
+            Level::Fallback
+        } else {
+            Level::Cheap
+        };
+        let result = repair(&files, &f.id, level, &cat);
+        let out = serde_json::to_value(&result).unwrap();
+        assert_eq!(out["recipe"], row["recipe"], "{} {out}", row["id"]);
+        assert!(f.unread.is_empty(), "{} {:?}", row["id"], f.unread);
+        if let bib_scan::RepairOutcome::Patched(p) = result {
+            assert!(scan(&p.files, &cat).calls.is_empty());
+            if row["recipe"] == "A10" {
+                assert!(p.holds_total);
+                assert_eq!(p.uses_approximate, level == Level::Cheap);
+                assert!(
+                    p.diff.contains("withOldShape") && p.diff.contains("developer.atlassian.com")
+                );
+                assert!(
+                    p.diff
+                        .lines()
+                        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+                        .count()
+                        < 40
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn lost_parts() {
+    let cat = catalogue();
+    for part in ["names", "schema", "warningMessages", "changelog"] {
+        let files = [bib_scan::SourceFile {
+            path: "read.js".into(),
+            text: format!(
+                "async function read(jql) {{ const r=await api.asUser().requestJira(route`/rest/api/3/search?jql=${{jql}}`);const d=await r.json();return d.{part}; }}"
+            ),
+        }];
+        let f = &scan(&files, &cat).calls[0];
+        assert!(
+            matches!(repair(&files,&f.id,Level::Cheap,&cat),bib_scan::RepairOutcome::Refused(r) if r.message.contains(part))
+        );
     }
 }
 
@@ -347,5 +414,11 @@ fn search_default_fields() {
         .text
         .replace("maxResults=10", "maxResults=10&fields=status");
     let report = scan(&files, &cat);
-    assert!(bib_scan::offer(&files, &report.calls[0].id, &cat).is_empty());
+    let bib_scan::RepairOutcome::Patched(patch) =
+        repair(&files, &report.calls[0].id, Level::Cheap, &cat)
+    else {
+        panic!("explicit fields")
+    };
+    assert!(patch.files[0].text.contains("fields=status"));
+    assert!(!patch.files[0].text.contains("*navigable"));
 }
