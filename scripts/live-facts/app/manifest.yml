@@ -1,0 +1,45 @@
+modules:
+  jira:globalPage:
+    - key: live-facts
+      resource: page
+      resolver:
+        function: facts-512
+      title: Live facts 512 (throwaway)
+  global:fullPage:
+    - key: live-facts-1024
+      resource: page
+      resolver:
+        function: facts-1024
+      routePrefix: live-facts-1024
+      title: Live facts 1024 (throwaway)
+  function:
+    - key: facts-512
+      handler: index.handler
+    - key: facts-1024
+      handler: index.handler
+      runtime:
+        memoryMB: 1024
+resources:
+  - key: page
+    path: static
+permissions:
+  scopes:
+    - read:board-scope:jira-software
+    - read:sprint:jira-software
+    - read:epic:jira-software
+    - read:issue-details:jira
+    - read:jql:jira
+    - read:project:jira
+    - read:workflow:jira
+    - read:jira-user
+    - read:jira-work
+app:
+  package:
+    extraFiles:
+      - assets/*.wasm
+      - assets/*.cjs
+  runtime:
+    name: nodejs24.x
+    memoryMB: 512
+    architecture: arm64
+  id: APP_ID
