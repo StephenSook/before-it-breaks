@@ -85,7 +85,7 @@ fn cheap() {
 #[test]
 fn do_not_guess() {
     let cat = catalogue();
-    for id in ["S08", "S10", "S11", "S12", "S14"] {
+    for id in ["S08", "S10", "S12", "S14"] {
         let (files, _) = fixture(id);
         let r = scan(&files, &cat);
         for level in [Level::Cheap, Level::Fallback] {
@@ -276,4 +276,17 @@ fn loops_with_other_uses_of_the_offset_are_not_rewritten() {
             "{id}"
         );
     }
+}
+
+#[test]
+fn search_default_fields() {
+    golden("S11", Level::Cheap, "A7");
+    let cat = catalogue();
+    let (mut files, _) = fixture("S11");
+    let file = &mut files[0];
+    file.text = file
+        .text
+        .replace("maxResults=10", "maxResults=10&fields=status");
+    let report = scan(&files, &cat);
+    assert!(bib_scan::offer(&files, &report.calls[0].id, &cat).is_empty());
 }

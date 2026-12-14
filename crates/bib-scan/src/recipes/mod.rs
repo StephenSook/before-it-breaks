@@ -3,6 +3,7 @@ mod a10;
 mod a2;
 mod a3;
 mod a4;
+mod a7;
 mod a9;
 
 use crate::{edit::Edit, parse::Parsed, *};
@@ -74,6 +75,10 @@ fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(S
     let mut edits = vec![];
     let recipe = match (level, f.reads.total) {
         (Level::Cheap, Total::No) if a1::eligible(f) => RecipeId::A1,
+        (Level::Cheap, Total::No) if f.call.family == Family::Search => {
+            edits.push(a7::fields(p, call, f)?);
+            RecipeId::A7
+        }
         (Level::Cheap, Total::Number | Total::GuardedFallback) => {
             let mut ctx = Context::new(p, call, f, &address)?;
             a2::count(&mut ctx, entry)?;
