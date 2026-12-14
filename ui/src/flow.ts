@@ -1,10 +1,10 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
-import type { BestInput, CallFacts, Entry, Level, PageCalls, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
-import { SLOW_MS, ask, type Asked, type Timers } from './calls.ts';
+import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
+import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Space, type Timers } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
-import { CHANGE, FIND, HAND, OPEN, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
+import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLAY, PRACTICE, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
 
 export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand';
 
@@ -12,7 +12,8 @@ export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 
 export type Stop =
   | { kind: 'allow' }
   | { kind: 'no-reply' }
-  | { kind: 'failed' }
+  /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
+  | { kind: 'failed'; say?: string }
   | { kind: 'no-repo'; says?: string }
   | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
@@ -25,8 +26,19 @@ export interface Hidden {
   caught: boolean;
 }
 
+/** What a check is about, and whether Jira is asked. The page always starts with the code and a live check. */
+export interface Mode {
+  scope: 'code' | 'call';
+  play410: boolean;
+}
+
 export interface Proof {
   proofId: string;
+  /** Where its answers come from. Anything but `live` is labelled on every screen and proves nothing. */
+  origin: Origin;
+  scope: Mode['scope'];
+  /** The last signed result of the same question, when this check could not prove one. */
+  before: More['finishProof']['before'] | null;
   pointsEstimate: number;
   attempt: number;
   reads: Partial<Record<Which, StepResult>>;
@@ -54,6 +66,19 @@ export type Work =
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
 
+export interface Practice {
+  batchId: string;
+  projectId?: string;
+  made: number;
+  ready: boolean;
+  /** What the board's list held before, and what each way to count says now. The page shows both while it waits. */
+  before?: number;
+  seen?: More['makePractice']['seen'];
+  /** The items that were left, each with the reason. */
+  kept?: { key: string; why: string }[];
+  removed?: { removed: number; left: number };
+}
+
 export interface State {
   stage: Stage;
   busy: { what: Busy; slow: boolean } | null;
@@ -70,7 +95,9 @@ export interface State {
   input: Extract<BestInput, { args: unknown[] }> | null;
   proof: Proof | null;
   patchSaved: boolean;
-  practice: { batchId: string; made: number; ready: boolean; removed?: { removed: number; left: number } } | null;
+  practice: Practice | null;
+  /** The spaces that can take practice items, or why none can. Null until the person asks. */
+  spaces: { list: Space[]; why: string | null } | null;
   work: Work | null;
   /** A live 410 was seen on this site, so no screen may promise a date any more. */
   gone: boolean;
@@ -102,7 +129,9 @@ export function headline(report: ScanReport, entries: Entry[], now: number, gone
   // One date in the headline only when every call found shares it. If not, each row shows its own.
   const dates = new Set(report.calls.map((call) => entryOf(entries, call)?.planFor ?? null));
   const date = dates.size === 1 ? (entryOf(entries, first)?.planFor ?? null) : null;
-  return found(report.calls.length, report.calls.length + report.otherAtlassianCalls, date, gone || hasPassed(date, now));
+  const passed = hasPassed(date, now);
+  // A call that was switched off early is not past its date, and it does not wait for that date either.
+  return found(report.calls.length, report.calls.length + report.otherAtlassianCalls, gone && !passed ? null : date, passed);
 }
 
 const START: State = {
@@ -120,12 +149,53 @@ const START: State = {
   proof: null,
   patchSaved: false,
   practice: null,
+  spaces: null,
   work: null,
   gone: false,
   said: { text: '', n: 0 },
 };
 
 export const callOf = (state: State): CallFacts | undefined => state.scan?.report.calls.find((call) => call.id === state.callId);
+
+/**
+ * What has to stand on every screen while this result is open, and not only beside the verdict. The page draws it above
+ * each step, so no screen can leave it out.
+ */
+export function labelsOf({ proof, stage }: Pick<State, 'proof' | 'stage'>): string[] {
+  if (proof === null) return [];
+  // The verdict of such a check ends with the same words, so they are not said twice on that one screen.
+  const told = stage === 'prove' && proof.verdict !== null && (proof.hidden === null || proof.hidden === 'asking');
+  return [...(proof.origin === 'live' ? [] : [ORIGIN[proof.origin]]), ...(proof.scope === 'call' && !told ? [NOT_RUN] : [])];
+}
+
+/** Why our checker can't run the code, when one of these ends a check. */
+const CANT_RUN: readonly string[] = ['not-pinned', 'tried-to-change-jira', 'reads-saved-settings', 'not-comparable'];
+
+/** What the person has to type before the calls alone can be compared. Empty when we can pick the board or the sprint. */
+export function typedInputs(call: CallFacts, entries: Entry[]): ('id' | 'query')[] {
+  const ids = [...(entryOf(entries, call)?.path ?? '').matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
+  const query = call.params.jql.kind !== 'none';
+  if (!query && ids.length === 1 && (ids[0] === 'boardId' || ids[0] === 'sprintId')) return [];
+  return [...ids.map(() => 'id' as const), ...(query ? ['query' as const] : [])];
+}
+
+/**
+ * Whether this call can be compared without the code: we can't run the code, or we refused to change it, and the facts
+ * say everything about the call. Never for an app that signs in the Connect way. The backend checks all of it again.
+ */
+export function offersCalls(state: State): boolean {
+  const call = callOf(state);
+  if (!call || call.refusalFacts.connectSignIn || call.call.method !== 'GET' || call.call.family === 'workflow-search') return false;
+  const { startAt, maxResults, fields, jql } = call.params;
+  if (startAt.kind === 'fixed' || startAt.kind === 'from-caller' || maxResults.kind === 'from-caller' || fields.kind === 'built') return false;
+  if (call.call.family === 'search' && jql.kind === 'none') return false;
+  const { proof, repair } = state;
+  if (proof) return proof.scope === 'code' && proof.origin === 'live' && (CANT_RUN.includes(proof.verdict?.reason ?? '') || Object.values(proof.reads).some(({ run }) => run.refusals.some(({ reason }) => reason === 'missing-part' || reason === 'other-site')));
+  if (repair?.kind === 'refused') return repair.code !== 'X11' && repair.code !== 'X12';
+  // A function with inputs that only its maker knows can't be asked anything.
+  const params = state.scan?.report.entries[call.id]?.params ?? [];
+  return !(params.length === 1 && ['board', 'sprint', 'jql'].includes(params[0]?.kind ?? ''));
+}
 
 /** True when the choice between the fast count and counting every item means something for this call. */
 export const countsTotal = (call: CallFacts | undefined): boolean => call?.reads.total === 'number';
@@ -168,9 +238,11 @@ export class Flow {
   private heldFiles: Held[] = [];
   /** Goes up whenever the person starts over, so an answer that comes back late is dropped. */
   private round = 0;
+  /** What "Check again" does again. */
+  private mode: Mode = { scope: 'code', play410: false };
 
   constructor(
-    private calls: PageCalls,
+    private calls: Backend,
     private site: Site,
     private timers: Timers = { now: () => Date.now(), set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>) },
   ) {}
@@ -303,34 +375,67 @@ export class Flow {
     this.set({ input });
   };
 
+  prove = (): Promise<void> => this.check({ scope: 'code', play410: false });
+
+  /** Plays the day when the old call is gone. Jira is asked nothing, and every screen says so until the person starts over. */
+  playSwitchOff = (): Promise<void> => this.check({ scope: this.state.proof?.scope ?? 'code', play410: true });
+
+  /** Compares the calls alone, for code that we can't run. `typed` holds what `typedInputs` asks for, in that order. */
+  callsOnly = async (typed: string[] = []): Promise<void> => {
+    const { scan, callId } = this.state;
+    if (!scan || callId === null) return;
+    const again = (): Promise<void> => this.callsOnly(typed);
+    if (typed.length > 0) this.set({ input: { args: typed, label: typed.join(', '), items: 0, pointsEstimate: 0 } });
+    else {
+      const asked = { scanId: scan.scanId, callId, scope: 'call' as const };
+      const input = await this.call('board', () => this.calls.bestInput(asked), again);
+      if (!input) return;
+      if ('none' in input) {
+        this.again = null;
+        return this.set({ stop: { kind: 'no-input', none: input.none }, input: null });
+      }
+      this.set({ input });
+    }
+    await this.check({ scope: 'call', play410: false });
+  };
+
   /** The whole proof: the reads in the order the person sees them, our own count, the quiet reads, then the verdict. */
-  prove = async (): Promise<void> => {
+  private async check(mode: Mode): Promise<void> {
     const { scan, callId, input, level } = this.state;
-    if (!scan || callId === null || !input) return;
+    const { scope, play410 } = mode;
+    // A played check makes up its own input, because no board is asked.
+    if (!scan || callId === null || (!input && !play410)) return;
+    this.mode = mode;
+    const again = (): Promise<void> => this.check(mode);
     let repair = this.state.repair;
-    if (!repair || repair.kind !== 'patched' || repair.level !== level) {
-      repair = (await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level }), this.prove)) ?? null;
+    if (scope === 'code' && (!repair || repair.kind !== 'patched' || repair.level !== level)) {
+      repair = (await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level }), again)) ?? null;
       if (!repair) return;
       this.set({ repair });
       if (repair.kind === 'refused') return this.say(repair.message);
     }
-    const patched = repair;
-    const app = receiptName(this.state.appName);
-    const started = await this.call('board', () => this.calls.startProof({ scanId: scan.scanId, callId, args: input.args, level, app }), this.prove);
+    // Our own function always gives back the total, so that check always holds our own count too.
+    const counts = scope === 'call' || (repair?.kind === 'patched' && repair.holdsTotal);
+    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}) };
+    const started = await this.call('board', () => this.calls.startProof(asked), again);
     if (!started) return;
     if ('refused' in started) {
       this.again = null;
       this.set({ stop: { kind: 'too-many-points', pointsEstimate: started.pointsEstimate, limit: started.limit } });
       return;
     }
+    // The label comes from the backend and not from the button, so it can never stand over answers of the other kind.
+    const origin = (started as More['startProof']).origin ?? 'live';
+    if (play410 !== (origin === 'simulated')) return this.stopWith({ ok: false, why: 'failed' }, again);
     const round = this.round;
     const attempt = (this.state.proof?.attempt ?? 0) + 1;
     this.set({
       stage: 'prove',
       patchSaved: false,
       work: null,
-      proof: { ...started, attempt, reads: {}, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
+      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, scope, before: null, attempt, reads: {}, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
     });
+    if (origin !== 'live') this.say(ORIGIN[origin]);
     const { proofId } = started;
     const live = (): boolean => round === this.round && this.state.proof?.proofId === proofId && this.state.proof.attempt === attempt;
 
@@ -347,7 +452,7 @@ export class Flow {
       this.setProof({ asking: null, slow: false });
       if (answer.ok) return { value: answer.value };
       if (answer.why === 'failed') return 'failed';
-      if (answer.why === 'allow') this.stopWith(answer, this.prove);
+      if (answer.why === 'allow') this.stopWith(answer, again);
       else this.notFinished();
       return 'stop';
     };
@@ -377,7 +482,7 @@ export class Flow {
     this.say(`${PROVE.fixed}: ${shownAs(fresh)}.`);
     if ((await read('old2')) === 'stop') return;
 
-    if (patched.holdsTotal) {
+    if (counts) {
       for (;;) {
         const walk = await step('walk', () => this.calls.walkStep({ proofId }));
         if (walk === 'stop') return;
@@ -400,11 +505,12 @@ export class Flow {
     if (finished === 'stop') return;
     if (finished === 'failed') return this.notFinished();
     const { verdict } = finished.value;
-    this.setProof({ verdict, swap: finished.value.swap, receipt: finished.value.receipt ?? null });
-    if (verdict.reason === 'old-call-gone') this.set({ gone: true });
-    const scope = verdict.scope === 'call' ? ` ${callOnly(verdict)}` : '';
-    this.say(`${VERDICT[verdict.result]}.${scope}`);
-  };
+    this.setProof({ verdict, swap: finished.value.swap, receipt: finished.value.receipt ?? null, before: (finished.value as More['finishProof']).before ?? null });
+    // Only Jira itself can say that this site has switched a call off.
+    if (verdict.reason === 'old-call-gone' && origin === 'live') this.set({ gone: true });
+    const label = origin === 'live' ? '' : `${ORIGIN[origin]} `;
+    this.say(`${label}${VERDICT[verdict.result]}.${verdict.scope === 'call' ? ` ${callOnly(verdict)}` : ''}`);
+  }
 
   private notFinished(): void {
     this.setProof({ notFinished: true, asking: null });
@@ -435,30 +541,65 @@ export class Flow {
 
   /** Goes where the result's one next step points. */
   next = async (next: Next): Promise<void> => {
-    if (next === 'again') return this.prove();
-    if (next === 'change') return this.set({ stage: 'change' });
-    if (next === 'work') return this.set({ stage: 'hand' });
+    if (next === 'again') return this.check(this.mode);
+    // Without a repair there is no change to show, so the result goes on to where it is handed over.
+    if (next === 'change') return this.go(this.state.repair?.kind === 'patched' ? 'change' : this.state.proof?.receipt ? 'receipt' : 'hand');
+    if (next === 'work') return this.go('hand');
     if (next === 'practice') return this.addPractice();
     this.startAgain();
   };
 
-  go = (stage: Stage): void => this.set({ stage, stop: null });
+  go = (stage: Stage): void => {
+    this.set({ stage, stop: null });
+    // Practice items of an earlier visit can be taken away from here.
+    if (stage === 'hand' && this.state.practice === null) void this.findPractice();
+  };
 
   patchWasSaved = (): void => {
     this.set({ patchSaved: true });
     this.say(CHANGE.saved);
   };
 
-  /** Adds the 60 practice items, step by step, then looks for a board again. */
-  addPractice = async (): Promise<void> => {
+  /** A setup of this person that is already there, from an earlier visit or from a page that was closed. Asks Jira nothing. */
+  findPractice = async (): Promise<void> => {
+    const round = this.round;
+    const answer = this.calls.practiceSpaces && (await ask(() => this.calls.practiceSpaces!({ mineOnly: true }), this.timers));
+    if (answer?.ok && answer.value.mine && this.state.practice === null && round === this.round) this.set({ practice: answer.value.mine });
+  };
+
+  /**
+   * Reads which spaces can take the practice items. Nothing is made here. The person sees the space, the board, the number
+   * of items there and that Jira may send notices, and only then presses.
+   */
+  findSpaces = async (): Promise<void> => {
+    const stop = this.state.stop;
     const project = this.site.project;
-    if (!project) return;
+    const found = await this.call('board', () => this.calls.practiceSpaces?.(project ? { projectId: project.id } : {}) ?? Promise.resolve({ spaces: [] as Space[] }), this.findSpaces);
+    if (!found) return;
+    const { spaces, why = null, mine } = found as More['practiceSpaces'];
+    this.set({ spaces: { list: spaces, why }, stop, ...(mine && !this.state.practice ? { practice: mine } : {}) });
+    this.say(spaces.length > 0 ? `${PRACTICE.pick} ${PRACTICE.notices}` : (why ?? PRACTICE.noSpace));
+  };
+
+  /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
+  addPractice = async (projectId = this.state.practice?.projectId ?? this.site.project?.id): Promise<void> => {
+    if (projectId === undefined) return this.findSpaces();
+    const again = (): Promise<void> => this.addPractice(projectId);
     this.set({ stage: 'pick', stop: null, proof: null });
+    // Items that were taken away belong to a setup that is over.
+    if (this.state.practice?.removed) this.set({ practice: null });
     for (;;) {
       const batchId = this.state.practice?.batchId;
-      const made = await this.call('practice', () => this.calls.makePractice({ projectId: project.id, ...(batchId === undefined ? {} : { batchId }) }), this.addPractice);
+      const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again);
       if (!made) return;
-      this.set({ practice: made });
+      const { stop } = made as More['makePractice'];
+      // An empty id means that nothing was made.
+      this.set({ practice: made.batchId === '' ? null : { ...made, projectId } });
+      if (stop !== undefined) {
+        this.again = again;
+        this.set({ stop: { kind: 'failed', say: stop } });
+        return this.say(stop);
+      }
       if (made.ready) break;
     }
     await this.findBoard();
@@ -469,12 +610,20 @@ export class Flow {
     if (batchId === undefined) return;
     const gone = await this.call('practice', () => this.calls.removePractice({ batchId }), this.removePractice);
     if (!gone || !this.state.practice) return;
-    this.set({ practice: { ...this.state.practice, removed: { removed: gone.removed, left: gone.left.length } } });
+    const { again = false, stop } = gone as More['removePractice'];
+    const line = stop ?? PRACTICE.removed(gone.removed, gone.left.length);
+    // While one more press can take more away, the button stays.
+    this.set({ practice: { ...this.state.practice, kept: gone.left, ...(again ? {} : { removed: { removed: gone.removed, left: gone.left.length } }) } });
+    this.say(line);
   };
 
   proposeWork = async (): Promise<void> => {
     const { scan, callId, proof } = this.state;
     const project = this.site.project;
+    if (proof && proof.origin !== 'live') {
+      this.set({ work: { at: 'refused', why: PLAY.noWork } });
+      return this.say(PLAY.noWork);
+    }
     if (!scan || callId === null || !project) return;
     const proofId = proof?.verdict ? proof.proofId : undefined;
     const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId: project.id, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork);

@@ -1,5 +1,6 @@
 // Every sentence the page says. Screens hold no text of their own, so one test can count and check all of it.
 import type { OtherUse, ReasonId, RefusalId, StepResult, Verdict } from '@bib/contracts';
+import type { Origin } from './calls.ts';
 
 export const number = (n: number): string => n.toLocaleString('en-US');
 export const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
@@ -57,12 +58,21 @@ export const WHY: Record<NotProven, { say: string; next: Next }> = {
 const failedWith = (reads: StepResult[], status: number): StepResult | undefined =>
   reads.find(({ run }) => run.failures.some((failure) => failure.status === status));
 
+/** The old call answered nothing but 404 or 401, the way a call does that is gone, or a board that this person can't open. */
+const oldIsSilent = (reads: StepResult[]): boolean => {
+  const olds = reads.filter(({ run }) => run.which.startsWith('old'));
+  const calls = (run: StepResult['run']) => run.failures.filter(({ role }) => role === 'old-call');
+  return olds.length > 0 && olds.every(({ run }) => run.items === 0 && calls(run).length > 0 && calls(run).every(({ status }) => status === 404 || status === 401));
+};
+
 /**
  * The line for this result. The reason gives the general line. What the reads show can make it exact:
  * a board the person can't open, Jira asking us to slow down, a read that ran out of time or points.
  */
-export function why(reason: NotProven, reads: StepResult[]): { say: string; next: Next } {
+export function why(reason: NotProven, reads: (StepResult & { origin?: Origin })[]): { say: string; next: Next } {
   const line = WHY[reason];
+  // Nothing here happened on this site, so no line about this site may stand there.
+  if (reason === 'old-call-gone' && reads.some(({ origin }) => origin === 'simulated')) return { say: PLAY.say, next: 'change' };
   if (reason === 'old-call-gone') {
     const gone = reads.find(({ run }) => run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410));
     return gone ? { ...line, say: `This site answered 410 at ${clock(gone.run.startedAt)}. ${line.say}` } : line;
@@ -70,6 +80,12 @@ export function why(reason: NotProven, reads: StepResult[]): { say: string; next
   if (reason !== 'read-missing' && reason !== 'read-failed') return line;
   const cut = reads.find(({ run }) => run.state === 'cut')?.run.cutWhy;
   if (failedWith(reads, 429) || cut === 'rate') return { say: 'Jira asked us to slow down. Wait a minute.', next: 'again' };
+  if (oldIsSilent(reads)) {
+    // Only items from the new call show that this person can open the board. Then it is the old call that is silent.
+    const news = reads.filter(({ run }) => run.which === 'new' || run.which === 'new2');
+    if (news.some(({ run }) => run.state === 'ok' && run.failures.length === 0 && run.items > 0)) return { say: 'This old call no longer answers.', next: 'change' };
+    if (news.some(({ run }) => run.failures.some(({ role, status }) => role === 'new-call' && status === 404))) return { say: "You can't open this board.", next: 'again' };
+  }
   if (failedWith(reads, 403)) return { say: "You can't open this board.", next: 'again' };
   if (cut === 'time') return { say: 'Jira took too long to answer.', next: 'again' };
   if (cut === 'points') return { say: 'This check would use too many Jira points.', next: 'practice' };
@@ -87,9 +103,31 @@ export const ASKED = { you: 'Asked as you', app: 'Asked as the app' } as const;
 
 export const DIFFERENT = 'Do not ship this change.';
 
-/** For code we can't run, the proof is about the calls. Every screen that shows that result says so. */
+/** For code we can't run, the proof is about the calls. Every screen that shows such a result ends with this. */
+export const NOT_RUN = 'Your code was not run.';
 export const callOnly = (verdict: Pick<Verdict, 'result'>): string =>
-  verdict.result === 'SAME' ? 'The calls agree. Your code was not run.' : 'Your code was not run.';
+  `${{ SAME: 'The calls agree.', DIFFERENT: 'The calls differ.', 'NOT PROVEN': 'The calls are not proven.' }[verdict.result]} ${NOT_RUN}`;
+
+/** What stands on every screen of a check that asked Jira nothing. */
+export const ORIGIN = { recorded: 'Recorded. No live request.', simulated: 'Simulated. No live request.' } as const;
+
+/** The day when the old call is gone, played before it comes. */
+export const PLAY = {
+  go: 'Play the day it stops',
+  say: 'On that day the old call answers 410.',
+  noWork: 'This was only played. No work item is made from it.',
+} as const;
+
+/** The way on for code that our checker can't run. */
+export const CALLS = {
+  go: 'Compare the calls only',
+  query: 'Type the query that your code sends.',
+  id: 'Type the number of the board, sprint or epic.',
+} as const;
+
+/** A signed result from an earlier day. It never stands without its date. */
+export const before = ({ result, madeAt }: { result: 'SAME' | 'DIFFERENT'; madeAt: number }): string =>
+  `Signed on ${day(new Date(madeAt).toISOString())}: ${VERDICT[result].toLowerCase()}.`;
 
 export const OPEN = {
   ask: 'Will your Jira app still give the right answer?',
@@ -185,12 +223,22 @@ export const NO_INPUT = {
 export const tooManyPoints = (estimate: number, limit: number): string =>
   `This check would use about ${number(estimate)} Jira points. The limit is ${number(limit)}.`;
 
+const PROVE_OURS = 'Counted one by one';
+
 export const PRACTICE = {
   making: (made: number): string => `Made ${number(made)} of 60 practice items.`,
   noSpace: 'Open this page from a space to add practice items.',
+  pick: 'Which space gets the 60 practice items?',
+  /** Stands beside the button, before the press. */
+  notices: 'Jira may send notices to people in this space.',
+  space: (board: string, items: number): string => `${board}: ${number(items)} ${plural(items, 'item', 'items')} now`,
+  waiting: 'Waiting until Jira counts them all.',
+  ways: { old: 'Old call', new: 'New call', count: "Jira's count", walk: PROVE_OURS },
+  wait: 'Wait again',
+  finish: 'Finish the practice items',
   remove: 'Remove the practice items',
   removed: (removed: number, left: number): string =>
-    left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. ${number(left)} were changed by somebody, so we left them.`,
+    left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. We left ${number(left)}, and here is why.`,
 } as const;
 
 export const PROVE = {
@@ -208,7 +256,7 @@ export const PROVE = {
   off: 'Off',
   asking: 'Asking your Jira',
   slow: 'Still asking. Jira can be slow.',
-  ours: 'Counted one by one',
+  ours: PROVE_OURS,
   /** Only on a board too big to give every item its own square. */
   scale: (each: number): string => `1 square, ${number(each)} items`,
   hide: 'Test it: hide one item',
@@ -234,7 +282,7 @@ export const CHANGE = {
 
 export const RECEIPT = {
   ask: 'Who can check this?',
-  answer: 'Any phone can check this square.',
+  answer: 'Any phone can check it.',
   signed: 'Signed by our app. It shows this receipt was not changed. It does not prove our app is right.',
   open: 'Open the checker page',
   hand: 'Hand it over',
@@ -257,7 +305,7 @@ export const HAND = {
 export const STOP = {
   allow: 'Jira is asking for your yes. Press Allow access.',
   noReply: WHY['not-finished'].say,
-  failed: 'Our app did not answer. Nothing was changed.',
+  failed: 'Our app did not answer.',
   retry: 'Try again',
   slow: 'Still working. This can take a moment.',
   gone: 'Atlassian has switched calls off on this site.',

@@ -27,6 +27,8 @@ describe('the words', () => {
     words.tooManyPoints(12_400, 10_000),
     words.callOnly({ result: 'SAME' }),
     words.callOnly({ result: 'NOT PROVEN' }),
+    words.callOnly({ result: 'DIFFERENT' }),
+    words.before({ result: 'SAME', madeAt: 0 }),
     ...words.board('a board', 60, 70),
   ];
   const lines = [...everyLine(tables), ...built];

@@ -1,0 +1,51 @@
+{
+  "lane": "c",
+  "measuredAt": "2026-12-14T08:48:05.678Z",
+  "commit": "9b6183cc75a36760e7b344d755a32e889ff4524d",
+  "script": "node app/src/watch/measure.mjs",
+  "machine": {
+    "processor": "Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz",
+    "threads": 8,
+    "memoryGb": 16,
+    "system": "win32 10.0.26300",
+    "node": "v22.24.0"
+  },
+  "note": "One local run from the packaged catalogue with public sources. Excludes Forge startup and storage calls.",
+  "numbers": [
+    {
+      "id": "watch-outside-requests",
+      "value": 19,
+      "unit": "requests",
+      "runs": 1,
+      "how": "Counted fetch calls for all specs and every feed page. No Jira calls."
+    },
+    {
+      "id": "watch-run-ms",
+      "value": 2782,
+      "unit": "ms",
+      "runs": 1,
+      "how": "Elapsed time from loading the initial state through packing the result."
+    },
+    {
+      "id": "watch-peak-mib",
+      "value": 116,
+      "unit": "MiB",
+      "runs": 1,
+      "how": "Peak resident memory of this Node process through the measured run."
+    },
+    {
+      "id": "watch-state-bytes",
+      "value": 154316,
+      "unit": "bytes",
+      "runs": 1,
+      "how": "Length of the compressed state after base64 encoding."
+    },
+    {
+      "id": "watch-notices",
+      "value": 594,
+      "unit": "notices",
+      "runs": 1,
+      "how": "Unique keys after the complete read of the five REST groups."
+    }
+  ]
+}

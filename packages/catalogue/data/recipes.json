@@ -1,0 +1,88 @@
+{
+  "GET /rest/agile/1.0/board/{boardId}/issue": {
+    "family": "board-issues",
+    "lost": [
+      "total",
+      "startAt"
+    ],
+    "countCall": "GET /rest/software/1.0/board/{boardId}/issue/approximate-count"
+  },
+  "GET /rest/agile/1.0/board/{boardId}/backlog": {
+    "family": "board-issues",
+    "lost": [
+      "total",
+      "startAt"
+    ],
+    "countCall": "GET /rest/software/1.0/board/{boardId}/backlog/approximate-count"
+  },
+  "GET /rest/agile/1.0/board/{boardId}/epic/{epicId}/issue": {
+    "family": "board-issues",
+    "lost": [
+      "total",
+      "startAt"
+    ],
+    "countCall": "GET /rest/software/1.0/board/{boardId}/issue/approximate-count?jql=parent = {epicId}"
+  },
+  "GET /rest/agile/1.0/board/{boardId}/epic/none/issue": {
+    "family": "board-issues",
+    "lost": [
+      "total",
+      "startAt"
+    ]
+  },
+  "GET /rest/agile/1.0/board/{boardId}/sprint/{sprintId}/issue": {
+    "family": "board-issues",
+    "lost": [
+      "total",
+      "startAt"
+    ],
+    "countCall": "GET /rest/software/1.0/board/{boardId}/issue/approximate-count?jql=sprint = {sprintId}"
+  },
+  "GET /rest/agile/1.0/epic/{epicIdOrKey}/issue": {
+    "family": "board-issues",
+    "lost": [
+      "total",
+      "startAt"
+    ],
+    "countCall": "POST /rest/api/3/search/approximate-count (jql: parent = {epicIdOrKey})"
+  },
+  "GET /rest/agile/1.0/epic/none/issue": {
+    "family": "board-issues",
+    "lost": [
+      "total",
+      "startAt"
+    ]
+  },
+  "GET /rest/agile/1.0/sprint/{sprintId}/issue": {
+    "family": "board-issues",
+    "lost": [
+      "total",
+      "startAt"
+    ],
+    "countCall": "POST /rest/api/3/search/approximate-count (jql: sprint = {sprintId})"
+  },
+  "GET /rest/api/3/search": {
+    "family": "search",
+    "lost": [
+      "total",
+      "startAt",
+      "default-fields"
+    ],
+    "countCall": "POST /rest/api/3/search/approximate-count"
+  },
+  "POST /rest/api/3/search": {
+    "family": "search",
+    "lost": [
+      "total",
+      "startAt",
+      "default-fields"
+    ],
+    "countCall": "POST /rest/api/3/search/approximate-count"
+  },
+  "GET /rest/api/3/workflow/search": {
+    "family": "workflow-search",
+    "lost": [
+      "scope"
+    ]
+  }
+}

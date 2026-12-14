@@ -1,6 +1,6 @@
-import type { PageCalls } from '@bib/contracts';
 import { useMemo, useSyncExternalStore } from 'react';
-import { Flow, type State } from './flow.ts';
+import type { Backend } from './calls.ts';
+import { Flow, labelsOf, type State } from './flow.ts';
 import { Live } from './parts.tsx';
 import type { PageSite, StepProps } from './site.ts';
 import { Change } from './steps/Change.tsx';
@@ -22,11 +22,20 @@ const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
   hand: Hand,
 };
 
-/** One screen for where the person is now. A stop takes the place of the step until they act on it. */
+/**
+ * One screen for where the person is now. A stop takes the place of the step until they act on it. What has to stand on
+ * every screen of a result is drawn here, above the step.
+ */
 export function View(props: StepProps) {
   const Step = props.state.stop ? Stopped : STEPS[props.state.stage];
+  const labels = labelsOf(props.state);
   return (
     <>
+      {labels.length > 0 ? (
+        <p className="label" role="note">
+          {labels.join(' ')}
+        </p>
+      ) : null}
       <Step {...props} />
       <Live said={props.state.said} />
     </>
@@ -34,7 +43,7 @@ export function View(props: StepProps) {
 }
 
 /** The page. It talks to the backend only through `calls`. */
-export function App({ calls, site }: { calls: PageCalls; site: PageSite }) {
+export function App({ calls, site }: { calls: Backend; site: PageSite }) {
   const flow = useMemo(() => new Flow(calls, site), [calls, site]);
   const state = useSyncExternalStore(flow.subscribe, flow.read);
   return <View state={state} flow={flow} site={site} />;

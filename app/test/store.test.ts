@@ -163,3 +163,24 @@ it('the storage in memory has the limits of the real one', async () => {
   await expect(kv.set('a', 1, { ttlMs: 0 })).rejects.toThrow(/time to live/);
   expect([await kv.set('a:b.c_d-e#1', 1, { ttlMs: 1, once: true }), await kv.set('a:b.c_d-e#1', 2, { ttlMs: 1, once: true }), await kv.get('a:b.c_d-e#1')]).toEqual([true, false, 1]);
 });
+
+describe('a record of one person', () => {
+  it('opens for that person only, whatever name somebody else asks for', async () => {
+    const { store, kv } = setUp();
+    await store.saveOwn('anna', 'practice', { items: 60 });
+    expect(await store.openOwn('anna', 'practice')).toEqual({ items: 60 });
+    expect([await store.openOwn('ben', 'practice'), await store.openOwn('ben', 'anna:practice')]).toEqual([undefined, undefined]);
+    await store.dropOwn('ben', 'practice');
+    expect(kv.keys()).toEqual(['own:anna:practice']);
+    await store.dropOwn('anna', 'practice');
+    expect(kv.keys()).toEqual([]);
+  });
+
+  it('that is written once stays as the first one wrote it', async () => {
+    const { store } = setUp();
+    expect([await store.saveOwn('anna', 'claim', { n: 1 }, true), await store.saveOwn('anna', 'claim', { n: 2 }, true)]).toEqual([true, false]);
+    expect(await store.openOwn('anna', 'claim')).toEqual({ n: 1 });
+    await store.saveOwn('anna', 'claim', { n: 3 });
+    expect(await store.openOwn('anna', 'claim')).toEqual({ n: 3 });
+  });
+});
