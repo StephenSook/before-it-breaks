@@ -39,7 +39,7 @@
   --size-ask: clamp(2.5rem, min(8.5cqw, 13vh), 8rem);
   --size-open: clamp(3.25rem, min(8.85cqw, 14.7vh), 8.5rem);
   --size-open-narrow: clamp(2rem, 15cqw, 5rem);
-  --word-gap: 0.045em;
+  --word-gap: 0.16em;
   --halo: 0 0 0.07em color-mix(in srgb, var(--go) 40%, transparent);
   --figure-open: min(32cqw, 52vh);
   --mat: 6px;
