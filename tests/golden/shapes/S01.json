@@ -74,6 +74,19 @@
     "not-empty",
     "fields-present"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item"
+    ],
+    "fallback": [
+      "item"
+    ]
+  },
+  "holdsTotal": false,
+  "offer": [
+    "cheap",
+    "fallback"
+  ],
   "swap": [
     {
       "path": "src/standup.js",
@@ -89,7 +102,7 @@
   "fallback": [
     {
       "path": "src/standup.js",
-      "text": "import api, { route } from \"@forge/api\";\n\n// The standup panel only shows the top of the sprint, so one page is enough.\nexport async function topOfSprint(sprintId) {\n  const response = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue`);\n  const body = await response.json();\n  // A page may come back short, so read on until we have 50.\n  let nextPageToken = body.isLast ? undefined : body.nextPageToken;\n  while (nextPageToken && body.issues.length < 50) {\n    const more = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?nextPageToken=${nextPageToken}`);\n    if (!more.ok) throw new Error(`Issue read failed: ${more.status}`);\n    const next = await more.json();\n    body.issues.push(...next.issues.slice(0, 50 - body.issues.length));\n    nextPageToken = next.isLast ? undefined : next.nextPageToken;\n  }\n  return body.issues.map((issue) => issue.key);\n}\n"
+      "text": "import api, { route } from \"@forge/api\";\n\n// The standup panel only shows the top of the sprint, so one page is enough.\nexport async function topOfSprint(sprintId) {\n  const response = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue`);\n  const body = await response.json();\n  // A page may come back short, so read on until we have 50.\n  let last = body;\n  while (body.issues?.length < 50 && !last.isLast) {\n    if (last.isLast === false && !last.nextPageToken) throw new Error(\"Jira stopped before the last page\");\n    if (!last.nextPageToken) break;\n    const more = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?nextPageToken=${last.nextPageToken}`);\n    if (!more.ok) throw new Error(`Issue read failed: ${more.status}`);\n    last = await more.json();\n    body.issues.push(...last.issues.slice(0, 50 - body.issues.length));\n  }\n  return body.issues.map((issue) => issue.key);\n}\n"
     }
   ],
   "args": [

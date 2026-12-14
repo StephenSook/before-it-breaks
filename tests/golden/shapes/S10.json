@@ -73,6 +73,16 @@
     "not-empty",
     "zero-and-some"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item"
+    ],
+    "fallback": null
+  },
+  "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
   "swap": [
     {
       "path": "src/badge.js",

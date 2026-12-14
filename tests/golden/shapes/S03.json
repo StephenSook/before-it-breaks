@@ -93,6 +93,20 @@
     "total-over-one-page",
     "fields-present"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item",
+      "count"
+    ],
+    "fallback": [
+      "item"
+    ]
+  },
+  "holdsTotal": true,
+  "offer": [
+    "cheap",
+    "fallback"
+  ],
   "swap": [
     {
       "path": "manifest.yml",
@@ -128,7 +142,7 @@
     },
     {
       "path": "src/header.js",
-      "text": "import api, { route } from '@forge/api'\n\nexport const sprintHeader = async (sprintId) => {\n  const res = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=1`)\n  const body = await res.json()\n  // A page may come back short, so read on until we have 1.\n  let nextPageToken = body.isLast ? undefined : body.nextPageToken\n  while (nextPageToken && body.issues.length < 1) {\n    const more = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=1&nextPageToken=${nextPageToken}`)\n    if (!more.ok) throw new Error(`Issue read failed: ${more.status}`)\n    const next = await more.json()\n    body.issues.push(...next.issues.slice(0, 1 - body.issues.length))\n    nextPageToken = next.isLast ? undefined : next.nextPageToken\n  }\n  // The new call has no total, so count every page.\n  let total = 0\n  let countToken\n  do {\n    const count = await api.asUser().requestJira(countToken\n      ? route`/rest/software/1.0/sprint/${sprintId}/issue?fields=status&maxResults=5000&nextPageToken=${countToken}`\n      : route`/rest/software/1.0/sprint/${sprintId}/issue?fields=status&maxResults=5000`)\n    if (!count.ok) throw new Error(`Issue count failed: ${count.status}`)\n    const page = await count.json()\n    total += page.issues.length\n    countToken = page.isLast ? undefined : page.nextPageToken\n  } while (countToken)\n  return { total, first: body.issues[0]?.key }\n}\n"
+      "text": "import api, { route } from '@forge/api'\n\nexport const sprintHeader = async (sprintId) => {\n  const res = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=1`)\n  const body = await res.json()\n  // A page may come back short, so read on until we have 1.\n  let last = body\n  while (body.issues?.length < 1 && !last.isLast) {\n    if (last.isLast === false && !last.nextPageToken) throw new Error('Jira stopped before the last page')\n    if (!last.nextPageToken) break\n    const more = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=1&nextPageToken=${last.nextPageToken}`)\n    if (!more.ok) throw new Error(`Issue read failed: ${more.status}`)\n    last = await more.json()\n    body.issues.push(...last.issues.slice(0, 1 - body.issues.length))\n  }\n  // The new call has no total, so count every page.\n  let total = 0\n  let countToken\n  do {\n    const count = await api.asUser().requestJira(countToken\n      ? route`/rest/software/1.0/sprint/${sprintId}/issue?fields=status&maxResults=5000&nextPageToken=${countToken}`\n      : route`/rest/software/1.0/sprint/${sprintId}/issue?fields=status&maxResults=5000`)\n    if (!count.ok) throw new Error(`Issue count failed: ${count.status}`)\n    const page = await count.json()\n    total += page.issues.length\n    countToken = page.isLast ? undefined : page.nextPageToken\n    if (page.isLast === false && !countToken) throw new Error('Jira stopped before the last page')\n  } while (countToken)\n  return { total, first: body.issues[0]?.key }\n}\n"
     },
     {
       "path": "src/index.js",

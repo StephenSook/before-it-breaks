@@ -19,6 +19,9 @@ export async function runFiles({ files, entry, args, door, maxCalls = 400 }) {
   }
 }
 
+/** What the code prints is not part of its answer. */
+const QUIET = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
+
 function load(files, forge) {
   const texts = new Map(files.map((file) => [file.path, file.text]));
   const loaded = new Map();
@@ -32,7 +35,7 @@ function load(files, forge) {
       if (!found) throw new Error(`${name} is not in these files`);
       return open(found);
     };
-    new Function('require', 'module', 'exports', plain(file, texts.get(file)))(need, module, module.exports);
+    new Function('require', 'module', 'exports', 'console', plain(file, texts.get(file)))(need, module, module.exports, QUIET);
     return module.exports;
   };
   return open;

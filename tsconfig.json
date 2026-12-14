@@ -1,5 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023", "DOM"], "jsx": "react-jsx" },
   "include": ["packages/*/src", "packages/*/test", "tests", "scripts", "app/src", "app/test", "vitest.config.ts"],
   "exclude": ["**/node_modules", "**/dist", "tests/golden"]
 }
