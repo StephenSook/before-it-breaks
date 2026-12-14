@@ -436,6 +436,16 @@ describe('an answer that says less than it should', () => {
   });
 });
 
+it('can be made again when the note about an old setup is over, also by two windows at once', async () => {
+  const tools = world();
+  await makePractice(tools, ANNA, { projectId: SHOP.id });
+  tools.later(90 * 24 * 3_600_000);
+  const two = await Promise.all([makePractice(tools, ANNA, { projectId: SHOP.id }), makePractice(tools, ANNA, { projectId: SHOP.id })]);
+  expect(two.map(({ stop }) => stop)).toEqual([undefined, undefined]);
+  expect(new Set(two.map(({ batchId }) => batchId)).size).toBe(1);
+  expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+});
+
 describe('a press on remove while another window still works', () => {
   it('lets that window add nothing after it', async () => {
     const tools = world();

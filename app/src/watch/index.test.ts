@@ -55,6 +55,28 @@ it('saves a changed public notice, even when a different source fails, once per 
   expect(site.size).toBe(1);
 });
 
+it('runs again the next day after a run that died in the middle', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-14T05:00:00Z') });
+  try {
+    // No source ever answers, so this run never hands anything back.
+    request.mockImplementation(() => new Promise(() => {}));
+    void watch(event);
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    vi.setSystemTime(Date.parse('2026-12-14T05:05:59Z'));
+    await watch(event);
+    expect([request.mock.calls.length, warn.mock.calls.length]).toEqual([1, 1]);
+    vi.setSystemTime(Date.parse('2026-12-15T05:00:00Z'));
+    request.mockImplementation(async () => ({ status: 403, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) }));
+    await watch(event);
+    expect((await getWatch()).sources[0]?.failedAt).toBe('2026-12-15T05:00:00.000Z');
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    warn.mockRestore();
+  }
+});
+
 it('does not replace a damaged stored value with a fresh install', async () => {
   site.set('watch:state', 'bad');
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -19,6 +19,16 @@ export interface GuardInput {
   endsAt: number;
   clock: () => number;
   wait: (ms: number) => Promise<void>;
+  /** The points of this hour that are kept free for this read. A read without it is not counted. */
+  booked?: Booked;
+}
+
+export interface Booked {
+  points: number;
+  /** How long the list behind this target is, as Jira told us before. Infinity when we never asked. */
+  listOf: (targetSha256: string) => number;
+  /** Books some more. False when this hour has no room left. */
+  more: (points: number) => Promise<boolean>;
 }
 
 export interface Guard {
@@ -27,7 +37,7 @@ export interface Guard {
   readonly cut: RunRecord['cutWhy'] | undefined;
   /** The answer that made the door end the read. The box never saw it. */
   readonly failure: { role: CallRole; path: string; status: number; kind: 'status' } | undefined;
-  /** What this read has cost so far. */
+  /** What this read has cost so far. A question without an answer counts as the most that it can cost, when points are booked. */
   readonly spent: number;
   /** The first question to the old call. The tape has it only when Jira answered. */
   readonly firstOld: { method: string; path: string; targetSha256: string } | undefined;
@@ -80,6 +90,20 @@ function pageOf({ body }: DoorAnswer): string | undefined {
   }
 }
 
+/** Jira's page when a question names no size, and the largest page that it gives. */
+const PAGE = 50;
+const LARGEST_PAGE = 5_000;
+/** A read that has to book more books at least this much, so that it does not have to ask for each small call. */
+export const MORE = 100;
+
+/** How many items a question asks for at once. Of two sizes the larger one counts. */
+function sizeAsked({ path, body }: DoorRequest): number {
+  const sizes: unknown[] = new URLSearchParams(path.split(/\?(.*)/s)[1] ?? '').getAll('maxResults');
+  if (body !== undefined) sizes.push((JSON.parse(body) as Record<string, unknown>).maxResults);
+  const asked = Math.max(...sizes.map(Number).filter((size) => size > 0), 0);
+  return asked === 0 ? PAGE : Math.min(asked, LARGEST_PAGE);
+}
+
 const MOVES = ['startAt', 'nextPageToken'];
 
 /** The question without the parts that only say where the page starts. */
@@ -90,8 +114,13 @@ function withoutPlace({ method, path, body }: DoorRequest): unknown {
 }
 
 export function guardJira(input: GuardInput): Guard {
-  const { about, points } = input;
+  const { about, points, booked } = input;
   let spent = 0;
+  /** What is booked for this read, and what the questions that still wait for an answer can cost at most. */
+  let room = booked?.points ?? Infinity;
+  let waiting = 0;
+  /** For each list: how many of its items this read has. */
+  const got = new Map<string, number>();
   let open = true;
   let allowed = false;
   let cut: RunRecord['cutWhy'];
@@ -99,6 +128,18 @@ export function guardJira(input: GuardInput): Guard {
   let firstOld: Guard['firstOld'];
   /** For each list: which addresses gave which page. */
   const pages = new Map<string, Map<string, number>>();
+
+  const listIn = ({ role, targetSha256 }: Asking): string => `${role} ${targetSha256}`;
+  /** The most that the answer to this question can cost. */
+  const mostFor = (request: DoorRequest, asking: Asking): number => {
+    if (!booked) return 0;
+    if (asking.role === 'count-call') return 2;
+    const size = sizeAsked(request);
+    if (asking.role === 'other') return 1 + size;
+    const [length, had] = [booked.listOf(asking.targetSha256), got.get(listIn(asking)) ?? 0];
+    // Code that has the whole list and still asks may be at its start again.
+    return 1 + Math.min(size, had < length ? length - had : length);
+  };
 
   const end = (why: NonNullable<RunRecord['cutWhy']>): never => {
     cut ??= why;
@@ -132,16 +173,30 @@ export function guardJira(input: GuardInput): Guard {
     const { method, path, body } = request;
     const asking = about(request);
     if (asking.role === 'old-call') firstOld ??= { method, path, targetSha256: asking.targetSha256 };
+    // Points are booked before they are spent. The estimate of a check knows its list, but not what else the code asks for.
+    const most = mostFor(request, asking);
+    while (booked && spent + waiting + most > room) {
+      const extra = Math.max(MORE, spent + waiting + most - room);
+      if (!(await booked.more(extra))) return end('points');
+      room += extra;
+    }
+    waiting += most;
     let given: Awaited<ReturnType<typeof askPatiently>>;
     try {
       given = await askPatiently({ method, path, ...(body === undefined ? {} : { body }) }, { ...input, ask, wait });
     } catch (error) {
+      // Forge asks for access before anything goes out. After any other error Jira may have done all of the work.
+      if (!wantsAccess(error)) spent += most;
       if (wantsAccess(error) && (await isMissingPermission())) throw new Error('This app lacks the permission for this call.', { cause: error });
       throw error;
+    } finally {
+      waiting -= most;
     }
     const { answer, busy } = given;
     allowed ||= answer.status === 200;
-    spent += pointsOf(answer);
+    const cost = pointsOf(answer);
+    spent += cost;
+    got.set(listIn(asking), (got.get(listIn(asking)) ?? 0) + cost - 1);
     if (busy) {
       failure = { role: asking.role, path, status: answer.status, kind: 'status' };
       return end('rate');
@@ -168,7 +223,7 @@ export function guardJira(input: GuardInput): Guard {
       return failure;
     },
     get spent() {
-      return spent;
+      return spent + waiting;
     },
     get firstOld() {
       return firstOld;
