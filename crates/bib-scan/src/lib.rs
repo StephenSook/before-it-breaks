@@ -134,16 +134,7 @@ pub fn repair(
         return refuse::unsupported();
     };
     let Some((new, recipe)) = recipes::build(files, f, level, entry) else {
-        if f.r#loop.kind != LoopKind::None {
-            return refuse::no(
-                RefusalId::X5,
-                format!(
-                    "Line {} reads pages in a loop. We cannot match its startAt step and stop test to a full page walk.",
-                    f.line
-                ),
-            );
-        }
-        return refuse::unsupported();
+        return refuse::unmatched(f);
     };
     edit::finish(files, new, catalogue, &report, f, level, recipe)
 }

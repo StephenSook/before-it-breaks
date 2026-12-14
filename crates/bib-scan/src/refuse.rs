@@ -24,6 +24,34 @@ pub(crate) fn unsupported() -> RepairOutcome {
     )
 }
 
+pub(crate) fn unmatched(f: &CallFacts) -> RepairOutcome {
+    use bib_core::types::CallFactsCaller as Caller;
+    let why = if f.r#loop.kind != LoopKind::None {
+        "reads pages in a loop. We cannot match its startAt step and stop test to a full page walk."
+    } else if f.call.family == Family::WorkflowSearch {
+        if !f.params.expand.is_empty() {
+            "uses expand on a workflow search. We cannot match the extra fields to the new workflow format."
+        } else {
+            "reads workflows. We cannot keep both the global filter and the old workflow fields for this use."
+        }
+    } else if f.params.max_results.value == Some(0.into()) {
+        "asks for zero rows. We can replace this request only when the answer is used for a count or a zero check."
+    } else if f.caller == Caller::Fetch {
+        "uses fetch. We cannot reuse this address and its options for each page. Keep the Jira path separate from the host."
+    } else if f.caller == Caller::Wrapper {
+        "calls a helper. We can follow only a direct path to a helper that returns the JSON unchanged."
+    } else if f.params.max_results.kind == MaxKind::FromCaller {
+        "sets maxResults at run time. We cannot keep the requested page size with this request."
+    } else if f.reads.body_escapes != Escape::No {
+        "passes the page on. We cannot rebuild the old page for this request. Return only the fields the caller needs."
+    } else if f.reads.total != Total::No {
+        "uses total. We cannot match the count to this request. Keep the filter and page size on the same call."
+    } else {
+        "reads a page. We cannot keep the same fields and page size here. Put the Jira path directly in the call."
+    };
+    no(RefusalId::X5, format!("Line {} {why}", f.line))
+}
+
 fn callers(files: &[SourceFile], entry: &EntryPoint) -> String {
     let mut locations = Vec::new();
     for file in files {

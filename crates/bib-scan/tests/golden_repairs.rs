@@ -3,6 +3,29 @@ use bib_scan::{Level, repair, scan};
 use common::{catalogue, fixture};
 
 #[test]
+fn explain_workflow_refusal_at_the_call() {
+    let cat = catalogue();
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tests/golden/breadth.json")).unwrap();
+    let row = rows.iter().find(|row| row["id"] == "workflow").unwrap();
+    let mut files: Vec<bib_scan::SourceFile> =
+        serde_json::from_value(row["files"].clone()).unwrap();
+    let call = |files: &[_]| scan(files, &cat).calls[0].clone();
+    assert!(matches!(
+        repair(&files, &call(&files).id, Level::Cheap, &cat),
+        bib_scan::RepairOutcome::Patched(_)
+    ));
+    files[0].text = files[0].text.replace("orderBy=name", "expand=transitions");
+    let site = call(&files);
+    let bib_scan::RepairOutcome::Refused(reason) = repair(&files, &site.id, Level::Cheap, &cat)
+    else {
+        panic!("workflow expansion must not be lost")
+    };
+    assert!(reason.message.contains(&format!("Line {}", site.line)));
+    assert!(reason.message.contains("workflow") && reason.message.contains("expand"));
+}
+
+#[test]
 fn refusal_words() {
     let cat = catalogue();
     for n in 1..=12 {
