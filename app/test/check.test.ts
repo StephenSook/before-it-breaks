@@ -283,9 +283,8 @@ describe('what a check costs', () => {
 
   it('the live demonstration is counted, and ends when the check has asked enough', async () => {
     const { tools, proofId } = await check(good());
-    await tools.store.saveShows(proofId, 15_000);
+    expect(await tools.store.takeShow(proofId, 15_000)).toBe(1);
     await expect(runStep(tools, ANNA, { proofId, which: 'control' })).resolves.toHaveProperty('controls');
-    await tools.store.saveShows(proofId, 15_500);
     const asked = tools.jira.log.length;
     await expect(runStep(tools, ANNA, { proofId, which: 'control' })).rejects.toThrow('asked Jira enough');
     expect(tools.jira.log).toHaveLength(asked);

@@ -73,6 +73,7 @@ const LATE_MS = 2_000;
 const TOO_OLD = 'This check is more than 30 minutes old. Start a new one.';
 const NOT_THERE = 'We could not find this check. Start a new one.';
 const FINISHED = 'This check is finished. Start a new one.';
+const SHOWN = 'You have seen this test three times for this check. Start a new check to see it again.';
 const RUNNING = 'This read is running. Look again in half a minute.';
 const CHANGED = 'Something changed since this check started: the code, the repair, the person or the permissions. Start a new one.';
 
@@ -317,12 +318,11 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const { store, engine, clock } = tools;
   const started = clock();
   const { proof, salt } = await openProof(tools, person, proofId);
-  const [kept, asked, walk, ended, shows] = await Promise.all([
+  const [kept, asked, walk, ended] = await Promise.all([
     store.openReads(proofId),
     store.openAsked(proofId),
     store.openWalk(proofId),
     store.openEnd(proofId),
-    store.openShows(proofId),
   ]);
   const reads = runsOf(kept);
   const at = asked?.totalAt ?? null;
@@ -332,7 +332,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const there = which === 'control' ? undefined : kept[which];
   if (there) return withControls(there, proof);
   if (which !== 'control' && ended) throw new Plain(FINISHED);
-  if (which !== 'control' && started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
+  if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
   if (!mayStart(which, reads)) throw new Plain('This read comes later in the check.');
 
   const scan = await openScan(tools, salt, person, proof.scanId);
@@ -341,7 +341,11 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const now = { files: versions.source, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
   if (outOfDate(proof, now) !== null) throw new Plain(CHANGED);
   const describer = describerOf(tools, proof);
-  const left = HARD_LIMIT - spentOn(reads, walk ? walkCost(walk.items) : 0, shows);
+  // A live demonstration makes the new read again, so that read says what it will cost. It is counted before it starts.
+  const again = which === 'control' ? (reads.new as RunRecord).pointsEstimate : 0;
+  const turn = which === 'control' ? await store.takeShow(proofId, again) : 0;
+  if (turn === null) throw new Plain(SHOWN);
+  const left = HARD_LIMIT + again - spentOn(reads, walk ? walkCost(walk.items) : 0, await store.openShows(proofId));
   if (left <= 0) throw new Plain('This check has asked Jira enough. Start a new one, or pick a smaller board.');
   const input: ReadInput = {
     ...filesFor(proof, versions, which),
@@ -374,9 +378,15 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
 
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
   if (which === 'control') {
-    const { read, result, where } = await make();
-    await store.saveShows(proofId, shows + read.run.pointsEstimate);
-    return withControls(result(where), proof);
+    try {
+      const { read, result, where } = await make();
+      if (read.run.pointsEstimate !== again) await store.saveShow(proofId, turn, read.run.pointsEstimate);
+      return withControls(result(where), proof);
+    } catch (error) {
+      // Only then was Jira asked for nothing. After anything else the turn is used.
+      if (wantsAccess(error)) await store.dropShow(proofId, turn);
+      throw error;
+    }
   }
 
   const saved = await onlyOnce(tools, started, { proofId, step: which }, () => store.openRead(proofId, which), async () => {

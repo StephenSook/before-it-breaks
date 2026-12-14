@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { finishProof, runStep, walkStep } from '../src/proof/check.ts';
 import { ANNA, bench, carryOn, engineFor, start, type Bench } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
-import { good, told } from './help/small.ts';
+import { check, good, told } from './help/small.ts';
 
 // What one person can ask of Jira by asking for the same thing many times at once.
 
@@ -59,6 +59,41 @@ describe('the same step, asked for many times at once', () => {
       done = one!.done;
     }
     expect([seen, pages]).toEqual([[1_000, 2_000, 3_000, 4_000], ['0', '1000', '2000', '3000']]);
+  });
+});
+
+describe('the hidden item, shown live', () => {
+  const show = (tools: Bench, proofId: string) => runStep(tools, ANNA, { proofId, which: 'control' });
+
+  it('can be shown three times for one check, also when many windows ask at once, and each one is counted', async () => {
+    const { tools, proofId } = await check(good());
+    const before = tools.jira.log.length;
+    const answers = await Promise.allSettled(Array.from({ length: 10 }, () => show(tools, proofId)));
+    const words = answers.flatMap((one) => (one.status === 'rejected' ? [(one.reason as Error).message] : []));
+    expect(words).toEqual(Array.from({ length: 7 }, () => 'You have seen this test three times for this check. Start a new check to see it again.'));
+    // Each one asks for the page and for the count.
+    expect(tools.jira.log.length - before).toBe(6);
+    expect(await tools.store.openShows(proofId)).toBe(3 * 53);
+    await expect(show(tools, proofId)).rejects.toThrow('three times');
+  });
+
+  it('ends 30 minutes after the check began', async () => {
+    const { tools, proofId } = await check(good());
+    expect(await show(tools, proofId)).toHaveProperty('controls');
+    tools.later(30 * 60_000);
+    const before = tools.jira.log.length;
+    await expect(show(tools, proofId)).rejects.toThrow('This check is more than 30 minutes old. Start a new one.');
+    expect(tools.jira.log).toHaveLength(before);
+  });
+
+  it('costs no turn when the person had not allowed the app', async () => {
+    const { tools, proofId } = await check(good());
+    tools.jira.before = () => {
+      throw authenticationError();
+    };
+    for (let n = 0; n < 4; n++) await expect(show(tools, proofId)).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+    tools.jira.before = undefined;
+    expect(await show(tools, proofId)).toHaveProperty('controls');
   });
 });
 

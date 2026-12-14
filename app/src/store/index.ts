@@ -18,6 +18,8 @@ const DAY = 24 * HOUR;
 export const SCAN_MS = DAY;
 /** How long a check can be carried on. The answers are kept for the same time. */
 export const ANSWER_MS = 30 * MINUTE;
+/** How often the hidden item can be shown live for one check. Each time asks Jira again. */
+const MOST_SHOWS = 3;
 /** The result of a check, without any answer in it. */
 export const PROOF_MS = 90 * DAY;
 const SALT_MS = 365 * DAY;
@@ -130,7 +132,7 @@ export function makeStore(kv: Kv, now: () => number) {
     walk: (id: string) => `proof:${id}:walk`,
     end: (id: string) => `proof:${id}:end`,
     answer: (id: string, name: ReadName) => `answer:${id}:${name}`,
-    shows: (id: string) => `proof:${id}:shows`,
+    show: (id: string, n: number) => `proof:${id}:show:${n}`,
     counting: (id: string) => `answer:${id}:counting`,
     claim: (id: string, step: string, n: number) => `claim:${id}:${step}:${n}`,
     tries: (question: string) => `tries:${question}`,
@@ -222,12 +224,25 @@ export function makeStore(kv: Kv, now: () => number) {
       return Object.fromEntries(found.filter(([, kept]) => kept !== undefined)) as Partial<Record<ReadName, Kept>>;
     },
 
-    /** What the live demonstrations of this check have cost. Their answers are never kept. */
-    async saveShows(id: string, points: number): Promise<void> {
-      await put(kv, keys.shows(id), points, keep(SCAN_MS));
+    /**
+     * Takes one of the three live demonstrations of a check, and writes down what it will cost. Gives its number, or null
+     * when there is none left. Each has a place of its own, so two at the same moment can not write over each other.
+     */
+    async takeShow(id: string, points: number): Promise<number | null> {
+      for (let n = 1; n <= MOST_SHOWS; n++) if (await put(kv, keys.show(id, n), points, keep(SCAN_MS, true))) return n;
+      return null;
     },
+    /** What it did cost. Its answer is never kept. */
+    async saveShow(id: string, n: number, points: number): Promise<void> {
+      await put(kv, keys.show(id, n), points, keep(SCAN_MS));
+    },
+    async dropShow(id: string, n: number): Promise<void> {
+      await drop(kv, keys.show(id, n));
+    },
+    /** What all of them cost together. */
     async openShows(id: string): Promise<number> {
-      return ((await take(kv, keys.shows(id), now())) as number | undefined) ?? 0;
+      const costs = await Promise.all(Array.from({ length: MOST_SHOWS }, (_, n) => take(kv, keys.show(id, n + 1), now())));
+      return costs.reduce<number>((sum, points) => sum + ((points as number | undefined) ?? 0), 0);
     },
 
     async saveCounting(id: string, counting: Counting): Promise<void> {
