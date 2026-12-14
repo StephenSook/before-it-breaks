@@ -1,0 +1,298 @@
+mod common;
+use bib_scan::{Level, repair, scan};
+use common::{catalogue, fixture};
+
+#[test]
+fn refusal_words() {
+    let cat = catalogue();
+    for n in 1..=12 {
+        let (files, row) = fixture(&format!("X{n}"));
+        let report = scan(&files, &cat);
+        if n == 12 {
+            assert_eq!(report.skipped.len(), 2);
+        } else if n == 4 {
+            assert_eq!(report.unreadable.len(), 1);
+            assert!(report.calls.is_empty());
+        } else {
+            assert!(!report.calls.is_empty(), "X{n}");
+        }
+        for id in report
+            .calls
+            .iter()
+            .map(|f| f.id.clone())
+            .chain(
+                report
+                    .unreadable
+                    .iter()
+                    .map(|u| format!("{}:{}", u.file, u.line)),
+            )
+            .chain((n == 12).then_some(String::new()))
+        {
+            for level in [Level::Cheap, Level::Fallback] {
+                let result = serde_json::to_value(repair(&files, &id, level, &cat)).unwrap();
+                assert_eq!(result["kind"], "refused");
+                assert_eq!(result["code"], row["want"]["code"], "X{n}");
+                assert_eq!(result["message"], row["want"]["message"], "X{n}");
+            }
+        }
+    }
+}
+
+fn golden(id: &str, level: Level, recipe: &str) {
+    let cat = catalogue();
+    let (files, row) = fixture(id);
+    let report = scan(&files, &cat);
+    let call = &report.calls[0].id;
+    let request = serde_json::json!({"files": files,"callId":call,"catalogue": cat});
+    let levels = bib_scan::run_json("offer", &request.to_string()).expect("offered levels");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&levels).expect("level list"),
+        row["offer"],
+        "{id}"
+    );
+    let result = repair(&files, call, level, &cat);
+    let out = serde_json::to_value(&result).expect("repair JSON");
+    let key = if level == Level::Cheap {
+        "cheap"
+    } else {
+        "fallback"
+    };
+    assert_eq!(out["kind"], "patched", "{id} {key}: {}", out["message"]);
+    assert_eq!(out["level"], key);
+    assert_eq!(out["recipe"], recipe);
+    assert_eq!(out["usesApproximate"], recipe == "A2");
+    assert_eq!(out["needs"], row["needs"]);
+    assert_eq!(out["mustCatch"], row["mustCatch"][key]);
+    assert_eq!(out["holdsTotal"], row["holdsTotal"]);
+    assert_eq!(out["files"], row[key], "{id} {key}");
+    let new: Vec<_> = serde_json::from_value(out["files"].clone()).expect("output files");
+    let after = scan(&new, &cat);
+    assert!(after.calls.is_empty() && after.skipped.is_empty());
+    assert!(
+        after.unreadable.is_empty(),
+        "{id} {key}: {:?}",
+        after.unreadable
+    );
+    assert!(after.other_atlassian_calls > 0, "{id} {key}");
+    assert!(matches!(
+        repair(&new, call, level, &cat),
+        bib_scan::RepairOutcome::Refused(_)
+    ));
+}
+
+#[test]
+fn cheap() {
+    golden("S01", Level::Cheap, "A1");
+    for id in ["S02", "S03", "S09", "S17"] {
+        golden(id, Level::Cheap, "A2");
+    }
+}
+
+#[test]
+fn do_not_guess() {
+    let cat = catalogue();
+    for id in ["S08", "S10", "S12", "S14"] {
+        let (files, _) = fixture(id);
+        let r = scan(&files, &cat);
+        for level in [Level::Cheap, Level::Fallback] {
+            assert!(
+                matches!(
+                    repair(&files, &r.calls[0].id, level, &cat),
+                    bib_scan::RepairOutcome::Refused(_)
+                ),
+                "{id}"
+            );
+        }
+    }
+    let (mut files, _) = fixture("S02");
+    files[0].text = files[0]
+        .text
+        .replace("expand?: string;", "newField: string;");
+    let r = scan(&files, &cat);
+    assert!(matches!(
+        repair(&files, &r.calls[0].id, Level::Cheap, &cat),
+        bib_scan::RepairOutcome::Refused(_)
+    ));
+}
+
+#[test]
+fn new_permission() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("S03");
+    files[0].text = files[0].text.replace("    - read:jira-work\n", "");
+    let r = scan(&files, &cat);
+    let result = repair(&files, &r.calls[0].id, Level::Cheap, &cat);
+    let bib_scan::RepairOutcome::Patched(bib_core::types::Patched { files, diff, .. }) = result
+    else {
+        panic!("{result:?}")
+    };
+    assert!(diff.contains("read:jira-work") && diff.contains("approve"));
+    assert!(scan(&files, &cat).calls.is_empty());
+}
+#[test]
+fn fallback() {
+    golden("S01", Level::Fallback, "A10");
+    for id in ["S02", "S03", "S09", "S17"] {
+        golden(id, Level::Fallback, "A3");
+    }
+}
+#[test]
+fn swaps() {
+    for i in 1..=17 {
+        let (files, row) = fixture(&format!("S{i:02}"));
+        let report = scan(&files, &catalogue());
+        let id = &report.calls[0].id;
+        let new = bib_scan::swap_only(&files, id);
+        assert_eq!(serde_json::to_value(&new).unwrap(), row["swap"], "S{i}");
+        assert_eq!(bib_scan::swap_only(&new, id), new);
+        assert_eq!(bib_scan::swap_only(&files, "stale"), files);
+    }
+}
+
+#[test]
+fn avoid_shadowing_existing_names() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("S03");
+    let id = |files: &[_]| scan(files, &cat).calls[0].id.clone();
+    for level in [Level::Cheap, Level::Fallback] {
+        assert!(matches!(
+            repair(&files, &id(&files), level, &cat),
+            bib_scan::RepairOutcome::Patched(_)
+        ));
+    }
+    files[1].text = String::from("const total = 7\n")
+        + &files[1]
+            .text
+            .replace("first: body.issues", "prior: total, first: body.issues");
+    assert!(files[1].text.contains("prior: total,"));
+    for level in [Level::Cheap, Level::Fallback] {
+        assert!(matches!(
+            repair(&files, &id(&files), level, &cat),
+            bib_scan::RepairOutcome::Refused(_)
+        ));
+    }
+}
+
+#[test]
+fn insert_a_missing_scope_in_existing_manifests() {
+    let cat = catalogue();
+    for before in [
+        "permissions:\n  scopes: [read:sprint:jira-software] # retained\n",
+        "permissions:\n  external:\n    fetch:\n      backend: ['https://example.org']\n",
+        "permissions: # retained\n  scopes: []\n",
+        "modules: {}\n",
+        "permissions:\n  scopes:\n    - read:jira-work\n",
+    ] {
+        let (mut files, _) = fixture("S03");
+        files[0].text = before.replace('\n', "\r\n");
+        let r = scan(&files, &cat);
+        let result = repair(&files, &r.calls[0].id, Level::Cheap, &cat);
+        let bib_scan::RepairOutcome::Patched(bib_core::types::Patched { files: next, .. }) = result
+        else {
+            panic!("{before}: {result:?}")
+        };
+        let manifest = &next[0].text;
+        assert_eq!(manifest.matches("read:jira-work").count(), 1);
+        assert!(!manifest.replace("\r\n", "").contains('\n'));
+        for word in [
+            "# retained",
+            "read:sprint:jira-software",
+            "https://example.org",
+        ] {
+            assert_eq!(before.contains(word), manifest.contains(word));
+        }
+        if before.contains("read:jira-work") {
+            assert_eq!(files[0], next[0]);
+        } else {
+            assert!(manifest.contains("approve"));
+        }
+        let check = scan(&[next[0].clone(), files[1].clone()], &cat);
+        assert!(check.calls[0].scopes.iter().any(|s| s == "read:jira-work"));
+    }
+}
+
+#[test]
+fn remove_only_a_retry_of_the_same_question() {
+    let cat = catalogue();
+    for id in ["S15", "S16"] {
+        golden(id, Level::Cheap, "A9");
+        let (mut files, _) = fixture(id);
+        files[0].text = files[0].text.replacen("maxResults=", "maxResults=1", 1);
+        let r = scan(&files, &cat);
+        assert!(
+            bib_scan::offer(&files, &r.calls[0].id, &cat).is_empty(),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn no_epic_totals_only_count_pages() {
+    let cat = catalogue();
+    for path in ["board/${sprintId}/epic/none/issue", "epic/none/issue"] {
+        let (mut files, _) = fixture("S03");
+        files[1].text = files[1].text.replace("sprint/${sprintId}/issue", path);
+        let r = scan(&files, &cat);
+        let f = &r.calls[0];
+        let entry = cat
+            .entries
+            .iter()
+            .find(|e| e.id == f.call.entry_id)
+            .expect("catalogue entry");
+        assert!(entry.path.ends_with("epic/none/issue"));
+        assert!(entry.count_call.is_none());
+        assert_eq!(bib_scan::offer(&files, &f.id, &cat), [Level::Fallback]);
+        let bib_scan::RepairOutcome::Patched(patch) = repair(&files, &f.id, Level::Fallback, &cat)
+        else {
+            panic!("expected page count")
+        };
+        assert!(patch.holds_total && !patch.uses_approximate);
+        assert_eq!(patch.must_catch, [bib_core::types::HidWhat::Item]);
+        let code = &patch.files[1].text;
+        assert!(code.contains(&format!("{path}?fields=status&maxResults=5000")));
+        assert!(code.contains("total += page.issues.length"));
+        assert!(!code.contains("approximate-count") && !code.contains("parent = null"));
+    }
+}
+
+#[test]
+fn token_loops() {
+    for id in ["S04", "S05", "S06", "S07", "S13"] {
+        golden(id, Level::Cheap, "A4");
+    }
+}
+
+#[test]
+fn loops_with_other_uses_of_the_offset_are_not_rewritten() {
+    let cat = catalogue();
+    for (id, before, after) in [
+        ("S04", "return keys;", "return [startAt, keys];"),
+        ("S05", "let start = 0;", "let start = 100;"),
+        ("S06", "issue.key", "startAt + issue.key"),
+        ("S06", "return out", "return out.slice(0, startAt)"),
+        ("S07", "let total = 0;", "let total = 0; let nextPageToken;"),
+        ("S13", "load(0)", "load(25)"),
+    ] {
+        let (mut files, _) = fixture(id);
+        assert!(files[0].text.contains(before));
+        files[0].text = files[0].text.replace(before, after);
+        let report = scan(&files, &cat);
+        assert!(
+            bib_scan::offer(&files, &report.calls[0].id, &cat).is_empty(),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn search_default_fields() {
+    golden("S11", Level::Cheap, "A7");
+    let cat = catalogue();
+    let (mut files, _) = fixture("S11");
+    let file = &mut files[0];
+    file.text = file
+        .text
+        .replace("maxResults=10", "maxResults=10&fields=status");
+    let report = scan(&files, &cat);
+    assert!(bib_scan::offer(&files, &report.calls[0].id, &cat).is_empty());
+}

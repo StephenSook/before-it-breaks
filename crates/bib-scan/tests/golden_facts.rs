@@ -1,0 +1,187 @@
+use bib_core::types::{
+    CallFactsReadsBodyEscapes as Escape, CallFactsReadsTotal as Total, EntryPointParamsKind as Kind,
+};
+mod common;
+use bib_scan::{SourceFile, scan};
+use common::{catalogue, fixture};
+use serde_json::Value;
+
+fn check(actual: &Value, expected: &Value, path: &str) {
+    if let Some(obj) = expected.as_object() {
+        for (key, value) in obj {
+            check(&actual[key], value, &format!("{path}.{key}"));
+        }
+    } else {
+        assert_eq!(actual, expected, "{path}");
+    }
+}
+
+#[test]
+fn facts() {
+    let cat = catalogue();
+    for i in 1..=17 {
+        let id = format!("S{i:02}");
+        let (files, row) = fixture(&id);
+        let report = scan(&files, &cat);
+        assert!(report.skipped.is_empty(), "{id}: {:?}", report.skipped);
+        assert_eq!(report.calls.len(), 1, "{id}");
+        let f = &report.calls[0];
+        assert!(cat.entries.iter().any(|e| e.id == f.call.entry_id));
+        check(&serde_json::to_value(f).unwrap(), &row["facts"], &id);
+    }
+}
+
+#[test]
+fn follow_the_answer_through_bindings() {
+    let file = SourceFile {
+        path: "panel.ts".into(),
+        text: r#"
+function view({total:n = 0, issues: rows=[]}) {
+    return [n, rows.map(({ fields: { summary: title } }) => title)];
+}
+async function list(board) {
+    const r = await api.asApp().requestJira(route`/rest/agile/1.0/board/${board}/issue`)
+    const body = (await r.json() as Answer) satisfies Page;
+    const alias = body;
+    return view(alias);
+}"#
+        .into(),
+    };
+    let report = scan(std::slice::from_ref(&file), &catalogue());
+    let f = &report.calls[0];
+    assert_eq!(f.reads.total, Total::Number);
+    assert_eq!(f.reads.field_paths, ["fields.summary"]);
+    assert!(f.unread.is_empty());
+    let deep = SourceFile {
+        text: file
+            .text
+            .replace("return view(alias)", "return pass(alias)")
+            + "function pass(a){return view(a)}",
+        ..file
+    };
+    assert!(!scan(&[deep], &catalogue()).calls[0].unread.is_empty());
+}
+
+#[test]
+fn entry_points() {
+    for i in 1..=17 {
+        let (files, row) = fixture(&format!("S{i:02}"));
+        let r = scan(&files, &catalogue());
+        assert_eq!(
+            serde_json::to_value(&r.entries[&r.calls[0].id]).unwrap(),
+            row["entry"],
+            "S{i}"
+        );
+    }
+    let f=SourceFile{path:"a.ts".into(),text:"export function outer(){const inner=(rapidViewId:string, sprint:number, epicKey:string, size:number, label:string) => requestJira('/rest/api/3/search');}".into()};
+    let report = scan(&[f], &catalogue());
+    let entry = &report.entries[&report.calls[0].id];
+    assert_eq!(entry.r#fn, "inner");
+    assert!(!entry.exported);
+    assert_eq!(
+        entry.params.iter().map(|p| p.kind).collect::<Vec<_>>(),
+        [
+            Kind::Board,
+            Kind::Sprint,
+            Kind::Epic,
+            Kind::Number,
+            Kind::Text
+        ]
+    );
+}
+
+#[test]
+fn follow_a_helper_return_and_ignore_unrelated_names() {
+    let file = SourceFile {
+        path: "read.ts".into(),
+        text: r#"
+const read = async (response) => (await response.json()) as Page;
+export async function list(id) {
+    const r=await requestJira(`/rest/agile/1.0/sprint/${id}/issue`);
+    const answer=await read(r);
+    return answer.issues[0]?.fields?.summary;
+}
+function other(answer){return answer.total;}
+"#
+        .into(),
+    };
+    let r = scan(&[file], &catalogue());
+    let f = &r.calls[0];
+    assert_eq!(f.reads.field_paths, ["fields.summary"]);
+    assert!(f.unread.is_empty());
+    assert_eq!(f.reads.total, Total::No);
+}
+
+#[test]
+fn follow_a_named_consumer_one_file_away() {
+    let source=SourceFile{path:"src/read.ts".into(),text:"export async function load(id){const r=await requestJira(`/rest/agile/1.0/sprint/${id}/issue`);return r.json()}".into()};
+    let view=SourceFile{path:"src/ui/view.ts".into(),text:"import {load as get} from '../read.js';\nexport async function show(id){const answer=await get(id);return answer.total;}".into()};
+    let files = [source, view];
+    let r = scan(&files, &catalogue());
+    let f = &r.calls[0];
+    assert_eq!(f.reads.total, Total::Number);
+    assert_eq!(f.reads.body_escapes, Escape::Returned);
+    assert!(
+        !f.unread.is_empty(),
+        "a consumer is not a full return contract"
+    );
+    let mut other = files;
+    other.reverse();
+    assert_eq!(
+        serde_json::to_value(scan(&other, &catalogue())).unwrap(),
+        serde_json::to_value(&r).unwrap()
+    );
+    other.reverse();
+    other[1].text = other[1].text.replace("../read.js", "../other.js");
+    assert_eq!(scan(&other, &catalogue()).calls[0].reads.total, Total::No);
+}
+
+#[test]
+fn computed_reads_must_resolve_to_a_real_key() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("S03");
+    let src = files[1].text.clone();
+    for (key, known) in [("'key'", true), ("nameFromCaller", false)] {
+        files[1].text = src.replace("?.key", &format!("?.[{key}]"));
+        let r = scan(&files, &cat);
+        let f = &r.calls[0];
+        assert_eq!(f.unread.is_empty(), known);
+        assert_eq!(f.reads.field_paths.iter().any(|s| s == "key"), known);
+        if !known {
+            assert!(matches!(
+                bib_scan::repair(&files, &f.id, bib_scan::Level::Cheap, &cat),
+                bib_scan::RepairOutcome::Refused(_)
+            ));
+        }
+    }
+}
+
+#[test]
+fn record_a_value_returned_on_request_failure() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("S02");
+    let scan_value = |files: &[_]| scan(files, &cat).calls.remove(0).fallback_value;
+    assert_eq!(
+        scan_value(&files).as_deref(),
+        Some("if (!res.ok) return NOTHING;")
+    );
+    let before = &files[0].text.clone();
+    files[0].text = before.replace("!res.ok", "res.status === 400 || res.status === 404");
+    assert_eq!(
+        scan_value(&files).as_deref(),
+        Some("if (res.status === 400 || res.status === 404) return NOTHING;")
+    );
+    files[0].text = before.replace("return NOTHING;", "throw new Error();");
+    assert_eq!(scan_value(&files), None);
+}
+
+#[test]
+fn a_failed_retry_can_return_an_empty_list() {
+    let (files, _) = fixture("S16");
+    let report = scan(&files, &catalogue());
+    assert_eq!(
+        report.calls[0].fallback_value.as_deref(),
+        Some("return [];")
+    );
+    assert_eq!(report.other_atlassian_calls, 1);
+}
