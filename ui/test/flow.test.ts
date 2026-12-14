@@ -6,6 +6,7 @@ import { loadGolden } from '../dev/golden.ts';
 import { pretend, type Case } from '../dev/pretend.ts';
 import { NO_REPLY_MS, SLOW_MS, type Timers } from '../src/calls.ts';
 import { Flow, headline, heldBack, reasonOf, type State } from '../src/flow.ts';
+import { entryNamed } from '../src/schedule.ts';
 import { KEY_REASON } from '../src/sendable.ts';
 import { FIND, PROVE, WHY, why, type NotProven } from '../src/words.ts';
 
@@ -290,6 +291,23 @@ describe('states before the proof', () => {
     await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/app', ref: 'main' });
     expect(run.flow.state.stop).toEqual({ kind: 'no-repo' });
     expect(run.said.at(-1)).toBe(FIND.noRepo);
+  });
+});
+
+describe('calls that stop and have no repair', () => {
+  it('are in the headline, so it never says that nothing stops', async () => {
+    const alone = start('stops-no-repair');
+    await alone.flow.scan({ kind: 'sample' });
+    const { report } = alone.flow.state.scan!;
+    expect(report.reportOnly.map(({ entryId }) => entryNamed(site.entries, entryId)?.id)).toEqual(report.reportOnly.map(({ entryId }) => entryId));
+    expect(alone.said.at(-1)).toMatch(/^2 of 7 Jira calls /);
+    expect(alone.said.join(' ')).not.toContain(FIND.nothing);
+    expect(alone.flow.state.callId).toBeNull();
+
+    const both = start('one-of-each');
+    await both.flow.scan({ kind: 'sample' });
+    expect(both.said.at(-1)).toMatch(/^2 of 4 Jira calls are being retired\./);
+    expect(both.flow.state.callId).not.toBeNull();
   });
 });
 

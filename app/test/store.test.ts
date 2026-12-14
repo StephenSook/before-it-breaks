@@ -5,7 +5,7 @@ import { checkSize, makeStore, MAX_SENT_BYTES, withoutTexts, type Scan } from '.
 import { MAX_VALUE_BYTES, memoryKv } from '../src/store/kv.ts';
 
 const HOUR = 3_600_000;
-const report = { filesFound: 1, filesRead: 1, skipped: [], calls: [], unreadable: [], entries: {}, otherAtlassianCalls: 0, otherUses: [] } as Scan['report'];
+const report = { filesFound: 1, filesRead: 1, skipped: [], calls: [], reportOnly: [], unreadable: [], entries: {}, otherAtlassianCalls: 0, otherUses: [] } as Scan['report'];
 const run = (more: Partial<RunRecord> = {}) => ({ run: { which: 'old', answerText: '["n","4641"]', answerSha256: 'a'.repeat(64), state: 'ok', ...more } as RunRecord, shown: 4641 });
 
 function setUp() {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { headline, heldBack } from '../flow.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
-import { entryOf } from '../schedule.ts';
+import { entryNamed, entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { DETAILS, FIND, STOP, clock, counted, day, notSent } from '../words.ts';
 
@@ -14,7 +14,9 @@ export function Find({ state, flow, site }: StepProps) {
   const chosen = report.calls.find((call) => call.id === state.callId);
   const entry = chosen ? entryOf(site.entries, chosen) : undefined;
   const skipped = [...report.skipped, ...state.left];
-  const clean = report.calls.length === 0;
+  const repairable = report.calls.length > 0;
+  const named = report.reportOnly;
+  const clean = !repairable && named.length === 0;
   const held = heldBack(state.left);
 
   return (
@@ -23,7 +25,7 @@ export function Find({ state, flow, site }: StepProps) {
       status={<Yours>{state.appName}</Yours>}
       ask={headline(report, site.entries, site.now(), state.gone, held)}
       actions={
-        clean ? (
+        !repairable ? (
           <Act main onPress={flow.startAgain}>
             {FIND.other}
           </Act>
@@ -129,6 +131,24 @@ export function Find({ state, flow, site }: StepProps) {
             </label>
           ))}
         </fieldset>
+      ) : null}
+      {named.length > 0 ? (
+        <>
+          <ul className="frame calls">
+            {named.map((call) => (
+              <li key={call.id} className="call">
+                <Yours>
+                  {call.file}:{call.line}
+                </Yours>
+                <code>
+                  {call.method} {call.path}
+                </code>
+                <Yours>{day(entryNamed(site.entries, call.entryId)?.planFor ?? '')}</Yours>
+              </li>
+            ))}
+          </ul>
+          <p>{FIND.noRepair[named.length === 1 ? 0 : 1]}</p>
+        </>
       ) : null}
       {held > 0 && !(clean && report.unreadable.length === 0) ? <p>{notSent(held)}</p> : null}
       {clean && (report.unreadable.length > 0 || held > 0) ? <p>{FIND.notClean}</p> : null}
