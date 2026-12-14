@@ -102,7 +102,9 @@ export function headline(report: ScanReport, entries: Entry[], now: number, gone
   // One date in the headline only when every call found shares it. If not, each row shows its own.
   const dates = new Set(report.calls.map((call) => entryOf(entries, call)?.planFor ?? null));
   const date = dates.size === 1 ? (entryOf(entries, first)?.planFor ?? null) : null;
-  return found(report.calls.length, report.calls.length + report.otherAtlassianCalls, date, gone || hasPassed(date, now));
+  const passed = hasPassed(date, now);
+  // A call that was switched off early is not past its date, and it does not wait for that date either.
+  return found(report.calls.length, report.calls.length + report.otherAtlassianCalls, gone && !passed ? null : date, passed);
 }
 
 const START: State = {
