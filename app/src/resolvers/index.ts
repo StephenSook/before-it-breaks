@@ -3,6 +3,7 @@ import { makeResolver, type Request } from '@forge/resolver';
 import { COMMIT, engine } from '../engine.ts';
 import { makeCalls, type Calls } from './calls.ts';
 import { liveTools, personOf, sample } from './live.ts';
+import { makeSpaceCalls } from './spaces.ts';
 import { makeWatchCalls } from './watch.ts';
 
 /** One backend answer for each call that finds, repairs or proves. The calls that write are in `../deliver/page.ts`. */
@@ -26,11 +27,13 @@ const answers: Answers = {
   removePractice: built('removePractice'),
 };
 
+const spaces = makeSpaceCalls({ tools: liveTools });
 const daily = makeWatchCalls({ log: (line) => console.log(JSON.stringify(line)) });
 
 /** Everything that only reads. `../deliver/page.ts` adds the rest and is what Forge starts. */
 export const page = makeResolver({
   engineVersion: () => ({ engine: engine().version(), commit: COMMIT }),
+  workSpaces: (request: Request<unknown>) => spaces.workSpaces(() => personOf(request.context), request.payload),
   getWatch: (request: Request<unknown>) => daily.getWatch(() => personOf(request.context), request.payload),
   markWatchSeen: (request: Request<unknown>) => daily.markWatchSeen(() => personOf(request.context), request.payload),
   practiceSpaces: (request: Request<unknown>) => calls.practiceSpaces(() => personOf(request.context), request.payload),

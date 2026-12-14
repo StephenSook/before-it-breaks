@@ -41,6 +41,12 @@ export const plantedIn = ({ planted }: Input): PlantId | undefined => (planted =
 export const mineOnlyIn = ({ mineOnly = false }: Input): boolean => (typeof mineOnly === 'boolean' ? mineOnly : no());
 /** The name of one change that the daily read saw. We make these names ourselves, so nothing else gets through. */
 export const changeIdIn = (input: Input): string => (Object.keys(input).join() === 'id' && typeof input.id === 'string' && /^[A-Za-z0-9_-]{43}$/.test(input.id) ? input.id : no());
+/** The one field of a question that takes exactly one of these. */
+export const onlyFieldIn = <T extends string>(input: Input, names: readonly T[]): T => (Object.keys(input).length === 1 ? oneOf(Object.keys(input)[0], names) : no());
+/** Jira's own number of a board. It goes into an address, so nothing but digits gets through. */
+export const boardIdIn = ({ boardId }: Input): string => (typeof boardId === 'string' && /^\d{1,19}$/.test(boardId) ? boardId : no());
+/** What a person typed to find a space, without the spaces around it. */
+export const searchIn = ({ search }: Input): string => text(search, 200).trim();
 /** A question that takes no input. Anything in it is a page we do not know. */
 export const nothingIn = (input: Input): void => void (Object.keys(input).length === 0 || no());
 
