@@ -1,5 +1,5 @@
 // The few pieces every screen is made of. One question, one answer, one action, and the rest behind one click.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { DETAILS } from './words.ts';
 
 /**
@@ -9,6 +9,15 @@ import { DETAILS } from './words.ts';
 export function Yours({ children }: { children: ReactNode }) {
   return <bdi>{children}</bdi>;
 }
+
+/** An address or a line of code may break after these signs, so it is cut between its parts and never inside a word. */
+export const soft = (text: string): ReactNode[] =>
+  text.split(/(?<=[/(,?&=])/).map((piece, i) => (
+    <Fragment key={i}>
+      {i > 0 ? <wbr /> : null}
+      {piece}
+    </Fragment>
+  ));
 
 interface ScreenProps {
   /** Changes when the person lands somewhere new. The heading then takes the focus, so a keyboard starts at the top. */
@@ -28,9 +37,14 @@ interface ScreenProps {
   details?: ReactNode;
   /** A quiet second way, under the main action. Only the first screen has one. */
   after?: ReactNode;
+  /**
+   * The place under Details for one more quiet way, such as a question to an assistant. It stands in a row of its
+   * own at the end of the actions, so nothing beside it moves. No screen fills it yet, and an empty one draws nothing.
+   */
+  under?: ReactNode;
 }
 
-export function Screen({ place, turn = 0, status, ask, aside, children, actions, details, after }: ScreenProps) {
+export function Screen({ place, turn = 0, status, ask, aside, children, actions, details, after, under }: ScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -69,7 +83,7 @@ export function Screen({ place, turn = 0, status, ask, aside, children, actions,
         </div>
       )}
       {children ? <div className="answer">{children}</div> : null}
-      {actions || details ? (
+      {actions || details || under ? (
         <div className={after ? 'acts acts-inline' : 'acts'}>
           {actions}
           {details ? (
@@ -77,6 +91,7 @@ export function Screen({ place, turn = 0, status, ask, aside, children, actions,
               {DETAILS.open}
             </button>
           ) : null}
+          {under ? <div className="acts-under">{under}</div> : null}
         </div>
       ) : null}
       {after}

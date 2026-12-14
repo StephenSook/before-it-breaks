@@ -1,18 +1,9 @@
-import { Fragment, useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect } from 'react';
 import { changedLines, sidesOf, type Part } from '../diff.ts';
-import { Act, Fact, Screen, Yours } from '../parts.tsx';
+import { Act, Fact, Screen, Yours, soft } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
 import { loadSquare } from '../square.ts';
 import { CHANGE, DETAILS } from '../words.ts';
-
-/** Code may break after these signs, so a long address is cut between its parts and never inside a word. */
-const soft = (text: string): ReactNode[] =>
-  text.split(/(?<=[/(,?&=])/).map((piece, i) => (
-    <Fragment key={i}>
-      {i > 0 ? <wbr /> : null}
-      {piece}
-    </Fragment>
-  ));
 
 /** Lines of code with the changed letters lit. A long line hangs in under its own start. */
 function Code({ lines }: { lines: Part[][] }) {
