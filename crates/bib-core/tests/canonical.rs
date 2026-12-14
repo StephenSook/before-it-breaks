@@ -91,6 +91,54 @@ fn reject_invalid_text_at_any_level() {
 }
 
 #[test]
+fn numbers_have_one_spelling_per_javascript_value() {
+    for valid in ["0.000001", "-0.0000012", "5e-324", "1e-7", "-0", "NaN"] {
+        let tag = format!(r#"["n","{valid}"]"#);
+        assert_eq!(canonical(&tag).as_ref(), Ok(&tag));
+    }
+    for bad in [
+        "1.0",
+        "0e1",
+        "1e-6",
+        "1e-400",
+        "0.10000000000000001",
+        "-0.0",
+    ] {
+        assert!(canonical(&format!(r#"["n","{bad}"]"#)).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn only_dates_the_box_can_write_have_a_canonical_form() {
+    for date in [
+        "2000-02-29T23:59:59.999Z",
+        "0000-02-29T00:00:00.000Z",
+        "-000001-01-01T00:00:00.000Z",
+        "-271821-04-20T00:00:00.000Z",
+        "+275760-09-13T00:00:00.000Z",
+    ] {
+        let tag = format!(r#"["d","{date}"]"#);
+        assert_eq!(canonical(&tag).as_ref(), Ok(&tag));
+    }
+    for bad in [
+        "not a date",
+        "1900-02-29T00:00:00.000Z",
+        "2020-02-29T00:00:00Z",
+        "2020-02-29T24:00:00.000Z",
+        "2020-04-31T00:00:00.000Z",
+        "2020-05-01T00:60:00.000Z",
+        "2020-05-01T00:00:60.000Z",
+        "2020-05-01T00:00:00.000x",
+        "+002020-05-01T00:00:00.000Z",
+        "-000000-01-01T00:00:00.000Z",
+        "-271821-04-19T23:59:59.999Z",
+        "+275760-09-13T00:00:00.001Z",
+    ] {
+        assert!(canonical(&format!(r#"["d","{bad}"]"#)).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn excessive_nesting_is_refused_even_on_a_small_stack() {
     let nest = |n| format!(r#"{}["z"]{}"#, r#"["a",["#.repeat(n), "]]".repeat(n));
     assert!(canonical(&nest(12)).is_ok());

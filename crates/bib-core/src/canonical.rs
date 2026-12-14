@@ -12,12 +12,73 @@ fn number(text: &str) -> bool {
     if text == "NaN" || text == "-0" {
         return true;
     }
-    // Check the JSON number grammar as well as the range after conversion to a JS number.
-    text.trim() == text
-        && serde_json::from_str::<serde_json::Number>(text).is_ok()
-        && text
-            .parse::<f64>()
-            .is_ok_and(|n| n.abs() <= 9_007_199_254_740_991.0)
+    let Ok(n) = text.parse::<f64>() else {
+        return false;
+    };
+    if !n.is_finite() || n.abs() > 9_007_199_254_740_991.0 {
+        return false;
+    }
+    if n.fract() == 0.0 {
+        return (n as i64).to_string() == text;
+    }
+    // Both writers use shortest round-trip digits. JavaScript switches to
+    // scientific notation below 1e-6, one place later than serde_json.
+    let shortest = Value::from(n.abs()).to_string();
+    let digits = if let Some(mantissa) = shortest.strip_suffix("e-6") {
+        format!("0.00000{}", mantissa.replace('.', ""))
+    } else {
+        shortest
+    };
+    text.strip_prefix('-').unwrap_or(text) == digits
+}
+
+// Date.toISOString() uses UTC, milliseconds and either four year digits
+// or a sign and six digits. Reject normalized dates such as February 30.
+fn date(text: &str) -> bool {
+    if !text.is_ascii() || !matches!(text.len(), 24 | 27) {
+        return false;
+    }
+    const PATTERN: &[u8] = b"-00-00T00:00:00.000Z";
+    let (year, tail) = text.split_at(text.len() - PATTERN.len());
+    let year_digits = if year.len() == 7 {
+        let Some(digits) = year.strip_prefix(['+', '-']) else {
+            return false;
+        };
+        digits
+    } else {
+        year
+    };
+    if !year_digits.bytes().all(|b| b.is_ascii_digit())
+        || !tail
+            .bytes()
+            .zip(PATTERN)
+            .all(|(b, &expected)| b == expected || (expected == b'0' && b.is_ascii_digit()))
+    {
+        return false;
+    }
+    let Ok(y) = year.parse::<i32>() else {
+        return false;
+    };
+    if (year.len() == 7 && (0..=9999).contains(&y))
+        || (y, tail) < (-271821, "-04-20T00:00:00.000Z")
+        || (y, tail) > (275760, "-09-13T00:00:00.000Z")
+    {
+        return false;
+    }
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last_day = match &tail[1..3] {
+        "02" if leap => "29",
+        "02" => "28",
+        "04" | "06" | "09" | "11" => "30",
+        "01" | "03" | "05" | "07" | "08" | "10" | "12" => "31",
+        _ => return false,
+    };
+    let day = &tail[4..6];
+    day != "00"
+        && day <= last_day
+        && &tail[7..9] <= "23"
+        && &tail[10..12] <= "59"
+        && &tail[13..15] <= "59"
 }
 
 fn normalize(value: &mut Value) -> Result<(), NotComparable> {
@@ -26,7 +87,8 @@ fn normalize(value: &mut Value) -> Result<(), NotComparable> {
         [Value::String(tag)] if matches!(tag.as_str(), "z" | "u") => Ok(()),
         [Value::String(tag), Value::Bool(_)] if tag == "b" => Ok(()),
         [Value::String(tag), Value::String(s)] => match tag.as_str() {
-            "s" | "d" => Ok(()),
+            "s" => Ok(()),
+            "d" if date(s) => Ok(()),
             "n" if number(s) => Ok(()),
             _ => Err(invalid()),
         },
@@ -55,7 +117,7 @@ fn normalize(value: &mut Value) -> Result<(), NotComparable> {
     }
 }
 
-pub(crate) fn parse(tagged: &str) -> Result<Value, NotComparable> {
+fn parse(tagged: &str) -> Result<Value, NotComparable> {
     // Keep serde_json's recursion limit. It bounds all later walks, including drop.
     let mut value = serde_json::from_str(tagged).map_err(|_| NotComparable {
         why: "The answer is too deeply nested or is not valid JSON.".into(),
