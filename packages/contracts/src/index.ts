@@ -535,8 +535,8 @@ export interface PageCalls {
     originalProofId?: string; proofId?: string; commit?: string;
     proposedBy?: string; read?: string; approvedBy?: string; forAccount?: string;
   }>;
-  /** Compare the shipped commit with the new check before offering to close. */
-  checkShipped(input: { openId: string; proofId: string; commit: string }): Promise<{
+  /** Compare the shipped commit with the new check before offering to close. Without a proofId: my newest check of this repair. */
+  checkShipped(input: { openId: string; proofId?: string; commit: string }): Promise<{
     closeId: string; until: number; preview: string;
   }>;
   /** Apply the close I approved and read the status back from Jira. */

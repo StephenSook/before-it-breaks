@@ -28,7 +28,7 @@ export interface PanelResult {
 export type PanelNext =
   /** Closed after a new check of the shipped commit. */
   | { step: 'checked'; say: string; commit: string }
-  /** A new check can close it. `openId` goes to `checkShipped` with that check and the shipped commit. */
+  /** A new check can close it. `openId` goes to `checkShipped` with the shipped commit. */
   | { step: 'check'; say: string; openId: string }
   /** Nothing can be done from the panel. */
   | { step: 'none'; say: string };

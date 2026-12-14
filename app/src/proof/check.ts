@@ -10,7 +10,7 @@ import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-onl
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
 import type { ProofEngine } from './engine.ts';
-import { argsSha256, filesSha256, hashParts, sha256 } from './hash.ts';
+import { argsSha256, filesSha256, hashParts, newestName, sha256 } from './hash.ts';
 import { applyPatch } from './patch.ts';
 import { plant, PLANTED, type PlantId } from './planted.ts';
 import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall, type Origin } from './retired.ts';
@@ -486,6 +486,8 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
   const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
   await store.saveEnd(proofId, result);
+  // A work item can be closed with this check, so the person never has to carry its id.
+  if (origin === 'live' && planted === undefined && word === 'SAME') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
   if (origin === 'live') await store.saveMoved(question(proof), moved);
   tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
