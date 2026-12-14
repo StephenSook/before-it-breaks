@@ -264,7 +264,7 @@ describe('a setup that stopped in the middle', () => {
     const { openOwn } = tools.store;
     let late = 4;
     // Each window looks twice before it claims the first part. All four looks miss the claim of the other window.
-    tools.store.openOwn = async (owner, name) => (name === 'practice-part-0' && late-- > 0 ? undefined : openOwn(owner, name));
+    tools.store.openOwn = async (owner, name) => (name.endsWith('-part-0') && late-- > 0 ? undefined : openOwn(owner, name));
     await Promise.all([makePractice(tools, ANNA, { projectId: SHOP.id }), makePractice(tools, ANNA, { projectId: SHOP.id })]);
     expect(late).toBeLessThanOrEqual(0);
     expect(tools.spaces.made.size).toBe(50);
@@ -433,6 +433,47 @@ describe('an answer that says less than it should', () => {
     const { batchId, made } = last(await setUp(tools));
     expect([made, tools.spaces.made.size]).toEqual([54, 60]);
     expect(await removePractice(tools, ANNA, { batchId })).toEqual({ batchId, removed: 60, left: [], again: false });
+  });
+});
+
+describe('a press on remove while another window still works', () => {
+  it('lets that window add nothing after it', async () => {
+    const tools = world();
+    const { batchId } = await makePractice(tools, ANNA, { projectId: SHOP.id });
+    const { saveOwn } = tools.store;
+    // The other window has looked at the setup and is about to claim the second part. Just then everything is removed.
+    tools.store.saveOwn = async (owner, name, value, once) => {
+      if (name.endsWith('-part-1')) {
+        tools.store.saveOwn = saveOwn;
+        expect(await removePractice(tools, ANNA, { batchId })).toMatchObject({ removed: 50, again: false });
+      }
+      return saveOwn(owner, name, value, once);
+    };
+    await makePractice(tools, ANNA, { projectId: SHOP.id, batchId });
+    expect(tools.spaces.made.size).toBe(0);
+    // A new setup starts with nothing of the old one.
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('is not taken back by a window that has just finished waiting', async () => {
+    const tools = world();
+    const steps = [await makePractice(tools, ANNA, { projectId: SHOP.id })];
+    steps.push(await makePractice(tools, ANNA, { projectId: SHOP.id }));
+    const { batchId } = last(steps);
+    let pressed = false;
+    tools.spaces.before = ({ path }) => {
+      if (!path.includes('maxResults=5000') || pressed) return undefined;
+      pressed = true;
+      void removePractice(tools, ANNA, { batchId });
+      return undefined;
+    };
+    await makePractice(tools, ANNA, { projectId: SHOP.id, batchId });
+    tools.spaces.before = undefined;
+    await new Promise((done) => setTimeout(done, 50));
+    expect(pressed).toBe(true);
+    expect(tools.spaces.made.size).toBe(0);
+    expect((await practiceSpaces(tools, ANNA, { mineOnly: true })).mine).toBeUndefined();
   });
 });
 

@@ -92,7 +92,7 @@ interface Batch extends Space {
   label: string;
   /** True when the items can be made with nobody on them. */
   bare: boolean;
-  ready: boolean;
+  /** The only thing that ever changes in it. After the press that removes, nobody adds anything. */
   closing: boolean;
 }
 
@@ -111,8 +111,10 @@ interface Labelled extends Item {
 }
 
 const BATCH = 'practice';
-const WAIT = 'practice-wait';
-const partName = (n: number): string => `practice-part-${n}`;
+/** Everything else is named after its setup, so nothing of an old one can ever get into a new one. */
+const waitName = (id: string): string => `practice-${id}-wait`;
+const readyName = (id: string): string => `practice-${id}-ready`;
+const partName = (id: string, n: number): string => `practice-${id}-part-${n}`;
 /** With these answers Jira has made nothing. After any other one without ids, nobody can say. */
 const REFUSED = [400, 401, 403, 404, 413, 429];
 
@@ -135,7 +137,7 @@ async function ask(tools: Tools, method: string, path: string, endsAt: number, b
 
 // --- before the press --------------------------------------------------------------------------------------------------
 
-type Found = Omit<Batch, 'id' | 'label' | 'ready' | 'closing'>;
+type Found = Omit<Batch, 'id' | 'label' | 'closing'>;
 
 /** Everything that must be true of a space before one item may go in. The first thing that is not comes back as a sentence. */
 async function look(tools: Tools, projectId: string, endsAt: number): Promise<Found | { no: string }> {
@@ -190,7 +192,7 @@ export async function practiceSpaces(tools: Tools, person: Person, { projectId, 
   const owner = ownerOf(await tools.store.salt(), person);
   const endsAt = tools.clock() + STEP_MS;
   const batch = await openBatch(tools, owner);
-  const mine = batch ? { mine: { batchId: batch.id, projectId: batch.projectId, name: batch.name, made: (await itemsOf(tools, owner)).length, ready: batch.ready, closing: batch.closing } } : {};
+  const mine = batch ? { mine: { batchId: batch.id, projectId: batch.projectId, name: batch.name, made: (await itemsOf(tools, owner, batch.id)).length, ready: (await tools.store.openOwn(owner, readyName(batch.id))) !== undefined, closing: batch.closing } } : {};
   if (mineOnly) return { spaces: [], ...mine };
   let ids = projectId === undefined ? [] : [projectId];
   if (projectId === undefined) {
@@ -215,16 +217,17 @@ export async function practiceSpaces(tools: Tools, person: Person, { projectId, 
 
 const openBatch = async ({ store }: Tools, owner: string): Promise<Batch | undefined> => (await store.openOwn(owner, BATCH)) as Batch | undefined;
 
-const openPart = async ({ store }: Tools, owner: string, n: number): Promise<Part | undefined> => (await store.openOwn(owner, partName(n))) as Part | undefined;
+const openPart = async ({ store }: Tools, owner: string, id: string, n: number): Promise<Part | undefined> => (await store.openOwn(owner, partName(id, n))) as Part | undefined;
 
-const partsOf = async (tools: Tools, owner: string): Promise<Part[]> => (await Promise.all(SIZES.map((_, n) => openPart(tools, owner, n)))).filter((part) => part !== undefined);
+const partsOf = async (tools: Tools, owner: string, id: string): Promise<Part[]> => (await Promise.all(SIZES.map((_, n) => openPart(tools, owner, id, n)))).filter((part) => part !== undefined);
 
-async function forget({ store }: Tools, owner: string): Promise<void> {
-  for (const name of [...SIZES.keys()].map(partName).concat(WAIT, BATCH)) await store.dropOwn(owner, name);
+/** The setup itself goes last, so one that is half forgotten can still be found and removed. */
+async function forget({ store }: Tools, owner: string, id: string): Promise<void> {
+  for (const name of [...[...SIZES.keys()].map((n) => partName(id, n)), waitName(id), readyName(id), BATCH]) await store.dropOwn(owner, name);
 }
 
 /** Every item that we know we made. */
-const itemsOf = async (tools: Tools, owner: string): Promise<Item[]> => (await partsOf(tools, owner)).flatMap(({ items }) => items ?? []);
+const itemsOf = async (tools: Tools, owner: string, id: string): Promise<Item[]> => (await partsOf(tools, owner, id)).flatMap(({ items }) => items ?? []);
 
 const titlesOf = (n: number): readonly string[] => {
   const from = SIZES.slice(0, n).reduce((sum, size) => sum + size, 0);
@@ -272,14 +275,14 @@ function surelyOurs(found: readonly Labelled[], saved: ReadonlySet<string>, lost
 /** Adds one part, at most once. The claim is written before Jira is asked, so two windows can't both add it. */
 async function addPart(tools: Tools, person: Person, owner: string, batch: Batch, n: number, endsAt: number): Promise<Item[] | 'busy' | { no: string; refused?: true }> {
   const { store, clock } = tools;
-  const name = partName(n);
-  const there = await openPart(tools, owner, n);
+  const name = partName(batch.id, n);
+  const there = await openPart(tools, owner, batch.id, n);
   if (there) {
     // Somebody asked and never wrote the answer down: another window that is still at it, or one that died.
     if (clock() - there.askedAt < DIED_MS) return 'busy';
     const found = await withLabel(tools, batch, endsAt);
     if (found === null) return 'busy';
-    const saved = new Set((await itemsOf(tools, owner)).map(({ id }) => id));
+    const saved = new Set((await itemsOf(tools, owner, batch.id)).map(({ id }) => id));
     if (!found.some(({ id, fields }) => !saved.has(id) && titlesOf(n).includes(String(fields.summary)))) {
       // Nothing arrived. The claim is opened again, and the next step makes this part.
       await store.dropOwn(owner, name);
@@ -293,6 +296,12 @@ async function addPart(tools: Tools, person: Person, owner: string, batch: Batch
 
   const askedAt = clock();
   if (!(await store.saveOwn(owner, name, { n, askedAt } satisfies Part, true))) return 'busy';
+  // The claim is there now, so a press on remove waits for it. One that came just before has closed the setup already.
+  const still = await openBatch(tools, owner);
+  if (still?.id !== batch.id || still.closing) {
+    await store.dropOwn(owner, name);
+    return 'busy';
+  }
   const issueUpdates = titlesOf(n).map((summary) => ({
     fields: { project: { id: batch.projectId }, issuetype: { id: batch.typeId }, summary, labels: [LABEL, batch.label], ...(batch.bare ? { assignee: null } : {}) },
   }));
@@ -373,14 +382,14 @@ export async function makePractice(tools: Tools, person: Person, input: { projec
   const owner = ownerOf(await store.salt(), person);
   const endsAt = clock() + STEP_MS;
   let batch = await openBatch(tools, owner);
-  const stopAt = async (stop: string): Promise<PracticeStep> => ({ batchId: batch?.id ?? '', made: batch ? (await itemsOf(tools, owner)).length : 0, ready: false, before: batch?.items ?? 0, seen: null, stop });
+  const stopAt = async (stop: string): Promise<PracticeStep> => ({ batchId: batch?.id ?? '', made: batch ? (await itemsOf(tools, owner, batch.id)).length : 0, ready: false, before: batch?.items ?? 0, seen: null, stop });
 
   if (input.batchId !== undefined && batch?.id !== input.batchId) return { batchId: '', made: 0, ready: false, before: 0, seen: null, stop: NOT_THERE };
   if (!batch) {
     const found = await look(tools, input.projectId, endsAt);
     if ('no' in found) return stopAt(found.no);
     const id = randomUUID();
-    const fresh: Batch = { ...found, id, label: `before-it-breaks-${id.slice(0, 8)}`, ready: false, closing: false };
+    const fresh: Batch = { ...found, id, label: `before-it-breaks-${id.slice(0, 8)}`, closing: false };
     batch = (await store.saveOwn(owner, BATCH, fresh, true)) ? fresh : await openBatch(tools, owner);
     if (!batch) return stopAt(NOT_THERE);
   }
@@ -390,7 +399,7 @@ export async function makePractice(tools: Tools, person: Person, input: { projec
 
   const items: Item[] = [];
   for (const n of SIZES.keys()) {
-    const had = (await openPart(tools, owner, n))?.items;
+    const had = (await openPart(tools, owner, batchId, n))?.items;
     if (had) {
       items.push(...had);
       continue;
@@ -400,7 +409,7 @@ export async function makePractice(tools: Tools, person: Person, input: { projec
     else if ('no' in added) {
       // Nothing is in this space, so nothing holds the person here.
       if (added.refused && items.length === 0) {
-        await forget(tools, owner);
+        await forget(tools, owner, batchId);
         batch = undefined;
       }
       return stopAt(added.refused ? `${added.no} ${batch ? 'Remove the ones that are there' : 'Pick another space'}.` : added.no);
@@ -408,23 +417,23 @@ export async function makePractice(tools: Tools, person: Person, input: { projec
     else items.push(...added);
     return { batchId, made: items.length, ready: false, before, seen: null };
   }
-  if (batch.ready) return { batchId, made: items.length, ready: true, before, seen: null };
+  if ((await store.openOwn(owner, readyName(batchId))) !== undefined) return { batchId, made: items.length, ready: true, before, seen: null };
 
-  const waiting = (await store.openOwn(owner, WAIT)) as { since: number } | undefined;
+  const waiting = (await store.openOwn(owner, waitName(batchId))) as { since: number } | undefined;
   const since = waiting?.since ?? clock();
   if (waiting) await tools.wait(PAUSE_MS);
-  else await store.saveOwn(owner, WAIT, { since });
+  else await store.saveOwn(owner, waitName(batchId), { since });
   const counted = await countAll(tools, batch, items, endsAt);
   const { seen, agreed } = counted;
   const step = { batchId, made: items.length, ready: agreed, before, seen };
   tools.log({ step: 'practice-wait', made: items.length, ready: agreed, old: seen.old ?? -1, new: seen.new ?? -1, count: seen.count ?? -1, walk: seen.walk ?? -1 });
   if (agreed) {
-    await store.saveOwn(owner, BATCH, { ...batch, ready: true } satisfies Batch);
+    await store.saveOwn(owner, readyName(batchId), { at: clock() });
     return step;
   }
   if (clock() - since < WAIT_MS) return step;
   // The next press gets two more minutes.
-  await store.dropOwn(owner, WAIT);
+  await store.dropOwn(owner, waitName(batchId));
   return { ...step, stop: lateOnes(counted, before + items.length) };
 }
 
@@ -466,7 +475,7 @@ export async function removePractice(tools: Tools, person: Person, { batchId }: 
   if (batch?.id !== batchId) return { batchId, removed: 0, left: [], again: false, stop: NOT_THERE };
   // From here on no window adds another item.
   if (!batch.closing) await store.saveOwn(owner, BATCH, { ...batch, closing: true } satisfies Batch);
-  const parts = await partsOf(tools, owner);
+  const parts = await partsOf(tools, owner, batchId);
   if (parts.some(({ items, askedAt }) => !items && clock() - askedAt < DIED_MS)) return { batchId, removed: 0, left: [], again: true, stop: 'The items are still being made. Wait half a minute, then press remove.' };
 
   const lostParts = parts.filter(({ items, lost }) => !items || lost);
@@ -502,11 +511,11 @@ export async function removePractice(tools: Tools, person: Person, { batchId }: 
   const keep = new Set(left.filter((one) => one.again).map(({ id }) => id));
   const again = keep.size > 0 || unseen;
   tools.log({ step: 'practice-remove', removed, left: left.length, again });
-  if (!again) await forget(tools, owner);
+  if (!again) await forget(tools, owner, batchId);
   else {
     for (const part of parts) {
       const items = [...(part.items ?? []), ...(part === lostParts[0] ? looked : [])].filter(({ id }) => keep.has(id));
-      await store.saveOwn(owner, partName(part.n), { ...part, ...(part.items || found ? { items, lost: lostParts.includes(part) } : {}) } satisfies Part);
+      await store.saveOwn(owner, partName(batchId, part.n), { ...part, ...(part.items || found ? { items, lost: lostParts.includes(part) } : {}) } satisfies Part);
     }
   }
   return { batchId, removed, left: left.map(({ key, why }) => ({ key, why })), again };
