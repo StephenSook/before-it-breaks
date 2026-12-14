@@ -522,8 +522,12 @@ describe.concurrent('the check script', () => {
     await commit(side, 'Use a comma');
     await git(side, 'tag', '-a', 'v2', '-m', 'Second');
     const sent = await slot(() => run('git', ['push', '-q', 'origin', 'work/two', 'v2'], side));
-    expect(sent.out).toContain('PASSED');
+    expect(sent.out).toContain('PART RUN: 9 of 10');
     expect(sent.code).toBe(0);
+    for (const name of ['plain-text', 'banned-characters', 'private-words', 'commit-messages', 'commit-people', 'secrets', 'types', 'lint', 'rust-style', 'clean-tree']) {
+      expect(line(sent.out, name), name).not.toBe('');
+    }
+    expect(line(sent.out, 'unit')).toBe('');
     expect(await git(remote, 'rev-parse', 'work/two')).toBe(await git(side, 'rev-parse', 'HEAD'));
   });
 });
