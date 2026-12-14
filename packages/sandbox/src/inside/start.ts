@@ -51,6 +51,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const { defineProperty, hasOwn, keys, entries, create } = Object;
   const text = String;
   const later = Promise;
+  const { isArray: isList } = Array;
   const slice = (value: string, length: number): string => (value.length > length ? apply(cut, value, [0, length]) + '...' : value);
   const cut = String.prototype.slice as (...args: unknown[]) => string;
 
@@ -386,15 +387,28 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   }
 
   // These say nothing that changes what Jira answers us. The door sends its own.
-  const plainHeaders = ['accept', 'accept-encoding', 'cache-control', 'connection', 'content-length', 'content-type', 'pragma', 'user-agent', 'x-atlassian-token'];
+  const plainHeaders: Record<string, unknown> = {
+    __proto__: null, accept: 1, 'accept-encoding': 1, 'cache-control': 1, connection: 1, 'content-length': 1, 'content-type': 1, pragma: 1,
+    'user-agent': 1, 'x-atlassian-token': 1,
+  };
+  // From here to the question itself we use only what was taken at the start, and count places instead of asking a list to
+  // walk itself. Code that has changed `includes` or the list iterator can't make us miss a header or an option.
+  const iterator: typeof Symbol.iterator = Symbol.iterator;
+  const small = String.prototype.toLowerCase as (...args: unknown[]) => string;
+  const checkHeader = (name: unknown, value: unknown): void => {
+    const lower = apply(small, text(name), []) as string;
+    if (value !== undefined && !(lower in plainHeaders)) refuse('missing-part', `the header ${lower}`);
+  };
   const checkHeaders = (headers: unknown): void => {
     if (headers === undefined || headers === null) return;
-    const pairs = typeof headers === 'object' && Symbol.iterator in headers ? [...(headers as Iterable<[unknown, unknown]>)] : entries(headers as object);
-    for (const [name, value] of pairs) {
-      if (value === undefined) continue;
-      const lower = text(name).toLowerCase();
-      if (!plainHeaders.includes(lower)) refuse('missing-part', `the header ${lower}`);
+    const walk: unknown = (headers as { [Symbol.iterator]?: unknown })[iterator];
+    if (typeof walk === 'function' && !isList(headers)) {
+      const steps = apply(walk as () => unknown, headers, []) as Iterator<[unknown, unknown]>;
+      for (let step = steps.next(); !step.done; step = steps.next()) checkHeader(step.value[0], step.value[1]);
+      return;
     }
+    const pairs = (isList(headers) ? headers : entries(headers as object)) as [unknown, unknown][];
+    for (let i = 0; i < pairs.length; i++) checkHeader((pairs[i] as [unknown, unknown])[0], (pairs[i] as [unknown, unknown])[1]);
   };
   type Waiting = { resolve: (answer: Answer) => void; reject: (error: unknown) => void };
   const waiting = create(null) as Record<number, Waiting>;
@@ -404,7 +418,8 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     const options = (given ?? {}) as Record<string, unknown>;
     // Each part is read once, so a value that changes when it is read twice gains nothing.
     const { method, headers, body, ...rest } = options;
-    for (const name of keys(rest)) if (rest[name] !== undefined) refuse('missing-part', `the request option ${name}`);
+    const others = keys(rest);
+    for (let i = 0; i < others.length; i++) if (rest[others[i] as string] !== undefined) refuse('missing-part', `the request option ${others[i]}`);
     checkHeaders(headers);
     if (body !== undefined && body !== null && typeof body !== 'string') refuse('missing-part', 'a request body that is not text');
     return { verb: method === undefined ? 'GET' : `${method as string}`, content: (body ?? null) as string | null };

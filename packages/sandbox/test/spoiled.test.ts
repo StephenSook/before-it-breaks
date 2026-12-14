@@ -126,6 +126,23 @@ describe('the text we compare', () => {
     expect((await box(fn(write))).run.refusals).toMatchObject([{ method: 'DELETE', reason: 'write' }]);
   });
 
+  it.each([
+    ['a header', "{ headers: { 'Accept-Language': 'de' } }", 'the header accept-language'],
+    ['a header in a list', "{ headers: [['Accept-Language', 'de']] }", 'the header accept-language'],
+    ['a header in a Map', "{ headers: new Map([['Accept-Language', 'de']]) }", 'the header accept-language'],
+    ['an option', "{ redirect: 'manual' }", 'the request option redirect'],
+  ])('still sees %s that we do not send, after the code spoiled the language', async (_name, options, detail) => {
+    const tricks = `
+      Array.prototype.includes = () => true; String.prototype.toLowerCase = () => 'accept'; Object.keys = () => []; Object.entries = () => [];
+      Array.isArray = () => false; Object.prototype['accept-language'] = 1;
+      Array.prototype[Symbol.iterator] = function* () {}; Set.prototype.has = () => true;`;
+    for (const before of ['', tricks]) {
+      const { run, sent } = await box(fn(`const options = ${options}; const there = route\`/rest/api/3/myself\`; const jira = api.asUser();\n${before}\ntry { await jira.requestJira(there, options); } catch {} return 1;`));
+      expect(run.refusals).toMatchObject([{ reason: 'missing-part', detail }]);
+      expect(sent).toEqual([]);
+    }
+  });
+
   it('is not changed by a file of the maker that has the name of a Forge package', async () => {
     const files = { 'a.js': "import api from '@forge/api'; export const run = () => typeof api.asUser;", '@forge/api.js': 'export default 1;', '@forge/api': 'export default 1;' };
     expect((await box(files, { entry: entry('a.js') })).value).toBe('function');
