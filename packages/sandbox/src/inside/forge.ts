@@ -230,8 +230,9 @@ export function makeStandIns({ request, refuse, notJira, badPath, note, missing,
       const chain = (verb: string, ends: Record<string, () => Promise<unknown>>): unknown => {
         says(verb);
         const self: unknown = new Proxy({}, {
-          get: (_, name) => (typeof name === 'symbol' || name === 'then' ? undefined : Object.hasOwn(ends, name) ? ends[name] : () => self),
-        });
+          __proto__: null,
+          get: (_: object, name: string | symbol) => (typeof name === 'symbol' || name === 'then' ? undefined : Object.hasOwn(ends, name) ? ends[name] : () => self),
+        } as ProxyHandler<object>);
         return self;
       };
       const many = async () => ({ successfulKeys: [], failedKeys: [] });

@@ -115,11 +115,13 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     const no = (name?: string | symbol): never => refuse('missing-part', name === undefined ? what : `${what}.${text(name)}`);
     const named = guard((_: object, name: string | symbol): never => no(name));
     const whole = guard((): never => no());
-    // Every way to use a value. Only `typeof` and passing it on say nothing.
+    // Every way to use a value. Only `typeof` and passing it on say nothing. The handlers here have no prototype: a trap
+    // that the maker's code puts on every object must not become a trap of ours.
     return new Proxy(function () {}, {
+      __proto__: null,
       apply: whole, construct: whole, get: named, set: named, has: named, deleteProperty: named, defineProperty: named, getOwnPropertyDescriptor: named,
       ownKeys: whole, getPrototypeOf: whole, setPrototypeOf: whole, isExtensible: whole, preventExtensions: whole,
-    });
+    } as ProxyHandler<() => void>);
   };
   /** A global that Node has and the box has not. It names itself as soon as somebody looks, also with `typeof`. */
   const missingGlobal = (name: string): void => {
@@ -265,32 +267,36 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
 
   // --- The outside, as far as the box has one -----------------------------------------------------------------------
   // We don't know the app's own settings, so reading one is written down. Asking for it still gives `undefined`, as Node does.
-  const env = new Proxy({ NODE_ENV: 'production' } as Record<string, string>, {
-    get: guard((target, name) => {
-      if (typeof name === 'symbol' || hasOwn(target, name)) return target[name as string];
+  type Settings = Record<string | symbol, string>;
+  const env = new Proxy({ NODE_ENV: 'production' } as Settings, {
+    __proto__: null,
+    get: guard((target: Settings, name: string | symbol) => {
+      if (typeof name === 'symbol' || hasOwn(target, name)) return target[name];
       note('missing-part', `process.env.${name}`);
       return undefined;
     }),
-    has: guard((target, name) => {
+    has: guard((target: Settings, name: string | symbol) => {
       if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
       return hasOwn(target, name);
     }),
-    getOwnPropertyDescriptor: guard((target, name) => {
+    getOwnPropertyDescriptor: guard((target: Settings, name: string | symbol) => {
       if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
       return describeOwn(target, name);
     }),
     ownKeys: guard(() => refuse('missing-part', 'the list of process.env')),
-  });
+  } as ProxyHandler<Settings>);
   // Code asks for this name to see if it runs in Node.
-  give('process', new Proxy({ env, [Symbol.toStringTag]: 'process' }, {
-    get: guard((target, name) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name as 'env'] : refuse('missing-part', `process.${name}`))),
-    getOwnPropertyDescriptor: guard((target, name) =>
+  type Process = Record<string | symbol, unknown>;
+  give('process', new Proxy({ env, [Symbol.toStringTag]: 'process' } as Process, {
+    __proto__: null,
+    get: guard((target: Process, name: string | symbol) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name] : refuse('missing-part', `process.${name}`))),
+    getOwnPropertyDescriptor: guard((target: Process, name: string | symbol) =>
       typeof name === 'symbol' || hasOwn(target, name) ? describeOwn(target, name) : refuse('missing-part', `process.${name}`)),
-    has: guard((target, name) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`))),
-    set: guard((_, name) => refuse('missing-part', `setting process.${text(name)}`)),
-    defineProperty: guard((_, name) => refuse('missing-part', `setting process.${text(name)}`)),
+    has: guard((target: Process, name: string | symbol) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`))),
+    set: guard((_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
+    defineProperty: guard((_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
     ownKeys: guard(() => refuse('missing-part', 'the list of process')),
-  }));
+  } as ProxyHandler<Process>));
   give('global', globalThis);
   for (const name of [
     'AbortController', 'AbortSignal', 'Atomics', 'Blob', 'BroadcastChannel', 'Buffer', 'ByteLengthQueuingStrategy', 'CloseEvent', 'CompressionStream',

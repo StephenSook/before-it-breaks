@@ -317,7 +317,8 @@ export function addLanguages(
   }
   // `Date()` without `new` gives the same words.
   const RealDate = Date;
-  const NewDate = new Proxy(RealDate, { apply: () => new RealDate().toString() });
+  // A handler with no prototype: a trap that the maker's code puts on every object must not become a trap here.
+  const NewDate = new Proxy(RealDate, { __proto__: null, apply: () => new RealDate().toString() } as ProxyHandler<DateConstructor>);
   Object.defineProperty(RealDate.prototype, 'constructor', { value: NewDate, writable: true, configurable: true });
   Object.defineProperty(globals, 'Date', { value: NewDate, writable: true, configurable: true });
   const valueOf = Number.prototype.valueOf;

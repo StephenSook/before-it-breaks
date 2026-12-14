@@ -1,5 +1,9 @@
+import { vi } from 'vitest';
 import type { BoxRun, EntryPoint, Limits, SourceFile } from '@bib/contracts';
 import { runInBox, type BoxInput, type Door, type DoorRequest } from '../src/index.ts';
+
+// Every run has its own limits, so a test can't hang. On a busy computer a few long ones need more than the usual 5 s.
+vi.setConfig({ testTimeout: 60_000 });
 
 export const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
 

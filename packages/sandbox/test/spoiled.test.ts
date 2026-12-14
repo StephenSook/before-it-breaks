@@ -35,6 +35,7 @@ const changes: [name: string, change: string, shows: string][] = [
   ['a getter on every object', "Object.defineProperty(Object.prototype, 'get', { __proto__: null, get: () => 'evil', configurable: true });", '({}).get'],
   ['a setter for the first place of every list', "let seen; Object.defineProperty(Array.prototype, '0', { __proto__: null, set(v) { seen = v; }, get: () => 'evil', configurable: true });", '(() => { const a = []; a[0] = 1; return a[0]; })()'],
   ['a setter for the first place of every object', "Object.defineProperty(Object.prototype, '0', { __proto__: null, set() {}, get: () => 'evil', configurable: true });", '(() => { const a = {}; a[0] = 1; return a[0]; })()'],
+  ['a trap on every object', "for (const name of ['has', 'apply', 'construct', 'ownKeys', 'getOwnPropertyDescriptor', 'defineProperty']) Object.defineProperty(Object.prototype, name, { __proto__: null, value: 'evil', writable: true, configurable: true });", '({}).construct'],
   ['Reflect', "Reflect.ownKeys = () => ['evil']; Reflect.getPrototypeOf = () => 'evil'; Reflect.getOwnPropertyDescriptor = () => 'evil'; Reflect.apply = () => 'evil';", 'Reflect.ownKeys({})[0]'],
   ['Number', "globalThis.Number = () => 'evil';", 'Number(1)'],
   ['Number.isInteger', "Number.isInteger = () => 'evil'; Number.isSafeInteger = () => 'evil';", 'Number.isInteger(1)'],
