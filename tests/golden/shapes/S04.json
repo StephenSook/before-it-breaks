@@ -81,6 +81,16 @@
     "two-pages",
     "fields-present"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item"
+    ],
+    "fallback": null
+  },
+  "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
   "swap": [
     {
       "path": "src/sprint-keys.ts",
@@ -90,7 +100,7 @@
   "cheap": [
     {
       "path": "src/sprint-keys.ts",
-      "text": "import api, { route } from \"@forge/api\";\n\n/**\n * Every item key in a sprint, in rank order.\n * GET /rest/software/1.0/sprint/{sprintId}/issue\n */\nexport async function sprintKeys(sprintId: number): Promise<string[]> {\n  const keys: string[] = [];\n  let nextPageToken: string | undefined;\n  do {\n    const res = await api.asUser().requestJira(\n      nextPageToken\n        ? route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=50&nextPageToken=${nextPageToken}`\n        : route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=50`,\n    );\n    const page = await res.json();\n    keys.push(...page.issues.map((issue: { key: string }) => issue.key)); // keep the rank order\n    nextPageToken = page.isLast ? undefined : page.nextPageToken;\n  } while (nextPageToken);\n  return keys;\n}\n"
+      "text": "import api, { route } from \"@forge/api\";\n\n/**\n * Every item key in a sprint, in rank order.\n * GET /rest/software/1.0/sprint/{sprintId}/issue\n */\nexport async function sprintKeys(sprintId: number): Promise<string[]> {\n  const keys: string[] = [];\n  let nextPageToken: string | undefined;\n  do {\n    const res = await api.asUser().requestJira(\n      nextPageToken\n        ? route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=50&nextPageToken=${nextPageToken}`\n        : route`/rest/software/1.0/sprint/${sprintId}/issue?fields=summary&maxResults=50`,\n    );\n    const page = await res.json();\n    keys.push(...page.issues.map((issue: { key: string }) => issue.key)); // keep the rank order\n    nextPageToken = page.isLast ? undefined : page.nextPageToken;\n    if (page.isLast === false && !nextPageToken) throw new Error(\"Jira stopped before the last page\");\n  } while (nextPageToken);\n  return keys;\n}\n"
     }
   ],
   "fallback": null,

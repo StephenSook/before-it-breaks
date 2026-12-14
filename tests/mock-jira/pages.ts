@@ -99,6 +99,9 @@ export function page(
   const remaining = Math.max(0, available - startAt);
   let length = Math.min(maxResults, remaining);
   if (cursor && mode === 'short-page' && length > 1) length = Math.floor(length / 2);
+  // One answer holds half a page and no way to ask for the rest. The status is still 200.
+  const lost = cursor && mode === 'lost-token' && callsBefore === (options.afterCalls ?? 0) && remaining > 1;
+  if (lost) length = Math.floor(length / 2);
 
   // Generate only the requested slice. A move inserts a new item ahead of
   // rank zero, so even a reader of just the first page can see the change.
@@ -114,6 +117,7 @@ export function page(
   // the walk. A deliberately short page must still point to the next item.
   const more = length > 0 && (length === maxResults || length < remaining);
   const stuck = mode === 'stuck-token' && token !== null;
+  if (lost) return { ...expand, issues, isLast: false };
   const nextPageToken = stuck ? token : 't' + (startAt + length);
   return more || stuck
     ? { ...expand, issues, isLast: false, nextPageToken }
