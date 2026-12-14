@@ -5,7 +5,7 @@ import { makePractice, practiceSpaces, removePractice } from '../jira/practice.t
 import { Plain } from '../plain.ts';
 import { oneCallOf } from '../proof/call-only.ts';
 import { finishProof, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
-import { appIn, argsIn, asInput, atTheEdge, batchIdIn, callIdIn, levelIn, mineOnlyIn, play410In, projectIdIn, proofIdIn, scanIdIn, scopeIn, sourceIn, whichIn } from './edge.ts';
+import { appIn, argsIn, asInput, atTheEdge, batchIdIn, callIdIn, levelIn, mineOnlyIn, plantedIn, play410In, projectIdIn, proofIdIn, scanIdIn, scopeIn, sourceIn, whichIn } from './edge.ts';
 
 // The page calls that find, repair and check. Each one checks its input, opens only what belongs to this person, and
 // answers with a result or with one plain sentence.
@@ -91,7 +91,7 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
     }),
 
     startProof: answer<'startProof'>((tools, person, input) =>
-      startProof(tools, person, { scanId: scanIdIn(input), callId: callIdIn(input), args: argsIn(input), level: levelIn(input), app: appIn(input), scope: scopeIn(input), play410: play410In(input) })),
+      startProof(tools, person, { scanId: scanIdIn(input), callId: callIdIn(input), args: argsIn(input), level: levelIn(input), app: appIn(input), scope: scopeIn(input), play410: play410In(input), ...(input.planted === undefined ? {} : { planted: plantedIn(input)! }) })),
     runStep: answer<'runStep'>((tools, person, input) => runStep(tools, person, { proofId: proofIdIn(input), which: whichIn(input) })),
     walkStep: answer<'walkStep'>((tools, person, input) => walkStep(tools, person, { proofId: proofIdIn(input) })),
     finishProof: answer<'finishProof'>((tools, person, input) => finishProof(tools, person, { proofId: proofIdIn(input) })),
