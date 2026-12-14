@@ -109,6 +109,33 @@ test('select the call to repair with the keyboard', async ({ page, site }) => {
   await expect(copy).toBeVisible();
 });
 
+test('a retiring call with no repair stays visible beside a repair and on its own', async ({ page, site }) => {
+  const workflow = "requestJira('/rest/api/3/workflow');";
+  await page.goto(site.origin);
+  await paste(page, workflow + '\n' + source);
+  const copy = page.getByRole('button', { name: 'Copy patch' });
+  await expect(copy).toBeVisible();
+  await expect(page.getByRole('heading')).toHaveText('2 retiring calls');
+  const call = page.locator('.address').filter({ hasText: 'GET /rest/api/3/workflow' });
+  await expect(call).toContainText('pasted.ts:1');
+  await expect(call).toContainText('2 February 2026');
+  await expect(call).toContainText('No repair yet.');
+  await expect(page.locator('.address').first()).toContainText('pasted.ts:1');
+  await expect(page.locator('.address').last()).toContainText('pasted.ts:6');
+  await capture(page, 'mixed');
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await paste(page, workflow);
+  await expect(page.getByRole('heading')).toHaveText('1 retiring call');
+  await expect(call).toContainText('No repair yet.');
+  await expect(copy).toHaveCount(0);
+  await expect(page.locator('#repair')).toBeEmpty();
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    if (width === 390 || width === 1280) await picture(page, 'no-repair');
+  }
+});
+
 test('pasted code stays here, including on the first scan and refusals', async ({ page, site }) => {
   await page.goto(site.origin);
   const privateText = 'OnlyOnThisDevice';

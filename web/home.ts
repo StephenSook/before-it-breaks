@@ -70,6 +70,7 @@ function date(day: string | null) {
 }
 
 function select(row: HTMLElement, finding: Finding) {
+  if (finding.id === null) return;
   selected = finding.id;
   for (const button of calls.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button === row));
   repair.textContent = 'Reading the call...';
@@ -81,19 +82,21 @@ function showList({ findings, issues, builtAt }: Extract<Reply, { kind: 'list' }
   const title = count ? count + (count === 1 ? ' retiring call' : ' retiring calls')
     : issues.length ? 'Could not check' : 'No retiring call found';
   show(title);
-  let first: HTMLElement | undefined;
+  const choices = findings.filter(item => item.id !== null).length;
   for (const finding of findings) {
-    const row = add(calls, count > 1 ? 'button' : 'div', '', 'frame address');
-    if (count > 1) row.onclick = () => select(row, finding);
-    first ??= row;
+    const selectable = choices > 1 && finding.id !== null;
+    const row = add(calls, selectable ? 'button' : 'div', '', 'frame address');
+    if (selectable) row.onclick = () => select(row, finding);
     add(row, 'span', finding.location);
     add(row, 'code', finding.address);
     add(row, 'span', 'Atlassian: ' + date(finding.day));
     if (finding.notices.length) add(row, 'span', finding.notices.join(' / '), 'quiet');
+    if (finding.id === null) add(row, 'strong', 'No repair yet.');
+    else if (selected === undefined) select(row, finding);
+    else row.setAttribute('aria-pressed', 'false');
   }
   for (const issue of issues) add(calls, 'p', issue, 'problem');
   add(calls, 'p', 'Catalogue read ' + date(builtAt), 'quiet');
-  if (first) select(first, findings[0]!);
 }
 
 function fail() {

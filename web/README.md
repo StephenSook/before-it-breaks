@@ -3,6 +3,7 @@
 Open `/` and choose the sample or paste JavaScript or TypeScript. The browser loads the Rust engine on demand.
 The worker reads the code as text and uses the bundled catalogue. After the first scan, it can work offline.
 The sample comes from [backlog.js](../sample/src/backlog.js) and [its manifest](../sample/manifest.yml) at build time.
+Calls without a repair still appear with their file, line and any date Atlassian gave.
 Each patch applies to the original input. Only the Jira app can run the proof.
 
 The phone camera opens the full link. The browser checks the signature and compares the signed facts on the device.

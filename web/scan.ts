@@ -9,7 +9,7 @@ export interface Finding {
   address: string;
   day: string | null;
   notices: string[];
-  id: string;
+  id: string | null;
 }
 
 export type Reply =
@@ -43,14 +43,16 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string
     }
     files = data.source ? [{ path: 'pasted.ts', text: data.source }] : SAMPLE;
     const report = rust.scan(files);
-    const findings = report.calls.map(({ file, line, call, id }) => {
-      const entry = catalogue.entries.find(item => item.id === call.entryId);
+    const matched = [...report.calls, ...report.reportOnly].sort((a, b) => a.line - b.line);
+    const findings = matched.map(item => {
+      const call = 'call' in item ? item.call : item;
+      const entry = catalogue.entries.find(entry => entry.id === call.entryId);
       return {
-        location: file + ':' + line,
+        location: item.file + ':' + item.line,
         address: call.method + ' ' + call.path,
         day: entry?.planFor ?? null,
         notices: entry?.datesDisagree ? entry.dates.map(d => d.source + ' ' + d.date) : [],
-        id,
+        id: 'call' in item ? item.id : null,
       };
     });
     const issues = [
