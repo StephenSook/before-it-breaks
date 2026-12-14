@@ -1,0 +1,124 @@
+import { createPrivateKey, sign } from 'node:crypto';
+import { fetch } from '@forge/api';
+import { bytes } from '../input/http.ts';
+import { Plain } from '../plain.ts';
+
+const keyRefused = 'GitHub refused the app key.';
+const unavailable = 'Could not confirm the change with GitHub. Check the branch before trying again.';
+const gone = 'GitHub could not find the repository.';
+const removed = 'Install the GitHub App on this repository first.';
+const permissions = { contents: 'write', pull_requests: 'write' };
+const cap = 2_000_000;
+
+function signed() {
+  try {
+    const { id, pem } = JSON.parse(process.env.GITHUB_APP ?? '') as { id: number; pem: string };
+    if (!Number.isSafeInteger(id) || id < 1 || typeof pem !== 'string') throw new Error();
+    const key = createPrivateKey(pem);
+    if (key.asymmetricKeyType !== 'rsa') throw new Error();
+    const iat = Math.floor(Date.now() / 1000) - 60;
+    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const text = encode({ alg: 'RS256', typ: 'JWT' }) + '.' + encode({ iss: id, iat, exp: iat + 540 });
+    return { id, jwt: text + '.' + sign('RSA-SHA256', Buffer.from(text), key).toString('base64url') };
+  } catch {
+    throw new Plain(keyRefused);
+  }
+}
+
+export class GitFailure extends Plain {
+  constructor(readonly status: number, message = unavailable) { super(message); }
+}
+
+function slow(wait: string | null, reset: string | null) {
+  const when = wait ? (/^\d+$/.test(wait) ? Date.now() + Number(wait) * 1000 : Date.parse(wait))
+    : reset ? Number(reset) * 1000 : NaN;
+  const date = new Date(when);
+  return 'GitHub says to slow down' + (Number.isFinite(date.getTime()) ? ' until ' + date.toISOString() : '') + '.';
+}
+
+async function call<T>(path: string, auth: string, data?: object, missing = gone): Promise<T> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  const deadline = new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(new GitFailure(0)), { once: true });
+  });
+  const send = async () => {
+    const response = await fetch('https://api.github.com' + path, {
+      method: data ? 'POST' : 'GET', redirect: 'manual', signal,
+      headers: {
+        'User-Agent': 'before-it-breaks', 'X-GitHub-Api-Version': '2022-11-28',
+        Authorization: 'Bearer ' + auth, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json',
+      },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    });
+    const { status, headers } = response;
+    const body = 'body' in response && response.body instanceof ReadableStream ? response.body : undefined;
+    if (status !== (data ? 201 : 200) || !body || Number(headers.get('content-length')) > cap) {
+      void body?.cancel().catch(() => {});
+      const wait = headers.get('retry-after');
+      if (status === 429 || (status === 403 && (wait || headers.get('x-ratelimit-remaining') === '0'))) {
+        throw new GitFailure(status, slow(wait, headers.get('x-ratelimit-reset')));
+      }
+      if (status === 404) throw new GitFailure(status, missing);
+      if (status === 401 || status === 403) throw new GitFailure(status, keyRefused);
+      throw new GitFailure(status);
+    }
+    const chunks: Uint8Array[] = [];
+    let used = 0;
+    for await (const part of bytes(body, signal)) {
+      used += part.byteLength;
+      if (used > cap) throw new GitFailure(status);
+      chunks.push(part);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString()) as T;
+  };
+  try {
+    return await Promise.race([send(), deadline]);
+  } catch (error) {
+    throw error instanceof GitFailure ? error : new GitFailure(0);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
+type Grant = { token: string; repositories: { id: number; full_name: string }[]; permissions: Record<string, string> };
+type Installation = { id: number; app_id: number; app_slug: string; suspended_at?: string | null };
+
+export async function connect(project: string) {
+  if (!/^[\w-]+\/[\w.-]+$/.test(project) || !/[\w-]/.test(project.split('/')[1]!)) throw new Plain(gone);
+  const root = '/repos/' + project;
+  const { id, jwt } = signed();
+  const install = await call<Installation>(root + '/installation', jwt, undefined, removed);
+  if (!Number.isSafeInteger(install?.id) || install.id < 1 || install.app_id !== id || install.suspended_at ||
+      typeof install.app_slug !== 'string' || !/^[\w-]+$/.test(install.app_slug)) throw new Plain(removed);
+  const grant = await call<Grant>('/app/installations/' + install.id + '/access_tokens', jwt,
+    { repositories: [project.split('/')[1]], permissions }, removed);
+  const repo = grant?.repositories?.[0];
+  const access = grant?.permissions;
+  if (!repo || !Array.isArray(grant.repositories) || grant.repositories.length !== 1 ||
+      typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== project.toLowerCase() ||
+      !Number.isSafeInteger(repo.id) || repo.id < 1 || typeof grant.token !== 'string' || !/^\S+$/.test(grant.token) ||
+      access?.contents !== 'write' || access.pull_requests !== 'write' ||
+      Object.keys(access).some(key => !Object.hasOwn(permissions, key) && (key !== 'metadata' || access.metadata !== 'read'))) {
+    throw new Plain(keyRefused);
+  }
+  function address(path: string) {
+    if (path && (!path.startsWith('/') || path.includes('..') || /[\\#\s]|%2e/i.test(path))) throw new Plain(gone);
+    return root + path;
+  }
+  return {
+    project, repoId: repo.id, bot: install.app_slug + '[bot]',
+    async get<T>(path: string): Promise<T> {
+      try { return await call<T>(address(path), grant.token); }
+      catch (error) {
+        if (!(error instanceof GitFailure && (!error.status || error.status >= 500))) throw error;
+        return call<T>(address(path), grant.token);
+      }
+    },
+    post: <T>(path: string, data: object) => call<T>(address(path), grant.token, data),
+  };
+}
+
+export type GitHub = Awaited<ReturnType<typeof connect>>;
