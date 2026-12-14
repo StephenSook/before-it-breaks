@@ -1,29 +1,44 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readFolder, repoOf, sift, whyLeft } from '../src/files.ts';
+import { readFolder, repoOf, sift } from '../src/files.ts';
+import { KEY_REASON } from '../src/sendable.ts';
 
 const file = (path: string, size = 100) => ({ path, size, text: vi.fn(async () => `// ${path}`) });
 
 describe('picking a folder', () => {
-  it('keeps keys, env files and tool folders on the computer', () => {
-    const left = ['app/.env', 'app/.env.production', 'app/keys/deploy.pem', 'app/id_rsa', 'app/service-account-prod.json', 'app/.npmrc', 'app/node_modules/x/index.js', 'app/dist/index.js', 'app/src/app.min.js', 'app/package-lock.json', 'app/README.md'];
-    for (const path of left) expect(whyLeft({ path, size: 10 }), path).toBeTruthy();
-    // Code and the app's own manifest do go, so the check above is not blind.
-    for (const path of ['app/src/index.ts', 'app/src/view.tsx', 'app/src/tool.mjs', 'app/manifest.yml', 'app/package.json']) expect(whyLeft({ path, size: 10 }), path).toBeUndefined();
-  });
-
-  it('never opens a file it leaves behind', async () => {
-    const secret = file('app/.env');
+  it('never opens a file that stays behind by its name', async () => {
+    const env = file('app/.env');
     const vendor = file('app/node_modules/x/index.js');
+    const named = file('app/src/credentials.ts');
     const code = file('app/src/index.ts');
-    const read = await readFolder([secret, vendor, code]);
-    expect(read).toEqual({ ok: true, files: [{ path: 'app/src/index.ts', text: '// app/src/index.ts' }], left: [{ path: 'app/.env', why: 'may hold a key' }, { path: 'app/node_modules/x/index.js', why: 'a tool folder' }] });
-    expect(secret.text).not.toHaveBeenCalled();
-    expect(vendor.text).not.toHaveBeenCalled();
+    const read = await readFolder([env, vendor, named, code]);
+    expect(read).toEqual({
+      ok: true,
+      files: [{ path: 'app/src/index.ts', text: '// app/src/index.ts' }],
+      left: [
+        { path: 'app/.env', why: 'Not code we read' },
+        { path: 'app/node_modules/x/index.js', why: 'A tool folder' },
+        { path: 'app/src/credentials.ts', why: KEY_REASON },
+      ],
+    });
+    for (const closed of [env, vendor, named]) expect(closed.text).not.toHaveBeenCalled();
     expect(code.text).toHaveBeenCalledOnce();
   });
 
+  it('keeps back a file with a key in it, and lists it without its text', async () => {
+    const block = `${'-'.repeat(5)}BEGIN PRIVATE ${'KEY'}${'-'.repeat(5)}`;
+    const leaky = { path: 'app/src/config.ts', size: 100, text: vi.fn(async () => `export const key = \`${block}\`;`) };
+    const read = await readFolder([leaky, file('app/src/index.ts')]);
+    expect(read).toEqual({ ok: true, files: [{ path: 'app/src/index.ts', text: '// app/src/index.ts' }], left: [{ path: 'app/src/config.ts', why: KEY_REASON }] });
+    expect(JSON.stringify(read)).not.toContain('BEGIN');
+  });
+
+  it('says there is no code when the only code file holds a key', async () => {
+    const block = `${'-'.repeat(5)}BEGIN PRIVATE ${'KEY'}${'-'.repeat(5)}`;
+    expect(await readFolder([{ path: 'app/index.ts', size: 100, text: async () => block }, file('app/manifest.yml')])).toEqual({ ok: false, problem: 'no-code' });
+  });
+
   it('leaves a single file over 200 KB behind and says why', () => {
-    expect(sift([{ path: 'app/src/big.js', size: 200_001 }]).left).toEqual([{ path: 'app/src/big.js', why: 'over 200 KB' }]);
+    expect(sift([{ path: 'app/src/big.js', size: 200_001 }]).left).toEqual([{ path: 'app/src/big.js', why: 'Over 200 KB' }]);
   });
 
   it('sends back a folder with too much code, and opens nothing', async () => {
