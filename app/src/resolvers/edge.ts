@@ -1,6 +1,7 @@
 import type { Level, ScanSource, SourceFile, Which } from '@bib/contracts';
 import { wantsAccess } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
+import { PLANTS, type PlantId } from '../proof/planted.ts';
 
 // The edge between the page and us. What comes in is checked here, and what goes out is a plain sentence.
 
@@ -35,6 +36,8 @@ export const appIn = ({ app = '' }: Input): string => text(app, 24);
 export const scopeIn = ({ scope = 'code' }: Input): 'code' | 'call' => oneOf(scope, ['code', 'call'] as const);
 /** Only a clear yes plays the day when the old call is gone. A page that says nothing gets the real check. */
 export const play410In = ({ play410 = false }: Input): boolean => (typeof play410 === 'boolean' ? play410 : no());
+/** Which fault to put into our own sample. Nothing is the normal case. */
+export const plantedIn = ({ planted }: Input): PlantId | undefined => (planted === undefined ? undefined : oneOf(planted, PLANTS));
 export const mineOnlyIn = ({ mineOnly = false }: Input): boolean => (typeof mineOnly === 'boolean' ? mineOnly : no());
 
 /** Inputs for the maker's function. They come from a person, and only JSON can carry them into the box. */

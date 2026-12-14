@@ -25,6 +25,6 @@ export class InputError extends Plain {
 }
 
 /** Call after the engine has checked the files. An unread call must stay visible. */
-export function requireJiraCalls(report: Pick<ScanReport, 'calls' | 'unreadable' | 'otherAtlassianCalls'>): void {
-  if (!report.calls.length && !report.unreadable.length && !report.otherAtlassianCalls) throw new InputError('no-jira');
+export function requireJiraCalls(report: Pick<ScanReport, 'calls' | 'reportOnly' | 'unreadable' | 'otherAtlassianCalls'>): void {
+  if (!report.calls.length && !report.reportOnly.length && !report.unreadable.length && !report.otherAtlassianCalls) throw new InputError('no-jira');
 }

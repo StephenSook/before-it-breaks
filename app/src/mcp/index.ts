@@ -1,6 +1,7 @@
 import app from '../../package.json' with { type: 'json' };
 import { historyOf } from '../deliver/history.ts';
 import { COMMIT } from '../engine.ts';
+import { PLANTED } from '../proof/planted.ts';
 import { SIMULATED } from '../proof/retired.ts';
 import { liveTools, personOf } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
@@ -53,11 +54,11 @@ function handler(tool: keyof typeof fields) {
       const id = uuid(text);
       const history = await historyOf({ kv: forgeKv, person, tools: liveTools() }, id);
       if (!history) return answer({ known: false, complete: false, say: 'No proof saved in this install. Check the site, app and proof_id.' });
-      const { origin } = history.proof;
-      const told = (say: string) => origin === 'live' ? say : SIMULATED + ' ' + say;
-      if (history.running) return answer({ known: true, complete: false, step: history.step, proofId: id, origin,
+      const { origin, planted } = history.proof;
+      const told = (say: string) => [origin !== 'live' && SIMULATED, planted && PLANTED, say].filter(Boolean).join(' ');
+      if (history.running) return answer({ known: true, complete: false, step: history.step, proofId: id, origin, ...(planted ? { planted } : {}),
         say: told(history.expired ? 'The check expired. Start again on the page.' : 'The check is still running. Keep the page open.') });
-      return answer({ known: true, complete: true, ...history.summary, origin, say: told(history.summary.word) });
+      return answer({ known: true, complete: true, ...history.summary, origin, ...(planted ? { planted } : {}), say: told(history.summary.word) });
     } catch (error) {
       return answer({ known: false, complete: false, say: error instanceof Refusal ? error.message :
         field + '. Could not check this request. Use the app page to check it before trying again.' });

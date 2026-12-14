@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { CallFacts, EntryPoint, Level, Need, Pins, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
 import { Plain } from '../plain.ts';
 import type { Origin } from '../proof/retired.ts';
+import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
 import type { Kv } from './kv.ts';
 import { drop, put, putSqueezed, squeeze, take } from './pack.ts';
@@ -40,6 +41,8 @@ export interface Proof {
   owner: string;
   /** Where its answers come from. Everything that uses a result asks this first. */
   origin: Origin;
+  /** A fault that we put into the repair on purpose. Such a check is never signed and no work item takes it. */
+  planted?: PlantId;
   scanId: string;
   callId: string;
   level: Level;
@@ -85,6 +88,8 @@ export interface Kept {
    * belong to the read of another window.
    */
   controls?: Kept[];
+  /** The day on which this site's own answer says that the old call stops. */
+  sunset?: string;
 }
 
 /** The parts of a read that can hold text from Jira. */
@@ -176,7 +181,7 @@ export function makeStore(kv: Kv, now: () => number) {
     async saveRead(id: string, name: ReadName, read: Kept): Promise<Kept> {
       const { answerText, error } = read.run;
       const controls = read.controls?.map(withoutTexts);
-      const first = await put(kv, keys.read(id, name), { ...withoutTexts(read), ...(controls ? { controls } : {}) }, keep(PROOF_MS, true));
+      const first = await put(kv, keys.read(id, name), { ...withoutTexts(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined) {
         const squeezed = squeeze({ answerText, error });
