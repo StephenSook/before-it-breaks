@@ -7,6 +7,7 @@ import { callOf, countsTotal, readsOf, reasonOf, testOf, testsOf, type Proof, ty
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
+import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
@@ -398,7 +399,12 @@ export function Prove({ state, flow, site }: StepProps) {
       }
       ask={getting && !call ? FIND.reading : wantsTotal ? PROVE.askTotal : PROVE.askPlain}
       aside={each > 1 ? PROVE.scale(each) : ''}
-      actions={next}
+      actions={verdict && !hidden && state.practice ? (
+        <>
+          {next}
+          <Remove state={state} flow={flow} />
+        </>
+      ) : next}
       details={
         <dl>
           {/* Code that our checker can't run: the calls alone can still be compared. Offered here, behind one press. */}
@@ -491,6 +497,7 @@ export function Prove({ state, flow, site }: StepProps) {
         {result}
         {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
       </div>
+      {verdict && !hidden ? <Cleanup state={state} /> : null}
     </Screen>
   );
 }

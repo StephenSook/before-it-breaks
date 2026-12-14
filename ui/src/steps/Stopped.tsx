@@ -3,6 +3,7 @@ import { DotField } from '../DotField.tsx';
 import { useState } from 'react';
 import { Act, Screen, Yours } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
+import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
 import { FIND, NEXT, NO_INPUT, PRACTICE, STOP, tooManyPoints } from '../words.ts';
@@ -24,6 +25,18 @@ export function Stopped({ state, flow, site }: StepProps) {
   const stop = state.stop;
   if (stop === null) return null;
   const place = `${state.stage}:stop:${stop.kind}`;
+  if (stop.kind === 'cleanup') {
+    return (
+      <Screen place={place} ask={PRACTICE.cleanup} actions={
+        <>
+          <Remove state={state} flow={flow} />
+          <Act main onPress={flow.startAgain}>{NEXT['other-app']}</Act>
+        </>
+      }>
+        <Cleanup state={state} />
+      </Screen>
+    );
+  }
   if (stop.kind === 'allow' || stop.kind === 'no-reply' || stop.kind === 'failed') {
     // The sentence our backend sent says more than the general one, so it is shown word for word.
     const ask = stop.kind === 'allow' ? STOP.allow : stop.kind === 'no-reply' ? STOP.noReply : (stop.say ?? STOP.failed);
@@ -34,9 +47,12 @@ export function Stopped({ state, flow, site }: StepProps) {
         place={place}
         ask={ask}
         actions={
-          <Act main onPress={() => void flow.retry()}>
-            {practice === null ? STOP.retry : practice.made >= 60 ? PRACTICE.wait : PRACTICE.finish}
-          </Act>
+          <>
+            <Act main onPress={() => void flow.retry()}>
+              {practice === null || practice.closing ? STOP.retry : practice.made >= 60 ? PRACTICE.wait : PRACTICE.finish}
+            </Act>
+            {practice && !practice.closing ? <Remove state={state} flow={flow} /> : null}
+          </>
         }
       >
         {practice ? <Ways practice={practice} /> : null}
@@ -59,6 +75,20 @@ export function Stopped({ state, flow, site }: StepProps) {
   // No board that can test the repair, or a check that would cost too much: practice items are the way on.
   const ask = stop.kind === 'no-input' ? NO_INPUT[stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
   const spaces = state.spaces;
+  const mine = state.practice;
+  if (mine && !mine.removed) {
+    return (
+      <Screen place={place} ask={PRACTICE.making(mine.made)} actions={
+        <>
+          {!mine.closing && mine.projectId ? <Act main onPress={() => void flow.addPractice(mine.projectId)}>{PRACTICE.finish}</Act> : null}
+          <Remove state={state} flow={flow} />
+        </>
+      }>
+        <p className="lead"><Yours>{mine.name ?? spaces?.list.find(space => space.projectId === mine.projectId)?.name}</Yours></p>
+        <div className="frame plot plot-ahead practice-grid"><DotField total={60} lit={mine.made} /></div>
+      </Screen>
+    );
+  }
   const chosen = spaces?.list.find(({ projectId }) => projectId === picked) ?? spaces?.list[0];
   if (!chosen || !spaces) {
     return (

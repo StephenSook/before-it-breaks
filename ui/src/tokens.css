@@ -70,6 +70,8 @@
   --lines-height: 22rem;
   /* The board before it is asked: its picture is never lower than this. */
   --plot-ahead: 4rem;
+  --practice-narrow: clamp(4rem, 8vh, 6rem);
+  --cleanup-height: clamp(5rem, 22vh, 12rem);
   --practice-grid: clamp(8rem, 23vh, 14rem);
   --halo: 0 0 0.07em color-mix(in srgb, var(--go) 40%, transparent);
   --figure-open: min(32cqw, 52vh);

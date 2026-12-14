@@ -249,6 +249,7 @@ export const PRACTICE = {
   slow: 'Waiting for Jira to confirm the next items.',
   counting: 'Waiting for the backlog totals to match.',
   removing: 'Removing unchanged practice items.',
+  cleanup: 'Practice items',
   change: 'Change',
   receipt: 'Sample receipt',
   pull: 'Sample pull request',

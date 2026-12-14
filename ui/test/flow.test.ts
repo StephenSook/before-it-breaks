@@ -319,6 +319,22 @@ describe('states before the proof', () => {
     expect(run.flow.state.proof?.verdict?.result).toBe('SAME');
   });
 
+  it('finishes a long removal in one press and reports every item left', async () => {
+    let attempts = 0;
+    const { flow } = start('one-page', inner => ({
+      ...inner,
+      removePractice: async ({ batchId }) => {
+        const again = attempts++ === 0;
+        return { batchId, again, removed: again ? 30 : 29, left: [{ key: 'DEMO-1', why: 'changed' }] };
+      },
+    }));
+    await flow.sample();
+    await flow.addPractice();
+    await flow.removePractice();
+    expect(attempts).toBe(2);
+    expect(flow.state.practice).toMatchObject({ removed: { removed: 59, left: 1 }, kept: [{ key: 'DEMO-1', why: 'changed' }] });
+  });
+
   it('adds practice items step by step, then finds a board', async () => {
     const run = start('one-page');
     await run.flow.scan({ kind: 'sample' });

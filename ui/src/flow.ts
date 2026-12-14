@@ -12,6 +12,7 @@ export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 
 export type Stop =
   | { kind: 'allow' }
   | { kind: 'no-reply' }
+  | { kind: 'cleanup' }
   /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
   | { kind: 'failed'; say?: string }
   | { kind: 'no-repo'; says?: string }
@@ -103,6 +104,8 @@ export interface Practice {
   seen?: More['makePractice']['seen'];
   /** The items that were left, each with the reason. */
   kept?: { key: string; why: string }[];
+  note?: string;
+  taken?: number;
   removed?: { removed: number; left: number };
 }
 
@@ -622,6 +625,7 @@ export class Flow {
     const broken = (finished.value as More['planted']).planted;
     if (broken !== undefined) this.setProof({ planted: broken });
     this.setProof({ verdict, swap: finished.value.swap, receipt: finished.value.receipt ?? null, before: (finished.value as More['finishProof']).before ?? null });
+    if (this.state.sample && !this.state.practice) void this.findPractice();
     // Only Jira itself can say that this site has switched a call off.
     if (verdict.reason === 'old-call-gone' && origin === 'live') this.set({ gone: true });
     const label = `${this.state.proof?.planted ? `${PLANT.label} ` : ''}${origin === 'live' ? '' : `${ORIGIN[origin]} `}`;
@@ -798,15 +802,25 @@ export class Flow {
   };
 
   removePractice = async (): Promise<void> => {
-    const batchId = this.state.practice?.batchId;
-    if (batchId === undefined) return;
-    const gone = await this.call('practice', () => this.calls.removePractice({ batchId }), this.removePractice);
-    if (!gone || !this.state.practice) return;
-    const { again = false, stop } = gone as More['removePractice'];
-    const line = stop ?? PRACTICE.removed(gone.removed, gone.left.length);
-    // While one more press can take more away, the button stays.
-    this.set({ practice: { ...this.state.practice, kept: gone.left, ...(again ? {} : { removed: { removed: gone.removed, left: gone.left.length } }) } });
-    this.say(line);
+    const practice = this.state.practice;
+    if (!practice || practice.removed || this.state.busy) return;
+    const { batchId } = practice;
+    const fromStop = this.state.stop !== null;
+    let taken = practice.taken ?? 0;
+    this.set({ practice: { ...practice, closing: true } });
+    for (;;) {
+      const gone = await this.call('practice', () => this.calls.removePractice({ batchId }), this.removePractice);
+      if (!gone || this.state.practice?.batchId !== batchId) return;
+      const { again = false, stop } = gone as More['removePractice'];
+      taken += gone.removed;
+      const summary = { removed: taken, left: gone.left.length };
+      const line = stop ?? PRACTICE.removed(taken, gone.left.length);
+      this.set({ practice: { ...practice, closing: true, taken, kept: gone.left, note: line, ...(again ? {} : { removed: summary }) } });
+      // Continue a time-limited step, but never spin on a refusal or a stalled removal.
+      if (again && !stop && gone.removed > 0) continue;
+      if (fromStop) this.set({ stop: { kind: 'cleanup' } });
+      return this.say(line);
+    }
   };
 
   proposeWork = async (): Promise<void> => {

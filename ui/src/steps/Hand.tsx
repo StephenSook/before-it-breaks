@@ -1,7 +1,8 @@
 import type { Work } from '../flow.ts';
 import { Act, Screen, Yours } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
-import { HAND, PRACTICE, STOP, clock } from '../words.ts';
+import { Cleanup, Remove } from './Cleanup.tsx';
+import { HAND, STOP, clock } from '../words.ts';
 
 /** A Jira key such as `DEMO-12`. Only such a key becomes a link to the work item. */
 const KEY = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
@@ -35,7 +36,7 @@ function Preview({ work }: { work: Extract<Work, { at: 'proposed' }> }) {
 
 /** Where the result goes next: a Jira work item that a person approves, and the patch file. */
 export function Hand({ state, flow, site }: StepProps) {
-  const { work, practice, targets, pending } = state;
+  const { work, targets, pending } = state;
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
   const done = work?.at === 'made' || work?.at === 'rejected' || work?.at === 'refused';
   // The space the page was opened from, or one the person picks from the spaces that can take a work item.
@@ -76,11 +77,7 @@ export function Hand({ state, flow, site }: StepProps) {
         <>
           {main}
           {repair ? <Act onPress={() => site.download('before-it-breaks.patch', repair.diff)}>{HAND.patch}</Act> : null}
-          {practice && !practice.removed ? (
-            <Act onPress={() => void flow.removePractice()} disabled={state.busy !== null}>
-              {PRACTICE.remove}
-            </Act>
-          ) : null}
+          <Remove state={state} flow={flow} />
         </>
       }
     >
@@ -146,20 +143,7 @@ export function Hand({ state, flow, site }: StepProps) {
           <Yours>{work.why}</Yours>
         </p>
       ) : null}
-      {practice?.removed ? <p className="quiet">{PRACTICE.removed(practice.removed.removed, practice.removed.left)}</p> : null}
-      {/* Every practice item that we left where it is, each with the reason, word for word. */}
-      {practice?.kept && practice.kept.length > 0 ? (
-        <ul className="frame calls kept">
-          {practice.kept.map(({ key, why }) => (
-            <li key={key} className="call">
-              <strong>
-                <Yours>{key}</Yours>
-              </strong>
-              <Yours>{why}</Yours>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <Cleanup state={state} />
       {state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}
     </Screen>
   );

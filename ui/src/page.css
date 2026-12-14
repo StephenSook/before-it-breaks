@@ -714,6 +714,34 @@ label.call {
   margin-bottom: var(--space-3);
 }
 
+/* Keep the verdict above the extra row of actions in a narrow window. */
+[data-place='prove']:has(.cleanup) {
+  --plot-narrow: var(--practice-narrow);
+}
+
+[data-place='prove']:has(.cleanup:not(:empty)) {
+  --plot-height: var(--cleanup-height);
+}
+
+[data-place='prove']:has(.cleanup) .acts {
+  position: static;
+}
+
+.cleanup:not(:empty) {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.cleanup .kept {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--practice-grid)), 1fr));
+}
+
+.cleanup .kept .call {
+  border: none;
+}
+
 /* While Jira catches up: what the list held before and what each way to count says now, side by side. */
 .ways {
   display: grid;
