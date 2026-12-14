@@ -17,7 +17,7 @@
     "rust-tests": 85,
     "unit": 2000,
     "build": 1,
-    "browser": 120,
+    "browser": 145,
     "npm-audit": 300,
     "clean-tree": 1
   },

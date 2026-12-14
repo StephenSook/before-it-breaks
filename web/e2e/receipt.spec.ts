@@ -1,0 +1,154 @@
+import { test, expect, picture, fit, ready, capture } from '../tests/site.ts';
+import type { Check } from '../../packages/contracts/src/index.ts';
+
+for (const mode of ['online', 'worker']) {
+  test('the server sees no receipt with ' + mode + ' checks', async ({ page, site }) => {
+    if (mode === 'online') await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'serviceWorker'));
+    const { prefix, cases, call, keys, now, log } = site;
+    const word = page.locator('#word');
+    const body = page.locator('body');
+    const good = cases[0][1];
+    await page.goto(prefix + good);
+    await expect(word).toHaveText('SAME ANSWER');
+    await expect(body).toContainText('4,641');
+    await expect(body).toContainText('Signed by our app. It shows this receipt was not changed. It does not prove our app is right.');
+    await expect(body).toContainText('The receipt stays on your device.');
+    await page.evaluate(() => document.fonts.ready);
+    if (mode === 'worker') await ready(page);
+    const count = log.length;
+    for (const [label, receipt, expected] of cases.slice(1)) {
+      expect(call<Check>('check', { receipt, keys, now }).word).toBe(expected);
+      await page.goto(prefix + receipt);
+      await expect(word).toHaveText(expected);
+      if (label === 'old') {
+        await expect(body).toContainText('2024-02-29');
+        await expect(body).toContainText('days old');
+      }
+      if (label === 'conflict') await expect(body).toContainText('this receipt does not add up');
+      if (label === 'cautions') {
+        await expect(body).toContainText('Asked as the app: NOT PROVEN');
+        await expect(body).toContainText('approximate');
+        await expect(body).toContainText('Your code was not run.');
+      }
+      if (label === 'edited' || label === 'other') {
+        await expect(body).not.toContainText('4,641');
+        await expect(body).not.toContainText('Signed by our app.');
+      }
+      await fit(page);
+    }
+    for (const bad of [good.slice(0, -1), '!', '', good + 'a']) {
+      await page.goto(prefix + bad);
+      await expect(body).toContainText('broken or cut short');
+      await expect(body).not.toContainText('SAME');
+      await expect(body).not.toContainText('4,641');
+    }
+    expect(log.slice(count).filter(r => r.url !== '/favicon.ico')).toHaveLength(0);
+    for (const url of ['/r', '/check.js', '/check.wasm', '/keys.json']) expect(log.some(r => r.url === url)).toBe(true);
+    site.files.set('/keys.json', Buffer.from('{}'));
+    await page.goto(prefix + good);
+    await expect(word).toHaveText('SAME ANSWER');
+    await page.reload();
+    await expect(body).toContainText('No public keys');
+    await expect(word).toHaveCount(0);
+    if (mode === 'worker') await capture(page, 'no-keys');
+    await page.goto(prefix + good.slice(0, -1));
+    await expect(body).toContainText('broken or cut short');
+    await page.goto(prefix + good);
+    await expect(body).toContainText('No public keys');
+    await page.addInitScript(() => Object.defineProperty(window, 'WebAssembly', { value: undefined }));
+    await page.reload();
+    await expect(body).toContainText('WebAssembly');
+    await expect(word).toHaveCount(0);
+    await expect(body).not.toContainText('SAME');
+    if (mode === 'worker') await capture(page, 'no-wasm');
+  });
+}
+
+test('one short entrance when motion is allowed', async ({ page, site }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    const times: number[] = [];
+    Reflect.set(window, 'durations', times);
+    document.addEventListener('animationend', e => times.push(e.elapsedTime));
+  });
+  await page.goto(site.prefix + site.signed({}));
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  const times = () => page.evaluate(() => Reflect.get(window, 'durations') as number[]);
+  await expect.poll(times).toHaveLength(1);
+  const [duration] = await times();
+  expect(duration).toBeGreaterThan(0);
+  expect(duration).toBeLessThan(0.6);
+  await page.getByRole('button').click();
+  await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
+  expect(await page.evaluate(() => document.querySelector('#result')!.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test('edit one count with the keyboard, then restore it in place', async ({ page, site }) => {
+  const link = site.prefix + site.signed({});
+  await page.goto(link);
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await expect(page.getByText('Backlog Brief')).toBeVisible();
+  const button = page.getByRole('button');
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.locator('figure strong')).toHaveText(['4,641', '4,641', '4,641']);
+    await fit(page);
+    await expect(button).toBeInViewport({ ratio: 1 });
+    if (width === 390 || width === 1280) await picture(page, 'same');
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
+    await expect(page.locator('body')).not.toContainText('SAME');
+    await expect(page.locator('figure strong')).toHaveText(['4,641', '4,640', '4,641']);
+    await expect(page.locator('figure[data-edited]')).toContainText('4,640');
+    await expect(button).toBeFocused();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await fit(page);
+    expect(page.url()).toBe(link);
+    if (width === 390 || width === 1280) await picture(page, 'changed');
+    await page.keyboard.press('Space');
+    await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+    await expect(button).toHaveText('Change one number');
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  }
+});
+
+test('missing counts, zero and the largest count', async ({ page, site }) => {
+  const shown = { old: null, new: null, counted: null };
+  await page.goto(site.prefix + site.signed({ shown: { ...shown, counted: 0 }, result: 'NOT PROVEN', reason: 'read-failed' }));
+  await expect(page.locator('figure strong').last()).toHaveText('0');
+  await capture(page, 'zero');
+  await page.getByRole('button').click();
+  await expect(page.locator('figure[data-edited]')).toContainText('1');
+  await page.goto(site.prefix + site.signed({ shown }));
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await capture(page, 'missing');
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(site.prefix + site.signed({ shown: { old: 16777214, new: 16777214, counted: null } }));
+  await expect(page.locator('figure strong').first()).toHaveText('16,777,214');
+  await fit(page);
+  const squares = page.locator('.field > *').first();
+  await expect(squares).toHaveCSS('mask-size', '4px 4px', { timeout: 1000 });
+  await expect(squares).toHaveCSS('background-image', /100%/);
+  await expect(page.locator('.field > *').last()).toHaveCSS('background-image', / 0%/);
+  await capture(page, 'largest');
+});
+
+test('show each outcome at phone and desktop widths', async ({ page, site }) => {
+  const states = [
+    ['different', site.signed({ result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 4641, new: 50, counted: 4641 } }), 'DIFFERENT ANSWER'],
+    ['partial', site.signed({ result: 'NOT PROVEN', reason: 'read-failed', shown: { old: 4641, new: null, counted: null } }), 'NOT PROVEN'],
+    ['call', site.signed({ scope: 'call', cautions: ['asked-as-you-not-as-the-app', 'count-is-approximate', 'call-only'] }), 'SAME ANSWER'],
+    site.cases[1], site.cases[2], site.cases[3], site.cases[4], ['broken', '!', 'NOT PROVEN'],
+  ] as const;
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [name, receipt, word] of states) {
+      await page.goto(site.prefix + receipt);
+      await expect(page.locator('#word')).toHaveText(word);
+      await fit(page);
+      await picture(page, name);
+    }
+  }
+});

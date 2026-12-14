@@ -1,5 +1,8 @@
 // Build a static folder. No app code, credentials or server are needed.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+import { icon } from './icons.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -17,7 +20,7 @@ const names = [
   [process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'cargo'],
   [process.env.RUSTUP_HOME ?? join(homedir(), '.rustup'), 'rustup'],
 ];
-execFileSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown', '-p', 'bib-check'], {
+execFileSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown', '-p', 'bib-check', '-p', 'bib-wasm'], {
   cwd: root, stdio: 'inherit',
   env: {
     ...process.env,
@@ -25,14 +28,35 @@ execFileSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unk
     CARGO_ENCODED_RUSTFLAGS: names.map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join('\x1f'),
   },
 });
-const wasm = readFileSync(join(root, 'target', 'wasm32-unknown-unknown', 'release', 'bib_check.wasm'));
-const js = await build({
-  entryPoints: [join(web, 'check.ts')], bundle: true, format: 'esm', target: 'es2022', write: false,
+const modules = join(root, 'target', 'wasm32-unknown-unknown', 'release');
+const wasm = readFileSync(join(modules, 'bib_check.wasm'));
+const engine = gzipSync(readFileSync(join(modules, 'bib_wasm.wasm')), { level: 9 });
+async function bundle(file, define = {}) {
+  const built = await build({
+    entryPoints: [join(web, file)], bundle: true, format: 'iife', target: 'es2022', write: false, minify: true, define,
+  });
+  return built.outputFiles[0].contents;
+}
+const sample = ['manifest.yml', 'src/backlog.js'].map(path => ({
+  path, text: readFileSync(join(root, 'sample', path), 'utf8'),
+}));
+const scan = await bundle('scan.ts', { SAMPLE: JSON.stringify(sample) });
+const css = await build({
+  entryPoints: [join(web, 'style.css')], bundle: true, write: false, minify: true,
+  loader: { '.woff2': 'file' }, assetNames: '[name]', outdir: out,
 });
 const assets = {
+  ...Object.fromEntries(css.outputFiles.map(file => [file.path.slice(out.length + 1), file.contents])),
   'check.wasm': wasm,
-  'check.js': js.outputFiles[0].contents,
+  'check.js': await bundle('check.ts'),
+  'home.js': await bundle('home.ts', { ENGINE_BYTES: String(engine.length), SCAN_BYTES: String(scan.length) }),
+  'scan.js': scan,
+  'engine.bin': engine,
+  'app.webmanifest': readFileSync(join(web, 'app.webmanifest')),
+  'icon-192.png': icon(192),
+  'icon-512.png': icon(512),
   'index.html': readFileSync(join(web, 'index.html')),
+  'receipt.html': readFileSync(join(web, 'receipt.html')),
   'keys.json': readFileSync(join(web, 'keys.json')),
   'vercel.json': readFileSync(join(web, 'vercel.json')),
 };
@@ -43,6 +67,13 @@ for (const [name, key] of Object.entries(keys)) {
       Buffer.from(key, 'base64url').toString('base64url') !== key) throw Error('Invalid public key.');
 }
 if (!Object.keys(keys).length) console.warn('No public keys yet. Add the app public keys before publishing.');
+const release = createHash('sha256');
+for (const [name, data] of Object.entries(assets)) release.update(name).update(data);
+const pages = Object.keys(assets).filter(name => name !== 'vercel.json')
+  .map(name => name === 'index.html' ? '/' : name === 'receipt.html' ? '/r' : '/' + name);
+assets['sw.js'] = await bundle('sw.js', {
+  VERSION: JSON.stringify(release.digest('hex')), PAGES: JSON.stringify(pages),
+});
 mkdirSync(out, { recursive: true });
 for (const [name, data] of Object.entries(assets)) writeFileSync(join(out, name), data);
-console.log(`Built web/dist with ${wasm.length} bytes of WebAssembly.`);
+for (const [name, data] of Object.entries(assets)) console.log(name, data.length, 'bytes');
