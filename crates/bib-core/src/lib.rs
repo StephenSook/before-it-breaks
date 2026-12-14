@@ -1,6 +1,7 @@
 //! Exact text, hashes, verdict and receipt. No network, no clock, no files.
 
 pub mod canonical;
+pub mod receipt;
 pub mod types;
 pub mod verdict;
 
