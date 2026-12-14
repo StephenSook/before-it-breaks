@@ -243,7 +243,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             (_, Some(r)) if name(r) == "bridge" => ("bridge.requestJira", "user"),
             (_, Some(r)) => ("requestJira", identity(p, r, 0)),
         };
-        let facts = CallFacts {
+        let mut facts = CallFacts {
             id: id(p, c),
             file: p.file.path.clone(),
             line: p.line(c.span.start),
@@ -267,6 +267,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             refusal_facts: RefusalFacts::default(),
             unread,
         };
+        needs::analyze(p, c, query, &mut facts);
         report.calls.push(facts);
     }
 }

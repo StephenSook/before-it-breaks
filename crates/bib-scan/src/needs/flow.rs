@@ -1,0 +1,362 @@
+use crate::{CallFacts, calls::name, parse::Parsed};
+use oxc::{
+    ast::{AstKind, ast::*},
+    semantic::{NodeId, SymbolId},
+    span::GetSpan,
+};
+use std::collections::HashSet;
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+enum Value {
+    Response,
+    Body,
+    Issues,
+    Item(String),
+    Total,
+    Length,
+}
+
+struct Flow<'s, 'a> {
+    p: &'s Parsed<'a>,
+    f: &'s mut CallFacts,
+    work: Vec<(NodeId, Value, bool)>,
+    seen: HashSet<SymbolId>,
+}
+
+pub(super) fn trace(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) {
+    let mut walker = Flow {
+        p,
+        f,
+        work: vec![(root, Value::Response, false)],
+        seen: HashSet::new(),
+    };
+    let mut steps = 0;
+    while let Some((id, value, helper)) = walker.work.pop() {
+        steps += 1;
+        if steps > 4096 {
+            walker.unknown(id);
+            break;
+        }
+        walker.step(id, value, helper);
+    }
+}
+
+impl<'a> Flow<'_, 'a> {
+    fn unknown(&mut self, id: NodeId) {
+        let line = self.p.line(self.p.sem.nodes().kind(id).span().start);
+        self.f.unread.push(format!("{}:{line}", self.p.file.path));
+    }
+    fn item(&mut self) {
+        self.f.reads.issues = "items".into();
+    }
+    fn property(&mut self, key: &str, v: Value, id: NodeId) -> Option<Value> {
+        match v {
+            Value::Response if key == "json" => Some(Value::Body),
+            Value::Response if matches!(key, "ok" | "status" | "headers" | "statusText") => None,
+            Value::Body => match key {
+                "issues" => Some(Value::Issues),
+                "total" => Some(Value::Total),
+                "startAt" => {
+                    self.f.reads.start_at = true;
+                    None
+                }
+                "maxResults" => {
+                    self.f.reads.max_results = true;
+                    None
+                }
+                "isLast" => {
+                    self.f.reads.is_last = true;
+                    None
+                }
+                "expand" => None,
+                _ => {
+                    self.unknown(id);
+                    None
+                }
+            },
+            Value::Issues if key == "length" => {
+                if self.f.reads.issues == "no" {
+                    self.f.reads.issues = "length".into();
+                }
+                Some(Value::Length)
+            }
+            Value::Issues if key.parse::<usize>().is_ok() => {
+                self.item();
+                Some(Value::Item(String::new()))
+            }
+            Value::Item(path) => Some(Value::Item(if path.is_empty() {
+                key.to_string()
+            } else {
+                format!("{path}.{key}")
+            })),
+            _ => {
+                self.unknown(id);
+                None
+            }
+        }
+    }
+    fn bind(&mut self, b: &BindingPattern<'a>, v: Value, helper: bool) {
+        match b {
+            BindingPattern::BindingIdentifier(i) => {
+                if let Some(s) = i.symbol_id.get()
+                    && self.seen.insert(s)
+                {
+                    if self.p.sem.scoping().symbol_is_mutated(s) {
+                        self.unknown(i.node_id.get());
+                    }
+                    let mut used = false;
+                    for reference in self
+                        .p
+                        .sem
+                        .scoping()
+                        .get_resolved_references(s)
+                        .filter(|r| r.is_read())
+                    {
+                        used = true;
+                        self.work.push((reference.node_id(), v.clone(), helper));
+                    }
+                    if !used && v == Value::Total {
+                        self.total("number");
+                    }
+                }
+            }
+            BindingPattern::AssignmentPattern(a) => self.bind(&a.left, v, helper),
+            BindingPattern::ObjectPattern(o) => {
+                for k in &o.properties {
+                    if let Some(key) = k.key.static_name() {
+                        if let Some(value) = self.property(
+                            key.as_str().unwrap_or_default(),
+                            v.clone(),
+                            k.node_id.get(),
+                        ) {
+                            self.bind(&k.value, value, helper);
+                        }
+                    } else {
+                        self.unknown(k.node_id.get());
+                    }
+                }
+                if o.rest.is_some() {
+                    self.unknown(o.node_id.get());
+                }
+            }
+            BindingPattern::ArrayPattern(a) if v == Value::Issues => {
+                self.item();
+                for e in a
+                    .elements
+                    .iter()
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
+                {
+                    self.bind(e, Value::Item(String::new()), helper);
+                }
+            }
+            _ => self.f.unread.push("binding".into()),
+        }
+    }
+    fn helper(&mut self, e: &'a Expression<'a>, index: usize, v: Value, used: bool, id: NodeId) {
+        let params = match self.p.resolve(e) {
+            Expression::ArrowFunctionExpression(a) => Some(a.params.as_ref()),
+            Expression::FunctionExpression(f) => Some(f.params.as_ref()),
+            Expression::Identifier(i) if !used => match self.p.decl(i) {
+                Some(AstKind::Function(f)) => Some(f.params.as_ref()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let named = matches!(e.get_inner_expression(), Expression::Identifier(_));
+        if !(used && named)
+            && let Some(param) = params.and_then(|p| p.items.get(index))
+        {
+            self.bind(&param.pattern, v, used || named);
+        } else {
+            self.unknown(id);
+        }
+    }
+    fn total(&mut self, how: &str) {
+        let current = self.f.reads.total.as_str();
+        if current == "no" || current == how {
+            self.f.reads.total = how.into();
+        } else if current != "guarded-fallback" {
+            self.f.reads.total = "number".into();
+        }
+    }
+    fn returned(&mut self, id: NodeId) {
+        self.f.reads.body_escapes = "returned".into();
+        let ty = self.p.sem.nodes().ancestor_kinds(id).find_map(|k| match k {
+            AstKind::Function(f) => f.return_type.as_ref(),
+            AstKind::ArrowFunctionExpression(f) => f.return_type.as_ref(),
+            _ => None,
+        });
+        let Some(ty) = ty else {
+            self.unknown(id);
+            return;
+        };
+        let ty = self.p.src(ty.type_annotation.span());
+        let ty = ty
+            .strip_prefix("Promise<")
+            .and_then(|s| s.strip_suffix('>'))
+            .unwrap_or(ty);
+        let Some(decl) = self.p.sem.nodes().iter().find_map(|n| match n.kind() {
+            AstKind::TSInterfaceDeclaration(i) if i.id.name == ty && i.extends.is_empty() => {
+                Some(i)
+            }
+            _ => None,
+        }) else {
+            self.unknown(id);
+            return;
+        };
+        for member in &decl.body.body {
+            if let TSSignature::TSPropertySignature(prop) = member
+                && let Some(key) = prop.key.static_name()
+            {
+                match key.as_str().unwrap_or_default() {
+                    "total" => self.total("number"),
+                    "startAt" => self.f.reads.start_at = true,
+                    "maxResults" => self.f.reads.max_results = true,
+                    "issues" => self.item(),
+                    "expand" if prop.optional => {}
+                    _ => self.unknown(id),
+                }
+            } else {
+                self.unknown(id);
+            }
+        }
+    }
+
+    fn step(&mut self, id: NodeId, v: Value, helper: bool) {
+        let nodes = self.p.sem.nodes();
+        let parent = nodes.parent_id(id);
+        let kind = nodes.kind(parent);
+        let span = nodes.kind(id).span();
+        let mut pass = |value| self.work.push((parent, value, helper));
+        match kind {
+            AstKind::ParenthesizedExpression(_)
+            | AstKind::ChainExpression(_)
+            | AstKind::AwaitExpression(_)
+            | AstKind::TSAsExpression(_)
+            | AstKind::TSSatisfiesExpression(_)
+            | AstKind::TSTypeAssertion(_)
+            | AstKind::TSNonNullExpression(_) => pass(v),
+            AstKind::VariableDeclarator(d) => self.bind(&d.id, v, helper),
+            _ if v == Value::Total => {
+                let how = match kind {
+                    AstKind::LogicalExpression(_) | AstKind::UnaryExpression(_) => {
+                        "guarded-fallback"
+                    }
+                    AstKind::ConditionalExpression(c)
+                        if !c.test.span().contains_inclusive(span) =>
+                    {
+                        "guarded-fallback"
+                    }
+                    AstKind::BinaryExpression(b)
+                        if self.f.r#loop.kind == "none"
+                            && (self.p.src(b.right.span()) == "0"
+                                || self.p.src(b.left.span()) == "0") =>
+                    {
+                        "zero-check-only"
+                    }
+                    AstKind::BinaryExpression(_) | AstKind::AssignmentExpression(_)
+                        if self.f.r#loop.kind != "none" =>
+                    {
+                        "loop-end-only"
+                    }
+                    _ => "number",
+                };
+                self.total(how);
+            }
+            _ if v == Value::Length => {
+                if self.f.r#loop.kind != "none"
+                    && let AstKind::BinaryExpression(b) = kind
+                {
+                    let stop = if self.p.src(b.right.span()) == "0" {
+                        "empty-page"
+                    } else if b.operator.as_str() == "<" {
+                        "short-page"
+                    } else {
+                        return;
+                    };
+                    if !self.f.r#loop.stops.iter().any(|s| s == stop) {
+                        self.f.r#loop.stops.push(stop.into());
+                    }
+                }
+            }
+            AstKind::StaticMemberExpression(m) if m.object.span() == span => {
+                let key = m.property.name.as_str();
+                let call_id = nodes.parent_id(parent);
+                if let AstKind::CallExpression(c) = nodes.kind(call_id)
+                    && c.callee.span() == m.span
+                {
+                    match (&v, key) {
+                        (Value::Response, "json") => self.work.push((call_id, Value::Body, helper)),
+                        (
+                            Value::Issues,
+                            "map" | "forEach" | "filter" | "find" | "some" | "every" | "flatMap",
+                        ) => {
+                            self.item();
+                            if let Some(cb) = c.arguments.first().and_then(Argument::as_expression)
+                            {
+                                self.helper(cb, 0, Value::Item(String::new()), helper, id);
+                            } else {
+                                self.unknown(id);
+                            }
+                        }
+                        (Value::Item(s), _) if !s.is_empty() => {
+                            self.f.reads.field_paths.push(s.clone())
+                        }
+                        _ => self.unknown(id),
+                    }
+                } else if let Some(value) = self.property(key, v, id) {
+                    self.work.push((parent, value, helper));
+                }
+            }
+            AstKind::ComputedMemberExpression(m) if m.object.span() == span => {
+                let key = if let Expression::StringLiteral(s) = &m.expression {
+                    s.value.as_str().unwrap_or_default()
+                } else {
+                    self.p.src(m.expression.span())
+                };
+                if let Some(value) = self.property(key, v, id) {
+                    self.work.push((parent, value, helper));
+                }
+            }
+            AstKind::ForOfStatement(s) if v == Value::Issues => {
+                self.item();
+                if let ForStatementLeft::VariableDeclaration(d) = &s.left
+                    && let Some(var) = d.declarations.first()
+                {
+                    self.bind(&var.id, Value::Item(String::new()), helper);
+                } else {
+                    self.unknown(id);
+                }
+            }
+            AstKind::LogicalExpression(_) if matches!(v, Value::Issues | Value::Body) => pass(v),
+            AstKind::ConditionalExpression(c) if c.test.span() != span => pass(v),
+            AstKind::CallExpression(c)
+                if c.callee.span() != span && !matches!(&v,Value::Item(s) if !s.is_empty()) =>
+            {
+                if name(&c.callee) == "stringify" {
+                    self.f.reads.body_escapes = "stringified".into();
+                    self.unknown(id);
+                } else if let Some(i) = c.arguments.iter().position(|a| a.span() == span) {
+                    self.helper(&c.callee, i, v, helper, id);
+                } else {
+                    self.unknown(id);
+                }
+            }
+            AstKind::ReturnStatement(_) | AstKind::ArrowFunctionExpression(_)
+                if v == Value::Body =>
+            {
+                self.returned(id)
+            }
+            AstKind::SpreadElement(_) if v == Value::Body => {
+                self.f.reads.body_escapes = "spread".into();
+                self.unknown(id);
+            }
+            _ => match v {
+                Value::Item(s) if !s.is_empty() => self.f.reads.field_paths.push(s),
+                Value::Issues | Value::Item(_) => self.item(),
+                Value::Response if matches!(kind, AstKind::ExpressionStatement(_)) => {}
+                _ => self.unknown(id),
+            },
+        }
+    }
+}

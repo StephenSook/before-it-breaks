@@ -1,5 +1,6 @@
 //! Static analysis and local source edits for Jira apps.
 mod calls;
+mod needs;
 mod parse;
 mod types;
 
@@ -17,6 +18,10 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         files_found: files.len(),
         ..Default::default()
     };
+    let scopes = sorted
+        .iter()
+        .find(|f| parse::is_manifest(f))
+        .map_or_else(Vec::new, |f| needs::scopes(f));
     let mut bytes = 0;
     for (index, file) in sorted.into_iter().enumerate() {
         bytes += file.text.len();
@@ -34,6 +39,9 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             path: file.path.clone(),
             why: why.into(),
         });
+    }
+    for c in &mut report.calls {
+        c.scopes.clone_from(&scopes);
     }
     report.other_uses.sort();
     report.other_uses.dedup();
