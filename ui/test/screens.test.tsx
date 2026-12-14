@@ -670,3 +670,24 @@ describe('the day the call stops, played before it comes', () => {
     expect(markup).not.toMatch(/This site|Show the receipt/);
   });
 });
+
+describe('practice items that we left', () => {
+  it('are listed where the result is handed over, each with its reason', async () => {
+    const run = await reach('film', 'hand');
+    const practice = { batchId: 'batch-1', made: 60, ready: true, kept: [{ key: 'DEMO-7', why: 'changed by a person' }, { key: 'DEMO-9', why: 'moved to another space' }], removed: { removed: 58, left: 2 } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, practice }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('Removed 58. We left 2, and here is why.');
+    expect(markup).toContain('<li class="call"><strong><bdi>DEMO-7</bdi></strong><bdi>changed by a person</bdi></li><li class="call"><strong><bdi>DEMO-9</bdi></strong><bdi>moved to another space</bdi></li>');
+    // Nothing is listed when every item went.
+    const none = renderToStaticMarkup(<View state={{ ...run.flow.state, practice: { ...practice, kept: [], removed: { removed: 60, left: 0 } } }} flow={run.flow} site={run.site} />);
+    expect(none).toContain('Removed 60 practice items.');
+    expect(none).not.toContain('class="frame calls kept"');
+  });
+
+  it('are listed after the press that takes the items away', async () => {
+    const run = await reach('one-page', 'practice');
+    run.flow.go('hand');
+    await run.flow.removePractice();
+    expect(html(run)).toMatch(/<bdi>DEMO-7<\/bdi><\/strong><bdi>changed<\/bdi>/);
+  });
+});

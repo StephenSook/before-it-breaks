@@ -69,6 +69,19 @@ export function Hand({ state, flow, site }: StepProps) {
         </p>
       ) : null}
       {practice?.removed ? <p className="quiet">{PRACTICE.removed(practice.removed.removed, practice.removed.left)}</p> : null}
+      {/* Every practice item that we left where it is, each with the reason, word for word. */}
+      {practice?.kept && practice.kept.length > 0 ? (
+        <ul className="frame calls kept">
+          {practice.kept.map(({ key, why }) => (
+            <li key={key} className="call">
+              <strong>
+                <Yours>{key}</Yours>
+              </strong>
+              <Yours>{why}</Yours>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}
     </Screen>
   );
