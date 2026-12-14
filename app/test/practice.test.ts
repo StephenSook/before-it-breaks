@@ -1,0 +1,589 @@
+import { describe, expect, it, vi } from 'vitest';
+import { LABEL, makePractice, practiceSpaces, removePractice, DIED_MS, WAIT_MS, type PracticeStep, type Removed } from '../src/jira/practice.ts';
+import { TITLES } from '../src/jira/practice-titles.ts';
+import type { Person } from '../src/proof/check.ts';
+import { ANNA, BEN, bench, prove, rust, sample, type Bench } from './help/app.ts';
+import { authenticationError } from './help/jira.ts';
+import { pretendSpaces, type PretendSpace, type Spaces } from './help/spaces.ts';
+
+// Practice items on a pretend Jira that can be written to. What goes in must come out again, and nothing else may.
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const SHOP: PretendSpace = { id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 0 }] };
+const TEAM: PretendSpace = { id: '10002', name: 'Team', boards: [{ id: 2, name: 'Team board', items: 7 }] };
+
+interface World extends Bench {
+  spaces: Spaces;
+}
+
+/** Waiting moves the clock, so two minutes pass in no time. */
+function world(...all: PretendSpace[]): World {
+  const tools = bench(rust);
+  const spaces = pretendSpaces(all.length > 0 ? all : [SHOP, TEAM], tools.clock);
+  return { ...tools, spaces, ask: (request) => spaces.ask(request), wait: async (ms) => tools.later(ms) };
+}
+
+const posts = ({ spaces }: World) => spaces.log.filter(({ method }) => method !== 'GET');
+
+/** Presses once and lets the steps run, the way the page does. */
+async function setUp(tools: World, projectId = SHOP.id, person: Person = ANNA, most = 200): Promise<PracticeStep[]> {
+  const steps: PracticeStep[] = [];
+  tools.spaces.who = person.account;
+  for (let n = 0; n < most; n++) {
+    const last = steps.at(-1);
+    const step = await makePractice(tools, person, { projectId, ...(last ? { batchId: last.batchId } : {}) });
+    steps.push(step);
+    if (step.ready || step.stop !== undefined) return steps;
+  }
+  return steps;
+}
+const last = (steps: PracticeStep[]): PracticeStep => steps.at(-1) as PracticeStep;
+
+describe('the practice items', () => {
+  it('are 60 different titles that read like real work', () => {
+    expect(TITLES).toHaveLength(60);
+    expect(new Set(TITLES).size).toBe(60);
+    for (const title of TITLES) {
+      expect(title).not.toMatch(/test|sample|lorem|example|dummy|practice/i);
+      expect(title.length).toBeGreaterThan(15);
+    }
+  });
+
+  it('go in with two calls, each with the label, the kind by its id and nobody on it, and the ids are kept after each', async () => {
+    const tools = world();
+    const steps = await setUp(tools);
+    expect(steps.map(({ made, ready }) => [made, ready])).toEqual([[50, false], [60, false], [60, true]]);
+    expect(last(steps)).toMatchObject({ before: 0, seen: { old: 60, new: 60, count: 60, walk: 60 } });
+    expect(posts(tools).map(({ method, path }) => `${method} ${path}`)).toEqual(['POST /rest/api/3/issue/bulk', 'POST /rest/api/3/issue/bulk']);
+    const made = [...tools.spaces.made.values()];
+    expect(made.map(({ fields }) => fields.summary)).toEqual(TITLES);
+    const own = (made[0]?.fields.labels as string[])[1];
+    expect(own).toMatch(/^before-it-breaks-[0-9a-f]{8}$/);
+    for (const { fields, space } of made) expect([fields.labels, fields.issuetype, fields.assignee, space]).toEqual([[LABEL, own], { id: '10007' }, null, SHOP.id]);
+  });
+
+  it('make a board that a whole check can use', async () => {
+    const tools = world();
+    await setUp(tools);
+    const done = await prove(tools, { files: sample, args: ['1'] });
+    expect([done.verdict.result, done.steps.old?.shown, done.steps.swap?.shown, done.steps.swap?.run.items, done.steps.new?.shown, done.counted]).toEqual(['SAME', 60, null, 50, 60, 60]);
+  });
+
+  it('on a board that had items before, the number to wait for is both together', async () => {
+    const tools = world();
+    expect(last(await setUp(tools, TEAM.id))).toMatchObject({ ready: true, made: 60, before: 7, seen: { old: 67, new: 67, count: 67, walk: 67 } });
+  });
+});
+
+describe('before the press', () => {
+  const full = (id: string, more: Partial<PretendSpace>): PretendSpace => ({ id, name: `Space ${id}`, boards: [{ id: 31, name: 'A board', items: 0 }], ...more });
+  const rows: [string, Partial<PretendSpace>, RegExp][] = [
+    ['a service desk', { type: 'service_desk' }, /is a service desk, and its customers could get mail/],
+    ['an archived space', { archived: true }, /is archived/],
+    ['no right to add', { rights: ['DELETE_ISSUES'] }, /may not add work items/],
+    ['no right to delete, because then nobody could clean up', { rights: ['CREATE_ISSUES'] }, /may not delete work items in this space, so we could not clean up/],
+    ['no board', { boards: [] }, /no board with a backlog/],
+    ['a board without a backlog', { boards: [{ id: 5, name: 'Kanban', items: 'none' }] }, /no board with a backlog/],
+    ['a backlog that is long enough', { boards: [{ id: 6, name: 'Big', items: 4641 }] }, /long enough already/],
+    ['a field that only a person can fill in', { types: [{ id: '1', name: 'Task', level: 0, needs: ['customfield_10042'] }] }, /needs fields that only you can fill in/],
+    ['no kind that takes a label', { types: [{ id: '1', name: 'Task', level: 0, lacks: ['labels'] }] }, /needs fields that only you can fill in/],
+  ];
+
+  it.each(rows)('says no to %s, before and after the press, and adds nothing', async (_, change, why) => {
+    const tools = world(full('20001', change), SHOP);
+    const { spaces, why: first } = await practiceSpaces(tools, ANNA, { projectId: '20001' });
+    expect([spaces, first]).toEqual([[], expect.stringMatching(why)]);
+    expect(await makePractice(tools, ANNA, { projectId: '20001' })).toMatchObject({ batchId: '', made: 0, ready: false, stop: expect.stringMatching(why) });
+    expect([posts(tools), tools.spaces.made.size, tools.kv.keys().filter((key) => key.startsWith('own:'))]).toEqual([[], 0, []]);
+    // The space beside it is fine.
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+  });
+
+  it('offers the spaces that can take them, the emptiest first, and only reads', async () => {
+    const tools = world(TEAM, full('20001', { type: 'service_desk' }), full('20002', { boards: [{ id: 5, name: 'Kanban', items: 'none' }] }), SHOP);
+    expect(await practiceSpaces(tools, ANNA, {})).toEqual({
+      spaces: [{ projectId: '10001', name: 'Shop', board: 'Shop board', items: 0 }, { projectId: '10002', name: 'Team', board: 'Team board', items: 7 }],
+    });
+    expect(posts(tools)).toEqual([]);
+    // The service desk was not even looked at.
+    expect(tools.spaces.log.some(({ path }) => path.includes('20001'))).toBe(false);
+    expect(await practiceSpaces(world({ id: '1', name: 'Empty' }), ANNA, {})).toEqual({ spaces: [], why: 'You have no board yet. Make a space with a backlog first.' });
+  });
+
+  it('picks the kind by its level, in any language, and never an epic or a subtask', async () => {
+    const types = [{ id: '7', name: 'Task', level: 1 }, { id: '8', name: 'Task', level: -1, subtask: true }, { id: '9', name: '작업', level: 0, needs: ['duedate'] }, { id: '10', name: '스토리', level: 0 }];
+    const tools = world({ ...SHOP, types });
+    await setUp(tools);
+    expect(new Set([...tools.spaces.made.values()].map(({ fields }) => (fields.issuetype as { id: string }).id))).toEqual(new Set(['10']));
+  });
+});
+
+describe('the wait', () => {
+  const none = { old: 0, new: 0, count: 0, search: 0 };
+
+  it.each(['old', 'new', 'count'] as const)('goes on until %s shows them too, with the numbers on the way', async (way) => {
+    const tools = world();
+    Object.assign(tools.spaces.late, none, { [way]: 20_000 });
+    const started = tools.clock();
+    const steps = await setUp(tools);
+    expect(last(steps)).toMatchObject({ ready: true, seen: { old: 60, new: 60, count: 60, walk: 60 } });
+    expect(tools.clock() - started).toBeGreaterThan(19_000);
+    const waited = steps.filter(({ made, ready }) => made === 60 && !ready).slice(1);
+    expect(waited.length).toBeGreaterThan(3);
+    expect(new Set(waited.map(({ seen }) => seen?.[way]))).toEqual(new Set([0]));
+  });
+
+  it('does not take four equal old numbers for the new one', async () => {
+    const tools = world();
+    Object.assign(tools.spaces.late, { old: 10_000, new: 10_000, count: 10_000 });
+    const steps = await setUp(tools, TEAM.id);
+    const early = steps.filter(({ seen }) => seen?.old === 7);
+    expect(early.length).toBeGreaterThan(2);
+    for (const { seen, ready } of early) expect([seen?.count, ready]).toEqual([7, false]);
+    expect(last(steps)).toMatchObject({ ready: true, seen: { old: 67 } });
+  });
+
+  it('does not count somebody else\'s items as ours', async () => {
+    // Sixty other items arrive on the board, and ours do not. Every number is right, and it is still not ready.
+    const tools = world({ ...SHOP, boards: [{ id: 1, name: 'Shop board', items: 0 }] });
+    await setUp(tools, SHOP.id, ANNA, 2);
+    for (const one of tools.spaces.made.values()) one.id = `other-${one.id}`;
+    const steps = await setUp(tools);
+    expect(last(steps).ready).toBe(false);
+    expect(last(steps).stop).toContain('our own count, it misses some of the new items');
+  });
+
+  it.each([
+    ['old', 'the old call (7)'],
+    ['count', "Jira's count call (7)"],
+    ['new', 'the new call (7), our own count (7)'],
+  ] as const)('says after two minutes that %s is late, and a new press waits again', async (way, words) => {
+    const tools = world();
+    tools.spaces.late[way] = WAIT_MS + 60_000;
+    const started = tools.clock();
+    const steps = await setUp(tools, TEAM.id);
+    expect(last(steps).stop).toBe(`Two minutes are over. Still late: ${words}. We wait for 67. Wait again, or remove the practice items.`);
+    expect(last(steps)).toMatchObject({ ready: false, made: 60 });
+    expect(tools.clock() - started).toBeGreaterThanOrEqual(WAIT_MS);
+    expect(tools.clock() - started).toBeLessThan(WAIT_MS + 20_000);
+    expect(last(await setUp(tools, TEAM.id))).toMatchObject({ ready: true, seen: { old: 67, new: 67, count: 67, walk: 67 } });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it.each([410, 404, 401])('does without the old call when it is gone (%i), and does not when it only breaks', async (status) => {
+    const tools = world();
+    const answer = (code: number): Spaces['before'] => ({ path }) => (path.startsWith('/rest/agile/1.0/board/1/') ? { status: code, headers: {}, body: '{}' } : undefined);
+    tools.spaces.before = answer(503);
+    expect(last(await setUp(tools)).stop).toContain('the old call (no answer)');
+    tools.spaces.before = answer(status);
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, seen: { old: null, new: 60, count: 60, walk: 60 } });
+  });
+});
+
+it('a space that takes no item sets the person free, and one that took some has to be cleaned first', async () => {
+  const tools = world();
+  const refuse: Spaces['before'] = ({ method }) => (method === 'POST' ? { status: 400, headers: {}, body: '{"issues":[],"errors":[]}' } : undefined);
+  tools.spaces.before = refuse;
+  expect(last(await setUp(tools))).toMatchObject({ batchId: '', made: 0, stop: 'Jira did not take these practice items. Pick another space.' });
+  expect(tools.kv.keys().filter((key) => key.startsWith('own:'))).toEqual([]);
+  tools.spaces.before = undefined;
+  const { batchId } = await makePractice(tools, ANNA, { projectId: TEAM.id });
+  tools.spaces.before = refuse;
+  expect(await makePractice(tools, ANNA, { projectId: TEAM.id, batchId })).toMatchObject({ batchId, made: 50, stop: 'Jira did not take these practice items. Remove the ones that are there.' });
+  tools.spaces.before = undefined;
+  expect(await removePractice(tools, ANNA, { batchId })).toMatchObject({ removed: 50, again: false });
+});
+
+/** Jira makes the items, and its answer never reaches us. `skip` lets that many answers through first. */
+function loseReply(tools: World, skip = 0): void {
+  const { ask } = tools;
+  let n = 0;
+  tools.ask = async (request) => {
+    const answer = await ask(request);
+    if (request.method === 'POST' && n++ === skip) throw new Error('The line went dead.');
+    return answer;
+  };
+}
+
+describe('a setup that stopped in the middle', () => {
+
+  it('finds its own items again and adds only the rest', async () => {
+    const tools = world();
+    loseReply(tools);
+    await expect(makePractice(tools, ANNA, { projectId: SHOP.id })).rejects.toThrow('The line went dead.');
+    expect(tools.spaces.made.size).toBe(50);
+    // The page was closed. Another one opens and sees what is there.
+    const { mine } = await practiceSpaces(tools, ANNA, {});
+    expect(mine).toMatchObject({ name: 'Shop', projectId: SHOP.id, made: 0, ready: false, closing: false });
+    const soon = await makePractice(tools, ANNA, { projectId: SHOP.id });
+    expect([soon.made, tools.spaces.made.size]).toEqual([0, 50]);
+    tools.later(DIED_MS);
+    expect(last(await setUp(tools))).toMatchObject({ batchId: mine?.batchId, ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('adds them once more when none of them ever arrived', async () => {
+    const tools = world();
+    tools.spaces.before = ({ method }) => {
+      if (method === 'POST') throw new Error('The line was dead.');
+    };
+    await expect(makePractice(tools, ANNA, { projectId: SHOP.id })).rejects.toThrow('The line was dead.');
+    tools.spaces.before = undefined;
+    tools.later(DIED_MS);
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('can be removed, with the items that nobody wrote down', async () => {
+    const tools = world();
+    loseReply(tools);
+    await makePractice(tools, ANNA, { projectId: SHOP.id }).catch(() => {});
+    const batchId = (await practiceSpaces(tools, ANNA, {})).mine?.batchId ?? '';
+    // Another window may still be at it, so it waits for that first.
+    expect(await removePractice(tools, ANNA, { batchId })).toMatchObject({ removed: 0, again: true, stop: expect.stringContaining('still being made') });
+    expect(tools.spaces.made.size).toBe(50);
+    // And from that press on, nothing is added any more.
+    expect(await makePractice(tools, ANNA, { projectId: SHOP.id, batchId })).toMatchObject({ stop: expect.stringContaining('wait to be removed') });
+    tools.later(DIED_MS);
+    expect(await removePractice(tools, ANNA, { batchId })).toEqual({ batchId, removed: 50, left: [], again: false });
+    expect([tools.spaces.made.size, tools.kv.keys().filter((key) => key.startsWith('own:'))]).toEqual([0, []]);
+    // And a new setup starts clean.
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+  });
+
+  it('two windows that press at once add 60 and not 120', async () => {
+    const tools = world();
+    const [one, two] = await Promise.all([setUp(tools), setUp(tools)]);
+    expect([last(one).ready, last(two).ready, last(one).batchId === last(two).batchId]).toEqual([true, true, true]);
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('two windows add 60 also when storage shows a new record late', async () => {
+    const tools = world();
+    const { openOwn } = tools.store;
+    let late = 4;
+    // Each window looks twice before it claims the first part. All four looks miss the claim of the other window.
+    tools.store.openOwn = async (owner, name) => (name.endsWith('-part-0') && late-- > 0 ? undefined : openOwn(owner, name));
+    await Promise.all([makePractice(tools, ANNA, { projectId: SHOP.id }), makePractice(tools, ANNA, { projectId: SHOP.id })]);
+    expect(late).toBeLessThanOrEqual(0);
+    expect(tools.spaces.made.size).toBe(50);
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('gives the request for access back as it came, keeps nothing, and goes on after the yes', async () => {
+    const tools = world();
+    const error = authenticationError();
+    tools.spaces.before = ({ method }) => {
+      if (method === 'POST') throw error;
+    };
+    await expect(makePractice(tools, ANNA, { projectId: SHOP.id })).rejects.toBe(error);
+    tools.spaces.before = undefined;
+    const { made } = await makePractice(tools, ANNA, { projectId: SHOP.id });
+    expect(made).toBe(50);
+  });
+
+  it.each([
+    [429, 'Jira is busy', 50],
+    // After this one nobody can say what Jira did, so the next press does not add them again at once.
+    [503, 'gave no clear answer', 0],
+  ])('says so when Jira answers %i, and the next press goes on', async (status, words, next) => {
+    const tools = world();
+    tools.spaces.before = ({ method }) => (method === 'POST' ? { status, headers: {}, body: '{"issues":[],"errors":[]}' } : undefined);
+    const stopped = await makePractice(tools, ANNA, { projectId: SHOP.id });
+    expect(stopped).toMatchObject({ batchId: expect.stringMatching(/^[0-9a-f-]{36}$/), made: 0, ready: false, stop: expect.stringContaining(words) });
+    tools.spaces.before = undefined;
+    expect((await makePractice(tools, ANNA, { projectId: SHOP.id })).made).toBe(next);
+  });
+});
+
+describe('taking them away', () => {
+  async function ready(...all: PretendSpace[]): Promise<{ tools: World; batchId: string; ids: string[] }> {
+    const tools = world(...all);
+    const { batchId } = last(await setUp(tools));
+    return { tools, batchId, ids: [...tools.spaces.made.keys()] };
+  }
+
+  it('removes every item that nobody has changed, with one press', async () => {
+    const { tools, batchId } = await ready();
+    expect(await removePractice(tools, ANNA, { batchId })).toEqual({ batchId, removed: 60, left: [], again: false });
+    expect(tools.spaces.made.size).toBe(0);
+    expect((await practiceSpaces(tools, ANNA, {})).mine).toBeUndefined();
+    expect((await removePractice(tools, ANNA, { batchId })).stop).toContain('could not find these practice items');
+  });
+
+  it('leaves each item that somebody has touched in any way, and names it', async () => {
+    const { tools, batchId, ids } = await ready();
+    const { touch, made } = tools.spaces;
+    const changes: Parameters<Spaces['touch']>[1][] = [{ changelog: 1 }, { comment: 1 }, { worklog: 1 }, { attachment: [{}] }, { subtasks: [{}] }, { issuelinks: [{}] }, { labels: [LABEL] }];
+    changes.forEach((change, n) => touch(ids[n * 7] as string, change));
+    const touched = changes.map((_, n) => ids[n * 7] as string);
+    const keys = touched.map((id) => made.get(id)?.key);
+    const done = await removePractice(tools, ANNA, { batchId });
+    expect(done).toMatchObject({ removed: 53, again: false });
+    expect(done.left).toEqual(keys.map((key) => ({ key, why: 'Somebody changed it.' })));
+    expect([...made.keys()]).toEqual(touched);
+  });
+
+  it('leaves what it can not see into', async () => {
+    const { tools, batchId, ids } = await ready();
+    const closed = `/rest/api/3/issue/${ids[0]}?`;
+    tools.spaces.before = ({ method, path }) => (method === 'GET' && path.startsWith(closed) ? { status: 200, headers: {}, body: '{"fields":{"labels":[]}}' } : undefined);
+    const done = await removePractice(tools, ANNA, { batchId });
+    expect(done).toMatchObject({ removed: 59, left: [{ why: 'We could not see whether somebody changed it.' }] });
+    expect([...tools.spaces.made.keys()]).toEqual([ids[0]]);
+  });
+
+  it('goes on with the next press after Jira said no or the time was over', async () => {
+    const { tools, batchId, ids } = await ready();
+    tools.spaces.before = ({ method, path }) => {
+      if (method !== 'DELETE') return undefined;
+      tools.later(300);
+      return path.endsWith(`/${ids[1]}`) ? { status: 503, headers: {}, body: '' } : undefined;
+    };
+    const first: Removed = await removePractice(tools, ANNA, { batchId });
+    expect(first.again).toBe(true);
+    expect(first.removed).toBeGreaterThan(20);
+    expect(first.removed + first.left.length).toBe(60);
+    expect(new Set(first.left.map(({ why }) => why))).toEqual(new Set(['Jira did not delete it.', 'There was no time left for it. Press remove again.']));
+    tools.spaces.before = undefined;
+    const second = await removePractice(tools, ANNA, { batchId });
+    expect(second).toEqual({ batchId, removed: 60 - first.removed, left: [], again: false });
+    expect(tools.spaces.made.size).toBe(0);
+  });
+
+  it('tells a person who may not delete any more', async () => {
+    const { tools, batchId } = await ready();
+    tools.spaces.before = ({ method }) => (method === 'DELETE' ? { status: 403, headers: {}, body: '' } : undefined);
+    const done = await removePractice(tools, ANNA, { batchId });
+    expect([done.removed, done.left.length, done.left[0]?.why, done.again]).toEqual([0, 60, 'You may not delete it.', false]);
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('two people in one space never touch each other\'s items', async () => {
+    const tools = world();
+    const anna = last(await setUp(tools));
+    const ben = last(await setUp(tools, SHOP.id, BEN));
+    expect([ben.ready, ben.before, tools.spaces.made.size]).toEqual([true, 60, 120]);
+    const refused = { removed: 0, left: [], stop: expect.stringContaining('somebody else made them') };
+    const before = posts(tools).length;
+    expect(await removePractice(tools, BEN, { batchId: anna.batchId })).toMatchObject(refused);
+    expect(await removePractice(tools, ANNA, { batchId: ben.batchId })).toMatchObject(refused);
+    expect(await makePractice(tools, BEN, { projectId: SHOP.id, batchId: anna.batchId })).toMatchObject({ batchId: '', made: 0, stop: expect.stringContaining('somebody else made them') });
+    expect(posts(tools)).toHaveLength(before);
+    // The same press by the right person does remove them, and the other 60 stay.
+    const label = ([...tools.spaces.made.values()][60]?.fields.labels as string[])[1];
+    expect(await removePractice(tools, ANNA, { batchId: anna.batchId })).toMatchObject({ removed: 60 });
+    expect([...tools.spaces.made.values()].map(({ fields }) => (fields.labels as string[])[1])).toEqual(Array.from({ length: 60 }, () => label));
+  });
+
+  it('a page that opens later finds the setup again without one question to Jira', async () => {
+    const { tools, batchId } = await ready();
+    const asked = tools.spaces.log.length;
+    expect(await practiceSpaces(tools, ANNA, { mineOnly: true })).toEqual({ spaces: [], mine: { batchId, projectId: SHOP.id, name: 'Shop', made: 60, ready: true, closing: false } });
+    expect(await practiceSpaces(tools, BEN, { mineOnly: true })).toEqual({ spaces: [] });
+    expect(tools.spaces.log).toHaveLength(asked);
+  });
+
+  it('a second space has to wait until the first one is clean', async () => {
+    const { tools, batchId } = await ready();
+    expect(await makePractice(tools, ANNA, { projectId: TEAM.id })).toMatchObject({ batchId, made: 60, ready: false, stop: 'You have practice items in Shop already. Remove those first.' });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+});
+
+const NOT_OURS = 'We can not be sure that we made this one. Look at it, and delete it yourself if nobody needs it.';
+
+describe('an answer that says less than it should', () => {
+  const bulk = (tools: World, change: (answer: { status: number; headers: Record<string, string>; body: string }) => { status: number; headers: Record<string, string>; body: string }): void => {
+    const { ask } = tools;
+    tools.ask = async (request) => {
+      const answer = await ask(request);
+      return request.method === 'POST' ? change(answer) : answer;
+    };
+  };
+
+  it.each([
+    ['201 with a text that nobody can read', 201, '<html>'],
+    ['408, where Jira may still have done the work', 408, ''],
+    ['200 with nothing in it', 200, '{}'],
+  ])('%s is a lost answer, so the items are never made twice', async (_, status, body) => {
+    const tools = world();
+    let once = true;
+    bulk(tools, (answer) => {
+      if (!once) return answer;
+      once = false;
+      return { status, headers: {}, body };
+    });
+    expect(await makePractice(tools, ANNA, { projectId: SHOP.id })).toMatchObject({ made: 0, stop: expect.stringContaining('Wait half a minute') });
+    expect((await makePractice(tools, ANNA, { projectId: SHOP.id })).made).toBe(0);
+    expect(tools.spaces.made.size).toBe(50);
+    tools.later(DIED_MS);
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('fewer ids than items: the missing ones are found by the press that removes', async () => {
+    const tools = world();
+    bulk(tools, (answer) => {
+      const { issues, errors } = JSON.parse(answer.body) as { issues: unknown[]; errors: unknown[] };
+      return { ...answer, body: JSON.stringify({ issues: issues.slice(0, issues.length - 3), errors }) };
+    });
+    const { batchId, made } = last(await setUp(tools));
+    expect([made, tools.spaces.made.size]).toEqual([54, 60]);
+    expect(await removePractice(tools, ANNA, { batchId })).toEqual({ batchId, removed: 60, left: [], again: false });
+  });
+});
+
+describe('a press on remove while another window still works', () => {
+  it('lets that window add nothing after it', async () => {
+    const tools = world();
+    const { batchId } = await makePractice(tools, ANNA, { projectId: SHOP.id });
+    const { saveOwn } = tools.store;
+    // The other window has looked at the setup and is about to claim the second part. Just then everything is removed.
+    tools.store.saveOwn = async (owner, name, value, once) => {
+      if (name.endsWith('-part-1')) {
+        tools.store.saveOwn = saveOwn;
+        expect(await removePractice(tools, ANNA, { batchId })).toMatchObject({ removed: 50, again: false });
+      }
+      return saveOwn(owner, name, value, once);
+    };
+    await makePractice(tools, ANNA, { projectId: SHOP.id, batchId });
+    expect(tools.spaces.made.size).toBe(0);
+    // A new setup starts with nothing of the old one.
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('is not taken back by a window that has just finished waiting', async () => {
+    const tools = world();
+    const steps = [await makePractice(tools, ANNA, { projectId: SHOP.id })];
+    steps.push(await makePractice(tools, ANNA, { projectId: SHOP.id }));
+    const { batchId } = last(steps);
+    // Our own count has its answer, and before the window can write it down everything is removed.
+    const { ask } = tools;
+    let removed = 0;
+    tools.ask = async (request) => {
+      const answer = await ask(request);
+      if (request.path.includes('maxResults=5000')) {
+        tools.ask = ask;
+        ({ removed } = await removePractice(tools, ANNA, { batchId }));
+      }
+      return answer;
+    };
+    expect((await makePractice(tools, ANNA, { projectId: SHOP.id, batchId })).ready).toBe(true);
+    expect([removed, tools.spaces.made.size]).toEqual([60, 0]);
+    expect((await practiceSpaces(tools, ANNA, { mineOnly: true })).mine).toBeUndefined();
+  });
+});
+
+describe('an item that we did not make', () => {
+  it.each([
+    ['another person', { by: 'ben' }],
+    ['the same person', { by: 'anna' }],
+    ['the same person, with the same title and no link between them', { by: 'anna', linked: false }],
+  ])('a copy of a practice item, made by %s, stays and is named', async (_, how) => {
+    const tools = world();
+    const { batchId } = last(await setUp(tools));
+    const [first = ''] = tools.spaces.made.keys();
+    const copy = tools.spaces.clone(first, how);
+    // Nothing about the copy looks touched: the label is there and the history is empty.
+    expect(tools.spaces.made.get(copy)).toMatchObject({ fields: { labels: tools.spaces.made.get(first)?.fields.labels }, touched: { changelog: 0, comment: 0 } });
+    const done = await removePractice(tools, ANNA, { batchId });
+    expect(done.left).toContainEqual({ key: tools.spaces.made.get(copy)?.key, why: NOT_OURS });
+    expect(tools.spaces.made.has(copy)).toBe(true);
+    expect(posts(tools).some(({ method, path }) => method === 'DELETE' && path.endsWith(`/${copy}`))).toBe(false);
+    // The rest did go. With a link to its copy, the first one was touched, so it stays too.
+    const linked = !('linked' in how);
+    expect([done.removed, done.again, tools.spaces.made.size]).toEqual([linked ? 59 : 60, false, linked ? 2 : 1]);
+  });
+
+  describe('when the answer to the call that makes them was lost', () => {
+    async function lost(): Promise<{ tools: World; batchId: string; ids: string[] }> {
+      const tools = world();
+      loseReply(tools);
+      await makePractice(tools, ANNA, { projectId: SHOP.id }).catch(() => {});
+      return { tools, batchId: (await practiceSpaces(tools, ANNA, {})).mine?.batchId ?? '', ids: [...tools.spaces.made.keys()] };
+    }
+
+    const rows: [string, (spaces: Spaces, ids: string[]) => string[], number][] = [
+      ['a linked copy by the same person', (spaces, ids) => [spaces.clone(ids[3] as string), ids[3] as string], 49],
+      ['a copy with the same title and no link, so either can be the copy', (spaces, ids) => [spaces.clone(ids[3] as string, { linked: false }), ids[3] as string], 49],
+      ['a copy by another person', (spaces, ids) => [spaces.clone(ids[3] as string, { by: 'ben', linked: false })], 50],
+      ['a copy with a title of its own', (spaces, ids) => [spaces.clone(ids[3] as string, { summary: 'Call the printer', linked: false })], 50],
+    ];
+
+    it.each(rows)('%s stays when the items are removed', async (_, change, removed) => {
+      const { tools, batchId, ids } = await lost();
+      const stay = change(tools.spaces, ids);
+      tools.later(DIED_MS);
+      const done = await removePractice(tools, ANNA, { batchId });
+      expect(new Set(tools.spaces.made.keys())).toEqual(new Set(stay));
+      expect(new Set(done.left.map(({ key }) => key))).toEqual(new Set(stay.map((id) => tools.spaces.made.get(id)?.key)));
+      expect(done).toMatchObject({ removed, again: false });
+    });
+
+    it.each(rows)('%s is not taken in when the setup goes on', async (_, change) => {
+      const { tools, batchId, ids } = await lost();
+      const stay = change(tools.spaces, ids);
+      tools.later(DIED_MS);
+      await setUp(tools, SHOP.id, ANNA, 4);
+      const done = await removePractice(tools, ANNA, { batchId });
+      expect(new Set(tools.spaces.made.keys())).toEqual(new Set(stay));
+      expect(done.left).toHaveLength(stay.length);
+    });
+
+    it('a copy that was made later stays, also when it looks the same in every other way', async () => {
+      const { tools, batchId, ids } = await lost();
+      const [first = ''] = ids;
+      tools.later(10 * 60_000);
+      const copy = tools.spaces.clone(first, { linked: false });
+      tools.spaces.made.delete(first);
+      const done = await removePractice(tools, ANNA, { batchId });
+      expect(done).toMatchObject({ removed: 49, left: [{ key: tools.spaces.made.get(copy)?.key, why: NOT_OURS }] });
+    });
+
+    it('a linked copy stays also when the first one is gone', async () => {
+      const { tools, batchId, ids } = await lost();
+      const [first = ''] = ids;
+      const copy = tools.spaces.clone(first);
+      tools.spaces.made.delete(first);
+      tools.later(DIED_MS);
+      const done = await removePractice(tools, ANNA, { batchId });
+      expect(done).toMatchObject({ removed: 49, left: [{ key: tools.spaces.made.get(copy)?.key, why: NOT_OURS }] });
+      expect([...tools.spaces.made.keys()]).toEqual([copy]);
+    });
+
+    it('items that the search showed too late for the setup are still found by the press that removes', async () => {
+      const { tools, batchId, ids } = await lost();
+      tools.later(DIED_MS);
+      const hidden = new Set(ids.slice(20));
+      tools.spaces.before = ({ path }) => {
+        if (!path.startsWith('/rest/api/3/search/jql')) return undefined;
+        const { made } = tools.spaces;
+        const seen = [...made.values()].filter(({ id }) => !hidden.has(id));
+        return { status: 200, headers: {}, body: JSON.stringify({ isLast: true, issues: seen.map((one) => ({ id: one.id, key: one.key, fields: { summary: one.fields.summary, creator: { accountId: one.by }, created: new Date(one.at).toISOString(), issuelinks: [], labels: one.fields.labels } })) }) };
+      };
+      expect((await makePractice(tools, ANNA, { projectId: SHOP.id, batchId })).made).toBe(20);
+      tools.spaces.before = undefined;
+      expect(await removePractice(tools, ANNA, { batchId })).toEqual({ batchId, removed: 50, left: [], again: false });
+      expect(tools.spaces.made.size).toBe(0);
+    });
+  });
+
+  it('is left alone when the search still shows one that is gone', async () => {
+    const tools = world();
+    const { batchId } = last(await setUp(tools));
+    tools.spaces.before = ({ path }) => (path.startsWith('/rest/api/3/search/jql') ? { status: 200, headers: {}, body: '{"isLast":true,"issues":[{"id":"49999","key":"NEW-0","fields":{}}]}' } : undefined);
+    expect(await removePractice(tools, ANNA, { batchId })).toEqual({ batchId, removed: 60, left: [], again: false });
+  });
+});
+
+it('no line of the log holds a name, a title or a key', async () => {
+  const tools = world();
+  const { batchId } = last(await setUp(tools));
+  await removePractice(tools, ANNA, { batchId });
+  expect(tools.lines.length).toBeGreaterThan(3);
+  expect(JSON.stringify(tools.lines)).not.toMatch(/NEW-|Shop|anna|delivery/);
+});

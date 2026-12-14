@@ -1,15 +1,24 @@
 import type { PageCalls, RepairOutcome, ScanSource, SourceFile } from '@bib/contracts';
 import { loadFolder, loadRepo, requireJiraCalls, type LoadedFiles } from '../input/index.ts';
 import { bestInput } from '../jira/boards.ts';
+import { makePractice, practiceSpaces, removePractice } from '../jira/practice.ts';
 import { Plain } from '../plain.ts';
+import { oneCallOf } from '../proof/call-only.ts';
 import { finishProof, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
-import { appIn, argsIn, asInput, atTheEdge, callIdIn, levelIn, proofIdIn, scanIdIn, sourceIn, whichIn } from './edge.ts';
+import { appIn, argsIn, asInput, atTheEdge, batchIdIn, callIdIn, levelIn, mineOnlyIn, play410In, projectIdIn, proofIdIn, scanIdIn, scopeIn, sourceIn, whichIn } from './edge.ts';
 
 // The page calls that find, repair and check. Each one checks its input, opens only what belongs to this person, and
 // answers with a result or with one plain sentence.
 
-type Mine = 'startScan' | 'getRepair' | 'bestInput' | 'startProof' | 'runStep' | 'walkStep' | 'finishProof';
-export type Calls = { [Name in Mine]: (person: () => Person, input: unknown) => ReturnType<PageCalls[Name]> };
+type Mine = 'startScan' | 'getRepair' | 'bestInput' | 'startProof' | 'runStep' | 'walkStep' | 'finishProof' | 'makePractice' | 'removePractice';
+export type Calls = { [Name in Mine]: (person: () => Person, input: unknown) => ReturnType<PageCalls[Name]> } & {
+  /** The spaces that can take practice items. It only reads, so it can be asked before the press. */
+  practiceSpaces: (person: () => Person, input: unknown) => ReturnType<typeof practiceSpaces>;
+};
+
+/** These two change Jira, so an error in the middle of them must not say that nothing happened. */
+const MAYBE_MADE = 'Something went wrong on our side. Some practice items may be there already. Press again to go on, or remove them.';
+const MAYBE_LEFT = 'Something went wrong on our side. Some practice items may still be there. Press remove again.';
 
 export interface CallTools {
   /** Made for each call, so nothing of one person can stay for the next one. */
@@ -20,10 +29,10 @@ export interface CallTools {
 }
 
 export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): Calls {
-  const answer = <Name extends Mine>(run: (tools: Tools, person: Person, input: Record<string, unknown>) => ReturnType<PageCalls[Name]>) =>
+  const answer = <Name extends Mine>(run: (tools: Tools, person: Person, input: Record<string, unknown>) => ReturnType<PageCalls[Name]>, ours?: string) =>
     (person: () => Person, input: unknown): ReturnType<PageCalls[Name]> => {
       const tools = make();
-      return atTheEdge(async () => run(tools, person(), asInput(input)), tools.log) as ReturnType<PageCalls[Name]>;
+      return atTheEdge(async () => run(tools, person(), asInput(input)), tools.log, ours) as ReturnType<PageCalls[Name]>;
     };
 
   const open = async (tools: Tools, person: Person, input: Record<string, unknown>) => {
@@ -64,7 +73,15 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
     }),
 
     bestInput: answer<'bestInput'>(async (tools, person, input) => {
+      const scope = scopeIn(input);
       const { scan, callId, facts, entry, known } = await open(tools, person, input);
+      if (scope === 'call') {
+        if (!known) throw new Plain('We do not know this call. Scan the app again.');
+        const one = oneCallOf(facts, known);
+        const found = await bestInput(tools, known, one.facts, one.entry, { usesApproximate: known.countCall !== undefined, holdsTotal: true });
+        tools.log({ step: 'pick', scope, passedOver: found.passedOver, notAsked: found.notAsked, items: 'items' in found ? found.items : 0 });
+        return found;
+      }
       // The quick repair costs the least, so it is the one to size the list for. `startProof` checks the chosen one again.
       const repair = (['cheap', 'fallback'] as const).map((level) => tools.engine.repair(scan.files, callId, level)).find((one) => one.kind === 'patched');
       if (!entry || !known || repair?.kind !== 'patched') throw new Plain('We have no repair for this call, so there is nothing to check.');
@@ -74,9 +91,19 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
     }),
 
     startProof: answer<'startProof'>((tools, person, input) =>
-      startProof(tools, person, { scanId: scanIdIn(input), callId: callIdIn(input), args: argsIn(input), level: levelIn(input), app: appIn(input) })),
+      startProof(tools, person, { scanId: scanIdIn(input), callId: callIdIn(input), args: argsIn(input), level: levelIn(input), app: appIn(input), scope: scopeIn(input), play410: play410In(input) })),
     runStep: answer<'runStep'>((tools, person, input) => runStep(tools, person, { proofId: proofIdIn(input), which: whichIn(input) })),
     walkStep: answer<'walkStep'>((tools, person, input) => walkStep(tools, person, { proofId: proofIdIn(input) })),
     finishProof: answer<'finishProof'>((tools, person, input) => finishProof(tools, person, { proofId: proofIdIn(input) })),
+
+    practiceSpaces: (person, input) => {
+      const tools = make();
+      return atTheEdge(async () => {
+        const given = asInput(input);
+        return practiceSpaces(tools, person(), { mineOnly: mineOnlyIn(given), ...(given.projectId === undefined ? {} : { projectId: projectIdIn(given) }) });
+      }, tools.log);
+    },
+    makePractice: answer<'makePractice'>((tools, person, input) => makePractice(tools, person, { projectId: projectIdIn(input), ...(input.batchId === undefined ? {} : { batchId: batchIdIn(input) }) }), MAYBE_MADE),
+    removePractice: answer<'removePractice'>((tools, person, input) => removePractice(tools, person, { batchId: batchIdIn(input) }), MAYBE_LEFT),
   };
 }

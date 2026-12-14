@@ -72,11 +72,11 @@ describe('the built app', () => {
     const names = [...planned.matchAll(/^ {2}(\w+)\(input/gm)].map((found) => found[1] ?? '');
     expect(names.length).toBeGreaterThanOrEqual(12);
     const answers = inForgeFolder(`const out = {}; console.log = () => {};
-      for (const functionKey of ${JSON.stringify([...names, 'noSuchCall'])}) {
+      for (const functionKey of ${JSON.stringify([...names, 'practiceSpaces', 'noSuchCall'])}) {
         out[functionKey] = await app.page({ call: { functionKey, payload: {} }, context: {} }).then((answer) => JSON.stringify(answer), (error) => error.message);
       }
       return out;`) as Record<string, string>;
-    const built = ['startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof'];
+    const built = ['startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof', 'makePractice', 'removePractice'];
     expect(names).toEqual(expect.arrayContaining(built));
     // The page can show these three, and all of them say that nothing was made.
     const shown: Record<string, string> = {
@@ -85,6 +85,7 @@ describe('the built app', () => {
       rejectWork: '{"rejected":true}',
     };
     for (const name of names) expect(answers[name]).toBe(shown[name] ?? (built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`));
+    expect(answers['practiceSpaces']).toBe('Sign in to Jira first. We ask Jira as you.');
     expect(answers['noSuchCall']).toContain('no definition');
   });
 

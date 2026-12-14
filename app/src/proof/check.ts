@@ -1,15 +1,17 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import type { Catalogue, Level, Limits, Patched, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Which } from '@bib/contracts';
+import type { Catalogue, Entry, Level, Limits, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Which } from '@bib/contracts';
 import { askPatiently } from '../jira/door.ts';
 import { WHO_AM_I, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import { ANSWER_MS, runsOf, withoutTexts, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
 import { costOf, HARD_LIMIT, START_LIMIT, walkCost } from './budget.ts';
+import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
 import type { ProofEngine } from './engine.ts';
 import { argsSha256, filesSha256, hashParts, sha256 } from './hash.ts';
 import { applyPatch } from './patch.ts';
+import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall, type Origin } from './retired.ts';
 import { hideAndRead, readOnce, type ReadInput } from './run.ts';
 import { shownOf, totalAt } from './shown.ts';
 import { sizeOf } from './size.ts';
@@ -67,14 +69,11 @@ const CHANGED = 'Something changed since this check started: the code, the repai
 export const ownerOf = (salt: string, { account, site }: Person): string => hashParts(['owner', salt, site, account]);
 const whoOf = (salt: string, { account, site, scopes }: Person): string => hashParts(['who', salt, site, account, ...[...scopes].sort()]);
 
-/** The three versions of the maker's code, ready for the box, each from the same clean copy. */
-interface Versions {
-  old: SourceFile[];
-  swap: SourceFile[];
-  new: SourceFile[];
-  repair: Patched;
-  swapPatchSha256: string;
-}
+/**
+ * The three versions for the box: the maker's own code, each from the same clean copy, or our own function that only
+ * makes the call. `source` is what they are made from.
+ */
+type Versions = CallVersions;
 
 function versionsOf(engine: ProofEngine, files: SourceFile[], callId: string, level: Level): Versions | { refused: string } {
   const repair = engine.repair(files, callId, level);
@@ -83,7 +82,7 @@ function versionsOf(engine: ProofEngine, files: SourceFile[], callId: string, le
   const patched = applyPatch(files, repair.diff);
   if (filesSha256(patched) !== filesSha256(repair.files)) throw new Error('The patch does not give the files that the engine showed.');
   const swapped = engine.swapOnly(files, callId);
-  return { old: engine.toJs(files), swap: engine.toJs(swapped), new: engine.toJs(patched), repair, swapPatchSha256: hashParts(['address only', filesSha256(swapped)]) };
+  return { old: engine.toJs(files), swap: engine.toJs(swapped), new: engine.toJs(patched), repair, swapPatchSha256: hashParts(['address only', filesSha256(swapped)]), source: files };
 }
 
 const entryOf = (catalogue: Catalogue, report: ScanReport, callId: string) => {
@@ -94,11 +93,13 @@ const entryOf = (catalogue: Catalogue, report: ScanReport, callId: string) => {
   return { facts, known, entry };
 };
 
-const describerOf = ({ catalogue }: Tools, { facts }: Pick<Proof, 'facts'>): Describer => {
+const knownOf = ({ catalogue }: Tools, { facts }: Pick<Proof, 'facts'>): Entry => {
   const known = catalogue.entries.find(({ id }) => id === facts.call.entryId);
   if (!known) throw new Plain(CHANGED);
-  return makeDescriber(known, facts.reads.fieldPaths);
+  return known;
 };
+
+const describerOf = (tools: Tools, proof: Pick<Proof, 'facts'>): Describer => makeDescriber(knownOf(tools, proof), proof.facts.reads.fieldPaths);
 
 /** Every point of this check so far: the reads, our own count and the demonstrations. */
 const spentOn = (reads: Reads, counted: number, shows: number): number => Object.values(reads).reduce((sum, run) => sum + run.pointsEstimate, counted + shows);
@@ -123,28 +124,41 @@ export interface StartInput {
   args: unknown[];
   level: Level;
   app: string;
+  /** `call` compares the calls alone, with our own function, for code that we can't run. */
+  scope?: Pins['scope'];
+  /** Plays the day when the old call is gone. Nothing is asked of Jira, nothing is signed, and it is no proof. */
+  play410?: boolean;
 }
 
-export type Started = { proofId: string; pointsEstimate: number } | { refused: 'too-many-points'; pointsEstimate: number; limit: number };
+export type Started = { proofId: string; pointsEstimate: number; origin: Origin } | { refused: 'too-many-points'; pointsEstimate: number; limit: number };
 
-export async function startProof(tools: Tools, person: Person, input: StartInput): Promise<Started> {
-  const { store, engine, catalogue, clock } = tools;
+/** The only place that decides who answers the questions of a check. */
+const askerOf = (tools: Tools, { origin, facts }: Pick<Proof, 'origin' | 'facts'>): AskJira => (origin === 'live' ? tools.ask : playedJira(describerOf(tools, { facts }).about));
+
+export async function startProof(live: Tools, person: Person, input: StartInput): Promise<Started> {
+  const { store, engine, catalogue, clock } = live;
   const salt = await store.salt();
-  const { files, report } = await openScan(tools, salt, person, input.scanId);
-  const { facts, known, entry } = entryOf(catalogue, report, input.callId);
-  const versions = versionsOf(engine, files, input.callId, input.level);
+  const { files, report } = await openScan(live, salt, person, input.scanId);
+  const found = entryOf(catalogue, report, input.callId);
+  const { known } = found;
+  const one = input.scope === 'call' ? oneCallOf(found.facts, known) : null;
+  const { facts, entry } = one ?? found;
+  const origin: Origin = input.play410 ? 'simulated' : 'live';
+  const tools: Tools = { ...live, ask: askerOf(live, { origin, facts }) };
+  const args = origin === 'simulated' && input.args.length === 0 ? playedArgs(entry) : input.args;
+  const versions = one ? callVersions(one, known, args, input.level) : versionsOf(engine, files, input.callId, input.level);
   if ('refused' in versions) throw new Plain(versions.refused);
   const { repair } = versions;
 
   const owner = ownerOf(salt, person);
-  const asked = { owner, scanId: input.scanId, callId: input.callId, level: input.level, args: input.args };
-  if ((await store.countMoved(question(asked))) >= MAX_TRIES) {
+  const asked = { owner, scanId: input.scanId, callId: input.callId, level: input.level, args };
+  if (origin === 'live' && (await store.countMoved(question(asked))) >= MAX_TRIES) {
     throw new Plain(`The data moved in ${MAX_TRIES} checks in a row. Wait until nobody is changing it, or pick another board.`);
   }
 
   // The first question to Jira. A person who has not allowed the app gets Jira's own button from here.
   await mustBeAPerson(tools);
-  const items = await sizeOf(tools, known, facts, entry, input.args);
+  const items = await sizeOf(tools, known, facts, entry, args);
   const cost = costOf(facts, repair, items ?? 0);
   if (cost.points > START_LIMIT || cost.tooSlow) return { refused: 'too-many-points', pointsEstimate: cost.points, limit: START_LIMIT };
 
@@ -153,23 +167,24 @@ export async function startProof(tools: Tools, person: Person, input: StartInput
   const pins: Proof['pins'] = {
     attemptId: id,
     who: whoOf(salt, person),
-    argsSha256: argsSha256(input.args),
+    argsSha256: argsSha256(args),
     now,
     seed: randomInt(1, 2 ** 31),
-    unread: unreadFor(entry, facts, report, files),
-    scope: 'code',
+    // Our own function has no part that we could not read. The maker's code is not in this check, and the result says so.
+    unread: one ? 0 : unreadFor(entry, facts, report, files),
+    scope: one ? 'call' : 'code',
     oldExecutedSha256: filesSha256(versions.old),
     swapExecutedSha256: filesSha256(versions.swap),
     newExecutedSha256: filesSha256(versions.new),
-    sourceSha256: filesSha256(files),
+    sourceSha256: filesSha256(versions.source),
     patchSha256: repair.patchSha256,
     // A repair that asks a count call is always held against our own count and against a lower one.
     holdsTotal: repair.holdsTotal || repair.usesApproximate,
     mustCatch: repair.usesApproximate && !repair.mustCatch.includes('count') ? [...repair.mustCatch, 'count'] : repair.mustCatch,
   };
-  await store.saveProof({ id, ...asked, app: input.app, facts, entry, needs: repair.needs, pins, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, madeAt: now });
-  tools.log({ step: 'start', proof: id.slice(0, 8), points: cost.points, items: items ?? -1 });
-  return { proofId: id, pointsEstimate: cost.points };
+  await store.saveProof({ id, origin, ...asked, app: input.app, facts, entry, needs: repair.needs, pins, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, madeAt: now });
+  tools.log({ step: 'start', proof: id.slice(0, 8), origin, points: cost.points, items: items ?? -1 });
+  return { proofId: id, pointsEstimate: cost.points, origin };
 }
 
 async function mustBeAPerson(tools: Tools): Promise<void> {
@@ -191,7 +206,8 @@ async function mustBeAPerson(tools: Tools): Promise<void> {
 async function openProof(tools: Tools, person: Person, proofId: string) {
   const salt = await tools.store.salt();
   const proof = await mustBeThere(tools.store.openProof(ownerOf(salt, person), proofId), NOT_THERE);
-  if (proof.pins.who !== whoOf(salt, person)) throw new Plain(CHANGED);
+  // A check from before we wrote down where its answers come from can not be carried on.
+  if (proof.pins.who !== whoOf(salt, person) || !proof.origin) throw new Plain(CHANGED);
   return { proof, salt };
 }
 
@@ -220,6 +236,12 @@ function filesFor(proof: Proof, versions: Versions, which: Which): { files: Sour
 
 const seen = (run: RunRecord, at: readonly string[] | null): Kept => ({ run, shown: shownOf(run.answerText, at) });
 
+/**
+ * Where the total stands in an answer of the repaired code, when the old call gave none to look for. This is only for the
+ * person to see, beside our own count. No verdict reads it.
+ */
+const ownTotalAt = (run: RunRecord): string[] | null => (run.answerText === undefined ? null : totalAt(JSON.parse(run.answerText) as Tagged, run.jiraTotal ?? run.items));
+
 /** What the page gets. The answer itself stays here. */
 function forPage({ run, shown }: Kept): StepResult {
   const bare = { ...run };
@@ -227,8 +249,8 @@ function forPage({ run, shown }: Kept): StepResult {
   return { run: bare, shown };
 }
 
-export type Stepped = StepResult & { controls?: StepResult[] };
-const withControls = (read: Kept): Stepped => ({ ...forPage(read), ...(read.controls ? { controls: read.controls.map(forPage) } : {}) });
+export type Stepped = StepResult & { controls?: StepResult[]; origin: Origin };
+const withControls = (read: Kept, { origin }: Pick<Proof, 'origin'>): Stepped => ({ ...forPage(read), ...(read.controls ? { controls: read.controls.map(forPage) } : {}), origin });
 
 export async function runStep(tools: Tools, person: Person, { proofId, which }: { proofId: string; which: Which }): Promise<Stepped> {
   const { store, engine, clock } = tools;
@@ -243,18 +265,19 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   ]);
   const reads = runsOf(kept);
   const at = asked?.totalAt ?? null;
+  const noOldTotal = proof.pins.holdsTotal && kept.old !== undefined && kept.old.run.jiraTotal === undefined;
 
   // A finished read is never made twice. A reload gets what is there.
   const there = which === 'control' ? undefined : kept[which];
-  if (there) return withControls(there);
+  if (there) return withControls(there, proof);
   if (which !== 'control' && ended) throw new Plain('This check is finished. Start a new one.');
   if (which !== 'control' && started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
   if (!mayStart(which, reads)) throw new Plain('This read comes later in the check.');
 
   const scan = await openScan(tools, salt, person, proof.scanId);
-  const versions = versionsOf(engine, scan.files, proof.callId, proof.level);
+  const versions = proof.pins.scope === 'call' ? callVersions(proof, knownOf(tools, proof), proof.args, proof.level) : versionsOf(engine, scan.files, proof.callId, proof.level);
   if ('refused' in versions) throw new Plain(CHANGED);
-  const now = { files: scan.files, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
+  const now = { files: versions.source, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
   if (outOfDate(proof, now) !== null) throw new Plain(CHANGED);
   const describer = describerOf(tools, proof);
   const left = HARD_LIMIT - spentOn(reads, walk ? walkCost(walk.items) : 0, shows);
@@ -268,7 +291,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     pins: proof.pins,
     describer,
     engine,
-    ask: tools.ask,
+    ask: askerOf(tools, proof),
     points: left,
     endsAt: started + STEP_MS,
     clock,
@@ -280,15 +303,18 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const result = (place: readonly string[] | null): Kept => ({ ...seen(read.run, place), ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}) });
   tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
 
+  let where = VERSION[which] === 'new' && noOldTotal ? ownTotalAt(read.run) : at;
+
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
   if (which === 'control') {
     await store.saveShows(proofId, shows + read.run.pointsEstimate);
-    return withControls(result(at));
+    return withControls(result(where), proof);
   }
 
-  let where = at;
   if (which === 'old') {
-    const first = firstAsked(read.tape);
+    // A question that Jira never answered is still the question. That read was cut short, so it can prove nothing, but we
+    // can count the same list ourselves.
+    const first = firstAsked(read.tape) ?? read.firstOld;
     const answer = read.run.answerText === undefined ? undefined : (JSON.parse(read.run.answerText) as Tagged);
     where = proof.pins.holdsTotal && answer && read.run.jiraTotal !== undefined ? totalAt(answer, read.run.jiraTotal) : null;
     await store.saveAsked(proofId, {
@@ -297,7 +323,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
       totalAt: where,
     });
   }
-  return withControls(await store.saveRead(proofId, which, result(where)));
+  return withControls(await store.saveRead(proofId, which, result(where)), proof);
 }
 
 /** For example `200x3 403x1`. */
@@ -309,7 +335,7 @@ function statusesOf(statuses: readonly number[]): string {
 
 // --- our own count -----------------------------------------------------------------------------------------------------
 
-export async function walkStep(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<{ done: boolean; items: number }> {
+export async function walkStep(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<{ done: boolean; items: number; origin: Origin }> {
   const { store, clock } = tools;
   const started = clock();
   const { proof } = await openProof(tools, person, proofId);
@@ -321,7 +347,7 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
     store.openEnd(proofId),
   ]);
   const reads = runsOf(kept);
-  if (done) return { done: true, items: done.uniqueIds };
+  if (done) return { done: true, items: done.uniqueIds, origin: proof.origin };
   if (ended) throw new Plain('This check is finished. Start a new one.');
   if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
   if (!asked) throw new Plain('This read comes later in the check.');
@@ -330,12 +356,12 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   if (walkCost(reads.old?.jiraTotal ?? 0) > left) throw new Plain('This list is too long to count one by one. Pick a smaller board.');
 
   const before = saved ?? startCounting({ attemptId: proof.pins.attemptId, who: proof.pins.who, path: asked.walkPath, targetSha256: asked.targetSha256, now: started });
-  const counting = await countOn(before, { ask: tools.ask, clock, wait: tools.wait, endsAt: started + STEP_MS, points: left, describer: describerOf(tools, proof) });
+  const counting = await countOn(before, { ask: askerOf(tools, proof), clock, wait: tools.wait, endsAt: started + STEP_MS, points: left, describer: describerOf(tools, proof) });
   const walk = walkOf(counting);
   tools.log({ step: 'walk', proof: proofId.slice(0, 8), pages: counting.pages, items: walk.uniqueIds, failures: counting.failures, ms: Math.round(clock() - started), done: counting.ended !== null });
   if (counting.ended === null) await store.saveCounting(proofId, counting);
   else await store.saveWalk(proofId, walk);
-  return { done: counting.ended !== null, items: walk.uniqueIds };
+  return { done: counting.ended !== null, items: walk.uniqueIds, origin: proof.origin };
 }
 
 // --- the verdicts ------------------------------------------------------------------------------------------------------
@@ -358,31 +384,77 @@ export interface Finished {
   verdict: Verdict;
   swap: Verdict;
   receipt?: string;
+  /** What these answers showed about the old call on this site. */
+  oldCall: OldCall;
+  origin: Origin;
+  /** The last signed result of the same code, change and question, when this check could not prove one. */
+  before?: Before;
+}
+
+/** A signed result from an earlier day. It says what held then, so it is never shown without its date. */
+export interface Before {
+  receipt: string;
+  result: 'SAME' | 'DIFFERENT';
+  madeAt: number;
+  shown: ForReceipt['shown'];
+}
+
+/** The same code, the same change, the same call and the same input. Another byte in any of them is another question. */
+const beforeName = ({ callId, pins }: Pick<Proof, 'callId' | 'pins'>): string =>
+  `before-${hashParts([pins.scope, pins.sourceSha256, callId, pins.patchSha256, pins.argsSha256])}`;
+
+async function beforeThis(store: Store, proof: Proof, verdict: Verdict): Promise<{ before?: Before }> {
+  if (verdict.result !== 'NOT PROVEN') return {};
+  const before = (await store.openOwn(proof.owner, beforeName(proof))) as Before | undefined;
+  return before ? { before } : {};
+}
+
+/**
+ * The same verdict with the sentence that the answers behind it allow. Nothing but the sentence changes. A check that
+ * ended for another reason keeps its own sentence, because that one tells the person what to do.
+ */
+export function tell(verdict: Verdict, { oldCall, origin }: { oldCall: OldCall; origin: Origin }): Verdict {
+  const { reason, scope } = verdict;
+  const aboutTheCall = reason === 'old-call-gone' || reason === 'read-failed';
+  const seen = origin === 'live' ? sayOldCall(oldCall) : 'On that day the old call answers 410, and then nothing can be proven against it.';
+  const own = { ...verdict, say: aboutTheCall && seen !== null ? seen : verdict.say };
+  const say = scope === 'call' ? sayCalls(own) : own.say;
+  return { ...verdict, say: origin === 'live' ? say : `${SIMULATED} ${say}` };
 }
 
 export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<Finished> {
   const { store, engine } = tools;
   const { proof, salt } = await openProof(tools, person, proofId);
   const [kept, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
-  if (ended) return { verdict: ended.verdict, swap: ended.swap, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }) };
-  const found = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
+  const known = tools.catalogue.entries.find(({ id }) => id === proof.facts.call.entryId);
+  const oldCall = oldCallIn(Object.values(runsOf(kept)), known?.status ?? 'unknown');
+  const { origin } = proof;
+  if (ended) return { verdict: ended.verdict, swap: ended.swap, oldCall, origin, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(await beforeThis(store, proof, ended.verdict)) };
+  const judged = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
+  // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.
+  if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');
+  const found = { verdict: tell(judged.verdict, { oldCall, origin }), swap: tell(judged.swap, { oldCall, origin }) };
+  const madeAt = tools.clock();
+  const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null };
   // The one place where a receipt is made: after the verdict, before anything is saved or given back.
-  const receipt = await receiptFor(tools, {
+  const receipt = origin !== 'live' ? undefined : await receiptFor(tools, {
     pins: { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET },
     verdict: found.verdict,
     app: proof.app,
-    callEnds: tools.catalogue.entries.find(({ id }) => id === proof.facts.call.entryId)?.planFor ?? null,
+    callEnds: known?.planFor ?? null,
     siteHash: hashParts(['site', salt, person.site]),
     accountHash: hashParts(['account', salt, person.site, person.account]),
     reads: Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run])),
-    shown: { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null },
-    madeAt: tools.clock(),
+    shown,
+    madeAt,
   });
-  const result: Finished = { ...found, ...(receipt === undefined ? {} : { receipt }) };
+  const { result: word } = found.verdict;
+  if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
+  const result: Finished = { ...found, oldCall, origin, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
   await store.saveEnd(proofId, result);
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
-  await store.saveMoved(question(proof), moved);
-  tools.log({ step: 'finish', proof: proofId.slice(0, 8), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
+  if (origin === 'live') await store.saveMoved(question(proof), moved);
+  tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
   return result;
 }
 
