@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
+import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { checkCalls, checkRepair, getProof, getRepair, proposeWork } from '../src/index.ts';
 import { approveWork, rejectWork, reviewWork } from '../src/deliver/work-item.ts';
 import { openWork } from '../src/deliver/close.ts';
@@ -196,4 +197,24 @@ it('needs reported reads before a replacement check can be complete', async () =
   expect(await check([])).toMatchObject({ known: true, complete: false, say: expect.stringContaining('reads') });
   expect(await check(['issues'])).toMatchObject({ known: true, complete: true });
   expect(tools.ask).not.toHaveBeenCalled();
+});
+
+it('identifies every catalogue entry by method and path without issuing any call', async () => {
+  const tools = bench(rust);
+  install(tools);
+  const entries = catalogue.entries;
+  expect(entries.length).toBeGreaterThan(0);
+  for (let start = 0; start < entries.length; start += 32) {
+    const batch = entries.slice(start, start + 32);
+    const calls_json = JSON.stringify(batch.map(({ method, path }) => ({ ...facts, method, path })));
+    expect(await checkCalls({ calls_json }, context)).toMatchObject({
+      complete: true, known: true, calls: batch.map(({ id }) => ({ id, known: true })),
+    });
+  }
+  for (const path of ['/rest/{bad()}', '/rest/../other', '/rest/api?query', 'https://outside.invalid']) {
+    const result = await checkCalls({ calls_json: JSON.stringify([{ ...facts, path }]) }, context);
+    expect(result).toMatchObject({ complete: false, say: expect.stringContaining('path') });
+  }
+  expect(tools.ask).not.toHaveBeenCalled();
+  expect(forgeKv.set).not.toHaveBeenCalled();
 });

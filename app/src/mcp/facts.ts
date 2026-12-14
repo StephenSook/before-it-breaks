@@ -5,7 +5,7 @@ export class Refusal extends Error {}
 const maxBytes = 64 * 1024;
 const words = ['issues', 'total', 'isLast', 'startAt', 'maxResults', 'nextPageToken', 'default-fields', 'values', 'scope'];
 export interface Facts {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
   file: string;
   line: number;
@@ -60,10 +60,16 @@ function decode(text: string, field: string): unknown {
 
 function facts(raw: unknown, field: string): Facts {
   const { method, path, file, line, reads } = exact(raw, field, ['method', 'path', 'file', 'line', 'reads']);
-  if (method !== 'GET' && method !== 'POST') bad(field + '.method', 'Use GET or POST.');
-  if (typeof path !== 'string' || path.length > 256 ||
-      !/^\/rest\/(?:[A-Za-z0-9_.-]+|\{[a-zA-Z]+Id(?:OrKey)?\})(?:\/(?:[A-Za-z0-9_.-]+|\{[a-zA-Z]+Id(?:OrKey)?\}))*$/.test(path) ||
-      path.includes('..')) bad(field + '.path', 'Use a Jira /rest/ path without a host, code or query.');
+  const inspectOnly = field.startsWith('calls_json[');
+  if (method !== 'GET' && method !== 'POST' && !(inspectOnly && (method === 'PUT' || method === 'DELETE'))) {
+    bad(field + '.method', inspectOnly ? 'Use GET, POST, PUT or DELETE.' : 'Use GET or POST.');
+  }
+  // Only the read-only catalogue lookup takes literal templates from other products.
+  const listed = inspectOnly && catalogue.entries.some(entry => entry.method === method && entry.path === path);
+  if (typeof path !== 'string' || path.length > 256 || path.includes('..') ||
+      (!listed && !/^\/rest\/(?:[\w.-]+|\{[a-zA-Z_]\w*\})(?:\/(?:[\w.-]+|\{[a-zA-Z_]\w*\}))*$/.test(path))) {
+    bad(field + '.path', 'Use a Jira /rest/ path without a host, code or query.');
+  }
   if (typeof file !== 'string' || file.length > 240 || !/^(?:[\w.-]+\/)*[\w.-]+\.[cm]?[jt]sx?$/.test(file) ||
       file.includes('..')) bad(field + '.file', 'Use a relative JS or TS filename without spaces or code.');
   if (typeof line !== 'number' || !Number.isSafeInteger(line) || line < 1) bad(field + '.line', 'Send a positive whole line number.');
