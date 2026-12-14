@@ -360,6 +360,8 @@ export const HAND = {
   in: 'In',
   change: 'Change',
   search: 'Search for a space',
+  /** A search that found none says only that. It never says that no space can take a work item. */
+  noMatch: 'No space has that name.',
   noSpaces: 'You can make work items in no space here.',
   /** A call that an agent found. It is only a proposal until a person approves it. */
   agent: 'From your agent. Not approved.',

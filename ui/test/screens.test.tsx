@@ -1167,7 +1167,9 @@ describe('the space a work item goes to', () => {
     await run.flow.findTargets('desk');
     expect(names(html(run))).toEqual(['Account Help Desk']);
     expect(run.flow.state.space?.key).toBe('PT');
+    // An empty list with nothing typed means that no space takes a work item. The page of a search says less: see the browser test.
     await run.flow.findTargets('no such space');
+    expect(run.flow.state.targets).toEqual([]);
     expect(html(run)).toContain('<p class="quiet">You can make work items in no space here.</p>');
   });
 

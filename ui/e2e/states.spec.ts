@@ -436,7 +436,9 @@ const STATES: Record<string, Reach> = {
     await toHand(page, 'many-spaces', '&no-space');
     await press(page, 'Change');
     await page.getByRole('searchbox').fill('zzz');
-    await expect(page.locator('.spaces')).toContainText('You can make work items in no space here.');
+    // A search that finds none says only that, and never that no space can take a work item.
+    await expect(page.locator('.spaces')).toContainText('No space has that name.');
+    await expect(page.locator('main')).not.toContainText('You can make work items in no space here.');
     // The space that was chosen before stays chosen, so the way on is still open.
     await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeEnabled();
   },

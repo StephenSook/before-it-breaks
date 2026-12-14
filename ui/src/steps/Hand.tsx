@@ -270,12 +270,17 @@ function Opened({ pull, diff, open }: { pull: Extract<Pull, { at: 'open' }>; dif
  */
 function Spaces({ targets, chosen, onSearch, onPick }: { targets: Target[] | null; chosen: string | null; onSearch: (text: string) => void; onPick: (id: string, close: boolean) => void }) {
   const [text, setText] = useState('');
+  // What the list on the screen was searched with. It lags behind the field by the wait and by the answer.
+  const [asked, setAsked] = useState('');
   const typed = useRef(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
   useEffect(() => {
     if (!typed.current) return undefined;
-    const wait = setTimeout(() => onSearch(text), SEARCH_WAIT_MS);
+    const wait = setTimeout(() => {
+      setAsked(text.trim());
+      onSearch(text);
+    }, SEARCH_WAIT_MS);
     return () => clearTimeout(wait);
     // Only what is typed starts a search. A new `onSearch` with the same text does not.
   }, [text]);
@@ -306,7 +311,7 @@ function Spaces({ targets, chosen, onSearch, onPick }: { targets: Target[] | nul
           <Yours>{key}</Yours>
         </label>
       ))}
-      {targets !== null && targets.length === 0 ? <p className="quiet">{HAND.noSpaces}</p> : null}
+      {targets !== null && targets.length === 0 ? <p className="quiet">{asked === '' ? HAND.noSpaces : HAND.noMatch}</p> : null}
     </fieldset>
   );
 }
