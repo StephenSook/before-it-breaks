@@ -88,7 +88,7 @@ describe('a scan', () => {
 describe('a read', () => {
   it('is kept without its text, and the text goes to its own place for 30 minutes', async () => {
     const { store, later, kv } = setUp();
-    await store.saveRead('p', run());
+    await store.saveRead('p', 'old', run());
     expect(await store.openRead('p', 'old')).toEqual(run());
     expect(kv.keys().sort()).toEqual(['answer:p:old', 'proof:p:read:old']);
     later(30 * 60_000);
@@ -100,30 +100,33 @@ describe('a read', () => {
 
   it('is written once: the second window gets what the first one found', async () => {
     const { store } = setUp();
-    expect(await store.saveRead('p', run({ items: 1 }))).toEqual(run({ items: 1 }));
-    expect(await store.saveRead('p', run({ items: 2, answerText: '["n","5"]' }))).toEqual(run({ items: 1 }));
+    expect(await store.saveRead('p', 'old', run({ items: 1 }))).toEqual(run({ items: 1 }));
+    expect(await store.saveRead('p', 'old', run({ items: 2, answerText: '["n","5"]' }))).toEqual(run({ items: 1 }));
   });
 
   it('of a very large answer keeps only the hash', async () => {
     const { store } = setUp();
-    await store.saveRead('p', run({ answerText: JSON.stringify(['s', noise(1_000_000)]) }));
+    await store.saveRead('p', 'old', run({ answerText: JSON.stringify(['s', noise(1_000_000)]) }));
     expect((await store.openRead('p', 'old'))?.run).not.toHaveProperty('answerText');
     const large = JSON.stringify(['s', 'the same words again '.repeat(50_000)]);
-    await store.saveRead('q', run({ answerText: large }));
+    await store.saveRead('q', 'old', run({ answerText: large }));
     expect((await store.openRead('q', 'old'))?.run.answerText).toBe(large);
   });
 
-  it('has one place for each kind of hidden-item test', async () => {
-    const { store } = setUp();
-    const hid = (what: 'item' | 'count') => ({ what, inCall: '/x', role: 'new-call' as const, position: 1, tried: 1, itemSha256: '' });
-    await store.saveRead('p', run({ which: 'control', hid: hid('item') }));
-    await store.saveRead('p', run({ which: 'control', hid: hid('count') }));
-    expect(Object.keys(await store.openReads('p'))).toEqual(['control-item', 'control-count']);
+  it('is kept in one piece with its hidden-item tests, and they come back without their answers', async () => {
+    const { store, kv } = setUp();
+    const bare = ({ run: { answerText: _, ...rest }, shown }: ReturnType<typeof run>) => ({ run: rest, shown });
+    const tests = [run({ which: 'control', items: 49 }), run({ which: 'control', items: 50 })];
+    await store.saveRead('p', 'new', { ...run({ which: 'new' }), controls: tests });
+    // Another window was later. Nothing of it may mix with the first one.
+    await store.saveRead('p', 'new', { ...run({ which: 'new', items: 7 }), controls: [run({ which: 'control', items: 6 })] });
+    expect(await store.openRead('p', 'new')).toEqual({ ...run({ which: 'new' }), controls: tests.map(bare) });
+    expect(kv.keys().sort()).toEqual(['answer:p:new', 'proof:p:read:new']);
   });
 
   it('keeps the words of an error only as long as an answer', async () => {
     const { store, later, kv } = setUp();
-    await store.saveRead('p', run({ state: 'error', error: 'Error: a title from Jira' }));
+    await store.saveRead('p', 'old', run({ state: 'error', error: 'Error: a title from Jira' }));
     expect((await store.openRead('p', 'old'))?.run.error).toBe('Error: a title from Jira');
     later(30 * 60_000);
     expect((await store.openRead('p', 'old'))?.run).not.toHaveProperty('error');
@@ -133,9 +136,9 @@ describe('a read', () => {
 
 it('the end of a check deletes every answer and keeps no text of a difference', async () => {
   const { store, kv } = setUp();
-  await store.saveRead('p', run());
-  await store.saveRead('p', run({ which: 'new' }));
-  await store.saveRead('q', run());
+  await store.saveRead('p', 'old', run());
+  await store.saveRead('p', 'new', run({ which: 'new' }));
+  await store.saveRead('q', 'old', run());
   const verdict = { result: 'DIFFERENT', reason: 'different-twice', say: 'x', cautions: [], scope: 'code', control: 'caught', firstDifference: { path: 'a', old: 'a title', new: 'b' } } as const;
   await store.saveEnd('p', { verdict: { ...verdict, cautions: [] }, swap: { ...verdict, cautions: [] } });
   expect(kv.keys().filter((key) => key.startsWith('answer:'))).toEqual(['answer:q:old']);

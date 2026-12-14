@@ -144,8 +144,9 @@ export async function startProof(tools: Tools, person: Person, input: StartInput
     newExecutedSha256: filesSha256(versions.new),
     sourceSha256: filesSha256(files),
     patchSha256: repair.patchSha256,
-    holdsTotal: repair.holdsTotal,
-    mustCatch: repair.mustCatch,
+    // A repair that asks a count call is always held against our own count and against a lower one.
+    holdsTotal: repair.holdsTotal || repair.usesApproximate,
+    mustCatch: repair.usesApproximate && !repair.mustCatch.includes('count') ? [...repair.mustCatch, 'count'] : repair.mustCatch,
   };
   await store.saveProof({ id, ...asked, app: input.app, facts, entry, needs: repair.needs, pins, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, madeAt: now });
   tools.log({ step: 'start', proof: id.slice(0, 8), points: cost.points, items: items ?? -1 });
@@ -208,6 +209,7 @@ function forPage({ run, shown }: Kept): StepResult {
 }
 
 export type Stepped = StepResult & { controls?: StepResult[] };
+const withControls = (read: Kept): Stepped => ({ ...forPage(read), ...(read.controls ? { controls: read.controls.map(forPage) } : {}) });
 
 export async function runStep(tools: Tools, person: Person, { proofId, which }: { proofId: string; which: Which }): Promise<Stepped> {
   const { store, engine, clock } = tools;
@@ -222,14 +224,10 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   ]);
   const reads = runsOf(kept);
   const at = asked?.totalAt ?? null;
-  const withControls = (one: Kept, controls: Kept[]): Stepped => ({ ...forPage(one), controls: controls.map(forPage) });
 
   // A finished read is never made twice. A reload gets what is there.
   const there = which === 'control' ? undefined : kept[which];
-  if (there) {
-    const controls = [kept['control-item'], kept['control-count']].filter((one) => one !== undefined);
-    return which === 'new' ? withControls(there, controls) : forPage(there);
-  }
+  if (there) return withControls(there);
   if (which !== 'control' && ended) throw new Plain('This check is finished. Start a new one.');
   if (which !== 'control' && started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
   if (!mayStart(which, reads)) throw new Plain('This read comes later in the check.');
@@ -259,13 +257,14 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     ...(tools.limits ? { limits: tools.limits } : {}),
   };
   const read = await readOnce(input);
-  const controls = VERSION[which] === 'new' && which !== 'new2' ? await hideAndRead(input, read) : [];
-  tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), caught: controls.length });
+  const controls = which === 'new' || which === 'control' ? await hideAndRead(input, read) : undefined;
+  const result = (place: readonly string[] | null): Kept => ({ ...seen(read.run, place), ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}) });
+  tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
 
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
   if (which === 'control') {
     await store.saveShows(proofId, shows + read.run.pointsEstimate);
-    return withControls(seen(read.run, at), controls.map((run) => seen(run, at)));
+    return withControls(result(at));
   }
 
   let where = at;
@@ -279,9 +278,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
       totalAt: where,
     });
   }
-  const saved = await store.saveRead(proofId, seen(read.run, where));
-  const savedControls = await Promise.all(controls.map((run) => store.saveRead(proofId, seen(run, where))));
-  return which === 'new' ? withControls(saved, savedControls) : forPage(saved);
+  return withControls(await store.saveRead(proofId, which, result(where)));
 }
 
 /** For example `200x3 403x1`. */
@@ -327,10 +324,10 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
 /** The address-only reads, judged as if they were the new code. */
 const asNew = (run: RunRecord | undefined, which: 'new' | 'new2'): RunRecord[] => (run ? [{ ...run, which }] : []);
 
-export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' | 'swapPatchSha256'>, targetSha256: string, reads: Reads, walk: Parameters<ProofEngine['verdict']>[3]) {
+export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' | 'swapPatchSha256'>, targetSha256: string, reads: Reads, controls: RunRecord[], walk: Parameters<ProofEngine['verdict']>[3]) {
   const pins: Pins = { ...proof.pins, targetSha256 };
   const present = (...names: (keyof Reads)[]): RunRecord[] => names.flatMap((name) => reads[name] ?? []);
-  const verdict = engine.verdict(pins, proof.needs, present('old', 'new', 'old2', 'old3', 'control-item', 'control-count', 'new2'), walk);
+  const verdict = engine.verdict(pins, proof.needs, [...present('old', 'new', 'old2', 'old3'), ...controls, ...present('new2')], walk);
   // When only the address had to change, the two are the same code, and one verdict holds for both.
   if (pins.swapExecutedSha256 === pins.newExecutedSha256) return { verdict, swap: verdict };
   const swapPins: Pins = { ...pins, newExecutedSha256: pins.swapExecutedSha256, patchSha256: proof.swapPatchSha256 };
@@ -343,7 +340,7 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const { proof } = await openProof(tools, person, proofId);
   const [kept, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
   if (ended) return { verdict: ended.verdict, swap: ended.swap };
-  const found = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), walk);
+  const found = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
   await store.saveEnd(proofId, found);
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
   await store.saveMoved(question(proof), moved);

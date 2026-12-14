@@ -69,13 +69,18 @@ export interface Ended {
   at: number;
 }
 
-export type ReadName = Exclude<Which, 'control'> | 'control-item' | 'control-count';
-const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 'new2', 'control-item', 'control-count'];
+export type ReadName = Exclude<Which, 'control'>;
+const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 'new2'];
 export type Reads = Partial<Record<ReadName, RunRecord>>;
 /** A read and the one number that a person saw for it. The number stays when the answer is gone. */
 export interface Kept {
   run: RunRecord;
   shown: number | null;
+  /**
+   * The hidden-item tests of this read, without their answers. They are saved in one piece with it, so they can never
+   * belong to the read of another window.
+   */
+  controls?: Kept[];
 }
 
 /** The parts of a read that can hold text from Jira. */
@@ -83,7 +88,12 @@ type Texts = Pick<RunRecord, 'answerText' | 'error'>;
 
 export const runsOf = (kept: Partial<Record<ReadName, Kept>>): Reads => Object.fromEntries(Object.entries(kept).map(([name, { run }]) => [name, run]));
 
-export const readName = (run: RunRecord): ReadName => (run.which === 'control' ? `control-${run.hid?.what ?? 'item'}` : run.which);
+function withoutTexts({ run, shown }: Kept): Kept {
+  const bare = { ...run };
+  delete bare.answerText;
+  delete bare.error;
+  return { run: bare, shown };
+}
 
 const bytesOf = (text: string): number => Buffer.byteLength(text);
 
@@ -157,16 +167,16 @@ export function makeStore(kv: Kv, now: () => number) {
      * What the code gave back or threw can hold text from Jira. It goes to its own place for 30 minutes, and only when
      * it is small enough.
      */
-    async saveRead(id: string, { run, shown }: Kept): Promise<Kept> {
-      const { answerText, error, ...rest } = run;
-      const name = readName(run);
-      const first = await put(kv, keys.read(id, name), { run: rest, shown } satisfies Kept, keep(PROOF_MS, true));
+    async saveRead(id: string, name: ReadName, read: Kept): Promise<Kept> {
+      const { answerText, error } = read.run;
+      const controls = read.controls?.map(withoutTexts);
+      const first = await put(kv, keys.read(id, name), { ...withoutTexts(read), ...(controls ? { controls } : {}) }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined) {
         const squeezed = squeeze({ answerText, error });
         if (squeezed.length <= MAX_ANSWER_CHARACTERS) await putSqueezed(kv, keys.answer(id, name), squeezed, keep(ANSWER_MS));
       }
-      return { run, shown };
+      return { ...read, ...(controls ? { controls } : {}) };
     },
 
     async openRead(id: string, name: ReadName): Promise<Kept | undefined> {
