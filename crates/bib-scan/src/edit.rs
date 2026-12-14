@@ -197,11 +197,20 @@ pub(crate) fn finish(
         );
     };
     let mut needs = vec![Need::NotEmpty];
-    if f.reads.total != Total::No {
+    let holds_total = matches!(f.reads.total, Total::Number | Total::GuardedFallback);
+    if holds_total && f.params.max_results.value != Some(0.into()) {
         needs.push(Need::TotalOverOnePage);
     }
     if !f.reads.field_paths.is_empty() {
         needs.push(Need::FieldsPresent);
+    }
+    let uses_approximate = recipe == RecipeId::A2;
+    let mut must_catch = vec![];
+    if f.reads.issues != Issues::No || matches!(recipe, RecipeId::A3 | RecipeId::A10) {
+        must_catch.push(HidWhat::Item);
+    }
+    if uses_approximate {
+        must_catch.push(HidWhat::Count);
     }
     RepairOutcome::Patched(Patched {
         kind: PatchedKind::Patched,
@@ -211,12 +220,8 @@ pub(crate) fn finish(
         patch_sha256: hash(&diff),
         diff,
         needs,
-        uses_approximate: recipe == RecipeId::A2,
-        must_catch: if recipe == RecipeId::A2 {
-            vec![HidWhat::Item, HidWhat::Count]
-        } else {
-            vec![HidWhat::Item]
-        },
-        holds_total: matches!(f.reads.total, Total::Number | Total::GuardedFallback),
+        uses_approximate,
+        must_catch,
+        holds_total,
     })
 }

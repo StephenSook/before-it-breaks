@@ -46,6 +46,8 @@ fn golden(id: &str, level: Level, recipe: &str) {
     assert_eq!(out["recipe"], recipe);
     assert_eq!(out["usesApproximate"], recipe == "A2");
     assert_eq!(out["needs"], row["needs"]);
+    assert_eq!(out["mustCatch"], row["mustCatch"][key]);
+    assert_eq!(out["holdsTotal"], row["holdsTotal"]);
     assert_eq!(out["files"], row[key], "{id} {key}");
     let new: Vec<_> = serde_json::from_value(out["files"].clone()).expect("output files");
     let after = scan(&new, &cat);

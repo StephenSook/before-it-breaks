@@ -83,7 +83,7 @@ fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(S
     let conflicts = |name: &str| match name {
         "count" | "total" => matches!(recipe, RecipeId::A2 | RecipeId::A3),
         "page" | "countToken" => recipe == RecipeId::A3,
-        "nextPageToken" | "more" | "next" => matches!(recipe, RecipeId::A10 | RecipeId::A3),
+        "last" | "more" => matches!(recipe, RecipeId::A10 | RecipeId::A3),
         _ => false,
     };
     if recipe != RecipeId::A1

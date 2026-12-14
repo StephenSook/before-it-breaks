@@ -2,6 +2,7 @@ use super::Context;
 
 pub(super) fn count(ctx: &mut Context<'_>) {
     let end = ctx.semi;
+    let q = ctx.quote;
     let label = ctx.label();
     let callee = ctx.callee;
     let ty = ctx.token_type();
@@ -30,6 +31,7 @@ do {{
   const page = await count.json(){end}
   total += page.issues.length{end}
   countToken = page.isLast ? undefined : page.nextPageToken{end}
+  if (page.isLast === false && !countToken) throw new Error({q}Jira stopped before the last page{q}){end}
 }} while (countToken){end}"
     ));
 }

@@ -4,7 +4,7 @@ use oxc::{ast::ast::CallExpression, span::GetSpan};
 pub(super) fn fill(ctx: &mut Context<'_>, call: &CallExpression<'_>) -> Option<()> {
     let n = ctx.size();
     let body = &ctx.body;
-    let ty = ctx.token_type();
+    let q = ctx.quote;
     let end = ctx.semi;
     let callee = ctx.callee;
     let label = ctx.label();
@@ -32,13 +32,14 @@ pub(super) fn fill(ctx: &mut Context<'_>, call: &CallExpression<'_>) -> Option<(
     }
     ctx.insert(&format!(
         "// A page may come back short, so read on until we have {n}.
-let nextPageToken{ty} = {body}.isLast ? undefined : {body}.nextPageToken{end}
-while (nextPageToken && {body}.issues.length < {n}) {{
-  const more = await {callee}(route`{path}?{params}nextPageToken=${{nextPageToken}}`{options}){end}
+let last = {body}{end}
+while ({body}.issues?.length < {n} && !last.isLast) {{
+  if (last.isLast === false && !last.nextPageToken) throw new Error({q}Jira stopped before the last page{q}){end}
+  if (!last.nextPageToken) break{end}
+  const more = await {callee}(route`{path}?{params}nextPageToken=${{last.nextPageToken}}`{options}){end}
   if (!more.ok) throw new Error(`{label} read failed: ${{more.status}}`){end}
-  const next = await more.json(){end}
-  {body}.issues.push(...next.issues.slice(0, {n} - {body}.issues.length)){end}
-  nextPageToken = next.isLast ? undefined : next.nextPageToken{end}
+  last = await more.json(){end}
+  {body}.issues.push(...last.issues.slice(0, {n} - {body}.issues.length)){end}
 }}"
     ));
     Some(())
