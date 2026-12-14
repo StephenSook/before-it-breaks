@@ -99,3 +99,16 @@ it('reads Jira after a lost close reply without attributing the change or sendin
   expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('open') });
   expect(posts).toHaveLength(2);
 });
+
+it.each(['folder', 'refused', 'no proof'])('skips unusable close controls for %s', async kind => {
+  const { env, tools, input, posts } = await desk();
+  if (kind !== 'folder') await saveRevision(env, input.scanId, { kind: 'commit', name: commit, url });
+  if (kind === 'refused') tools.engine = { ...rust, repair: () => ({ kind: 'refused', code: 'X5', message: 'No repair.' }) };
+  const { proposalId } = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+  const opened = await openWork(env, press);
+  expect(opened.say).toBe(kind === 'no proof' ? 'Run a check of this call on the page first' :
+    "Close it in Jira yourself. We can't check this one.");
+  expect(opened).not.toHaveProperty('openId');
+  expect(posts).toHaveLength(1);
+});

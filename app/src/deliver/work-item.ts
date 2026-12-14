@@ -124,7 +124,7 @@ async function agentFinding(env: Delivery, salt: string, input: Review) {
   const lines = [
     'Proposed through ' + agent.proposedBy + ' for the assignee.',
     'Reported reads: ' + agent.read + '.',
-    'NOT PROVEN. Only call facts supplied. No patch or receipt. Run a check in Jira.',
+    'NOT PROVEN. Only call facts supplied. No patch or receipt. Close this item in Jira.',
     'See the Before It Breaks panel for the person and time of approval.',
   ];
   return { entry, file, line, lines, binding, addsPermission: false, board: undefined };

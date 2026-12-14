@@ -39,8 +39,11 @@ export async function openWork(env: Delivery, raw: unknown) {
   const now = env.tools.clock();
   const closed = await take(env.kv, 'work:closed:' + key, now) as { proofId: string; commit: string; updated?: string } | undefined;
   const checked = done && !!closed?.updated && closed.updated === current.fields.updated;
-  const openId = randomUUID();
-  if (!done) {
+  const guidance = 'agent' in binding || !binding.revision.url || !binding.after
+    ? "Close it in Jira yourself. We can't check this one."
+    : !binding.target || !binding.args ? 'Run a check of this call on the page first' : undefined;
+  const openId = !done && !guidance ? randomUUID() : undefined;
+  if (openId) {
     const record: Opened = { key, actor, at: now, version: env.version };
     if (!await put(env.kv, 'work:open:' + openId, record, { now, ttlMs: ANSWER_MS, once: true })) throw again();
   }
@@ -49,8 +52,8 @@ export async function openWork(env: Delivery, raw: unknown) {
     ...('agent' in binding ? { ...binding.agent, approvedBy: env.person.account, forAccount: env.person.account } :
       { originalProofId: binding.proofId }),
     ...(checked ? { proofId: closed.proofId, commit: closed.commit } : {}),
-    ...(!done ? { openId } : {}),
-    say: checked ? 'Checked before closing.' : done ? 'Not checked since it was closed.' : 'Run a new check. Enter the commit you shipped.',
+    ...(openId ? { openId } : {}),
+    say: checked ? 'Checked before closing.' : done ? 'Not checked since it was closed.' : guidance ?? 'Run a new check. Enter the commit you shipped.',
   };
 }
 

@@ -159,7 +159,8 @@ it('saves only a request, then requires the owner to pick a space and approve ea
   expect(posts).toHaveLength(0);
   expect(await approveWork(env, { proposalId: second.proposalId })).toMatchObject({ key });
   expect(posts).toHaveLength(1);
-  expect(await openWork(env, { key })).toMatchObject({ approvedAt: expect.any(Number), approvedBy: ANNA.account, proposedBy: expect.stringContaining('MCP') });
+  expect(await openWork(env, { key })).toMatchObject({ approvedAt: expect.any(Number), approvedBy: ANNA.account, proposedBy: expect.stringContaining('MCP'),
+    say: "Close it in Jira yourself. We can't check this one." });
   tools.later(86_400_001);
   await expect(reviewWork(env, input)).rejects.toThrow();
 });
