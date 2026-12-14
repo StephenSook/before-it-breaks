@@ -3,33 +3,20 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
+import { openTransport } from '../../../packages/engine/src/open.ts';
+
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const catalogue = read('packages/catalogue/data/core.json');
-const binary = readFileSync('target/wasm32-unknown-unknown/release/bib_wasm.wasm');
+const binary = readFileSync('packages/engine/dist/bib.wasm');
 const exe = process.platform === 'win32' ? 'target/debug/bib.exe' : 'target/debug/bib';
 const start = performance.now();
-const mod = new WebAssembly.Module(binary);
-const imports = Object.create(null);
-for (const item of WebAssembly.Module.imports(mod)) {
-  assert.equal(item.kind, 'function');
-  assert.ok(['__wbindgen_placeholder__', '__wbindgen_externref_xform__'].includes(item.module));
-  const links = imports[item.module] ??= Object.create(null);
-  links[item.name] = () => { throw new Error('Unexpected host call ' + item.name); };
-}
-const wasm = new WebAssembly.Instance(mod, imports).exports;
+const send = openTransport(binary);
 const loadMs = performance.now() - start;
 let comparisons = 0;
 
 function compare(op, args) {
   const input = Buffer.from(JSON.stringify(args));
-  const pointer = wasm.bib_alloc(input.length);
-  new Uint8Array(wasm.memory.buffer, pointer, input.length).set(input);
-  const result = BigInt.asUintN(64, wasm[op](pointer, input.length));
-  const ptr = Number(result >> 32n);
-  const len = Number(result & 0xffffffffn);
-  const output = Buffer.from(new Uint8Array(wasm.memory.buffer, ptr, len));
-  wasm.bib_free(ptr, len);
-  wasm.bib_free(pointer, input.length);
+  const output = Buffer.from(send(op, args));
   const native = execFileSync(exe, [op, '-'], { input });
   assert.equal(native.at(-1), 10);
   assert.deepEqual(output, native.subarray(0, -1), op);
@@ -37,7 +24,7 @@ function compare(op, args) {
   return JSON.parse(output);
 }
 
-for (let i = 1; i <= 14; ++i) {
+for (let i = 1; i <= 17; ++i) {
   const id = 'S' + String(i).padStart(2, '0');
   const row = read('tests/golden/shapes/' + id + '.json');
   const { files } = row;
@@ -48,14 +35,22 @@ for (let i = 1; i <= 14; ++i) {
   assert.deepEqual(compare('swapOnly', { files, callId }), row.swap);
   const js = compare('toJs', { files });
   assert.ok(js.some(f => f.path === row.entry.file && f.text.includes(row.entry.fn)), id);
+  const ready = ['S01', 'S02', 'S03', 'S09', 'S15', 'S16', 'S17'].includes(id);
+  assert.deepEqual(compare('offer', { files, callId, catalogue }), ready ? row.offer : [], id);
   for (const level of ['cheap', 'fallback']) {
     const outcome = compare('repair', { files, callId, level, catalogue });
-    if (['S01', 'S02', 'S03', 'S09'].includes(id)) {
+    if (ready && row.offer.includes(level)) {
       assert.equal(outcome.kind, 'patched');
       assert.deepEqual(outcome.files, row[level]);
     } else {
       assert.equal(outcome.kind, 'refused');
     }
   }
+}
+const verdicts = read('tests/golden/verdicts.json');
+assert.ok(verdicts.length > 0);
+for (const row of verdicts) assert.equal(compare('verdict', row).reason, row.want.reason);
+for (const tagged of ['["o",[["\uD83D\uDE00",["z"]],["\uFF5E",["u"]]]]', '["n","1"]', '["n","1e-12"]', '["n","1.0"]', '["n","1e21"]', 'bad']) {
+  compare('canonical', { tagged });
 }
 console.log({ runtime: process.version, bytes: binary.length, loadMs, comparisons });
