@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { filterPage, type MockFilter } from '../../../tests/mock-jira/filters.ts';
-import { ANNA, bench, rust } from '../../test/help/app.ts';
+import { ANNA, BEN, bench, rust } from '../../test/help/app.ts';
 import { authenticationError } from '../../test/help/jira.ts';
+import { ownerOf } from '../proof/check.ts';
+import { PERSON_HOUR, SITE_HOUR } from '../proof/budget.ts';
 import { makeFilterCalls } from './filters.ts';
 
 // A person's saved filters, and which of them a change at Atlassian reaches. Only the id, the name, the change and
@@ -17,9 +19,9 @@ const one = (n: number, jql: string, more: Partial<MockFilter> = {}): MockFilter
 /** `many` filters, of which every `each`th looks at history. */
 const plenty = (many: number, each = 100): MockFilter[] => Array.from({ length: many }, (_, n) => one(n + 1, (n + 1) % each === 0 ? 'status was Open' : 'project = DEMO'));
 
-function desk(filters: MockFilter[]) {
-  const tools = bench(rust, { filters });
-  return { tools, calls: makeFilterCalls({ tools: () => tools }) };
+function desk(filters: MockFilter[], counts: Record<string, number> = {}) {
+  const tools = bench(rust, { filters, counts, items: 7 });
+  return { tools, calls: makeFilterCalls({ tools: () => tools, kv: tools.kv }) };
 }
 const anna = () => ANNA;
 const asked = (tools: ReturnType<typeof bench>): string[] => tools.jira.log.map(({ method, path, query }) => `${method} ${path}?${query}`);
@@ -44,16 +46,17 @@ describe('quietFilters', () => {
       read: 5,
       notRead: 0,
       hits: [
-        { id: '10003', name: 'Filter 0003', changes: [LINKS], own: true },
-        { id: '10004', name: 'Filter 0004', changes: [HISTORY, LINKS], own: true },
-        { id: '10002', name: 'What was planned', changes: [HISTORY], own: false },
+        { id: '10003', name: 'Filter 0003', changes: [LINKS], own: true, counts: [] },
+        { id: '10004', name: 'Filter 0004', changes: [HISTORY, LINKS], own: true, counts: [] },
+        { id: '10002', name: 'What was planned', changes: [HISTORY], own: false, counts: [] },
       ],
     });
     expect(asked(tools)).toEqual(['GET /rest/api/3/filter/search?expand=jql,favourite,approximateLastUsed,owner&maxResults=100&startAt=0']);
     // The query never leaves the request: not in the answer, not in a log line, not in storage.
     const left = JSON.stringify([answer, tools.lines, tools.kv.dump()]);
     for (const part of ['Secret', 'Launch', 'linkedIssues', 'worklogAuthor', 'ORDER BY']) expect([part, left.includes(part)]).toEqual([part, false]);
-    expect([tools.lines, tools.kv.keys()]).toEqual([[], []]);
+    // Only the secret text of this install is saved, which every hash of a person needs.
+    expect([tools.lines, tools.kv.keys()]).toEqual([[], ['salt']]);
     // The mock did hold those words, so the check above looked for something real.
     expect(JSON.stringify(filterPage(new URLSearchParams('expand=jql'), [one(2, SECRET)]))).toContain('Secret');
   });
@@ -136,7 +139,7 @@ describe('quietFilters', () => {
         'not a filter',
       ] }),
     });
-    expect(await calls.quietFilters(anna, {})).toEqual({ read: 1, notRead: 5, hits: [{ id: '10001', name: 'whole', changes: [HISTORY], own: false }] });
+    expect(await calls.quietFilters(anna, {})).toEqual({ read: 1, notRead: 5, hits: [{ id: '10001', name: 'whole', changes: [HISTORY], own: false, counts: [] }] });
   });
 
   it('answers for a person with no filter, or with none that is reached', async () => {
@@ -169,5 +172,136 @@ describe('quietFilters', () => {
       throw authenticationError();
     };
     await expect(calls.quietFilters(anna, {})).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+  });
+});
+
+describe('countFilter', () => {
+  const DAY = 86_400_000;
+  const WAS = 'status WAS "In Progress"';
+  const SAVED = [one(1, 'project = DEMO'), one(2, WAS, { name: 'What was in progress', owner: 'anna' }), one(3, 'issue in linkedIssues("DEMO-1")')];
+  const at = (tools: ReturnType<typeof bench>): string => new Date(tools.clock()).toISOString();
+  const kept = (tools: ReturnType<typeof bench>): string[] => tools.kv.keys().filter((key) => key.startsWith('filter-count:'));
+
+  it('reads the filter as the person, asks Jira for its count, and keeps the number with a hash of the query', async () => {
+    const { calls, tools } = desk(SAVED, { [WAS]: 2104 });
+    const answer = await calls.countFilter(anna, { id: '10002' });
+    expect(answer).toEqual({ id: '10002', counts: [{ count: 2104, at: expect.stringMatching(/^20\d\d-\d\d-\d\dT[\d:.]+Z$/) }] });
+    expect(tools.jira.log.map(({ method, path, body }) => [method, path, body])).toEqual([
+      ['GET', '/rest/api/3/filter/10002', undefined],
+      ['POST', '/rest/api/3/search/approximate-count', JSON.stringify({ jql: WAS })],
+    ]);
+    // What stays: one value for this person and this filter. It holds the number, the time and a hash. No query, no name.
+    expect(kept(tools)).toHaveLength(1);
+    const saved = tools.kv.dump();
+    for (const part of ['In Progress', 'WAS', 'What was']) expect([part, saved.includes(part)]).toEqual([part, false]);
+    expect(tools.lines).toEqual([]);
+    // The two questions to Jira are booked in the hour book of this person.
+    expect(tools.kv.keys().some((key) => key.startsWith('points:'))).toBe(true);
+  });
+
+  it('gives the first count and the newest one, and the list of filters shows them', async () => {
+    const { calls, tools } = desk(SAVED, { [WAS]: 2104 });
+    const first = at(tools);
+    await calls.countFilter(anna, { id: '10002' });
+    tools.later(29 * DAY);
+    tools.jira.set({ counts: { [WAS]: 1377 } });
+    const again = await calls.countFilter(anna, { id: '10002' });
+    expect(again.counts.map(({ count }) => count)).toEqual([2104, 1377]);
+    expect(Date.parse(again.counts[0]!.at) - Date.parse(first)).toBeLessThan(1000);
+    expect(Date.parse(again.counts[1]!.at) - Date.parse(again.counts[0]!.at)).toBeGreaterThanOrEqual(29 * DAY);
+    const { hits } = await calls.quietFilters(anna, {});
+    expect(hits.map(({ id, counts }) => [id, counts.map(({ count }) => count)])).toEqual([['10002', [2104, 1377]], ['10003', []]]);
+    // Only the person who counted sees the numbers.
+    expect((await calls.quietFilters(() => BEN, {})).hits.map(({ counts }) => counts)).toEqual([[], []]);
+  });
+
+  it('keeps the first count and the newest ones, however often a person counts', async () => {
+    const { calls, tools } = desk(SAVED, { [WAS]: 5 });
+    for (let day = 0; day < 30; day += 1) {
+      tools.jira.set({ counts: { [WAS]: 100 + day } });
+      await calls.countFilter(anna, { id: '10002' });
+      // Two counts on one day leave one number for that day: the newer one.
+      tools.jira.set({ counts: { [WAS]: 200 + day } });
+      await calls.countFilter(anna, { id: '10002' });
+      tools.later(DAY);
+    }
+    const { counts } = await calls.countFilter(anna, { id: '10002' });
+    expect(counts.map(({ count }) => count)).toEqual([100, 229]);
+    expect(kept(tools)).toHaveLength(1);
+    // 61 counts leave one small value: the first count and the eleven newest.
+    expect(JSON.stringify(await tools.kv.get(kept(tools)[0]!)).length).toBeLessThan(1_000);
+  });
+
+  it('starts again when the query of the filter was changed, because the two numbers are not about the same search', async () => {
+    const { calls, tools } = desk(SAVED, { [WAS]: 2104 });
+    await calls.countFilter(anna, { id: '10002' });
+    tools.later(DAY);
+    const edited = 'status WAS "In Progress" AND project = DEMO';
+    tools.jira.set({ filters: SAVED.map((filter) => (filter.id === '10002' ? { ...filter, jql: edited } : filter)), counts: { [edited]: 40 } });
+    // The list no longer shows the old number beside this filter.
+    expect((await calls.quietFilters(anna, {})).hits[0]).toMatchObject({ id: '10002', counts: [] });
+    expect((await calls.countFilter(anna, { id: '10002' })).counts.map(({ count }) => count)).toEqual([40]);
+  });
+
+  it('drops a count after 90 days', async () => {
+    const { calls, tools } = desk(SAVED, { [WAS]: 2104 });
+    await calls.countFilter(anna, { id: '10002' });
+    tools.later(89 * DAY);
+    expect((await calls.quietFilters(anna, {})).hits[0]?.counts.map(({ count }) => count)).toEqual([2104]);
+    tools.later(2 * DAY);
+    expect((await calls.quietFilters(anna, {})).hits[0]?.counts).toEqual([]);
+    tools.jira.set({ counts: { [WAS]: 1377 } });
+    expect((await calls.countFilter(anna, { id: '10002' })).counts.map(({ count }) => count)).toEqual([1377]);
+  });
+
+  it('shows kept counts for the first ten filters only', async () => {
+    const twelve = Array.from({ length: 12 }, (_, n) => one(n + 1, `status was Open AND priority = ${n}`));
+    const { calls } = desk(twelve);
+    for (const { id } of twelve) await calls.countFilter(anna, { id });
+    expect((await calls.quietFilters(anna, {})).hits.map(({ counts }) => counts.length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0]);
+  });
+
+  it('counts no filter that no change reaches', async () => {
+    const { calls, tools } = desk(SAVED, { [WAS]: 2104 });
+    expect(await said(() => calls.countFilter(anna, { id: '10001' }))).toBe('No change at Atlassian reaches this filter.');
+    expect(tools.jira.log.map(({ method }) => method)).toEqual(['GET']);
+    expect(kept(tools)).toEqual([]);
+    // A filter that a change does reach is counted from the same desk.
+    expect((await calls.countFilter(anna, { id: '10003' })).counts).toHaveLength(1);
+  });
+
+  it('says one plain sentence when the filter or its count can not be read, and keeps no number then', async () => {
+    const { calls, tools } = desk(SAVED, { [WAS]: 2104 });
+    expect(await said(() => calls.countFilter(anna, { id: '99' }))).toBe('Could not read this filter. Try again.');
+    for (const bad of [{ status: 400, body: '{}' }, { status: 200, body: '{"count":"12"}' }, { status: 200, body: '{"count":-1}' }, { status: 200, body: '{"count":1.5}' }, { status: 200, body: 'not JSON' }]) {
+      tools.jira.before = ({ method }) => (method === 'POST' ? { ...bad, headers: {} } : undefined);
+      expect([bad.body, await said(() => calls.countFilter(anna, { id: '10002' }))]).toEqual([bad.body, 'Jira could not count this filter. Try again later.']);
+    }
+    expect(kept(tools)).toEqual([]);
+    tools.jira.before = undefined;
+    expect((await calls.countFilter(anna, { id: '10002' })).counts).toMatchObject([{ count: 2104 }]);
+  });
+
+  it('asks Jira for no count when this person or this site has no points left in this hour', async () => {
+    const { calls, tools } = desk(SAVED, { [WAS]: 2104 });
+    const who = ownerOf(await tools.store.salt(), ANNA);
+    expect(await tools.store.book({ id: 'a-check', who, points: PERSON_HOUR, free: 0 }, { person: PERSON_HOUR, site: SITE_HOUR })).toBeNull();
+    expect(await said(() => calls.countFilter(anna, { id: '10002' }))).toMatch(/^You have asked Jira enough for this hour, so try again in \d+ minutes?\.$/);
+    expect(tools.jira.log.map(({ method }) => method)).toEqual(['GET']);
+    // Another person on the same site still can, and in the next hour so can the first one.
+    expect((await calls.countFilter(() => BEN, { id: '10002' })).counts).toHaveLength(1);
+    tools.later(3_600_000);
+    expect((await calls.countFilter(anna, { id: '10002' })).counts).toHaveLength(1);
+  });
+
+  it('refuses what it does not understand, before it asks Jira', async () => {
+    const { calls, tools } = desk(SAVED);
+    for (const input of [null, {}, { id: 10002 }, { id: '' }, { id: '1/../2' }, { id: '10002 ' }, { id: ['10002'] }, { id: '10002', jql: 'x' }]) expect([JSON.stringify(input), await said(() => calls.countFilter(anna, input))]).toEqual([JSON.stringify(input), WRONG]);
+    expect(await said(() => calls.countFilter(() => ({ ...ANNA, site: '' }), { id: '10002' }))).toBe('Open the page on your Jira site.');
+    expect(tools.jira.log).toEqual([]);
+    tools.jira.before = () => {
+      throw authenticationError();
+    };
+    await expect(calls.countFilter(anna, { id: '10002' })).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
   });
 });

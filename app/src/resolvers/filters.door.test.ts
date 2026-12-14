@@ -48,8 +48,16 @@ beforeEach(() => {
 
 describe('quietFilters through the door', () => {
   it('answers a signed-in person with the filters that a change reaches', async () => {
-    expect(await ask('quietFilters', {})).toEqual({ read: 2, notRead: 0, hits: [{ id: '10002', name: 'What was in progress', changes: ['CHANGE-3652'], own: true }] });
+    expect(await ask('quietFilters', {})).toEqual({ read: 2, notRead: 0, hits: [{ id: '10002', name: 'What was in progress', changes: ['CHANGE-3652'], own: true, counts: [] }] });
     expect(jira.asked).toEqual(['GET /rest/api/3/filter/search?expand=jql,favourite,approximateLastUsed,owner&maxResults=100&startAt=0']);
+  });
+
+  it('counts one filter and keeps the number in the storage of this site', async () => {
+    jira.answer = (path) => (path.endsWith('/approximate-count') ? { status: 200, body: '{"count":2104}' } : { status: 200, body: JSON.stringify(FILTERS[1]) });
+    expect(await ask('countFilter', { id: '10002' })).toMatchObject({ id: '10002', counts: [{ count: 2104 }] });
+    expect(jira.asked).toEqual(['GET /rest/api/3/filter/10002', 'POST /rest/api/3/search/approximate-count']);
+    expect([...site.keys()].filter((key) => key.startsWith('filter-count:'))).toHaveLength(1);
+    expect(JSON.stringify([...site])).not.toContain('In Progress');
   });
 
   it('wants a signed-in person first, and asks Jira nothing before that', async () => {

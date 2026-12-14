@@ -2,6 +2,7 @@ import type { PageCalls } from '@bib/contracts';
 import { makeResolver, type Request } from '@forge/resolver';
 import { COMMIT, engine } from '../engine.ts';
 import { makeCalls, type Calls } from './calls.ts';
+import { forgeKv } from '../store/forge.ts';
 import { makeFilterCalls } from './filters.ts';
 import { liveTools, personOf, sample } from './live.ts';
 import { makeSpaceCalls } from './spaces.ts';
@@ -29,7 +30,7 @@ const answers: Answers = {
 };
 
 const spaces = makeSpaceCalls({ tools: liveTools });
-const saved = makeFilterCalls({ tools: liveTools });
+const saved = makeFilterCalls({ tools: liveTools, kv: forgeKv });
 const daily = makeWatchCalls({ log: (line) => console.log(JSON.stringify(line)) });
 
 /** Everything that only reads. `../deliver/page.ts` adds the rest and is what Forge starts. */
@@ -39,6 +40,7 @@ export const page = makeResolver({
   getWatch: (request: Request<unknown>) => daily.getWatch(() => personOf(request.context), request.payload),
   markWatchSeen: (request: Request<unknown>) => daily.markWatchSeen(() => personOf(request.context), request.payload),
   quietFilters: (request: Request<unknown>) => saved.quietFilters(() => personOf(request.context), request.payload),
+  countFilter: (request: Request<unknown>) => saved.countFilter(() => personOf(request.context), request.payload),
   practiceSpaces: (request: Request<unknown>) => calls.practiceSpaces(() => personOf(request.context), request.payload),
   ...answers,
 });
