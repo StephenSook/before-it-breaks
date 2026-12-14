@@ -315,5 +315,17 @@
     "args": [
       "project = DEMO"
     ]
+  },
+  {
+    "id": "workflow",
+    "recipe": "W1",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read() {\n  const res = await api.asUser().requestJira(route`/rest/api/3/workflow/search?orderBy=name`);\n  const page = await res.json();\n  return { total: page.total, names: page.values.map(row => row.id.name) };\n}\n"
+      }
+    ],
+    "args": [],
+    "items": 108
   }
 ]

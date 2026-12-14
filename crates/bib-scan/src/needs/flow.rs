@@ -1,5 +1,5 @@
 use crate::{CallFacts, calls::name, parse::Parsed};
-use crate::{Escape, Issues, LoopKind, Total};
+use crate::{Escape, Family, Issues, LoopKind, Total};
 use bib_core::types::CallFactsLoopStops as Stop;
 use oxc::{
     ast::{AstKind, ast::*},
@@ -128,6 +128,7 @@ impl<'a> Flow<'_, 'a> {
             Value::Response if matches!(key, "ok" | "status" | "headers" | "statusText") => None,
             Value::Body => match key {
                 "issues" => Some(Value::Issues),
+                "values" if self.f.call.family == Family::WorkflowSearch => Some(Value::Issues),
                 "total" => Some(Value::Total),
                 "startAt" => {
                     self.f.reads.start_at = true;

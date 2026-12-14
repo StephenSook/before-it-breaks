@@ -234,6 +234,9 @@ pub(crate) fn finish(
     if !f.reads.field_paths.is_empty() {
         needs.push(Need::FieldsPresent);
     }
+    if recipe == RecipeId::W1 {
+        needs.push(Need::ScopeSeen);
+    }
     let uses_approximate = recipe == RecipeId::A2
         || ((plan.old_shape || recipe == RecipeId::A5) && level == Level::Cheap);
     let mut must_catch = vec![];

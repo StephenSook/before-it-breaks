@@ -9,6 +9,7 @@ mod a7;
 mod a8;
 mod a9;
 mod paging;
+mod w1;
 
 use crate::{edit::Edit, parse::Parsed, *};
 use oxc::{
@@ -78,6 +79,12 @@ fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(S
         return Some((a9::partial(p, call, f)?, RecipeId::A9));
     }
     let address = edit::address(p, call, entry)?;
+    if f.call.family == Family::WorkflowSearch {
+        if level != Level::Cheap {
+            return None;
+        }
+        return Some((w1::rewrite(p, call, f, address)?, RecipeId::W1));
+    }
     if f.params.max_results.value == Some(0.into()) {
         return a5::rewrite(p, call, f, level, entry, address);
     }
