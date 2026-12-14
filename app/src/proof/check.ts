@@ -639,7 +639,7 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
  * receipt, and nothing can be tried out on it. In a check of the calls alone, the code is our own and names the board and
  * the query, so there the hashes of the code are inputs too.
  */
-function sealed(salt: string, pins: Pins, reads: ForReceipt['reads']): Pick<ForReceipt, 'pins' | 'reads' | 'inputsSha256'> {
+export function sealed(salt: string, pins: Pins, reads: ForReceipt['reads']): Pick<ForReceipt, 'pins' | 'reads' | 'inputsSha256'> {
   const seal = (what: string, hash: string): string => hashParts([what, salt, pins.attemptId, hash]);
   const ofCode = pins.scope === 'code' ? {} : {
     sourceSha256: seal('code', pins.sourceSha256),

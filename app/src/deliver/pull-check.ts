@@ -2,7 +2,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { repository } from '../input/refs.ts';
 import { validPath } from '../input/paths.ts';
 import { Plain } from '../plain.ts';
-import { judge, openScan, outOfDate } from '../proof/check.ts';
+import { judge, openScan, outOfDate, sealed } from '../proof/check.ts';
 import { filesSha256, hashParts } from '../proof/hash.ts';
 import { runsOf } from '../store/index.ts';
 import { changed, historyOf, who } from './history.ts';
@@ -46,13 +46,16 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
       filesSha256(engine.toJs(files)) !== pins.oldExecutedSha256 ||
       filesSha256(engine.toJs(repair.files)) !== pins.newExecutedSha256) throw changed();
 
-  const [kept, walk] = await Promise.all([store.openReads(proofId), store.openWalk(proofId)]);
+  const [kept, walk, asked] = await Promise.all([store.openReads(proofId), store.openWalk(proofId), store.openAsked(proofId)]);
   const reads = runsOf(kept);
   const { verdict } = judge(engine, proof, target, reads, (kept.new?.controls ?? []).map(c => c.run), walk);
   if (verdict.result !== 'SAME' || verdict.control !== 'caught' || verdict.scope !== 'code') throw changed();
   // The original receipt encodes a free-text label. Sign the same facts without that label for the public link.
+  // It is sealed like the first one, and holds only numbers that our own count was held against.
+  const held = pins.holdsTotal && walk !== undefined && asked !== undefined && asked.totalAt !== null;
   const receipt = summary.receipt && await tools.receipt?.({
-    pins: { ...pins, targetSha256: target }, verdict, app: '', reads, shown: summary.counts, madeAt: summary.at,
+    ...sealed(salt, { ...pins, targetSha256: target }, reads), verdict, app: '', madeAt: summary.at,
+    shown: held ? summary.counts : { old: null, new: null, counted: null },
     callEnds: tools.catalogue.entries.find(e => e.id === facts.call.entryId)?.planFor ?? null,
     siteHash: hashParts(['site', salt, person.site]), accountHash: hashParts(['account', salt, person.site, person.account]),
   });
