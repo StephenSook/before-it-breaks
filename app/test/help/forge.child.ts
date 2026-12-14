@@ -2,7 +2,7 @@
 // the built one. Around it stand pretend versions of the two things that Forge gives it: Jira and storage.
 import { pathToFileURL } from 'node:url';
 import type { PageCalls } from '@bib/contracts';
-import { drive, type Invoke } from '../live/drive.ts';
+import { drive, type Invoke } from './drive.ts';
 import { authenticationError, pretendJira, type Pretend } from './jira.ts';
 
 const [bundle = '', plan = '{}'] = process.argv.slice(2);

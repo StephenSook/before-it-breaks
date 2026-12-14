@@ -1,7 +1,7 @@
 import type { PageCalls, StepResult, Which } from '@bib/contracts';
 
-// One whole check through the page calls and nothing else. The test of the built app uses it, and so does the small page
-// that we put on a test site to try the same thing on live Jira. It gives numbers, states and reasons, never a title.
+// One whole check through the page calls and nothing else, in the order that the main page takes them. It gives numbers,
+// states and reasons, never a title.
 
 export type Invoke = <Name extends keyof PageCalls>(name: Name, input: Parameters<PageCalls[Name]>[0]) => ReturnType<PageCalls[Name]>;
 
