@@ -1,0 +1,442 @@
+{
+  "builtAt": "2026-12-13",
+  "entries": [
+    {
+      "id": "GET /rest/agile/1.0/board/{boardId}/issue",
+      "family": "board-issues",
+      "method": "GET",
+      "path": "/rest/agile/1.0/board/{boardId}/issue",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/software/1.0/board/{boardId}/issue"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "url": "https://developer.atlassian.com/cloud/jira/software/swagger.v3.json",
+          "readAt": "2026-12-13T21:56:58+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2027-01-30",
+          "words": "Sat, 30 Jan 2027 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:27:10+00:00"
+        }
+      ],
+      "planFor": "2027-01-30",
+      "datesDisagree": true,
+      "lost": [
+        "total",
+        "startAt"
+      ],
+      "countCall": "GET /rest/software/1.0/board/{boardId}/issue/approximate-count",
+      "status": "retiring"
+    },
+    {
+      "id": "GET /rest/agile/1.0/board/{boardId}/backlog",
+      "family": "board-issues",
+      "method": "GET",
+      "path": "/rest/agile/1.0/board/{boardId}/backlog",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/software/1.0/board/{boardId}/backlog"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "url": "https://developer.atlassian.com/cloud/jira/software/swagger.v3.json",
+          "readAt": "2026-12-13T21:56:58+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2027-01-30",
+          "words": "Sat, 30 Jan 2027 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:27:27+00:00"
+        }
+      ],
+      "planFor": "2027-01-30",
+      "datesDisagree": true,
+      "lost": [
+        "total",
+        "startAt"
+      ],
+      "countCall": "GET /rest/software/1.0/board/{boardId}/backlog/approximate-count",
+      "status": "retiring"
+    },
+    {
+      "id": "GET /rest/agile/1.0/board/{boardId}/epic/{epicId}/issue",
+      "family": "board-issues",
+      "method": "GET",
+      "path": "/rest/agile/1.0/board/{boardId}/epic/{epicId}/issue",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/software/1.0/board/{boardId}/epic/{epicId}/issue"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "url": "https://developer.atlassian.com/cloud/jira/software/swagger.v3.json",
+          "readAt": "2026-12-13T21:56:58+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2027-01-30",
+          "words": "Sat, 30 Jan 2027 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:45:58+00:00"
+        }
+      ],
+      "planFor": "2027-01-30",
+      "datesDisagree": true,
+      "lost": [
+        "total",
+        "startAt"
+      ],
+      "countCall": "GET /rest/software/1.0/board/{boardId}/issue/approximate-count?jql=parent = {epicId}",
+      "status": "retiring"
+    },
+    {
+      "id": "GET /rest/agile/1.0/board/{boardId}/epic/none/issue",
+      "family": "board-issues",
+      "method": "GET",
+      "path": "/rest/agile/1.0/board/{boardId}/epic/none/issue",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/software/1.0/board/{boardId}/epic/none/issue"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "url": "https://developer.atlassian.com/cloud/jira/software/swagger.v3.json",
+          "readAt": "2026-12-13T21:56:58+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2027-01-30",
+          "words": "Sat, 30 Jan 2027 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:46:03+00:00"
+        }
+      ],
+      "planFor": "2027-01-30",
+      "datesDisagree": true,
+      "lost": [
+        "total",
+        "startAt"
+      ],
+      "countCall": "GET /rest/software/1.0/board/{boardId}/issue/approximate-count?jql=parent = null",
+      "status": "retiring"
+    },
+    {
+      "id": "GET /rest/agile/1.0/board/{boardId}/sprint/{sprintId}/issue",
+      "family": "board-issues",
+      "method": "GET",
+      "path": "/rest/agile/1.0/board/{boardId}/sprint/{sprintId}/issue",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/software/1.0/board/{boardId}/sprint/{sprintId}/issue"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "url": "https://developer.atlassian.com/cloud/jira/software/swagger.v3.json",
+          "readAt": "2026-12-13T21:56:58+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2027-01-30",
+          "words": "Sat, 30 Jan 2027 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:39:37+00:00"
+        }
+      ],
+      "planFor": "2027-01-30",
+      "datesDisagree": true,
+      "lost": [
+        "total",
+        "startAt"
+      ],
+      "countCall": "GET /rest/software/1.0/board/{boardId}/issue/approximate-count?jql=sprint = {sprintId}",
+      "status": "retiring"
+    },
+    {
+      "id": "GET /rest/agile/1.0/epic/{epicIdOrKey}/issue",
+      "family": "board-issues",
+      "method": "GET",
+      "path": "/rest/agile/1.0/epic/{epicIdOrKey}/issue",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/software/1.0/epic/{epicIdOrKey}/issue"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "url": "https://developer.atlassian.com/cloud/jira/software/swagger.v3.json",
+          "readAt": "2026-12-13T21:56:58+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2027-01-30",
+          "words": "Sat, 30 Jan 2027 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:41:52+00:00"
+        }
+      ],
+      "planFor": "2027-01-30",
+      "datesDisagree": true,
+      "lost": [
+        "total",
+        "startAt"
+      ],
+      "countCall": "POST /rest/api/3/search/approximate-count (jql: parent = {epicIdOrKey})",
+      "status": "retiring"
+    },
+    {
+      "id": "GET /rest/agile/1.0/epic/none/issue",
+      "family": "board-issues",
+      "method": "GET",
+      "path": "/rest/agile/1.0/epic/none/issue",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/software/1.0/epic/none/issue"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "url": "https://developer.atlassian.com/cloud/jira/software/swagger.v3.json",
+          "readAt": "2026-12-13T21:56:58+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2027-01-30",
+          "words": "Sat, 30 Jan 2027 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:41:56+00:00"
+        }
+      ],
+      "planFor": "2027-01-30",
+      "datesDisagree": true,
+      "lost": [
+        "total",
+        "startAt"
+      ],
+      "countCall": "POST /rest/api/3/search/approximate-count (jql: parent = null)",
+      "status": "retiring"
+    },
+    {
+      "id": "GET /rest/agile/1.0/sprint/{sprintId}/issue",
+      "family": "board-issues",
+      "method": "GET",
+      "path": "/rest/agile/1.0/sprint/{sprintId}/issue",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/software/1.0/sprint/{sprintId}/issue"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "url": "https://developer.atlassian.com/cloud/jira/software/swagger.v3.json",
+          "readAt": "2026-12-13T21:56:58+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2027-01-30",
+          "words": "Sat, 30 Jan 2027 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-3193",
+          "readAt": "2026-12-13T22:42:13+00:00"
+        }
+      ],
+      "planFor": "2027-01-30",
+      "datesDisagree": true,
+      "lost": [
+        "total",
+        "startAt"
+      ],
+      "countCall": "POST /rest/api/3/search/approximate-count (jql: sprint = {sprintId})",
+      "status": "retiring"
+    },
+    {
+      "id": "GET /rest/api/3/search",
+      "family": "search",
+      "method": "GET",
+      "path": "/rest/api/3/search",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/api/3/search/jql"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2025-05-01",
+          "words": "these endpoints will be removed after 2025-05-01",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-2046",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2025-05-01",
+          "words": "Endpoint is currently being removed",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json",
+          "readAt": "2026-12-13T21:56:50+00:00"
+        }
+      ],
+      "planFor": "2025-05-01",
+      "datesDisagree": false,
+      "lost": [
+        "total",
+        "startAt",
+        "default-fields"
+      ],
+      "countCall": "POST /rest/api/3/search/approximate-count",
+      "status": "gone"
+    },
+    {
+      "id": "POST /rest/api/3/search",
+      "family": "search",
+      "method": "POST",
+      "path": "/rest/api/3/search",
+      "replacement": {
+        "method": "POST",
+        "path": "/rest/api/3/search/jql"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2025-05-01",
+          "words": "these endpoints will be removed after 2025-05-01",
+          "url": "https://developer.atlassian.com/changelog/#CHANGE-2046",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2025-05-01",
+          "words": "Endpoint is currently being removed",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json",
+          "readAt": "2026-12-13T21:56:50+00:00"
+        }
+      ],
+      "planFor": "2025-05-01",
+      "datesDisagree": false,
+      "lost": [
+        "total",
+        "startAt",
+        "default-fields"
+      ],
+      "countCall": "POST /rest/api/3/search/approximate-count",
+      "status": "gone"
+    },
+    {
+      "id": "GET /rest/api/3/workflow/search",
+      "family": "workflow-search",
+      "method": "GET",
+      "path": "/rest/api/3/workflow/search",
+      "replacement": {
+        "method": "GET",
+        "path": "/rest/api/3/workflows/search"
+      },
+      "dates": [
+        {
+          "source": "changelog",
+          "date": "2026-06-01",
+          "words": "Removal date: 2026-06-01",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/changelog/#CHANGE-2569",
+          "readAt": "2026-12-13T22:25:05+00:00"
+        },
+        {
+          "source": "spec",
+          "date": "2026-06-01",
+          "words": "This will be removed on June 1, 2026",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json",
+          "readAt": "2026-12-13T21:56:50+00:00"
+        },
+        {
+          "source": "header",
+          "date": "2026-06-02",
+          "words": "Tue, 2 Jun 2026 00:00:00 GMT",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/changelog/#CHANGE-2569",
+          "readAt": "2026-12-13T22:22:28+00:00"
+        }
+      ],
+      "planFor": "2026-06-02",
+      "datesDisagree": true,
+      "lost": [
+        "scope"
+      ],
+      "status": "overdue"
+    }
+  ]
+}
