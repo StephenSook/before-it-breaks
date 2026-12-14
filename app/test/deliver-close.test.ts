@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
 import { approveWork, proposeWork, saveRevision } from '../src/deliver/work-item.ts';
+import { put, take } from '../src/store/pack.ts';
 import { BEN, prove, rust, sample } from './help/app.ts';
 import { desk, key } from './deliver-help.ts';
 
@@ -110,5 +111,22 @@ it.each(['folder', 'refused', 'no proof'])('skips unusable close controls for %s
   expect(opened.say).toBe(kind === 'no proof' ? 'Run a check of this call on the page first' :
     "Close it in Jira yourself. We can't check this one.");
   expect(opened).not.toHaveProperty('openId');
+  expect(posts).toHaveLength(1);
+});
+
+it('requires both the original target and arguments even after the item was opened', { timeout: 90_000 }, async () => {
+  const { env, tools, request, posts } = await closable();
+  const input = await request();
+  const now = tools.clock();
+  const op = await take(env.kv, 'work:item:' + key, now);
+  const name = 'work:done:' + op;
+  const saved = await take(env.kv, name, now) as { binding: Record<string, string> };
+  for (const missing of ['target', 'args']) {
+    expect(saved.binding[missing]).toBeTruthy();
+    await put(env.kv, name, { ...saved, binding: { ...saved.binding, [missing]: undefined } }, { now, ttlMs: 60_000 });
+    await expect(checkShipped(env, input)).rejects.toThrow(/again/);
+  }
+  await put(env.kv, name, saved, { now, ttlMs: 60_000 });
+  expect(await checkShipped(env, input)).toHaveProperty('closeId');
   expect(posts).toHaveLength(1);
 });

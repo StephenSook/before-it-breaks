@@ -68,7 +68,7 @@ async function check(env: Delivery, input: Check, fetchCommit: boolean) {
   if (!history || history.running || history.proof.madeAt < opened.at || history.summary.at < history.proof.madeAt ||
       history.summary.result !== 'SAME' || history.summary.scope !== 'code' || history.summary.cautions.includes('asked-as-you-not-as-the-app')) throw again();
   const { proof, target } = history;
-  if (!target || (binding.target && target !== binding.target) || (binding.args && proof.pins.argsSha256 !== binding.args) ||
+  if (!binding.target || !binding.args || target !== binding.target || proof.pins.argsSha256 !== binding.args ||
       proof.pins.sourceSha256 !== binding.source || proof.callId !== binding.callId || proof.pins.patchSha256 !== binding.patch ||
       proof.level !== binding.level || proof.facts.call.entryId !== binding.entryId) throw again();
   // The person names the deployed commit. The check proves only the exact files at that immutable commit.
