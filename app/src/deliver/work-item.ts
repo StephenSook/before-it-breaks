@@ -14,6 +14,7 @@ import { put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
 import { contentOf, issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields, type Part } from './jira.ts';
 import { describeRevision, patchFile, type Revision } from './patch.ts';
+import { savedPull } from './pull-record.ts';
 
 export interface Delivery {
   person: Person;
@@ -27,7 +28,7 @@ export const PREVIEW_MS = 15 * 60_000;
 type ScanInput = Parameters<PageCalls['proposeWork']>[0];
 type Review = Parameters<PageCalls['reviewWork']>[0];
 type Input = ScanInput | Review;
-export type Source = Revision & { url?: string };
+export type Source = Revision & { url?: string; sample?: true; commit?: string; ref?: string };
 export const invalid = () => new Plain('Open the preview again. Check the text and space before you approve.');
 export function just(input: unknown, allowed: string[]) {
   const value = asInput(input);
@@ -99,6 +100,10 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
     ...(patch?.note.split('\n') ?? []),
   ];
   if (repair.kind === 'refused') lines.push(repair.code + ': ' + repair.message);
+  if (proofId && patch) {
+    const saved = await savedPull(env, ownerOf(salt, person), proofId);
+    if (saved && saved.record.patchSha256 === patch.patchSha256) lines.push({ href: saved.record.url });
+  }
   if (revision.url && /^https:\/\/(?:github\.com|bitbucket\.org)\/[\w.-]+\/[\w.-]+$/.test(revision.url)) {
     lines.push({ href: revision.url });
   }

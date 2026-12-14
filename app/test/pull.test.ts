@@ -1,0 +1,385 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { CHECKER_URL } from '@bib/contracts';
+import { kvs } from '@forge/kvs';
+import { page, startScan } from '../src/deliver/page.ts';
+import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
+import * as live from '../src/resolvers/live.ts';
+import { forgeKv } from '../src/store/forge.ts';
+import { openPull, previewPull, pullState } from '../src/deliver/pull.ts';
+import { proposeWork } from '../src/deliver/work-item.ts';
+import { sha256 } from '../src/proof/hash.ts';
+import { startProof } from '../src/proof/check.ts';
+import { receiptWriter } from '../src/receipt.ts';
+import { makeStore } from '../src/store/index.ts';
+import { ANNA, BEN, carryOn, rust, sample } from './help/app.ts';
+import { desk, projectId, reply } from './deliver-help.ts';
+import { base, gitData, moved, samplePackage, site } from './help/git-data.ts';
+import { demoProject, sampleProject } from './help/github.ts';
+
+const fetch = vi.hoisted(() => vi.fn());
+vi.mock('@forge/api', () => ({ fetch }));
+vi.setConfig({ testTimeout: 90_000 });
+afterEach(() => { fetch.mockReset(); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+
+async function checked(project: string, fromUrl = false) {
+  const { env, tools, owner } = await desk();
+  const files = fromUrl ? [...sample, samplePackage] : sample;
+  env.repo = async () => ({ files, found: files.length, skipped: [], label: 'github.com/' + project + '@main', commit: base });
+  const source = project === sampleProject && !fromUrl ? { kind: 'sample' } : { kind: 'repo', url: 'https://github.com/' + project, ref: 'main' };
+  const scan = await startScan(env, { source });
+  const { privateKey } = generateKeyPairSync('ed25519');
+  tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
+  const selected = { scanId: scan.scanId, callId: scan.report.calls[0]!.id, level: 'cheap' as const };
+  const result = await startProof(tools, ANNA, { ...selected, app: 'Private name', args: ['1'] });
+  if (!('proofId' in result)) throw new Error('No proof');
+  const { proofId } = result;
+  expect((await carryOn(tools, proofId)).verdict.result).toBe('SAME');
+  const saved = await Promise.all(tools.kv.keys().map(async k => [k, await tools.kv.get(k)] as const));
+  return { owner, project, saved, receipt: tools.receipt, input: { ...selected, proofId } };
+}
+
+type Check = Awaited<ReturnType<typeof checked>>;
+let demo: Check;
+let own: Check;
+beforeAll(async () => {
+  demo = await checked(sampleProject);
+  own = await checked(demoProject);
+}, 90_000);
+
+async function setup(which = demo, marker?: string) {
+  const { env, tools } = await desk();
+  const { saved, input, receipt, owner } = which;
+  for (const [key, data] of saved) await env.kv.set(key, data, { ttlMs: 60_000 });
+  tools.receipt = receipt;
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => req.path === '/rest/api/3/serverInfo' ? reply(200, { baseUrl: site }) : before?.(req, n);
+  const git = gitData(sample, which.project, marker);
+  fetch.mockImplementation(git.app.fetch);
+  const proof = (await tools.store.openProof(owner, input.proofId))!;
+  const restart = () => ({ ...env, tools: { ...tools, store: makeStore(env.kv, tools.clock) } });
+  return { ...git, env, tools, proof, input, restart };
+}
+
+type Preview = Awaited<ReturnType<typeof previewPull>>;
+
+it('lets the words and settings of the public sample differ, and no source file', async () => {
+  const { env, input, add, writes } = await setup();
+  for (const path of ['README.md', 'LICENSE', '.gitignore', 'package.json', 'docs/notes.md']) add(path, 'other');
+  press(await previewPull(env, input));
+  add('src/extra.js', 'export const one = 1;');
+  expect((await previewPull(env, input)).say).toMatch(/moved/i);
+  expect(writes).toEqual([]);
+});
+
+it('stops when a source file of the public sample changed', async () => {
+  const { env, input, add, writes } = await setup();
+  add('src/backlog.js', 'export const one = 1;');
+  expect((await previewPull(env, input)).say).toMatch(/moved/i);
+  expect(writes).toEqual([]);
+});
+
+it('accepts the same public sample via a URL scan which includes package.json', async () => {
+  const { env, input } = await setup(await checked(sampleProject, true));
+  press(await previewPull(env, input));
+});
+function press(preview: Preview) {
+  if (!preview.proposalId || !preview.patch) throw new Error(preview.say);
+  return { proposalId: preview.proposalId, patchSha256: preview.patch.patchSha256 };
+}
+
+it('publishes only the checked bytes with their old modes and a receipt without the maker label', async () => {
+  const { env, tools, input, writes, pulls, branches, blobs, original, commits, trees, restart } = await setup();
+  const p = await previewPull(env, input);
+  expect(writes).toEqual([]);
+  const approval = press(p);
+  expect(p.branch).toMatch(new RegExp('^bib/' + approval.patchSha256.slice(0, 12) + '-[a-f0-9]{4}$'));
+  expect(p.preview).toContain(p.patch!.diff);
+  const result = await openPull(restart(), approval);
+  expect(result).toMatchObject({ number: 1, url: 'https://github.com/' + sampleProject + '/pull/1', branch: p.branch });
+  expect(pulls).toHaveLength(1);
+  expect(branches.size).toBe(2);
+  const row = pulls[0]!;
+  const sent = row.title + '\n' + row.body;
+  for (const bit of ['101', 'SAME ANSWER', 'approximate', CHECKER_URL, 'review']) expect(sent).toContain(bit);
+  expect(sent).toMatch(/\d{4}-\d\d-\d\dT\d\d:\d\d/);
+  expect(sent).not.toContain(ANNA.site);
+  expect(sent).not.toContain(site);
+  const receipt = row.body.split(CHECKER_URL)[1]!.match(/^[\w-]+/)![0];
+  expect(Buffer.from(receipt, 'base64url').toString()).not.toContain('Private name');
+  const created = commits.get(row.head.sha)!;
+  expect(created.parents).toEqual([{ sha: base }]);
+  const tree = trees.get(created.tree.sha)!;
+  expect(tree.size).toBe(original.size);
+  for (const [path, entry] of original) {
+    const after = tree.get(path)!;
+    const change = p.patch!.changed.find(f => f.path === path);
+    if (!change) expect(after).toEqual(entry);
+    else {
+      expect(after.mode).toBe(entry.mode);
+      expect(blobs.get(after.sha)).toBe(change.text);
+    }
+  }
+  expect(writes.at(-1)).toBe('POST /pulls');
+  expect(writes.filter(w => w.endsWith('/refs'))).toEqual(['POST /git/refs']);
+  expect(writes.some(w => !w.startsWith('POST '))).toBe(false);
+  expect(JSON.stringify([tools.lines, result, tools.kv.dump()])).not.toContain('test-installation-only');
+});
+
+it.each(['move', 'edit', 'remove'] as const)('stops after the commit on a mid-flight %s', async fault => {
+  const { env, input, writes, pulls, mode, branches } = await setup();
+  const p = await previewPull(env, input);
+  mode[fault] = true;
+  expect(await openPull(env, press(p))).toMatchObject({ refused: expect.stringMatching(fault === 'remove' ? /install/i : /moved|changed/i) });
+  expect(writes).toContain('POST /git/commits');
+  expect(pulls).toHaveLength(0);
+  if (fault !== 'edit') expect(writes).not.toContain('POST /git/refs');
+  if (fault === 'edit') expect(branches.get(p.branch!)).toBe(moved);
+});
+
+it.each(['ref', 'pull', 'offline', 'ref-offline'])('reconciles a lost %s response by branch even across function calls', async lose => {
+  const { env, input, mode, pulls, writes, restart } = await setup();
+  const approval = press(await previewPull(env, input));
+  mode.lose = lose;
+  const result = await openPull(env, approval);
+  if (lose.endsWith('offline')) {
+    expect(result).toHaveProperty('refused');
+    mode.offline = false;
+  } else expect(result).toHaveProperty('number', 1);
+  expect(await openPull(restart(), approval)).toHaveProperty('number', 1);
+  expect(pulls).toHaveLength(1);
+  expect(writes.filter(w => w.endsWith('/refs'))).toHaveLength(1);
+  expect(writes.filter(w => w.endsWith('/pulls'))).toHaveLength(1);
+});
+
+it('finds a lost pull after the base moves and the approval expires', async () => {
+  const { env, input, mode, tools, branches, writes, restart } = await setup();
+  const approval = press(await previewPull(env, input));
+  mode.lose = 'offline';
+  expect(await openPull(env, approval)).toHaveProperty('refused');
+  mode.offline = false;
+  branches.set('main', moved);
+  tools.later(900_001);
+  expect(await pullState(restart(), { proofId: input.proofId })).toMatchObject({ number: 1, state: 'open' });
+  expect(writes.filter(w => w.endsWith('/pulls'))).toHaveLength(1);
+});
+
+it('checks the open patch at GitHub even without the local attempt index', async () => {
+  const { env, input, writes, restart } = await setup(own, site);
+  const approval = press(await previewPull(env, input));
+  expect(await openPull(env, approval)).toHaveProperty('number', 1);
+  await env.kv.delete('pull:attempt:' + approval.patchSha256);
+  expect((await previewPull(restart(), input)).say).toMatch(/already.*open/i);
+  expect(writes.filter(w => w.endsWith('/pulls'))).toHaveLength(1);
+});
+
+it('refuses a new sample revision with unchanged bytes and any extra code', async () => {
+  const { env, input, writes, branches, commits, add } = await setup();
+  const approved = press(await previewPull(env, input));
+  commits.set(moved, { ...commits.get(base)!, sha: moved });
+  branches.set('main', moved);
+  expect(await openPull(env, approved)).toMatchObject({ refused: expect.stringMatching(/moved/) });
+  add('src/other.js', 'extra');
+  expect((await previewPull(env, input)).proposalId).toBeUndefined();
+  expect(writes).toEqual([]);
+});
+
+it('does not return a fork with the same branch and commit after a lost answer', async () => {
+  const { env, input, pulls, mode } = await setup();
+  mode.lose = 'pull';
+  mode.fork = true;
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 2);
+  expect(pulls.map(p => p.number)).toEqual([999, 2]);
+});
+
+it('requires an exact site line in a regular blob outside the sample', async () => {
+  const { env, input, add, original, writes } = await setup(own);
+  for (const marker of [undefined, site + '\nother', site + '.other', ANNA.site]) {
+    if (marker) add('.before-it-breaks', marker);
+    const p = await previewPull(env, input);
+    expect(p.say).toMatch(/\.before-it-breaks.*site/i);
+    expect(p.proposalId).toBeUndefined();
+  }
+  add('.before-it-breaks', site + '\r\n');
+  original.get('.before-it-breaks')!.mode = '120000';
+  expect((await previewPull(env, input)).proposalId).toBeUndefined();
+  add('.before-it-breaks', site + '\n');
+  const p = await previewPull(env, input);
+  add('.before-it-breaks', 'other');
+  expect(await openPull(env, press(p))).toHaveProperty('refused');
+  expect(writes).toEqual([]);
+  add('.before-it-breaks', site);
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 1);
+});
+
+it('refuses a changed sample file even outside the patch and a pre-existing branch', async () => {
+  const { env, input, add, writes, branches } = await setup();
+  add('src/lookups.js', 'other');
+  expect((await previewPull(env, input)).say).toMatch(/changed|moved/i);
+  add('src/lookups.js', sample.find(f => f.path === 'src/lookups.js')!.text);
+  const p = await previewPull(env, input);
+  branches.set(p.branch!, moved);
+  expect(await openPull(env, press(p))).toHaveProperty('refused');
+  expect(branches.get(p.branch!)).toBe(moved);
+  expect(writes).toEqual([]);
+});
+
+it('binds owner, proof, version, expiry and hash, and lets one click win', async () => {
+  const { env, input, tools, writes, pulls } = await setup();
+  const old = press(await previewPull(env, input));
+  tools.later(900_001);
+  expect(await openPull(env, old)).toHaveProperty('refused');
+  const approval = press(await previewPull(env, input));
+  expect(await openPull({ ...env, person: BEN }, approval)).toHaveProperty('refused');
+  expect(await openPull({ ...env, version: 'changed' }, approval)).toHaveProperty('refused');
+  expect(await openPull(env, { ...approval, patchSha256: 'a'.repeat(64) })).toHaveProperty('refused');
+  expect(await openPull(env, { ...approval, branch: 'other' })).toHaveProperty('refused');
+  expect(writes).toEqual([]);
+  await Promise.all([openPull(env, approval), openPull(env, approval)]);
+  expect(pulls).toHaveLength(1);
+  expect(writes.filter(w => w.endsWith('/refs'))).toHaveLength(1);
+});
+
+it('requires code checked live with no planted fault on these exact inputs', async () => {
+  const { env, input, tools, proof, writes } = await setup();
+  const open = vi.spyOn(tools.store, 'openProof');
+  for (const edit of [
+    { origin: 'simulated' }, { planted: 'lost-row' }, { callId: 'other' }, { scanId: 'other' },
+    { pins: { ...proof.pins, scope: 'call' } }, { pins: { ...proof.pins, newExecutedSha256: 'b'.repeat(64) } },
+  ]) {
+    open.mockResolvedValueOnce({ ...proof, ...edit } as typeof proof);
+    expect((await previewPull(env, input)).proposalId).toBeUndefined();
+  }
+  const ended = (await tools.store.openEnd(input.proofId))!;
+  vi.spyOn(tools.store, 'openEnd').mockResolvedValueOnce({ ...ended, verdict: { ...ended.verdict, result: 'NOT PROVEN', reason: 'read-missing' } });
+  expect((await previewPull(env, input)).proposalId).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(writes).toEqual([]);
+  press(await previewPull(env, input));
+});
+
+it.each(['path', 'diff'])('stops before GitHub for an unsafe %s', async fault => {
+  const { env, input, tools } = await setup();
+  const repair = tools.engine.repair(sample, input.callId, input.level);
+  if (repair.kind !== 'patched') throw new Error();
+  if (fault === 'path') repair.files[0]!.path = '../main.js';
+  else repair.diff = '--- a/src/backlog.js\n+++ b/src/backlog.js\n@@ -1 +1 @@\n-not there\n+after\n';
+  repair.patchSha256 = sha256(repair.diff);
+  vi.spyOn(tools.engine, 'repair').mockReturnValueOnce(repair);
+  const p = await previewPull(env, input);
+  expect(p.say).toMatch(fault === 'path' ? /path/i : /patch/i);
+  expect(p.proposalId).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+  press(await previewPull(env, input));
+});
+
+it('reads current state by number for the owner and links the checked work item', async () => {
+  const { env, input, pulls, restart } = await setup();
+  const result = await openPull(env, press(await previewPull(env, input)));
+  if (!('url' in result)) throw new Error(result.refused);
+  expect((await proposeWork(env, { ...input, projectId })).preview).toContain(result.url);
+  const key = { proofId: input.proofId };
+  expect(await pullState({ ...env, person: BEN }, key)).toHaveProperty('refused');
+  for (const state of ['open', 'closed', 'merged']) {
+    Object.assign(pulls[0]!, { state: state === 'open' ? 'open' : 'closed', merged: state === 'merged' });
+    expect(await pullState(restart(), key)).toMatchObject({ number: 1, state, url: result.url, commit: result.commit, patchSha256: result.patchSha256 });
+  }
+});
+
+it('reserves one open request per install and patch across independent previews', async () => {
+  const { env, input, restart, pulls, writes } = await setup();
+  const a = press(await previewPull(env, input));
+  const b = press(await previewPull(restart(), input));
+  await Promise.all([openPull(env, a), openPull(restart(), b)]);
+  expect(pulls).toHaveLength(1);
+  expect(writes.filter(w => w.endsWith('/refs'))).toHaveLength(1);
+  const next = await previewPull(restart(), input);
+  expect(next.proposalId).toBeUndefined();
+  expect(next.patch?.diff).toBeTruthy();
+  expect(next.say).toMatch(/open/i);
+  pulls[0]!.state = 'closed';
+  press(await previewPull(restart(), input));
+});
+
+it('counts open sample requests at GitHub, including a race for the last place', async () => {
+  const { env, input, pulls, pull, branches, writes } = await setup();
+  for (let i = 0; i < 20; i++) {
+    const ref = 'bib/abcabcabcabc-' + String(i).padStart(4, '0');
+    branches.set(ref, moved);
+    pulls.push(pull(i + 1, ref, moved));
+  }
+  const full = await previewPull(env, input);
+  expect(full.proposalId).toBeUndefined();
+  expect(full.say).toMatch(/20/);
+  expect(full.say).not.toContain('\n');
+  expect(full.patch?.diff).toBeTruthy();
+  pulls[0]!.state = 'closed';
+  const approval = press(await previewPull(env, input));
+  pulls[0]!.state = 'open';
+  expect(await openPull(env, approval)).toMatchObject({ refused: expect.stringMatching(/20/), patch: full.patch });
+  expect(writes).toEqual([]);
+});
+
+it('shares the final sample place across two independent Forge stores', async () => {
+  const first = await setup();
+  const other = await setup();
+  fetch.mockImplementation(first.app.fetch);
+  for (let i = 0; i < 19; i++) {
+    const ref = 'bib/abcabcabcabc-' + String(i).padStart(4, '0');
+    first.branches.set(ref, moved);
+    first.pulls.push(first.pull(i + 1, ref, moved));
+  }
+  const a = press(await previewPull(first.env, first.input));
+  const b = press(await previewPull(other.env, other.input));
+  const results = await Promise.all([openPull(first.env, a), openPull(other.env, b)]);
+  expect(first.pulls.length).toBeLessThanOrEqual(20);
+  expect(results.some(r => 'refused' in r && r.patch?.diff)).toBe(true);
+  // An interrupted writer's unpaired branch must not block the last place forever.
+  if (first.pulls.length < 20) {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
+    expect(await openPull(first.env, press(await previewPull(first.env, first.input)))).toHaveProperty('number', 20);
+  }
+  expect(first.pulls).toHaveLength(20);
+});
+
+it('takes only a proof id from the agent and leaves approval to the owner on the page', async () => {
+  const { tools, input, writes, pulls } = await setup();
+  const context = { accountId: ANNA.account, installContext: ANNA.site };
+  vi.spyOn(live, 'personOf').mockImplementation(({ accountId }) => accountId === ANNA.account ? ANNA : BEN);
+  vi.spyOn(live, 'liveTools').mockReturnValue(tools);
+  vi.spyOn(forgeKv, 'get').mockImplementation(tools.kv.get);
+  vi.spyOn(forgeKv, 'set').mockImplementation(tools.kv.set);
+  vi.spyOn(forgeKv, 'delete').mockImplementation(tools.kv.delete);
+  vi.spyOn(kvs, 'query').mockImplementation(() => ({
+    where: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(),
+    async getMany() { return { results: tools.kv.keys().filter(k => k.startsWith('work:pending:')).map(key => ({ key })) }; },
+  }) as unknown as ReturnType<typeof kvs.query>);
+  const invoke = (functionKey: string, payload: object, accountId = ANNA.account) =>
+    page({ call: { functionKey, payload }, context: {} } as Parameters<typeof page>[0],
+      { principal: { accountId }, installContext: ANNA.site } as Parameters<typeof page>[1]);
+  const ask = (extra = {}) => ({ items_json: JSON.stringify({ pull: input.proofId, ...extra }) });
+  for (const extra of [{ approved: true }, { head: 'main' }, { patch: 'code' }]) {
+    expect(await agent(ask(extra), context)).toHaveProperty('known', false);
+  }
+  expect(await agent(ask(), { ...context, accountId: BEN.account })).toHaveProperty('known', false);
+  expect(await invoke('pendingWork', {})).toEqual([]);
+  expect(await getProof({ proof_id: input.proofId }, context)).toMatchObject({ proposePull: { tool: 'propose-work', ...ask() } });
+  const proposal = await agent(ask(), context);
+  expect(proposal).toMatchObject({ known: true, requestId: expect.any(String), say: expect.stringMatching(/pull request/i) });
+  expect(proposal).not.toHaveProperty('proposalId');
+  const requestId = proposal.requestId;
+  expect(await invoke('pendingWork', {}, BEN.account)).toEqual([]);
+  expect(await invoke('pendingWork', {})).toMatchObject([{ requestId, pull: input }]);
+  await expect(invoke('reviewWork', { requestId, index: 0, projectId })).rejects.toThrow();
+  expect(await invoke('previewPull', { ...input, requestId, callId: 'other' })).toHaveProperty('refused');
+  expect(fetch).not.toHaveBeenCalled();
+  const approval = press(await invoke('previewPull', { ...input, requestId }) as Preview);
+  expect(await invoke('openPull', { ...approval, proposalId: requestId })).toHaveProperty('refused');
+  expect(writes).toEqual([]);
+  expect(await invoke('openPull', approval)).toHaveProperty('number', 1);
+  expect(await invoke('pullState', { proofId: input.proofId })).toHaveProperty('state', 'open');
+  expect(await invoke('pendingWork', {})).toEqual([]);
+  pulls[0]!.state = 'closed';
+  expect(await invoke('previewPull', { ...input, requestId })).toHaveProperty('refused');
+  expect(pulls).toHaveLength(1);
+});

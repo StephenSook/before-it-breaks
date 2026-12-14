@@ -6,6 +6,7 @@ import { repository, resolveRevision } from './refs.ts';
 
 export interface LoadedRepo extends LoadedFiles {
   commit: string;
+  ref?: string;
   label: string;
 }
 
@@ -38,7 +39,7 @@ async function download(url: string, ref: string | undefined, signal: AbortSigna
   const route = repo.host === 'github.com' ? '/tree/' : '/src/';
   const selected = list.narrow('https://' + repo.host + '/' + repo.project + route + commit + '/');
   if (selected) await unpack([packed.subarray(0, used)], selected.visit, signal, selected.include);
-  return { ...list.finish(), commit, label };
+  return { ...list.finish(), commit, ref: version, label };
 }
 
 export async function loadRepo(url: string, ref?: string): Promise<LoadedRepo> {

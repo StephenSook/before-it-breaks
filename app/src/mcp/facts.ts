@@ -82,6 +82,12 @@ export function one(text: string) {
   return facts(decode(text, 'facts_json'), 'facts_json');
 }
 
+export function pullId(text: string) {
+  const { pull } = exact(decode(text, 'items_json'), 'items_json', ['pull']);
+  if (typeof pull !== 'string') bad('items_json.pull', 'Use the id of your saved proof.');
+  return uuid(pull, 'items_json.pull');
+}
+
 export function many(text: string, field: string) {
   const list = decode(text, field);
   if (!Array.isArray(list) || list.length < 1 || list.length > 32) {
