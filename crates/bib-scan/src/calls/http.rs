@@ -93,6 +93,13 @@ fn package<'a>(p: &Parsed<'a>, e: &'a Expression<'a>) -> Option<&'a str> {
 }
 
 fn client<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> bool {
+    if base(p, receiver).is_some() {
+        return true;
+    }
+    if matches!(p.resolve(receiver),Expression::NewExpression(n) if matches!(name(&n.callee), "Map" | "WeakMap" | "Set" | "URLSearchParams"))
+    {
+        return false;
+    }
     if let Expression::CallExpression(c) = p.resolve(receiver)
         && matches!(name(&c.callee), "create" | "extend" | "defaults")
         && let Some(m) = c.callee.get_member_expr()
@@ -116,9 +123,130 @@ fn client<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> bool {
 fn base<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
     let obj = match p.resolve(receiver) {
         Expression::CallExpression(c) => arg(&c.arguments, 0)?,
+        Expression::NewExpression(c) => arg(&c.arguments, 0)?,
         obj => obj,
     };
     property(p, obj, &["baseURL", "baseUrl", "prefixUrl"])
+}
+
+#[derive(Clone)]
+pub(super) struct Client {
+    pub site: (String, u32),
+    pub forge: bool,
+    path: usize,
+    prefix: String,
+    verb: String,
+}
+
+pub(super) enum Owner<'a> {
+    Binding(&'a BindingIdentifier<'a>),
+    Method(u32, &'a str),
+}
+
+// Follow one parameter into a real request, even when the function also
+// parses the response. This summary is never a repairable forwarder.
+pub(super) fn forwarded<'a>(
+    p: &Parsed<'a>,
+    c: &'a CallExpression<'a>,
+    bindings: &Bindings,
+) -> Option<(Owner<'a>, Client)> {
+    let (direct, receiver, _) = request(p, c);
+    let verb = match direct {
+        "fetch" | "request" | "got" | "axios" | "requestJira" => method(p, c.arguments.get(1)),
+        "get" | "post" | "put" | "delete" | "patch" if receiver.is_some_and(|r| client(p, r)) => {
+            direct.to_ascii_uppercase()
+        }
+        _ => return None,
+    };
+    let nodes = p.sem.nodes();
+    let (id, binding, params) =
+        nodes
+            .ancestor_ids(c.node_id.get())
+            .find_map(|id| match nodes.kind(id) {
+                AstKind::Function(f) => Some((id, f.id.as_ref(), &f.params)),
+                AstKind::ArrowFunctionExpression(a) => Some((id, None, &a.params)),
+                _ => None,
+            })?;
+    let target = p.resolve(arg(&c.arguments, 0)?);
+    let (key, prefix) = match target {
+        Expression::BinaryExpression(b) if b.operator.as_str() == "+" => (
+            &b.right,
+            address(p, &b.left, bindings, 8).unwrap_or_default(),
+        ),
+        Expression::TemplateLiteral(t) if t.quasis.last()?.value.raw.is_empty() => {
+            let key = t.expressions.last()?;
+            let mut prefix = address(p, target, bindings, 8)?;
+            prefix.truncate(prefix.rfind('{')?);
+            (key, prefix)
+        }
+        Expression::CallExpression(t)
+            if matches!(name(&t.callee), "assumeTrustedRoute" | "route" | "URL") =>
+        {
+            (arg(&t.arguments, 0)?, String::new())
+        }
+        Expression::NewExpression(t) if name(&t.callee) == "URL" => {
+            (arg(&t.arguments, 0)?, String::new())
+        }
+        _ => (target, String::new()),
+    };
+    let Expression::Identifier(reference) = p.resolve(key) else {
+        return None;
+    };
+    let symbol = p.symbol(reference)?;
+    let path = params.items.iter().position(|param| {
+        matches!(&param.pattern, BindingPattern::BindingIdentifier(b) if b.symbol_id.get() == Some(symbol))
+    })?;
+    if p.sem.scoping().symbol_is_mutated(symbol) || prefix.contains(['?', '#']) {
+        return None;
+    }
+    let owner = match nodes.parent_kind(id) {
+        AstKind::VariableDeclarator(d) if let BindingPattern::BindingIdentifier(b) = &d.id => {
+            Owner::Binding(b)
+        }
+        AstKind::MethodDefinition(m) => Owner::Method(class(p, c)?, p.src(m.key.span())),
+        _ => Owner::Binding(binding?),
+    };
+    Some((
+        owner,
+        Client {
+            site: (p.file.path.clone(), c.span.start),
+            forge: direct == "requestJira",
+            path,
+            prefix,
+            verb,
+        },
+    ))
+}
+
+pub(super) fn class(p: &Parsed<'_>, c: &CallExpression<'_>) -> Option<u32> {
+    p.sem
+        .nodes()
+        .ancestor_kinds(c.node_id.get())
+        .find_map(|kind| match kind {
+            AstKind::Class(d) => Some(d.span.start),
+            _ => None,
+        })
+}
+
+impl Client {
+    pub(super) fn read<'a>(
+        &self,
+        p: &Parsed<'a>,
+        c: &'a CallExpression<'a>,
+        bindings: &Bindings,
+        cat: &Catalogue,
+    ) -> Option<ReportedCall> {
+        let path = address(p, arg(&c.arguments, self.path)?, bindings, 10)?;
+        let url = format!("{}{}", self.prefix, path);
+        report(
+            p,
+            c,
+            cat,
+            &self.verb,
+            &url,
+            if self.forge { PARTIAL } else { OUTSIDE },
+        )
+    }
 }
 
 pub(super) fn external<'a>(
@@ -130,6 +258,7 @@ pub(super) fn external<'a>(
     cat: &Catalogue,
 ) -> Option<ReportedCall> {
     let first = arg(&c.arguments, 0)?;
+    let factory = matches!(p.resolve(&c.callee), Expression::CallExpression(call) if matches!(name(&call.callee),"create"|"extend"|"defaults") && client(p,&c.callee));
     let mut verb = match direct {
         "get" | "post" | "put" | "patch" | "delete" | "del"
             if receiver.is_some_and(|r| client(p, r)) =>
@@ -140,6 +269,7 @@ pub(super) fn external<'a>(
                 direct.to_ascii_uppercase()
             })
         }
+        _ if factory => None,
         "fetch" | "axios" | "request" | "got" | "makeRequest" | "jiraRequest" | "fetchJira"
         | "fetchJson" => None,
         _ if receiver.is_none()
@@ -191,6 +321,7 @@ pub(super) fn external<'a>(
         && let Some(prefix) = options
             .and_then(|o| base(p, o))
             .or_else(|| receiver.and_then(|r| base(p, r)))
+            .or_else(|| if factory { base(p, &c.callee) } else { None })
         && let Some(root) = address(p, prefix, bindings, 10)
     {
         url = format!(

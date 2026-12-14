@@ -137,3 +137,92 @@ requestJira(route`/rest/api/3/search?jql=${q}`);"#,
         assert!(offer(&files, &c.id, &cat).is_empty());
     }
 }
+
+#[test]
+fn follow_the_parameter_used_as_a_request_address() {
+    let (files, cat) = input(
+        r#"const read = path => fetch(root + path);
+read('/rest/api/3/search');
+async function load(user, path) {
+  const url = `${user.site}${path}`;
+  const r = await fetch(url);
+  return r.json();
+}
+load(user, '/rest/api/3/search');
+load('/rest/api/3/search', '/status');
+function request(path) { return path.length; }
+request('/rest/api/3/search');
+function ask(path) { return axios.post(base + '/rest/api/3' + path, {}); }
+ask('/search');
+const custom = axios.create({baseURL: '/rest/api/3'});
+custom({url: 'search', method:'post'});
+const other = new Client({baseUrl: '/rest/api/3'});
+other.get('search');
+class Service {
+  async run(path) { const r = await fetch(this.base + path); return r.json(); }
+  find() { return this.run('/rest/api/3/search'); }
+}
+let url = '/rest/api/3/search'; url = '/status'; fetch(url);
+const map = new Map(); map.get('/rest/api/3/search');
+{ function fetch(text) { return text; } fetch('/rest/api/3/search'); }"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only
+            .iter()
+            .map(|c| (c.line, c.method.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (2, "GET"),
+            (8, "GET"),
+            (13, "POST"),
+            (15, "POST"),
+            (17, "GET"),
+            (20, "GET")
+        ]
+    );
+    assert!(r.calls.is_empty());
+    assert_eq!(r.unreadable.len(), 1);
+}
+
+#[test]
+fn imported_clients_and_indirect_forge_helpers_only_report() {
+    let (files, cat) = input(
+        r#"import { read } from './net';
+read('/rest/api/3/search');
+async function run(path) {
+  const result = await api.asApp().requestJira(assumeTrustedRoute(path));
+  return result.json();
+}
+run('/rest/api/3/search');"#,
+    );
+    let files = [
+        files[0].clone(),
+        SourceFile {
+            path: "src/net.ts".into(),
+            text: "export const read = url => fetch(base + url);".into(),
+        },
+    ];
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 7]
+    );
+    assert!(r.calls.is_empty() && r.unreadable.is_empty());
+    assert!(
+        r.report_only[0]
+            .reason
+            .as_ref()
+            .unwrap()
+            .message
+            .contains("Forge")
+    );
+    assert!(
+        r.report_only[1]
+            .reason
+            .as_ref()
+            .unwrap()
+            .message
+            .contains("whole address")
+    );
+}

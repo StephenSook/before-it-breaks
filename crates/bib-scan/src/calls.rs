@@ -344,6 +344,9 @@ fn request<'a>(
     let mut who = Identity::Unknown;
     match callee {
         Expression::Identifier(i) => match p.decl(i) {
+            // A local function can shadow a global client. Follow the
+            // binding in helpers instead of guessing from its name.
+            Some(AstKind::Function(_)) => product = "",
             Some(AstKind::ImportSpecifier(s)) => {
                 product = s.imported.name().as_str();
                 if p.sem.nodes().ancestor_kinds(s.node_id.get()).any(|n| matches!(n,AstKind::ImportDeclaration(d) if matches!(d.source.value.as_str(),Some("@forge/api"|"@forge/bridge")))){
@@ -438,13 +441,19 @@ pub(crate) fn collect(
                 )
             })
         };
-        if !wrapped && let Some(found) = http::external(p, c, direct, receiver, &bindings, cat) {
+        if !wrapped
+            && let Some((found, forge)) = bindings.client(p, c, links, cat).or_else(|| {
+                http::external(p, c, direct, receiver, &bindings, cat).map(|found| (found, false))
+            })
+        {
             if found.method != "GET" && !(found.method == "POST" && found.path.ends_with("/search"))
             {
                 report.other_uses.push(OtherUse::Writes);
                 writes.insert(scope());
             }
-            report.other_uses.push(OtherUse::OtherSites);
+            if !forge {
+                report.other_uses.push(OtherUse::OtherSites);
+            }
             report.report_only.push(found);
             continue;
         }
