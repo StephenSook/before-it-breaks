@@ -1,0 +1,13 @@
+modules:
+  function:
+    - key: queue-size
+      handler: index.queueSize
+permissions:
+  scopes:
+    - read:board-scope:jira-software
+    - read:issue-details:jira
+    - read:jira-work
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-4000-8000-000000000003
+  runtime:
+    name: nodejs24.x
