@@ -59,13 +59,13 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
     siteHash: hashParts(['site', salt, person.site]), accountHash: hashParts(['account', salt, person.site, person.account]),
   });
   if (!receipt || !/^[\w-]{390,540}$/.test(receipt)) throw new Plain('Run a new check with a signed receipt first.');
-  const items = walk?.uniqueIds ?? reads.old?.items;
-  if (!Number.isSafeInteger(items) || !items || items < 1) throw changed();
-  const title = 'Jira repair checked on ' + items + ' items: SAME ANSWER';
+  const items = forAll.shown.counted;
+  const count = items === null ? '' : ' on ' + items + ' items';
+  const title = 'Jira repair checked' + count + ': SAME ANSWER';
   // This number lets the App find its own open patch even after local records expire.
   const marker = '<!-- ' + BigInt('0x' + hashParts(['pull', salt, patch.patchSha256])).toString() + ' -->';
   const body = [
-    'The original and repaired code gave the same answer on ' + items + ' items on live Jira at ' + new Date(summary.at).toISOString() + '.',
+    'The original and repaired code gave the same answer' + count + ' on live Jira at ' + new Date(summary.at).toISOString() + '.',
     forAll.notes, 'Receipt: ' + CHECKER_URL + receipt, 'A person must review the change before merging.',
     marker,
   ].filter(Boolean).join('\n\n');

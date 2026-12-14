@@ -78,6 +78,9 @@ it.each([true, false])('shows a number in public only when our own count was hel
   const { preview } = await previewPull(env, input);
   const numbers = held ? { old: expect.any(Number), new: expect.any(Number), counted: expect.any(Number) } : { old: null, new: null, counted: null };
   expect(signed).toEqual(numbers);
+  const count = held ? ' on 101 items' : '';
+  expect(preview).toContain('Jira repair checked' + count + ': SAME ANSWER\n');
+  expect(preview).toContain('The original and repaired code gave the same answer' + count + ' on live Jira');
   expect([/Before: \d/.test(preview!), /Counted one by one: \d/.test(preview!)]).toEqual([held, held]);
 });
 
