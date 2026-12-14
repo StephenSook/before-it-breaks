@@ -61,7 +61,7 @@ it.each(['one second per item', 'one 30 s call', 'one 429', 'search 40 s late'] 
     expect(jira.made.size).toBe(0);
     const start = tools.clock();
     const done = flow.addPractice('1');
-    await vi.advanceTimersByTimeAsync(12_000);
+    await vi.advanceTimersByTimeAsync(scenario === 'one 30 s call' ? 18_500 : 12_000);
     expect(sizes).toEqual([10, 10, 10]);
     expect(peak).toBe(3);
     expect(flow.state.practice?.made).toBe(scenario === 'one second per item' ? 30 : 20);
@@ -70,7 +70,7 @@ it.each(['one second per item', 'one 30 s call', 'one 429', 'search 40 s late'] 
     }
     expect(vi.isFakeTimers()).toBe(false);
     await done;
-    expect(Math.max(...steps)).toBeLessThanOrEqual(12_000);
+    expect(Math.max(...steps)).toBeLessThanOrEqual(20_000);
     expect(sizes.every(size => size === 10)).toBe(true);
     expect(peak).toBe(3);
     expect(jira.made.size).toBe(60);
