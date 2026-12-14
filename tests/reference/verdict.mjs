@@ -249,11 +249,11 @@ function differenceNotRepeated() {
   return notProven('difference-not-repeated', 'We saw a difference, but it did not come back the same way twice. Check again.');
 }
 
-/** In the order of the type. Only a count call can give a new read a number from Jira, so `jiraTotal` shows it was there. */
+/** In the order of the type. */
 function cautions({ pins, reads, news }) {
   const out = [];
   if (reads.some((run) => run.codeAskedAs !== 'user')) out.push('asked-as-you-not-as-the-app');
-  if (news.some((run) => run.jiraTotal !== undefined || run.failures.some((failure) => failure.role === 'count-call'))) out.push('count-is-approximate');
+  if (news.some((run) => run.usedCount)) out.push('count-is-approximate');
   if (pins.scope === 'call') out.push('call-only');
   return out;
 }

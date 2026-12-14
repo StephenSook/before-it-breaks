@@ -330,6 +330,7 @@ describe('a whole proof of a shape', () => {
         who: pins.who,
         usedOld: roles.has('old-call'),
         usedNew: roles.has('new-call') || roles.has('count-call'),
+        usedCount: roles.has('count-call'),
         failures,
         wantedWrites: [],
         refusals: [],

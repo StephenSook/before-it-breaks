@@ -195,6 +195,7 @@ export const run = exactly<RunRecord>({
   who: hash,
   usedOld: flag,
   usedNew: flag,
+  usedCount: flag,
   failures: list(exactly<RunRecord['failures'][number]>({ role, path: text, status: count, kind: oneOf({ status: true, 'bad-body': true }) })),
   wantedWrites: list(exactly<RunRecord['wantedWrites'][number]>({ method: text, path: text, bodySha256: hash })),
   refusals: list(
