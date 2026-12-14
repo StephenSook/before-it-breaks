@@ -7,7 +7,7 @@ import { approveWork, rejectWork, reviewWork } from '../src/deliver/work-item.ts
 import { openWork } from '../src/deliver/close.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
-import { ANNA, BEN, bench, carryOn, rust, sample, start, type Bench } from './help/app.ts';
+import { ANNA, BEN, bench, carryOn, prove, rust, sample, start, type Bench } from './help/app.ts';
 import { desk, key, mail, projectId, token } from './deliver-help.ts';
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -241,4 +241,16 @@ it('keeps a proposal for the same account across tool and page scope changes', a
   const draft = await reviewWork(as({ ...ANNA, scopes: ['page'] }), input);
   expect(await approveWork(env, { proposalId: draft.proposalId })).toMatchObject({ key });
   expect(posts).toHaveLength(1);
+});
+
+it('says that a simulated check was simulated, while it runs and after it ends', async () => {
+  const tools = bench(rust, { items: 101 });
+  install(tools);
+  const ask = async (id: string) => getProof({ proof_id: id }, context);
+  const waits = await start(tools, { files: sample, args: ['1'], play410: true });
+  expect(await ask(waits)).toMatchObject({ known: true, complete: false, origin: 'simulated', say: expect.stringMatching(/^Simulated\. No live request\. /) });
+  const { proofId } = await prove(tools, { files: sample, args: ['1'], play410: true });
+  expect(await ask(proofId)).toMatchObject({ known: true, complete: true, origin: 'simulated', say: 'Simulated. No live request. NOT PROVEN' });
+  const live = await prove(tools, { files: sample, args: ['1'] });
+  expect(await ask(live.proofId)).toMatchObject({ known: true, complete: true, origin: 'live', say: 'SAME ANSWER' });
 });

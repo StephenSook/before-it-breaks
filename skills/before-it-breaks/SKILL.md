@@ -62,6 +62,7 @@ Replace PROOF_ID with the id from the Before It Breaks page in Jira.
 > Can you run get-proof with proof_id set to `PROOF_ID`?
 
 Expect the saved run's answer, reason, counts and receipt when available. Stop if no proof is saved in this install.
+Read `origin`. If it is `simulated`, say so every time: no live request was made, so it proves nothing about this Jira site.
 A running check gives the next step and `complete: false`. Keep the page open. Never substitute another proof.
 
 ## Propose work
