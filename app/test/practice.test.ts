@@ -119,6 +119,22 @@ describe('the practice items', () => {
     expect((await practiceSpaces(tools, ANNA, { mineOnly: true })).mine).toBeUndefined();
   });
 
+  it('keeps every accepted id when all three replies also name a refusal', async () => {
+    const tools = world();
+    const { ask } = tools;
+    tools.ask = async request => {
+      if (request.method !== 'POST') return ask(request);
+      const { issueUpdates } = JSON.parse(request.body!);
+      const made = await ask({ ...request, body: JSON.stringify({ issueUpdates: issueUpdates.slice(0, 9) }) });
+      return { ...made, body: JSON.stringify({ ...JSON.parse(made.body), errors: [{ failedElementNumber: 9 }] }) };
+    };
+    const step = await makePractice(tools, ANNA, { projectId: SHOP.id });
+    expect(step).toMatchObject({ made: 27, stop: expect.stringMatching(/Remove/) });
+    expect((await practiceSpaces(tools, ANNA, { mineOnly: true })).mine?.made).toBe(27);
+    expect(await removePractice(tools, ANNA, step)).toMatchObject({ removed: 27, again: false });
+    expect(tools.spaces.made.size).toBe(0);
+  });
+
   it('keeps both accepted parts when Jira refuses the first one', async () => {
     const tools = world();
     let once = true;

@@ -126,6 +126,7 @@ interface Part {
   n: number;
   askedAt: number;
   offset?: number;
+  refused?: boolean;
   ms?: number;
   matches?: Item[];
   items?: Item[];
@@ -380,6 +381,7 @@ async function addParts(tools: Tools, person: Person, owner: string, batch: Batc
     const current = await openBatch(tools, owner);
     if (current?.id !== batch.id || current.closing) return { stop: NOT_THERE };
     const parts = await partsOf(tools, owner, batch.id);
+    if (parts.some(part => part.refused)) return { stop: CLEAN_UP };
     if (parts.some(unresolved)) return await recover(tools, person, owner, batch, parts, endsAt);
 
     const slowest = Math.max(0, ...parts.map(part => part.ms ?? 0));
@@ -405,7 +407,7 @@ async function addParts(tools: Tools, person: Person, owner: string, batch: Batc
     if (fault) throw fault.reason;
     const replies = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
     if (replies.some(reply => reply.refused)) {
-      if (!parts.length && replies.length === wave.length && replies.every(reply => reply.refused)) {
+      if (!parts.length && replies.length === wave.length && replies.every(reply => reply.refused === 'all')) {
         await store.dropOwn(owner, BATCH);
         return { stop: 'Jira did not take these practice items. Pick another space.' };
       }
@@ -420,7 +422,7 @@ async function addParts(tools: Tools, person: Person, owner: string, batch: Batc
   }
 }
 
-async function sendPart(tools: Tools, owner: string, batch: Batch, part: Part): Promise<{ refused?: true; retryMs?: number; unknown?: true }> {
+async function sendPart(tools: Tools, owner: string, batch: Batch, part: Part): Promise<{ refused?: 'all' | 'some'; retryMs?: number; unknown?: true }> {
   const { store, clock } = tools;
   const name = partName(batch.id, part.n);
   const issueUpdates = titlesOf(part).map(summary => ({
@@ -440,11 +442,11 @@ async function sendPart(tools: Tools, owner: string, batch: Batch, part: Part): 
     if (!made) {
       if (!REFUSED.includes(status)) return { unknown: true };
       await store.dropOwn(owner, name);
-      return status === 429 ? { retryMs: Math.max(PAUSE_MS, retryAfterMs(answer.headers, clock()) ?? PAUSE_MS) } : { refused: true };
+      return status === 429 ? { retryMs: Math.max(PAUSE_MS, retryAfterMs(answer.headers, clock()) ?? PAUSE_MS) } : { refused: 'all' };
     }
     const errors = rowsIn(body.errors).length;
-    await store.saveOwn(owner, name, { ...part, items, ms: clock() - start, lost: made + errors < issueUpdates.length } satisfies Part);
-    return errors ? { refused: true } : {};
+    await store.saveOwn(owner, name, { ...part, items, ms: clock() - start, lost: made + errors < issueUpdates.length, refused: errors > 0 } satisfies Part);
+    return errors ? { refused: 'some' } : {};
   } catch (error) {
     if (wantsAccess(error)) await store.dropOwn(owner, name);
     throw error;
