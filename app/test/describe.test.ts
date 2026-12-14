@@ -65,8 +65,11 @@ describe('the same question has the same target', () => {
     expect(targets[0]).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('is asked by our own count too, for every call that has a new one', () => {
-    for (const one of catalogue.entries.filter(({ family }) => family !== 'workflow-search')) {
+  it('is asked by our own count too, for every call that we repair', () => {
+    // The catalogue also lists calls that we only report. They have no family, and nothing of theirs is ever counted.
+    const counted = catalogue.entries.filter(({ family }) => family === 'board-issues' || family === 'search');
+    expect(counted).toHaveLength(10);
+    for (const one of counted) {
       const { about, walkPath } = makeDescriber(one, []);
       const place = one.path.replace(/\{\w+\}/g, '12');
       const old = one.method === 'POST' ? post(place, { jql: 'a = 1 ORDER BY b', color: 'red' }) : get(`${place}?jql=${q('a = 1 ORDER BY b')}&color=red&fields=x`);

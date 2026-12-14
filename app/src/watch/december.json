@@ -1,0 +1,377 @@
+{
+  "jira-software": {
+    "from": "20261202",
+    "to": "20261213",
+    "before": {
+      "/rest/agile/1.0/board/{boardId}/backlog": {
+        "get": {
+          "deprecated": true,
+          "description": ""
+        }
+      },
+      "/rest/agile/1.0/board/{boardId}/epic/none/issue": {
+        "get": {
+          "deprecated": true,
+          "description": ""
+        }
+      },
+      "/rest/agile/1.0/board/{boardId}/epic/{epicId}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": ""
+        }
+      },
+      "/rest/agile/1.0/board/{boardId}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": ""
+        }
+      },
+      "/rest/agile/1.0/board/{boardId}/sprint/{sprintId}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": ""
+        }
+      },
+      "/rest/agile/1.0/epic/none/issue": {
+        "get": {
+          "deprecated": true,
+          "description": ""
+        }
+      },
+      "/rest/agile/1.0/epic/{epicIdOrKey}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": ""
+        }
+      },
+      "/rest/agile/1.0/sprint/{sprintId}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": ""
+        }
+      }
+    },
+    "after": {
+      "/rest/agile/1.0/board/{boardId}/backlog": {
+        "get": {
+          "deprecated": true,
+          "description": "**This operation is currently being removed.** It was deprecated in [CHANGE-3193](https://developer.atlassian.com/changelog/#CHANGE-3193) and stops working from 30 January 2027. Use [Get issues for backlog (enhanced)](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-software-1-0-board-boardid-backlog-get) (`GET /rest/software/{version}/board/{boardId}/backlog`) instead. The replacement uses token-based pagination (`nextPageToken`) rather than offset-based pagination (`startAt`)."
+        }
+      },
+      "/rest/agile/1.0/board/{boardId}/epic/none/issue": {
+        "get": {
+          "deprecated": true,
+          "description": "**This operation is currently being removed.** It was deprecated in [CHANGE-3193](https://developer.atlassian.com/changelog/#CHANGE-3193) and stops working from 30 January 2027. Use [Get issues without epic for board (enhanced)](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-software-1-0-board-boardid-epic-none-issue-get) (`GET /rest/software/{version}/board/{boardId}/epic/none/issue`) instead. The replacement uses token-based pagination (`nextPageToken`) rather than offset-based pagination (`startAt`)."
+        }
+      },
+      "/rest/agile/1.0/board/{boardId}/epic/{epicId}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": "**This operation is currently being removed.** It was deprecated in [CHANGE-3193](https://developer.atlassian.com/changelog/#CHANGE-3193) and stops working from 30 January 2027. Use [Get board issues for epic (enhanced)](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-software-1-0-board-boardid-epic-epicid-issue-get) (`GET /rest/software/{version}/board/{boardId}/epic/{epicId}/issue`) instead. The replacement uses token-based pagination (`nextPageToken`) rather than offset-based pagination (`startAt`)."
+        }
+      },
+      "/rest/agile/1.0/board/{boardId}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": "**This operation is currently being removed.** It was deprecated in [CHANGE-3193](https://developer.atlassian.com/changelog/#CHANGE-3193) and stops working from 30 January 2027. Use [Get issues for board (enhanced)](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-software-1-0-board-boardid-issue-get) (`GET /rest/software/{version}/board/{boardId}/issue`) instead. The replacement uses token-based pagination (`nextPageToken`) rather than offset-based pagination (`startAt`)."
+        }
+      },
+      "/rest/agile/1.0/board/{boardId}/sprint/{sprintId}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": "**This operation is currently being removed.** It was deprecated in [CHANGE-3193](https://developer.atlassian.com/changelog/#CHANGE-3193) and stops working from 30 January 2027. Use [Get board issues for sprint (enhanced)](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-software-1-0-board-boardid-sprint-sprintid-issue-get) (`GET /rest/software/{version}/board/{boardId}/sprint/{sprintId}/issue`) instead. The replacement uses token-based pagination (`nextPageToken`) rather than offset-based pagination (`startAt`)."
+        }
+      },
+      "/rest/agile/1.0/epic/none/issue": {
+        "get": {
+          "deprecated": true,
+          "description": "**This operation is currently being removed.** It was deprecated in [CHANGE-3193](https://developer.atlassian.com/changelog/#CHANGE-3193) and stops working from 30 January 2027. Use [Get issues without epic (enhanced)](https://developer.atlassian.com/cloud/jira/software/rest/api-group-epic/#api-rest-software-1-0-epic-none-issue-get) (`GET /rest/software/{version}/epic/none/issue`) instead. The replacement uses token-based pagination (`nextPageToken`) rather than offset-based pagination (`startAt`)."
+        }
+      },
+      "/rest/agile/1.0/epic/{epicIdOrKey}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": "**This operation is currently being removed.** It was deprecated in [CHANGE-3193](https://developer.atlassian.com/changelog/#CHANGE-3193) and stops working from 30 January 2027. Use [Get issues for epic (enhanced)](https://developer.atlassian.com/cloud/jira/software/rest/api-group-epic/#api-rest-software-1-0-epic-epicidorkey-issue-get) (`GET /rest/software/{version}/epic/{epicIdOrKey}/issue`) instead. The replacement uses token-based pagination (`nextPageToken`) rather than offset-based pagination (`startAt`)."
+        }
+      },
+      "/rest/agile/1.0/sprint/{sprintId}/issue": {
+        "get": {
+          "deprecated": true,
+          "description": "**This operation is currently being removed.** It was deprecated in [CHANGE-3193](https://developer.atlassian.com/changelog/#CHANGE-3193) and stops working from 30 January 2027. Use [Get issues for sprint (enhanced)](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-software-1-0-sprint-sprintid-issue-get) (`GET /rest/software/{version}/sprint/{sprintId}/issue`) instead. The replacement uses token-based pagination (`nextPageToken`) rather than offset-based pagination (`startAt`)."
+        }
+      }
+    }
+  },
+  "jira-platform-v3": {
+    "from": "20261202",
+    "to": "20261213",
+    "before": {
+      "/rest/api/3/expression/evaluate": {
+        "post": {
+          "deprecated": false,
+          "description": ""
+        }
+      },
+      "/rest/api/3/field/{fieldId}/context/defaultValues": {
+        "get": {
+          "deprecated": false,
+          "description": "The value object on each entry is the same polymorphic `CustomFieldContextDefaultValueBean` exposed by the deprecated `GET /defaultValue` endpoint - its concrete subtype depends on the custom field's type (see the list of supported types on that endpoint)."
+        }
+      },
+      "/rest/api/3/issuesecurityschemes": {
+        "post": {
+          "deprecated": false,
+          "description": ""
+        }
+      },
+      "/rest/api/3/issuesecurityschemes/{schemeId}/level": {
+        "put": {
+          "deprecated": false,
+          "description": ""
+        }
+      },
+      "/rest/api/3/issuesecurityschemes/{schemeId}/level/{levelId}/member": {
+        "put": {
+          "deprecated": false,
+          "description": ""
+        }
+      },
+      "/rest/api/3/permissionscheme": {
+        "get": {
+          "deprecated": false,
+          "description": " *  `user` Grant for the specified user (`parameter` : user ID - historically this was the userkey but that is deprecated and the account ID should be used, `value` : user ID)."
+        },
+        "post": {
+          "deprecated": false,
+          "description": ""
+        }
+      },
+      "/rest/api/3/permissionscheme/{schemeId}": {
+        "put": {
+          "deprecated": false,
+          "description": ""
+        }
+      },
+      "/rest/api/3/permissionscheme/{schemeId}/permission": {
+        "post": {
+          "deprecated": false,
+          "description": ""
+        }
+      },
+      "/rest/api/3/workflow/rule/config": {
+        "put": {
+          "deprecated": false,
+          "description": "**Note:** The `draft` parameter in the request body WorkflowId is deprecated and will be removed from this API on [November 2, 2026](https://developer.atlassian.com/cloud/jira/platform/changelog/#CHANGE-3147)."
+        }
+      },
+      "/rest/api/3/workflow/rule/config/delete": {
+        "put": {
+          "deprecated": false,
+          "description": "**Note:** The `draft` parameter in the request body WorkflowId is deprecated and will be removed from this API on [November 2, 2026](https://developer.atlassian.com/cloud/jira/platform/changelog/#CHANGE-3147)."
+        }
+      }
+    },
+    "after": {
+      "/rest/api/3/expression/evaluate": {
+        "post": {
+          "deprecated": false,
+          "description": "This operation can be accessed anonymously. **Anonymous access is deprecated and will be removed on 7 June 2027.** After that date, anonymous requests will be rejected and requests must be authenticated. Until then, anonymous responses include `Deprecation`, `Sunset`, and `Link` headers. [More details](https://developer.atlassian.com/cloud/jira/platform/changelog/#CHANGE-3612)"
+        }
+      },
+      "/rest/api/3/field/{fieldId}/context/defaultValues": {
+        "get": {
+          "deprecated": false,
+          "description": "The value object on each entry is the same polymorphic `CustomFieldContextDefaultValueBean` exposed by the deprecated `GET /defaultValue` endpoint - its concrete subtype depends on the custom field's type (see the list of supported types on that endpoint). The response omits the picker settings `versionOrder` and `userFilter`."
+        }
+      },
+      "/rest/api/3/issuesecurityschemes": {
+        "post": {
+          "deprecated": false,
+          "description": "For `groupCF` members, use Group Picker (single group) or Group Picker (multiple groups) custom fields. Requests referencing custom field types deprecated for group grants return `400 Bad Request`. See [Group custom field grants](../api-group-permission-schemes/#group-custom-field-grants) for the deprecated field types."
+        }
+      },
+      "/rest/api/3/issuesecurityschemes/{schemeId}/level": {
+        "put": {
+          "deprecated": false,
+          "description": "For `groupCF` members, use Group Picker (single group) or Group Picker (multiple groups) custom fields. Requests referencing custom field types deprecated for group grants return `400 Bad Request`. See [Group custom field grants](../api-group-permission-schemes/#group-custom-field-grants) for the deprecated field types."
+        }
+      },
+      "/rest/api/3/issuesecurityschemes/{schemeId}/level/{levelId}/member": {
+        "put": {
+          "deprecated": false,
+          "description": "For a `groupCF` member, use a Group Picker (single group) or Group Picker (multiple groups) custom field. Requests referencing a custom field type deprecated for group grants return `400 Bad Request`. See [Group custom field grants](../api-group-permission-schemes/#group-custom-field-grants) for the deprecated field types. This validation does not remove existing members or prevent their retrieval or removal."
+        }
+      },
+      "/rest/api/3/permissionscheme": {
+        "get": {
+          "deprecated": false,
+          "description": " *  `user` Grant for the specified user (`parameter` : user ID - historically this was the userkey but that is deprecated and the account ID should be used, `value` : user ID).\nFor new `groupCustomField` grants, use a Group Picker (single group) or Group Picker (multiple groups) custom field. The following custom field types are deprecated for group grants:\nRequests that create group custom field grants referencing these types return `400 Bad Request`. This restriction also applies to `groupCF` members added to issue security levels. It does not deprecate these field types for other uses or change user custom field grants."
+        },
+        "post": {
+          "deprecated": false,
+          "description": "For group custom field grants, use Group Picker (single group) or Group Picker (multiple groups) custom fields. Requests referencing custom field types deprecated for group grants return `400 Bad Request`. See [Group custom field grants](#group-custom-field-grants) for the deprecated field types."
+        }
+      },
+      "/rest/api/3/permissionscheme/{schemeId}": {
+        "put": {
+          "deprecated": false,
+          "description": " *  New group custom field grants referencing deprecated field types return `400 Bad Request`. Use Group Picker (single group) or Group Picker (multiple groups) custom fields. See [Group custom field grants](#group-custom-field-grants) for the deprecated field types. Existing grants that are unchanged in the request are not rejected by this validation."
+        }
+      },
+      "/rest/api/3/permissionscheme/{schemeId}/permission": {
+        "post": {
+          "deprecated": false,
+          "description": "For a group custom field grant, use a Group Picker (single group) or Group Picker (multiple groups) custom field. Requests referencing a custom field type deprecated for group grants return `400 Bad Request`. See [Group custom field grants](#group-custom-field-grants) for the deprecated field types."
+        }
+      },
+      "/rest/api/3/workflow/rule/config": {
+        "put": {
+          "deprecated": false,
+          "description": ""
+        }
+      },
+      "/rest/api/3/workflow/rule/config/delete": {
+        "put": {
+          "deprecated": false,
+          "description": ""
+        }
+      }
+    }
+  },
+  "bitbucket": {
+    "from": "20261203",
+    "to": "20261213",
+    "before": {
+      "/repositories/{workspace}/{repo_slug}/branching-model/settings": {
+        "put": {
+          "deprecated": false,
+          "description": "We have deprecated this side effect and will remove it on 1 August 2022."
+        }
+      }
+    },
+    "after": {
+      "/repositories/{workspace}/{repo_slug}/branching-model/settings": {
+        "put": {
+          "deprecated": false,
+          "description": ""
+        }
+      }
+    }
+  },
+  "changes": [
+    {
+      "key": "CHANGE-3657",
+      "type": "Announcement",
+      "summary": "New limits for data-intensive JQL searches in Jira Cloud",
+      "date": "2026-12-11",
+      "apiGroups": [
+        "rest-jira-cloud-platform"
+      ],
+      "description": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "January 11, 2027"
+              }
+            ]
+          }
+        ]
+      },
+      "moreDetails": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Work item links: You can search for up to 1,000 local links and 500 remote links per work item. Any links beyond these limits are excluded from JQL results."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "CHANGE-3652",
+      "type": "Announcement",
+      "summary": "New time limits for JQL field-change history searches",
+      "date": "2026-12-10",
+      "apiGroups": [
+        "rest-jira-cloud-platform"
+      ],
+      "description": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "January 11, 2027"
+              }
+            ]
+          }
+        ]
+      },
+      "moreDetails": null
+    },
+    {
+      "key": "CHANGE-3663",
+      "type": "Announcement",
+      "summary": "In-product Connect EOS customer messaging is rolling out to production now",
+      "date": "2026-12-07",
+      "apiGroups": [
+        "forge-core-platform"
+      ],
+      "description": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "date",
+                "attrs": {
+                  "timestamp": "1801353600000"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "moreDetails": null
+    },
+    {
+      "key": "CHANGE-3601",
+      "type": "Announcement",
+      "summary": "Introducing app.rovo field for Forge apps with rovo:skill or rovo:mcp modules",
+      "date": "2026-11-27",
+      "apiGroups": [
+        "forge-core-platform"
+      ],
+      "description": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "date",
+                "attrs": {
+                  "timestamp": "1799107200000"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "moreDetails": null
+    }
+  ]
+}
