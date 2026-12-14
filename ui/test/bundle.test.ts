@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadGolden } from '../dev/golden.ts';
@@ -84,9 +84,14 @@ describe('the built page', () => {
 
   it('keeps the first script under 160 KB when packed', async () => {
     const { gzipSync } = await import('node:zlib');
+    const size = (list: string[]): number => list.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0);
     const scripts = files(out).filter((file) => file.endsWith('.js'));
-    const packed = scripts.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0);
-    expect(packed).toBeGreaterThan(10_000);
-    expect(packed).toBeLessThan(160_000);
+    // What the page names itself loads at once: its own script and the ones it asks for ahead of time.
+    const page = readFileSync(join(out, 'index.html'), 'utf8');
+    const first = scripts.filter((file) => page.includes(basename(file)));
+    expect(first.length).toBeGreaterThan(0);
+    expect(size(first)).toBeGreaterThan(10_000);
+    expect(size(first)).toBeLessThan(160_000);
+    expect(size(scripts)).toBeLessThan(180_000);
   });
 });

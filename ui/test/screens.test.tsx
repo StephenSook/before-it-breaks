@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
+import { loadSquare } from '../src/square.ts';
 import { NEVER, WHY, countWords } from '../src/words.ts';
 import { everyState, reach, type Reached } from './states.ts';
 
@@ -24,6 +25,7 @@ function ourText(markup: string): string {
 
 let states: Reached[] = [];
 beforeAll(async () => {
+  await loadSquare();
   states = await Promise.all(everyState());
 });
 
