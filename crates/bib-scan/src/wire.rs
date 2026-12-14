@@ -1,5 +1,19 @@
 use crate::*;
+use bib_core::types::{Need, Pins, RunRecord, Walk};
 use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Proof {
+    pins: Pins,
+    needs: Vec<Need>,
+    runs: Vec<RunRecord>,
+    walk: Option<Walk>,
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    tagged: String,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,6 +27,24 @@ struct Request {
 /// Use the same JSON input and output for both hosts. Malformed input must
 /// never look like a successful scan with no findings.
 pub fn run_json(operation: &str, input: &str) -> Result<String, &'static str> {
+    if operation == "verdict" {
+        let proof: Proof = serde_json::from_str(input).map_err(|_| "Invalid proof.")?;
+        return serde_json::to_string(&bib_core::verdict(
+            &proof.pins,
+            &proof.needs,
+            &proof.runs,
+            proof.walk.as_ref(),
+        ))
+        .map_err(|_| "Cannot write verdict.");
+    }
+    if operation == "canonical" {
+        let answer: Answer = serde_json::from_str(input).map_err(|_| "Invalid answer.")?;
+        return Ok(match bib_core::canonical(&answer.tagged) {
+            Ok(text) => serde_json::json!({"ok":true,"text":text}),
+            Err(reason) => serde_json::json!({"ok":false,"why":reason.why}),
+        }
+        .to_string());
+    }
     let r: Request = serde_json::from_str(input).map_err(|_| "Invalid request.")?;
     let files = &r.files;
     let id = || r.call_id.as_deref().ok_or("Missing call id.");
