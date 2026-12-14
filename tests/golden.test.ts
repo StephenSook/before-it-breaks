@@ -9,11 +9,17 @@
 //   `cheap` and `fallback` correct that comment too.
 // - The needs follow from the facts by the rule in `needsFrom` below.
 // - `mustCatch` and `holdsTotal` follow from the code by the two rules in `hiddenTests` and `holdsTotal` below.
+// - S15 and S16 ask the new call first and keep the old one for when it fails. The repair takes the old call out, and
+//   the first failure goes where the old call's own failure went: S15 throws it, S16 gives its empty list. From the day
+//   Atlassian switches the old call off, the maker's code does exactly the same, so nobody has to choose anything. Before
+//   that day the old call can still help out, so the change is never called proven: while the new call works, the old
+//   code never asks the old call, and the verdict is `wrong-question`. When a call fails, it is `read-failed`. This repair
+//   is only right when both calls ask the same question. If they do not, do not repair.
 // - Inserted text copies the file: quotes, semicolons, indent, line endings and the maker's own way to ask Jira.
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
-import type { Hid, Need, SourceFile, Tagged } from '@bib/contracts';
+import type { CallRole, Hid, Need, RunRecord, SourceFile, Tagged, Walk } from '@bib/contracts';
 import { lookup } from '../packages/catalogue/src/index.ts';
 import { type MockOptions, mockDoor } from './mock-jira/index.ts';
 import { canonical, type Door, firstDifference, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
@@ -30,8 +36,8 @@ const syntaxErrors = (file: SourceFile) =>
   /\.(ts|js)$/.test(file.path) ? (ts.transpileModule(file.text, { fileName: file.path, reportDiagnostics: true, compilerOptions: { allowJs: true, target: ts.ScriptTarget.ES2023 } }).diagnostics ?? []) : [];
 
 describe('the golden files', () => {
-  test('there are 14 shapes, 12 refusals and 112 verdict rows, in order', () => {
-    expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 14, 2));
+  test('there are 16 shapes, 12 refusals and 112 verdict rows, in order', () => {
+    expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 16, 2));
     expect(shapeFiles).toEqual(shapes.map((one) => `${one.id}.json`));
     expect(refusals.map((one) => one.id)).toEqual(inOrder('X', 12, 1));
     expect(refusalFiles).toEqual(refusals.map((one) => `${one.id}.json`));
@@ -68,21 +74,23 @@ describe('shapes', () => {
 
   test.each(shapes)('$id: the address is the only change in `swap`', (one) => {
     const back = (text: string) => text.replaceAll('/rest/software/1.0/', '/rest/agile/1.0/').replaceAll('/rest/api/3/search/jql', '/rest/api/3/search');
-    if (one.recipe === 'A9') return expect(one.swap).toEqual(one.files); // it already has the new address
-    expect(one.swap.map((file) => ({ ...file, text: back(file.text) }))).toEqual(one.files);
+    if (one.id === 'S14') return expect(one.swap).toEqual(one.files); // it has no old address left
+    const old = one.files.map((file) => ({ ...file, text: back(file.text) })); // S15 and S16 already have the new address too
+    expect(one.swap.map((file) => ({ ...file, text: back(file.text) }))).toEqual(old);
     expect(one.swap).not.toEqual(one.files);
   });
 
   test.each(shapes)('$id: the facts point at the real call', (one) => {
     const file = one.files.find(({ path }) => path === one.facts.file);
-    const line = file?.text.split('\n')[Number(one.facts.line) - 1];
+    const [line, next] = file?.text.split('\n').slice(Number(one.facts.line) - 1) ?? [];
     expect(line).toContain('requestJira(');
     expect(one.family).toBe(one.facts.call?.family);
     expect(file?.text).toContain(one.facts.call?.path?.replace(/\{\w+\}.*/, '') ?? 'no path');
     expect(one.files.find(({ path }) => path === one.entry.file)?.text).toMatch(new RegExp(`export (async function|const) ${one.entry.fn}\\b`));
     expect(one.facts.unread).toEqual([]);
     const { method = '', path = '', entryId } = one.facts.call ?? {};
-    expect(entryId).toBe(one.recipe === 'A9' ? undefined : lookup(method, path)?.id);
+    expect(entryId).toBe(one.id === 'S14' ? undefined : lookup(method, path)?.id);
+    if (entryId) expect(`${line}\n${next}`).toContain(path.replace(/\{\w+\}.*/, ''));
   });
 
   test.each(shapes)('$id: the needs follow from the facts', (one) => {
@@ -128,7 +136,7 @@ describe('shapes on the mock Jira', () => {
   const SIZES = [0, 1, 19, 20, 21, 49, 50, 51, 99, 100, 101, 231, 300, 301, 1234];
   const run = (one: GoldenShape, files: SourceFile[], jira: MockOptions) => runFiles({ files, entry: one.entry, args: one.args, door: mockDoor({ ...one.mock, ...jira }) });
   const oldAnswer = async (one: GoldenShape, items: number) => {
-    if (one.recipe === 'A9') return exact(JSON.stringify(tag(Array.from({ length: items }, (_, i) => `DEMO-${i + 1}`))));
+    if (one.id === 'S14') return exact(JSON.stringify(tag(Array.from({ length: items }, (_, i) => `DEMO-${i + 1}`))));
     const ran = await run(one, one.files, { items });
     if (ran.state !== 'ok') throw new Error(`${one.id} does not run: ${ran.error}`);
     return exact(ran.tagged);
@@ -215,9 +223,9 @@ describe('shapes on the mock Jira', () => {
     }
   });
 
-  test.each(shapes)('$id: changing only the address is wrong once there is more than one page, except for S01', async (one) => {
+  test.each(shapes)('$id: changing only the address is wrong once there is more than one page, except where one page is all they read', async (one) => {
     const sizes = await right(one, one.swap, {});
-    if (one.id === 'S01') expect(sizes).toEqual(SIZES);
+    if (['S01', 'S15', 'S16'].includes(one.id)) expect(sizes).toEqual(SIZES);
     else expect(sizes.filter((items) => items > 100)).toEqual([]);
   });
 
@@ -254,6 +262,103 @@ describe('shapes on the mock Jira', () => {
         await runFiles({ files, entry: one.entry, args: one.args, door });
         expect(new Set(door.log.map(({ as }) => as))).toEqual(new Set([one.facts.as]));
       }
+    }
+  });
+});
+
+// One whole proof on the mock Jira: run the code, write down each read as our backend does, and ask for the verdict.
+// `covers` always holds every need, so only the rules above it can stop a SAME.
+describe('a whole proof of a shape', () => {
+  const prove = async (one: GoldenShape, broken: (path: string) => boolean = () => false) => {
+    const [pins] = verdicts.map((row) => ({ ...row.pins, holdsTotal: one.holdsTotal, mustCatch: one.mustCatch.cheap, scope: 'code' as const }));
+    if (!pins) throw new Error('the verdict table is empty');
+    const runs: RunRecord[] = [];
+    const read = async (which: RunRecord['which'], files: SourceFile[], what?: Hid['what']) => {
+      const jira = mockDoor(one.mock);
+      const failures: RunRecord['failures'] = [];
+      const roles = new Set<CallRole>();
+      let jiraTotal: number | undefined;
+      const watched: Door = async (request) => {
+        const answer = broken(request.path) ? { status: 403, headers: {}, body: '{}' } : await (what ? hiding(what, jira) : jira)(request);
+        const role = /count/.test(request.path) ? 'count-call' : /\/agile\/|\/search\?/.test(request.path) ? 'old-call' : 'new-call';
+        roles.add(role);
+        if (answer.status !== 200) failures.push({ role, path: request.path, status: answer.status, kind: 'status' });
+        else if (role !== 'new-call') jiraTotal = JSON.parse(answer.body).total ?? JSON.parse(answer.body).count;
+        return answer;
+      };
+      const ran = await runFiles({ files, entry: one.entry, args: one.args, door: watched });
+      const old = which.startsWith('old');
+      runs.push({
+        which,
+        attemptId: pins.attemptId,
+        executedSha256: old ? pins.oldExecutedSha256 : pins.newExecutedSha256,
+        ...(old ? {} : { patchSha256: pins.patchSha256 }),
+        argsSha256: pins.argsSha256,
+        now: pins.now,
+        seed: pins.seed,
+        ...(ran.state === 'ok' ? { state: 'ok', answerText: ran.tagged, answerSha256: createHash('sha256').update(exact(ran.tagged)).digest('hex') } : { state: 'error', error: ran.error }),
+        who: pins.who,
+        usedOld: roles.has('old-call'),
+        usedNew: roles.has('new-call') || roles.has('count-call'),
+        failures,
+        wantedWrites: [],
+        refusals: [],
+        targetsSha256: [pins.targetSha256],
+        ...(jiraTotal === undefined ? {} : { jiraTotal }),
+        ...(what ? { hid: { what, inCall: 'played back', role: what === 'item' ? 'new-call' : 'count-call', position: 1, tried: 1, itemSha256: pins.who } } : {}),
+        readStorage: false,
+        codeAskedAs: 'user',
+        covers: one.needs,
+        requests: jira.log.length,
+        items: 0,
+        pointsEstimate: 0,
+        ms: 0,
+        startedAt: '2026-12-14T15:00:00.000Z',
+      });
+    };
+    await read('old', one.files);
+    await read('new', one.cheap);
+    for (const what of one.mustCatch.cheap) await read('control', one.cheap, what);
+    await read('old2', one.files);
+    await read('old3', one.files);
+    const items = runs[0]?.jiraTotal ?? 0;
+    const walk: Walk = { attemptId: pins.attemptId, who: pins.who, targetSha256: pins.targetSha256, failures: 0, items, uniqueIds: items, idsSha256: pins.who, pages: 1, ended: 'isLast', startedAt: '2026-12-14T15:00:09.000Z' };
+    const { result, reason } = verdict(pins, one.needs, runs, walk);
+    return [result, reason, runs[0]?.answerText, runs[1]?.answerText];
+  };
+  const named = (id: string) => shapes.find((one) => one.id === id) as GoldenShape;
+
+  test.each(['S01', 'S02', 'S03'])('%s: the repair is SAME, so this proof can say it', async (id) => {
+    expect((await prove(named(id))).slice(0, 2)).toEqual(['SAME', 'same']);
+  });
+
+  test('S15 and S16: while the new call works, the old code never asks the old one', async () => {
+    for (const id of ['S15', 'S16']) {
+      const [result, reason, before, after] = await prove(named(id));
+      expect([id, result, reason, before === after]).toEqual([id, 'NOT PROVEN', 'wrong-question', true]);
+    }
+  });
+
+  test('S16: both calls fail, both versions give the same empty list, and that proves nothing', async () => {
+    expect(await prove(named('S16'), () => true)).toEqual(['NOT PROVEN', 'read-failed', '["a",[]]', '["a",[]]']);
+  });
+
+  test('S15: both calls fail, and both versions throw the same error', async () => {
+    expect(await prove(named('S15'), () => true)).toEqual(['NOT PROVEN', 'read-failed', undefined, undefined]);
+  });
+
+  test('S15 and S16: when only the new call fails, the old call still helps out today, so the repair is not proven', async () => {
+    for (const id of ['S15', 'S16']) expect((await prove(named(id), (path) => path.includes('/software/'))).slice(0, 2)).toEqual(['NOT PROVEN', 'read-failed']);
+  });
+
+  test('S15 and S16: once the old call answers 410, both versions do the same when the new call fails', async () => {
+    for (const id of ['S15', 'S16']) {
+      const one = named(id);
+      const door: Door = async ({ path }) => ({ status: path.includes('/agile/') ? 410 : 403, headers: {}, body: '{}' });
+      const [old, repaired] = [await runFiles({ files: one.files, entry: one.entry, args: one.args, door }), await runFiles({ files: one.cheap, entry: one.entry, args: one.args, door })];
+      expect([id, repaired.state]).toEqual([id, old.state]);
+      if (old.state === 'ok') expect(repaired).toMatchObject({ tagged: old.tagged });
+      else expect([old, repaired]).toMatchObject([{ error: 'Error: Jira answered 410' }, { error: 'Error: Jira answered 403' }]);
     }
   });
 });
