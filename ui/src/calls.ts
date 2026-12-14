@@ -74,9 +74,16 @@ const NAMES = {
   finishProof: true,
   makePractice: true,
   removePractice: true,
+  getPatch: true,
+  listSpaces: true,
+  pendingWork: true,
+  reviewWork: true,
   proposeWork: true,
   approveWork: true,
   rejectWork: true,
+  openWork: true,
+  checkShipped: true,
+  closeWork: true,
   practiceSpaces: true,
 } satisfies Record<keyof Backend, true>;
 

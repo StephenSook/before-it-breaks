@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
 import { loadSquare } from '../src/square.ts';
-import { NEVER, WHY, countWords } from '../src/words.ts';
+import { FIND, NEVER, WHY, countWords } from '../src/words.ts';
 import { everyState, reach, type Reached } from './states.ts';
 
 const src = join(import.meta.dirname, '..', 'src');
@@ -186,6 +186,15 @@ describe('a file that was not sent because it may hold a key', () => {
     expect(clean).toContain('So we can&#x27;t say this app is fine.');
     expect(clean).not.toContain('Nothing in this app stops working.');
     expect(html(await reach('nothing-found', 'find'))).toContain('Nothing in this app stops working.');
+  });
+
+  it('names each call that stops and has no repair, with its line, its date and the plain truth', async () => {
+    const alone = html(await reach('stops-no-repair', 'find'));
+    for (const part of ['src/rules.ts:12', '/rest/api/3/workflow', 'src/rules.ts:13', 'We have no repair for these yet.']) expect(alone).toContain(part);
+    expect(alone).not.toContain('Nothing in this app stops working.');
+    expect(alone).not.toContain(FIND.choose);
+    const both = html(await reach('one-of-each', 'find'));
+    for (const part of ['src/backlog', 'src/rules.ts:12', 'We have no repair for this one yet.', FIND.choose]) expect(both).toContain(part);
   });
 
   it('is said beside a call that was found, and counted as skipped', async () => {

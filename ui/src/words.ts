@@ -161,6 +161,7 @@ export const FIND = {
   noCodeWhy: 'We read JavaScript and TypeScript only.',
   notClean: "So we can't say this app is fine.",
   pick: 'Calls that stop',
+  noRepair: ['We have no repair for this one yet.', 'We have no repair for these yet.'],
 } as const;
 
 /** The headline of the result. It never says "nothing" while a call could not be read. */

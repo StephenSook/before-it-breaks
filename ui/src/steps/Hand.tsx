@@ -57,7 +57,9 @@ export function Hand({ state, flow, site }: StepProps) {
       ) : null}
       {work?.at === 'made' ? (
         <p className="lead">
-          {HAND.made[0]} <Yours>{work.key}</Yours>. {HAND.made[1]}
+          {HAND.made[0]} <Yours>{work.key}</Yours>. <Yours>{work.say}</Yours>
+          {/* Without our own note of the item, a check can't close it, so then this line would not be true. */}
+          {work.say.startsWith('Saved') ? ` ${HAND.made[1]}` : null}
         </p>
       ) : null}
       {work?.at === 'rejected' ? <p className="lead">{HAND.rejected}</p> : null}

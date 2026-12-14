@@ -13,7 +13,7 @@ export interface Case {
   row?: (row: PlayRow) => boolean;
   /** The golden shapes that the scan finds. The first one is the call that gets repaired. */
   shapes?: string[];
-  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string };
+  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string; /** Catalogue ids of calls that stop and have no repair. */ reportOnly?: string[] };
   refuse?: RefusalId;
   input?: { none: 'empty-site' | 'one-page' | 'too-big' };
   tooManyPoints?: boolean;
@@ -105,6 +105,12 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
     return facts;
   };
 
+  const proposal = () => ({
+    proposalId: 'proposal-1',
+    until: 900_000,
+    preview: `Repair ${shapes[0]?.facts.call.path ?? 'this call'} in ${callsOf()[0]?.file ?? 'the app'} before Atlassian retires it.`,
+  });
+
   const report = (): ScanReport => {
     const calls = callsOf();
     const filesRead = play.scan?.filesRead ?? (refusal ? refusal.files.length : new Set(shapes.flatMap((shape) => shape.files.map(({ path }) => path))).size);
@@ -114,6 +120,10 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
       filesRead,
       skipped,
       calls,
+      reportOnly: (play.scan?.reportOnly ?? []).map((entryId, i) => {
+        const [method = '', path = ''] = entryId.split(' ');
+        return { id: `named-${i}`, file: 'src/rules.ts', line: 12 + i, method, path, entryId };
+      }),
       unreadable: play.scan?.unreadable ?? [],
       entries: Object.fromEntries(calls.map((call, i) => [call.id, shapes[i]?.entry ?? { file: call.file, fn: 'unknown', exported: true, params: [] }])),
       otherAtlassianCalls: play.scan?.otherAtlassianCalls ?? 2,
@@ -178,12 +188,17 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
         practiceMade = 0;
         return { batchId, removed, left: [{ key: 'DEMO-7', why: 'changed' }, { key: 'DEMO-9', why: 'changed' }] };
       }),
-    proposeWork: () =>
-      answer('proposeWork', undefined, () => ({
-        proposalId: 'proposal-1',
-        preview: `Repair ${shapes[0]?.facts.call.path ?? 'this call'} in ${callsOf()[0]?.file ?? 'the app'} before Atlassian retires it.`,
-      })),
-    approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642' })),
+    getPatch: () => answer('getPatch', undefined, (): never => {
+      throw new Error('The pretend backend has no patch file of its own.');
+    }),
+    listSpaces: () => answer('listSpaces', undefined, () => [{ id: '10001', name: 'Demo', key: 'DEMO' }]),
+    pendingWork: () => answer('pendingWork', undefined, () => []),
+    reviewWork: () => answer('reviewWork', undefined, proposal),
+    proposeWork: () => answer('proposeWork', undefined, proposal),
+    approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642', say: 'Saved as approved.' })),
+    openWork: ({ key }) => answer('openWork', undefined, () => ({ key, approvedAt: 0, checked: false, openId: 'open-1', say: 'Run a new check. Enter the commit you shipped.' })),
+    checkShipped: ({ commit }) => answer('checkShipped', undefined, () => ({ closeId: 'close-1', until: 900_000, preview: `Close DEMO-4642 for commit ${commit}?` })),
+    closeWork: () => answer('closeWork', undefined, () => ({ key: 'DEMO-4642', say: 'Saved as approved.' })),
     rejectWork: () => answer('rejectWork', undefined, () => ({ rejected: true as const })),
   };
 }

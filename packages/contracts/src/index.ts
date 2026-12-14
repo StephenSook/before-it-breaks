@@ -71,12 +71,26 @@ export interface EntryPoint {
 /** Shown before a proof starts, because the box cannot follow these. */
 export type OtherUse = 'storage' | 'writes' | 'other-sites' | 'sql' | 'llm' | 'unknown-package';
 
+/** A call that Atlassian is retiring and that we can't repair. We still say where it is. */
+export interface ReportedCall {
+  /** File, start byte, end byte and a hash of the text, like `CallFacts.id`. */
+  id: string;
+  file: string;
+  line: number;
+  method: string;
+  /** The path as the catalogue writes it. */
+  path: string;
+  entryId: string;
+}
+
 export interface ScanReport {
   /** Always equal to `filesRead` plus the length of `skipped`. */
   filesFound: number;
   filesRead: number;
   skipped: { path: string; why: string }[];
   calls: CallFacts[];
+  /** Calls that stop and have no repair yet. Never left out, and never counted as fine. */
+  reportOnly: ReportedCall[];
   /** Calls to Atlassian whose address is made at run time, so we can't tell which call it is. Always shown. */
   unreadable: { file: string; line: number; why: string }[];
   /** By call id. */
@@ -492,7 +506,39 @@ export interface PageCalls {
   removePractice(input: {
     batchId: string;
   }): Promise<{ batchId: string; removed: number; left: { key: string; why: string }[] }>;
-  proposeWork(input: { scanId: string; callId: string; proofId?: string; projectId: string }): Promise<{ proposalId: string; preview: string }>;
-  approveWork(input: { proposalId: string }): Promise<{ key: string } | { refused: string }>;
+  /** Download the repair with its note and the files it changes. */
+  getPatch(input: { scanId: string; callId: string; level: Level }): Promise<{
+    name: string; diff: string; patchSha256: string; note: string; addsPermission: boolean; changed: SourceFile[];
+  }>;
+  /** Find up to 50 Jira spaces where I can create work. Use an empty search to start. */
+  listSpaces(input: { search: string }): Promise<{ id: string; name: string; key: string }[]>;
+  /** List my agent's calls still waiting for a decision. Times are in milliseconds since 1970. */
+  pendingWork(input: Record<string, never>): Promise<{
+    requestId: string; index: number; until: number; file: string; line: number;
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; reads: string[];
+  }[]>;
+  /** Preview one waiting call in the space I picked. */
+  reviewWork(input: { requestId: string; index: number; projectId: string }): Promise<{
+    proposalId: string; preview: string; until: number;
+  }>;
+  /** Preview a work item for a scan, with the check if I supplied one. */
+  proposeWork(input: { scanId: string; callId: string; proofId?: string; projectId: string; level?: Level }): Promise<{
+    proposalId: string; preview: string; until: number;
+  }>;
+  /** Create the item I saw. Give me its key and what Jira confirmed, or say why you stopped. */
+  approveWork(input: { proposalId: string }): Promise<{ key: string; say: string } | { refused: string }>;
+  /** Discard the proposal without writing to Jira. */
   rejectWork(input: { proposalId: string }): Promise<{ rejected: true }>;
+  /** Read the item as me. Give me an openId only when a new check can close it. */
+  openWork(input: { key: string }): Promise<{
+    key: string; approvedAt: number; say: string; checked: boolean; openId?: string;
+    originalProofId?: string; proofId?: string; commit?: string;
+    proposedBy?: string; read?: string; approvedBy?: string; forAccount?: string;
+  }>;
+  /** Compare the shipped commit with the new check before offering to close. */
+  checkShipped(input: { openId: string; proofId: string; commit: string }): Promise<{
+    closeId: string; until: number; preview: string;
+  }>;
+  /** Apply the close I approved and read the status back from Jira. */
+  closeWork(input: { closeId: string }): Promise<{ key: string; say: string }>;
 }

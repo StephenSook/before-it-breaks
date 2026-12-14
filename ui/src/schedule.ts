@@ -19,4 +19,6 @@ export function nextRetirement(entries: Entry[], now: number): { count: number; 
   return { count: dated.filter((entry) => entry.planFor === date).length, date, passed: hasPassed(date, now) };
 }
 
-export const entryOf = (entries: Entry[], call: CallFacts): Entry | undefined => entries.find((entry) => entry.id === call.call.entryId);
+export const entryNamed = (entries: Entry[], id: string): Entry | undefined => entries.find((entry) => entry.id === id);
+
+export const entryOf = (entries: Entry[], call: CallFacts): Entry | undefined => entryNamed(entries, call.call.entryId);

@@ -52,6 +52,13 @@ export const CASES = {
   'too-many-points': { shows: 'The check would use too many points', row: film, tooManyPoints: true },
 
   'nothing-found': { shows: 'An app with no retiring call', row: film, shapes: [], scan: { filesRead: 14, otherAtlassianCalls: 5 } },
+  'stops-no-repair': {
+    shows: 'Two calls stop and we have no repair for them',
+    row: film,
+    shapes: [],
+    scan: { filesRead: 14, otherAtlassianCalls: 5, reportOnly: ['GET /rest/api/3/workflow', 'GET /rest/api/3/field/{fieldId}/context/defaultValue'] },
+  },
+  'one-of-each': { shows: 'One call we can repair beside one we can only name', row: film, scan: { reportOnly: ['GET /rest/api/3/workflow'] } },
   'no-code': { shows: 'A folder with no code we read', row: film, shapes: [], scan: { filesRead: 0, otherAtlassianCalls: 0, skipped: [{ path: 'main.py', why: 'not JavaScript or TypeScript' }, { path: 'README.md', why: 'not code' }] } },
   'files-skipped': {
     shows: 'Some files were skipped',
