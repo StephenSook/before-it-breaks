@@ -10,7 +10,7 @@ pub(crate) fn scopes(file: &SourceFile) -> Vec<String> {
     let mut permissions = false;
     let mut indent = None;
     let mut scopes = vec![];
-    for line in file.text.lines() {
+    for line in file.text.trim_start_matches('\u{feff}').lines() {
         let text = line.split('#').next().unwrap_or("").trim();
         if text.is_empty() {
             continue;
@@ -34,7 +34,7 @@ pub(crate) fn scopes(file: &SourceFile) -> Vec<String> {
                     .filter(|s| !s.is_empty()),
             );
         } else if let Some(i) = indent {
-            if level > i
+            if level >= i
                 && let Some(s) = text.strip_prefix("- ")
             {
                 scopes.push(s.trim().trim_matches(['\'', '"']).to_string());

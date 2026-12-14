@@ -149,3 +149,40 @@ fn avoid_shadowing_existing_names() {
         ));
     }
 }
+
+#[test]
+fn insert_a_missing_scope_in_existing_manifests() {
+    let cat = catalogue();
+    for before in [
+        "permissions:\n  scopes: [read:sprint:jira-software] # retained\n",
+        "permissions:\n  external:\n    fetch:\n      backend: ['https://example.org']\n",
+        "permissions: # retained\n  scopes: []\n",
+        "modules: {}\n",
+        "permissions:\n  scopes:\n    - read:jira-work\n",
+    ] {
+        let (mut files, _) = fixture("S03");
+        files[0].text = before.replace('\n', "\r\n");
+        let r = scan(&files, &cat);
+        let result = repair(&files, &r.calls[0].id, Level::Cheap, &cat);
+        let bib_scan::RepairOutcome::Patched { files: next, .. } = result else {
+            panic!("{before}: {result:?}")
+        };
+        let manifest = &next[0].text;
+        assert_eq!(manifest.matches("read:jira-work").count(), 1);
+        assert!(!manifest.replace("\r\n", "").contains('\n'));
+        for word in [
+            "# retained",
+            "read:sprint:jira-software",
+            "https://example.org",
+        ] {
+            assert_eq!(before.contains(word), manifest.contains(word));
+        }
+        if before.contains("read:jira-work") {
+            assert_eq!(files[0], next[0]);
+        } else {
+            assert!(manifest.contains("approve"));
+        }
+        let check = scan(&[next[0].clone(), files[1].clone()], &cat);
+        assert!(check.calls[0].scopes.iter().any(|s| s == "read:jira-work"));
+    }
+}

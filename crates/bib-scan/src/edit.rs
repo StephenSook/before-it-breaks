@@ -87,35 +87,83 @@ pub(crate) fn newline(text: &str) -> &'static str {
 
 pub(crate) fn scope(text: &str) -> Option<String> {
     let nl = newline(text);
-    let mut inside = false;
-    let mut at = 0;
-    let mut result = text.to_string();
     let note = "# Customers must approve this permission again.";
-    for line in text.split_inclusive('\n') {
-        let trim = line.trim();
-        if !line.starts_with([' ', '\t']) && !trim.is_empty() && !trim.starts_with('#') {
-            inside = trim == "permissions:";
-        }
+    let mut result = text.to_string();
+    let body = text.trim_start_matches('\u{feff}');
+    let mut at = text.len() - body.len();
+    let mut permissions = None;
+    let mut indent = None;
+    for line in body.split_inclusive('\n') {
+        let start = at;
         at += line.len();
-        if inside && trim == "scopes:" && line.ends_with('\n') {
-            let base = &line[..line.len() - line.trim_start().len()];
-            let next = &text[at..];
-            let space = &next[..next.len() - next.trim_start_matches(' ').len()];
-            let indent = if space.len() > base.len() {
-                space.to_string()
-            } else {
-                format!("{base}  ")
-            };
-            result.insert_str(at, &format!("{indent}- read:jira-work {note}{nl}"));
-            return Some(result);
+        let code = line.split('#').next()?.trim_end();
+        if code.is_empty() {
+            continue;
         }
+        let key = code.trim_start();
+        let space = &code[..code.len() - key.len()];
+        if space.is_empty() {
+            if permissions.is_some() {
+                break;
+            }
+            if key.starts_with("permissions:") {
+                if key != "permissions:" {
+                    return None;
+                }
+                permissions = Some(at);
+            }
+            continue;
+        }
+        if permissions.is_none() || *indent.get_or_insert(space) != space {
+            continue;
+        }
+        let Some(value) = key.strip_prefix("scopes:") else {
+            continue;
+        };
+        if !value.trim().is_empty() {
+            let list = value.trim().strip_prefix('[')?.strip_suffix(']')?;
+            let comma = if list.trim().is_empty() { "" } else { ", " };
+            result.insert_str(start + code.len(), &format!(" {note}"));
+            result.insert_str(
+                start + code.len() - list.len() - 1,
+                &format!("read:jira-work{comma}"),
+            );
+        } else {
+            let next = text[at..]
+                .lines()
+                .find(|s| !s.trim().is_empty() && !s.trim_start().starts_with('#'))
+                .unwrap_or("");
+            let pad = if next.trim_start().starts_with("- ") {
+                &next[..next.len() - next.trim_start().len()]
+            } else {
+                &format!("{space}  ")
+            };
+            let addition = format!("{nl}{pad}- read:jira-work {note}");
+            result.insert_str(start + line.trim_end_matches(['\r', '\n']).len(), &addition);
+        }
+        return Some(result);
     }
-    if text.lines().any(|s| s.starts_with("permissions:")) {
-        return None;
+    if let Some(at) = permissions {
+        let pad = indent.unwrap_or("  ");
+        let before = &text[..at];
+        let pos = before.strip_suffix(nl).unwrap_or(before).len();
+        result.insert_str(
+            pos,
+            &format!("{nl}{pad}scopes:{nl}{pad}  - read:jira-work {note}"),
+        );
+    } else {
+        let pos = text.len() - body.len()
+            + if body.starts_with(&format!("---{nl}")) {
+                3 + nl.len()
+            } else {
+                0
+            };
+        result.insert_str(
+            pos,
+            &format!("permissions:{nl}  scopes:{nl}    - read:jira-work {note}{nl}"),
+        );
     }
-    Some(format!(
-        "permissions:{nl}  scopes:{nl}    - read:jira-work {note}{nl}{text}"
-    ))
+    Some(result)
 }
 
 pub(crate) fn finish(
