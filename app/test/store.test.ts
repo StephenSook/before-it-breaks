@@ -6,7 +6,7 @@ import { MAX_VALUE_BYTES, memoryKv } from '../src/store/kv.ts';
 
 const HOUR = 3_600_000;
 const report = { filesFound: 1, filesRead: 1, skipped: [], calls: [], unreadable: [], entries: {}, otherAtlassianCalls: 0, otherUses: [] } as Scan['report'];
-const run = (more: Partial<RunRecord> = {}) => ({ which: 'old', answerText: '["n","4641"]', answerSha256: 'a'.repeat(64), state: 'ok', ...more }) as RunRecord;
+const run = (more: Partial<RunRecord> = {}) => ({ run: { which: 'old', answerText: '["n","4641"]', answerSha256: 'a'.repeat(64), state: 'ok', ...more } as RunRecord, shown: 4641 });
 
 function setUp() {
   let now = 1_000_000;
@@ -92,9 +92,10 @@ describe('a read', () => {
     expect(await store.openRead('p', 'old')).toEqual(run());
     expect(kv.keys().sort()).toEqual(['answer:p:old', 'proof:p:read:old']);
     later(30 * 60_000);
-    const { answerText, ...rest } = run();
+    // The answer is gone, and the number that a person saw is still there.
+    const { answerText, ...rest } = run().run;
     expect(answerText).toBeDefined();
-    expect(await store.openRead('p', 'old')).toEqual(rest);
+    expect(await store.openRead('p', 'old')).toEqual({ run: rest, shown: 4641 });
   });
 
   it('is written once: the second window gets what the first one found', async () => {
@@ -106,10 +107,10 @@ describe('a read', () => {
   it('of a very large answer keeps only the hash', async () => {
     const { store } = setUp();
     await store.saveRead('p', run({ answerText: JSON.stringify(['s', noise(1_000_000)]) }));
-    expect(await store.openRead('p', 'old')).not.toHaveProperty('answerText');
+    expect((await store.openRead('p', 'old'))?.run).not.toHaveProperty('answerText');
     const large = JSON.stringify(['s', 'the same words again '.repeat(50_000)]);
     await store.saveRead('q', run({ answerText: large }));
-    expect((await store.openRead('q', 'old'))?.answerText).toBe(large);
+    expect((await store.openRead('q', 'old'))?.run.answerText).toBe(large);
   });
 
   it('has one place for each kind of hidden-item test', async () => {
@@ -123,9 +124,9 @@ describe('a read', () => {
   it('keeps the words of an error only as long as an answer', async () => {
     const { store, later, kv } = setUp();
     await store.saveRead('p', run({ state: 'error', error: 'Error: a title from Jira' }));
-    expect((await store.openRead('p', 'old'))?.error).toBe('Error: a title from Jira');
+    expect((await store.openRead('p', 'old'))?.run.error).toBe('Error: a title from Jira');
     later(30 * 60_000);
-    expect(await store.openRead('p', 'old')).not.toHaveProperty('error');
+    expect((await store.openRead('p', 'old'))?.run).not.toHaveProperty('error');
     expect(await kv.get('proof:p:read:old')).toBeDefined();
   });
 });

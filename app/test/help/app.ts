@@ -6,11 +6,12 @@ import { withoutTypes } from '../../../packages/sandbox/test/jira.ts';
 import { shapes, type GoldenShape } from '../../../tests/reference/golden-files.ts';
 import { finishProof, runStep, startProof, walkStep, type Person, type Stepped, type Tools } from '../../src/proof/check.ts';
 import { nextStep, type Step } from '../../src/proof/choose.ts';
+import { Plain } from '../../src/plain.ts';
 import type { ProofEngine } from '../../src/proof/engine.ts';
 import { filesSha256, sha256 } from '../../src/proof/hash.ts';
 import { ownerOf } from '../../src/proof/check.ts';
 import { standInFor } from '../../src/proof/stand-in/index.ts';
-import { makeStore, type Reads } from '../../src/store/index.ts';
+import { makeStore, runsOf } from '../../src/store/index.ts';
 import { memoryKv } from '../../src/store/kv.ts';
 import { pretendJira, type Pretend } from './jira.ts';
 
@@ -201,17 +202,22 @@ export async function carryOn(tools: Tools, proofId: string, { person = ANNA, be
   const order: Step[] = [];
   const steps: Walked['steps'] = {};
   let counted: number | null = null;
+  // The page leaves a count that breaks out and goes on, so that the verdict can say what was missing.
+  let noCount = false;
   const proof = await tools.store.openProof(ownerOf(await tools.store.salt(), person), proofId);
   for (;;) {
-    const reads: Reads = await tools.store.openReads(proofId);
-    const step = nextStep(reads, (await tools.store.openWalk(proofId)) !== undefined, proof!.pins);
+    const reads = runsOf(await tools.store.openReads(proofId));
+    const step = nextStep(reads, noCount || (await tools.store.openWalk(proofId)) !== undefined, proof!.pins);
     order.push(step);
     await before?.(step, proofId);
     if (step === 'finish') return { proofId, order, steps, counted, ...(await finishProof(tools, person, { proofId })) };
     if (step === 'walk') {
-      const { done, items } = await walkStep(tools, person, { proofId });
-      counted = items;
-      if (!done) continue;
+      try {
+        counted = (await walkStep(tools, person, { proofId })).items;
+      } catch (error) {
+        if (!(error instanceof Plain)) throw error;
+        noCount = true;
+      }
     } else steps[step] = await runStep(tools, person, { proofId, which: step });
   }
 }

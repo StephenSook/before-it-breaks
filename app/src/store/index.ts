@@ -72,9 +72,16 @@ export interface Ended {
 export type ReadName = Exclude<Which, 'control'> | 'control-item' | 'control-count';
 const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 'new2', 'control-item', 'control-count'];
 export type Reads = Partial<Record<ReadName, RunRecord>>;
+/** A read and the one number that a person saw for it. The number stays when the answer is gone. */
+export interface Kept {
+  run: RunRecord;
+  shown: number | null;
+}
 
 /** The parts of a read that can hold text from Jira. */
 type Texts = Pick<RunRecord, 'answerText' | 'error'>;
+
+export const runsOf = (kept: Partial<Record<ReadName, Kept>>): Reads => Object.fromEntries(Object.entries(kept).map(([name, { run }]) => [name, run]));
 
 export const readName = (run: RunRecord): ReadName => (run.which === 'control' ? `control-${run.hid?.what ?? 'item'}` : run.which);
 
@@ -150,28 +157,28 @@ export function makeStore(kv: Kv, now: () => number) {
      * What the code gave back or threw can hold text from Jira. It goes to its own place for 30 minutes, and only when
      * it is small enough.
      */
-    async saveRead(id: string, run: RunRecord): Promise<RunRecord> {
+    async saveRead(id: string, { run, shown }: Kept): Promise<Kept> {
       const { answerText, error, ...rest } = run;
       const name = readName(run);
-      const first = await put(kv, keys.read(id, name), rest, keep(PROOF_MS, true));
-      if (!first) return this.openRead(id, name) as Promise<RunRecord>;
+      const first = await put(kv, keys.read(id, name), { run: rest, shown } satisfies Kept, keep(PROOF_MS, true));
+      if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined) {
         const squeezed = squeeze({ answerText, error });
         if (squeezed.length <= MAX_ANSWER_CHARACTERS) await putSqueezed(kv, keys.answer(id, name), squeezed, keep(ANSWER_MS));
       }
-      return run;
+      return { run, shown };
     },
 
-    async openRead(id: string, name: ReadName): Promise<RunRecord | undefined> {
-      const run = (await take(kv, keys.read(id, name), now())) as RunRecord | undefined;
-      if (!run) return undefined;
+    async openRead(id: string, name: ReadName): Promise<Kept | undefined> {
+      const kept = (await take(kv, keys.read(id, name), now())) as Kept | undefined;
+      if (!kept) return undefined;
       const { answerText, error } = ((await take(kv, keys.answer(id, name), now())) ?? {}) as Texts;
-      return { ...run, ...(answerText === undefined ? {} : { answerText }), ...(error === undefined ? {} : { error }) };
+      return { ...kept, run: { ...kept.run, ...(answerText === undefined ? {} : { answerText }), ...(error === undefined ? {} : { error }) } };
     },
 
-    async openReads(id: string): Promise<Reads> {
+    async openReads(id: string): Promise<Partial<Record<ReadName, Kept>>> {
       const found = await Promise.all(READ_NAMES.map(async (name) => [name, await this.openRead(id, name)] as const));
-      return Object.fromEntries(found.filter(([, run]) => run !== undefined)) as Reads;
+      return Object.fromEntries(found.filter(([, kept]) => kept !== undefined)) as Partial<Record<ReadName, Kept>>;
     },
 
     /** What the live demonstrations of this check have cost. Their answers are never kept. */

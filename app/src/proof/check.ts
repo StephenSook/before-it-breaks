@@ -3,7 +3,7 @@ import type { Catalogue, Level, Limits, Patched, Pins, RunRecord, ScanReport, So
 import { askPatiently } from '../jira/door.ts';
 import { WHO_AM_I, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
-import { ANSWER_MS, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
+import { ANSWER_MS, runsOf, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
 import { costOf, HARD_LIMIT, START_LIMIT, walkCost } from './budget.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
@@ -194,12 +194,18 @@ function filesFor(proof: Proof, versions: Versions, which: Which): { files: Sour
   const version = VERSION[which];
   const files = versions[version];
   const wanted = { old: pins.oldExecutedSha256, swap: pins.swapExecutedSha256, new: pins.newExecutedSha256 }[version];
-  const samePatch = versions.repair.patchSha256 === pins.patchSha256 && versions.swapPatchSha256 === proof.swapPatchSha256;
-  if (filesSha256(files) !== wanted || !samePatch) throw new Plain(CHANGED);
+  if (filesSha256(files) !== wanted || versions.swapPatchSha256 !== proof.swapPatchSha256) throw new Plain(CHANGED);
   return version === 'old' ? { files } : { files, patchSha256: version === 'new' ? pins.patchSha256 : proof.swapPatchSha256 };
 }
 
-const forPage = ({ answerText, ...run }: RunRecord, at: readonly string[] | null): StepResult => ({ run, shown: shownOf(answerText, at) });
+const seen = (run: RunRecord, at: readonly string[] | null): Kept => ({ run, shown: shownOf(run.answerText, at) });
+
+/** What the page gets. The answer itself stays here. */
+function forPage({ run, shown }: Kept): StepResult {
+  const bare = { ...run };
+  delete bare.answerText;
+  return { run: bare, shown };
+}
 
 export type Stepped = StepResult & { controls?: StepResult[] };
 
@@ -207,30 +213,32 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const { store, engine, clock } = tools;
   const started = clock();
   const { proof, salt } = await openProof(tools, person, proofId);
-  const [reads, asked, walk, ended, shows] = await Promise.all([
+  const [kept, asked, walk, ended, shows] = await Promise.all([
     store.openReads(proofId),
     store.openAsked(proofId),
     store.openWalk(proofId),
     store.openEnd(proofId),
     store.openShows(proofId),
   ]);
+  const reads = runsOf(kept);
   const at = asked?.totalAt ?? null;
-  const withControls = (one: StepResult, controls: RunRecord[]): Stepped => ({ ...one, controls: controls.map((run) => forPage(run, at)) });
+  const withControls = (one: Kept, controls: Kept[]): Stepped => ({ ...forPage(one), controls: controls.map(forPage) });
 
   // A finished read is never made twice. A reload gets what is there.
-  const there = which === 'control' ? undefined : reads[which];
+  const there = which === 'control' ? undefined : kept[which];
   if (there) {
-    const controls = [reads['control-item'], reads['control-count']].filter((run) => run !== undefined);
-    return which === 'new' ? withControls(forPage(there, at), controls) : forPage(there, at);
+    const controls = [kept['control-item'], kept['control-count']].filter((one) => one !== undefined);
+    return which === 'new' ? withControls(there, controls) : forPage(there);
   }
   if (which !== 'control' && ended) throw new Plain('This check is finished. Start a new one.');
   if (which !== 'control' && started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
   if (!mayStart(which, reads)) throw new Plain('This read comes later in the check.');
 
   const scan = await openScan(tools, salt, person, proof.scanId);
-  if (filesSha256(scan.files) !== proof.pins.sourceSha256) throw new Plain(CHANGED);
   const versions = versionsOf(engine, scan.files, proof.callId, proof.level);
   if ('refused' in versions) throw new Plain(CHANGED);
+  const now = { files: scan.files, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
+  if (outOfDate(proof, now) !== null) throw new Plain(CHANGED);
   const describer = describerOf(tools, proof);
   const left = HARD_LIMIT - spentOn(reads, walk ? walkCost(walk.items) : 0, shows);
   if (left <= 0) throw new Plain('This check has asked Jira enough. Start a new one, or pick a smaller board.');
@@ -257,7 +265,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
   if (which === 'control') {
     await store.saveShows(proofId, shows + read.run.pointsEstimate);
-    return withControls(forPage(read.run, at), controls);
+    return withControls(seen(read.run, at), controls.map((run) => seen(run, at)));
   }
 
   let where = at;
@@ -271,9 +279,9 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
       totalAt: where,
     });
   }
-  const saved = await store.saveRead(proofId, read.run);
-  const savedControls = await Promise.all(controls.map((run) => store.saveRead(proofId, run)));
-  return which === 'new' ? withControls(forPage(saved, where), savedControls) : forPage(saved, where);
+  const saved = await store.saveRead(proofId, seen(read.run, where));
+  const savedControls = await Promise.all(controls.map((run) => store.saveRead(proofId, seen(run, where))));
+  return which === 'new' ? withControls(saved, savedControls) : forPage(saved);
 }
 
 /** For example `200x3 403x1`. */
@@ -289,13 +297,14 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   const { store, clock } = tools;
   const started = clock();
   const { proof } = await openProof(tools, person, proofId);
-  const [reads, asked, done, saved, ended] = await Promise.all([
+  const [kept, asked, done, saved, ended] = await Promise.all([
     store.openReads(proofId),
     store.openAsked(proofId),
     store.openWalk(proofId),
     store.openCounting(proofId),
     store.openEnd(proofId),
   ]);
+  const reads = runsOf(kept);
   if (done) return { done: true, items: done.uniqueIds };
   if (ended) throw new Plain('This check is finished. Start a new one.');
   if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
@@ -332,9 +341,9 @@ export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' |
 export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<{ verdict: Verdict; swap: Verdict }> {
   const { store, engine } = tools;
   const { proof } = await openProof(tools, person, proofId);
-  const [reads, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
+  const [kept, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
   if (ended) return { verdict: ended.verdict, swap: ended.swap };
-  const found = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, reads, walk);
+  const found = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), walk);
   await store.saveEnd(proofId, found);
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
   await store.saveMoved(question(proof), moved);
