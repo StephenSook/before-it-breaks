@@ -151,36 +151,44 @@ async function readTar(source: AsyncIterable<Buffer>, visit: Visit, signal: Abor
 /** Visit one file at a time. The caller may use the result only after the whole stream passes. */
 export async function unpack(source: AsyncIterable<Uint8Array>, visit: Visit, signal: AbortSignal): Promise<void> {
   let total = 0;
+  // Closing the iterator can make pipeline report a premature close before it
+  // reports the refusal. Pass the original error out of either end directly.
+  let refuse!: (error: unknown) => void;
+  const failure = new Promise<never>((_, reject) => { refuse = reject; });
+  const stop = () => refuse(signal.reason);
   async function* packed() {
-    for await (const bytes of source) {
-      signal.throwIfAborted();
-      total += bytes.length;
-      if (total > PACKED) throw new InputError('too-big');
-      yield bytes;
+    try {
+      for await (const bytes of source) {
+        signal.throwIfAborted();
+        total += bytes.length;
+        if (total > PACKED) throw new InputError('too-big');
+        yield bytes;
+      }
+    } catch (error) {
+      refuse(error);
+      throw error;
     }
   }
-  let stop: (() => void) | undefined;
   try {
     signal.throwIfAborted();
-    // pipeline cancels the streams but waits for an outstanding source read to return.
-    const cancelled = new Promise<never>((_, reject) => {
-      stop = () => reject(signal.reason);
-      signal.addEventListener('abort', stop, { once: true });
-    });
+    signal.addEventListener('abort', stop, { once: true });
     const gzip = createGunzip();
     const reading = pipeline(
       Readable.from(packed(), { objectMode: false }),
       gzip,
-      async stream => readTar(stream, visit, signal),
+      async stream => readTar(stream, visit, signal).catch(error => {
+        refuse(error);
+        throw error;
+      }),
       { signal },
     );
-    await Promise.race([reading, cancelled]);
+    await Promise.race([reading, failure]);
     if (gzip.bytesWritten !== total) throw new InputError('broken');
   } catch (error) {
     if (error instanceof InputError) throw error;
     if (signal.reason instanceof InputError) throw signal.reason;
     throw new InputError(signal.aborted ? 'timeout' : 'broken');
   } finally {
-    if (stop) signal.removeEventListener('abort', stop);
+    signal.removeEventListener('abort', stop);
   }
 }
