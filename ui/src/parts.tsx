@@ -1,5 +1,5 @@
 // The few pieces every screen is made of. One question, one answer, one action, and the rest behind one click.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { DETAILS } from './words.ts';
 
 /**
@@ -9,6 +9,15 @@ import { DETAILS } from './words.ts';
 export function Yours({ children }: { children: ReactNode }) {
   return <bdi>{children}</bdi>;
 }
+
+/** An address or a line of code may break after these signs, so it is cut between its parts and never inside a word. */
+export const soft = (text: string): ReactNode[] =>
+  text.split(/(?<=[/(,?&=])/).map((piece, i) => (
+    <Fragment key={i}>
+      {i > 0 ? <wbr /> : null}
+      {piece}
+    </Fragment>
+  ));
 
 interface ScreenProps {
   /** Changes when the person lands somewhere new. The heading then takes the focus, so a keyboard starts at the top. */
