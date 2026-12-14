@@ -116,6 +116,9 @@ const answers = (row: string[]): Block => ({
 /** A receipt link of the length that our backend sends as a card. */
 const RECEIPT = `${CHECKER_URL}${'pretend-receipt-'.padEnd(400, 'a1B2c3D4')}`;
 
+/** The most ids that Jira gives in one page of our own count. */
+const WALK_PAGE = 5_000;
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const never = (): Promise<never> => new Promise(() => {});
 const allow = (): Error => Object.assign(new Error('Authentication required'), { code: 'NEEDS_AUTHENTICATION_ERR' });
@@ -348,8 +351,9 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     walkStep: () =>
       answer('walkStep', undefined, () => {
         if (!walk) throw new Error(`The golden row ${row.id} has no count of our own.`);
+        // As our backend does it: one page of up to 5,000 ids in each step. So most boards are counted in one answer.
         walked += 1;
-        return walked < 3 ? { done: false, items: Math.floor((walk.items * walked) / 3) } : { done: true, items: walk.uniqueIds };
+        return walked * WALK_PAGE < walk.items ? { done: false, items: walked * WALK_PAGE } : { done: true, items: walk.uniqueIds };
       }),
     finishProof: () =>
       answer('finishProof', undefined, () => {

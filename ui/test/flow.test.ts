@@ -73,12 +73,22 @@ it('runs only the two versions of moved code and the independent ID count', asyn
   flow.state.scan!.report.calls[0]!.alreadyMoved = true;
   await flow.toPick();
   await flow.prove();
-  expect(steps).toEqual(['old', 'new', 'walk', 'walk', 'walk']);
+  expect(steps).toEqual(['old', 'new', 'walk']);
   expect(flow.state.proof?.moved?.result).toBe('differs');
   expect(flow.state.proof?.receipt).toBeNull();
 });
 
 describe('the whole journey on the sample app', () => {
+  it('has our own count of a big board in pages of 5,000, each on the page before the next one is asked for', async () => {
+    const seen: (number | null)[] = [];
+    const run = start('big-board', (inner) => ({ ...inner, walkStep: (input) => (seen.push(run.flow.state.proof?.counted ?? null), inner.walkStep(input)) }));
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.prove();
+    expect(seen).toEqual([null, 5_000, 10_000, 15_000, 20_000, 25_000, 30_000, 35_000]);
+    expect(run.flow.state.proof).toMatchObject({ counted: 40_000, countDone: true, verdict: { result: 'SAME' } });
+  });
+
   it('reads in the order the person sees, counts for itself, and ends with the verdict and a receipt', async () => {
     const asked: string[] = [];
     const run = start('film', (inner) => ({
@@ -93,7 +103,8 @@ describe('the whole journey on the sample app', () => {
     expect(run.flow.state.repair?.kind).toBe('patched');
     expect(run.flow.state.input?.items).toBe(4641);
     await run.flow.prove();
-    expect(asked).toEqual(['old', 'swap', 'new', 'old2', 'walk', 'walk', 'walk', 'old3', 'swap2', 'finish']);
+    // The board holds 4,641 items and a page of our own count holds up to 5,000, so the count is one answer.
+    expect(asked).toEqual(['old', 'swap', 'new', 'old2', 'walk', 'old3', 'swap2', 'finish']);
     const proof = run.flow.state.proof;
     expect(proof?.verdict?.result).toBe('SAME');
     expect(proof?.reads.old?.shown).toBe(4641);
