@@ -1,0 +1,73 @@
+// How the page asks the backend. Every call goes through `ask`, so no call can wait for ever,
+// and Jira's request for access is never mistaken for a failure.
+import type { PageCalls } from '@bib/contracts';
+
+/** A Forge step can die with no reply. After this long the page ends the wait itself. */
+export const NO_REPLY_MS = 30_000;
+/** After this long the page says that it is still working. */
+export const SLOW_MS = 10_000;
+
+export interface Timers {
+  now(): number;
+  set(run: () => void, ms: number): unknown;
+  clear(id: unknown): void;
+}
+
+export type Asked<T> = { ok: true; value: T } | { ok: false; why: 'allow' | 'no-reply' | 'failed' };
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/**
+ * True when Jira wants the person to allow the app first. Forge then shows its own "Allow access" button.
+ * This is never a failed read and never NOT PROVEN.
+ */
+export function wantsAccess(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return text(error).includes('NEEDS_AUTHENTICATION_ERR');
+  const { name, code, message } = error as Record<string, unknown>;
+  return [name, code, message].some((part) => text(part).includes('NEEDS_AUTHENTICATION_ERR'));
+}
+
+/** Runs one call and always comes back: with the answer, with Jira's request for access, with no reply, or with a failure. */
+export function ask<T>(start: () => Promise<T>, timers: Timers, limitMs = NO_REPLY_MS): Promise<Asked<T>> {
+  return new Promise((resolve) => {
+    const limit = timers.set(() => resolve({ ok: false, why: 'no-reply' }), limitMs);
+    const done = (answer: Asked<T>): void => {
+      timers.clear(limit);
+      resolve(answer);
+    };
+    let waiting: Promise<T>;
+    try {
+      waiting = start();
+    } catch (error) {
+      return done({ ok: false, why: wantsAccess(error) ? 'allow' : 'failed' });
+    }
+    waiting.then(
+      (value) => done({ ok: true, value }),
+      (error: unknown) => done({ ok: false, why: wantsAccess(error) ? 'allow' : 'failed' }),
+    );
+  });
+}
+
+const NAMES = {
+  startScan: true,
+  getRepair: true,
+  bestInput: true,
+  startProof: true,
+  runStep: true,
+  walkStep: true,
+  finishProof: true,
+  makePractice: true,
+  removePractice: true,
+  proposeWork: true,
+  approveWork: true,
+  rejectWork: true,
+} satisfies Record<keyof PageCalls, true>;
+
+type Invoke = (name: string, input: Record<string, unknown>) => Promise<unknown>;
+
+/** The real backend: each call in `PageCalls` is one Forge function with the same name. */
+export function bridgeCalls(invoke: Invoke): PageCalls {
+  const calls: Record<string, (input: Record<string, unknown>) => Promise<unknown>> = {};
+  for (const name of Object.keys(NAMES)) calls[name] = (input) => invoke(name, input);
+  return calls as unknown as PageCalls;
+}

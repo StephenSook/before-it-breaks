@@ -1,0 +1,198 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { View } from '../src/App.tsx';
+import { NEVER, WHY, countWords } from '../src/words.ts';
+import { everyState, reach, type Reached } from './states.ts';
+
+const src = join(import.meta.dirname, '..', 'src');
+const sources = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sources(join(folder, entry.name)) : [join(folder, entry.name)]));
+
+const html = ({ flow, site }: Reached): string => renderToStaticMarkup(<View state={flow.state} flow={flow} site={site} />);
+
+/** The text a person sees, with their own data taken out: file names, code, boards, and what only a screen reader gets. */
+function ourText(markup: string): string {
+  return markup
+    .replace(/<(bdi|code|pre)\b[^>]*>.*?<\/\1>/gs, ' ')
+    .replace(/<p class="sr"[^>]*>.*?<\/p>/gs, ' ')
+    .replace(/<legend class="sr"[^>]*>.*?<\/legend>/gs, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+let states: Reached[] = [];
+beforeAll(async () => {
+  states = await Promise.all(everyState());
+});
+
+/** Long dashes and curly quotes, named by their numbers so that none is written in this file. */
+const LONG_DASH_OR_CURLY_QUOTE = new RegExp(`[${String.fromCharCode(0x2012)}-${String.fromCharCode(0x2015)}${String.fromCharCode(0x2018)}-${String.fromCharCode(0x201f)}]`);
+
+describe('every screen', () => {
+  it('has a state for each reason, stop and refusal in the plan', () => {
+    const names = states.map(({ name }) => name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.length).toBeGreaterThanOrEqual(70);
+    for (const reason of Object.keys(WHY)) expect(names.some((name) => name.startsWith(`${reason}:verdict`))).toBe(true);
+  });
+
+  it('holds at most 40 of our own words, with one question in a heading', () => {
+    const counts = states.map((state) => ({ name: state.name, words: countWords(ourText(html(state))), headings: html(state).split('<h1').length - 1 }));
+    expect(counts.filter(({ words }) => words > 40)).toEqual([]);
+    expect(counts.filter(({ headings }) => headings !== 1)).toEqual([]);
+    // The counter does count: the fullest screen is far from empty.
+    expect(Math.max(...counts.map(({ words }) => words))).toBeGreaterThan(30);
+  });
+
+  it('has at most one main action', () => {
+    const many = states.map((state) => ({ name: state.name, main: html(state).split('act act-main').length - 1 })).filter(({ main }) => main > 1);
+    expect(many).toEqual([]);
+    expect(html(states[0] as Reached)).toContain('act act-main');
+  });
+
+  it('never calls a result safe or certified, and uses no long dash or curly quote', () => {
+    for (const state of states) {
+      const text = ourText(html(state));
+      expect(text, state.name).not.toMatch(NEVER);
+      expect(text, state.name).not.toMatch(LONG_DASH_OR_CURLY_QUOTE);
+    }
+    expect('This is safe').toMatch(NEVER);
+    expect(String.fromCharCode(0x2019)).toMatch(LONG_DASH_OR_CURLY_QUOTE);
+  });
+
+  it('writes no style into the page, because Jira blocks it', () => {
+    for (const state of states) expect(html(state), state.name).not.toMatch(/\sstyle=|<style/);
+  });
+});
+
+describe('the three answers', () => {
+  it('never draws a row count the way it draws a total', async () => {
+    const markup = html(await reach('film', 'verdict'));
+    const swap = /<figure[^>]*data-which="swap".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+    expect(swap).toContain('<p class="word">No total</p>');
+    expect(swap).toContain('<p class="sub"><bdi>50 rows</bdi></p>');
+    expect(swap).not.toContain('class="num"');
+    // The other answers are drawn as numbers, so the test would notice a number here.
+    expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
+  });
+
+  it('shows a dash before a read comes back, never a number', async () => {
+    const markup = html(await reach('not-finished', 'verdict', { pass: 0 }));
+    const fresh = /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+    expect(fresh).toContain('Asking your Jira');
+    expect(fresh).not.toMatch(/\d,\d{3}/);
+    expect(/<figure[^>]*data-which="walk".*?<\/figure>/s.exec(markup)?.[0]).toContain('class="none"');
+  });
+
+  it('says that the total is gone wherever a total was meant to be, also when the old call is off', async () => {
+    const markup = html(await reach('old-call-gone', 'verdict'));
+    expect(/<figure[^>]*data-which="swap".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="word">No total</p>');
+    expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="word">Off</p>');
+  });
+
+  it('says approximate on the repaired answer when the repair asks the count call', async () => {
+    const markup = html(await reach('film', 'verdict'));
+    expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('approximate');
+  });
+
+  it('shows both lines for code that asks as the app', async () => {
+    const text = ourText(html(await reach('asks-as-app', 'verdict')));
+    expect(text.replace(/\s+/g, ' ')).toContain('Asked as you Same answer Asked as the app Not proven');
+  });
+
+  it('says that the code was not run when only the calls were compared', async () => {
+    expect(html(await reach('call-only', 'verdict'))).toContain('The calls agree. Your code was not run.');
+  });
+
+  it('shows the first field that differs, with both values and Check again', async () => {
+    const markup = html(await reach('different', 'verdict'));
+    expect(markup).toContain('First difference');
+    expect(markup).toMatch(/<dt>Old<\/dt><dd><bdi>[^<]+<\/bdi>/);
+    expect(markup).toMatch(/<dt>New<\/dt><dd><bdi>[^<]+<\/bdi>/);
+    expect(markup).toContain('>Check again</button>');
+    expect(markup).not.toContain('Hide one item');
+  });
+
+  it('shows the hidden item as caught, with the lower number in place of the repaired one', async () => {
+    const markup = html(await reach('film', 'hidden'));
+    expect(markup).toContain('We made Jira&#x27;s answers one item short. 4,640. Caught.');
+    expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,640</p>');
+    expect(markup).toContain('>Put it back</button>');
+  });
+});
+
+describe("text from a stranger's repo", () => {
+  it('is shown as plain letters', async () => {
+    const markup = html(await reach('odd-names', 'find'));
+    expect(markup).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(markup).not.toContain('<img');
+  });
+
+  it('is never put into the page as page code', () => {
+    const screens = sources(src).filter((file) => file.endsWith('.tsx'));
+    expect(screens.length).toBeGreaterThan(8);
+    for (const file of screens) expect(readFileSync(file, 'utf8'), file).not.toMatch(/dangerouslySetInnerHTML|innerHTML|style=/);
+  });
+});
+
+describe('a file that was not sent because it may hold a key', () => {
+  it('is said in the open, and the page never says that nothing stops', async () => {
+    const clean = html(await reach('nothing-found', 'find', { held: true }));
+    expect(clean).toContain('We did not send 1 file that may hold a key.');
+    expect(clean).toContain('So we can&#x27;t say this app is fine.');
+    expect(clean).not.toContain('Nothing in this app stops working.');
+    expect(html(await reach('nothing-found', 'find'))).toContain('Nothing in this app stops working.');
+  });
+
+  it('is said beside a call that was found, and counted as skipped', async () => {
+    const markup = html(await reach('film', 'find', { held: true }));
+    expect(markup).toContain('We did not send 1 file that may hold a key.');
+    expect(markup).toContain('2 files read, 1 skipped.');
+  });
+});
+
+describe('the first screen follows the calendar', () => {
+  it.each([
+    ['2027-01-29T23:59:59Z', '8 Jira calls stop working on 30 January 2027.'],
+    ['2027-01-30T00:00:00Z', '8 Jira calls are past their date.'],
+    ['2027-01-30T00:00:01Z', '8 Jira calls are past their date.'],
+    ['2027-01-31T12:00:00Z', '8 Jira calls are past their date.'],
+    ['2027-02-03T08:00:00-08:00', '8 Jira calls are past their date.'],
+    ['2027-01-29T16:00:00-08:00', '8 Jira calls are past their date.'],
+    ['2027-01-29T15:59:59-08:00', '8 Jira calls stop working on 30 January 2027.'],
+  ])('at %s it says: %s', async (now, line) => {
+    expect(html(await reach('film', 'open', { now }))).toContain(line);
+  });
+
+  it('puts no single date over calls with different dates, and shows each call its own', async () => {
+    const markup = html(await reach('many-calls', 'find'));
+    expect(markup).toContain('12 of 14 Jira calls are being retired.');
+    expect(markup).toContain('<bdi>30 January 2027</bdi>');
+    expect(markup).toContain('<bdi>1 May 2025</bdi>');
+    expect(html(await reach('two-calls', 'find'))).toContain('2 of 4 Jira calls stop working on 30 January 2027.');
+  });
+
+  it('never promises a date in the scan result once the date has passed', async () => {
+    expect(html(await reach('film', 'find', { now: '2027-01-29T12:00:00Z' }))).toContain('1 of 3 Jira calls stops working on 30 January 2027.');
+    expect(html(await reach('film', 'find', { now: '2027-02-03T00:00:00Z' }))).toContain('1 of 3 Jira calls is past its date, 30 January 2027.');
+  });
+});
+
+describe('the look lives in one file', () => {
+  const page = readFileSync(join(src, 'page.css'), 'utf8').replace(/\/\*.*?\*\//gs, '');
+
+  it('keeps every colour and size in tokens.css', () => {
+    expect(page).not.toMatch(/#[0-9a-f]{3,8}\b|rgb|hsl/i);
+    const sizes = page.split('\n').filter((line) => /\d(px|rem|em|ms)\b/.test(line) && !line.includes('@container'));
+    expect(sizes).toEqual([]);
+    // tokens.css is where they are, so the check above is not blind.
+    expect(readFileSync(join(src, 'tokens.css'), 'utf8')).toMatch(/#[0-9a-f]{6}\b/);
+  });
+
+  it('has no fixed result typed into the page', () => {
+    for (const file of sources(src)) expect(readFileSync(file, 'utf8'), file).not.toMatch(/4,?64[01]/);
+    expect(readFileSync(join(import.meta.dirname, 'flow.test.ts'), 'utf8')).toMatch(/4,?641/);
+  });
+});

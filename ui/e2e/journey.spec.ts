@@ -1,0 +1,229 @@
+import { expect, test, type Page } from '@playwright/test';
+import { SIZES, look, open, ourWords, press, sample, toFind, toHand, toPick, toVerdict } from './helpers.ts';
+
+/** Tabs until the control with this name has the focus, checks that the focus can be seen, then presses Enter. */
+async function tabTo(page: Page, name: string, enter = true): Promise<void> {
+  for (let i = 0; i < 12; i += 1) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => {
+      const at = document.activeElement as HTMLElement | null;
+      const shown = at?.closest('label') ?? at;
+      return at ? { name: (at.innerText || at.closest('label')?.innerText || at.getAttribute('aria-label') || '').trim(), outline: getComputedStyle(shown as HTMLElement).outlineStyle, width: getComputedStyle(shown as HTMLElement).outlineWidth } : null;
+    });
+    if (focused?.name !== name) continue;
+    expect(focused.outline, `the focus on "${name}" can be seen`).toBe('solid');
+    expect(Number.parseFloat(focused.width)).toBeGreaterThanOrEqual(2);
+    if (enter) await page.keyboard.press('Enter');
+    return;
+  }
+  throw new Error(`Tab never reached "${name}"`);
+}
+
+test('the whole path with the keyboard only', async ({ page }) => {
+  await open(page, 'film');
+  await expect(page.locator('h1')).toBeFocused();
+  await tabTo(page, 'Show me on a sample app');
+  await expect(page.locator('h1')).toHaveText('1 of 3 Jira calls stops working on 30 January 2027.');
+  await expect(page.locator('h1')).toBeFocused();
+  await tabTo(page, 'Choose the repair');
+  await expect(page.locator('h1')).toHaveText('How should the repair count?');
+  await tabTo(page, 'Fast. Atlassian calls this count approximate, and it can lag after an edit', false);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Counts every item. Slower' })).toBeChecked();
+  await page.keyboard.press('ArrowLeft');
+  await tabTo(page, 'Ask my Jira');
+  await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
+  await tabTo(page, 'Hide one item');
+  await expect(page.locator('.verdict')).toHaveText("We made Jira's answers one item short. 4,640. Caught.");
+  await expect(page.locator('[data-which="new"] .num')).toHaveText('4,640');
+  await page.keyboard.press('Shift+Tab');
+  await tabTo(page, 'Put it back');
+  await expect(page.locator('[data-which="new"] .num')).toHaveText('4,641');
+  await page.keyboard.press('Shift+Tab');
+  await tabTo(page, 'See the change');
+  await expect(page.locator('h1')).toHaveText('What changes in your code?');
+  await tabTo(page, 'Get the patch');
+  expect(await page.evaluate(() => window.pretendSaw.downloads.map(({ name, text }) => [name, text.startsWith('--- a/')]))).toEqual([['before-it-breaks.patch', true]]);
+  await expect(page.getByRole('button', { name: 'Show the receipt' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('h1')).toHaveText('Who can check this?');
+  await tabTo(page, 'Hand it over');
+  await tabTo(page, 'Make a Jira work item');
+  await tabTo(page, 'Approve');
+  await expect(page.locator('.answer')).toContainText('Made DEMO-4642. You close it after a new check.');
+});
+
+test('each result is read out once, in order', async ({ page }) => {
+  await open(page, 'film');
+  await page.evaluate(() => {
+    const heard: string[] = [];
+    Object.assign(window, { heard });
+    const live = document.querySelector('[role="status"]') as HTMLElement;
+    new MutationObserver(() => live.textContent && heard.at(-1) !== live.textContent && heard.push(live.textContent)).observe(live, { childList: true, subtree: true, characterData: true });
+  });
+  await sample(page);
+  await press(page, 'Choose the repair');
+  await press(page, 'Ask my Jira');
+  await expect(page.locator('.verdict .mark')).toBeVisible();
+  await press(page, 'Hide one item');
+  await expect(page.locator('.verdict')).toContainText('Caught.');
+  expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
+    '1 of 3 Jira calls stops working on 30 January 2027. 2 files read.',
+    'App today: 4,641.',
+    'Only the address changed: no total, 50 rows.',
+    'Repaired: 4,641.',
+    'Counted one by one: 4,641.',
+    'Same answer.',
+    "We made Jira's answers one item short. 4,640. Caught.",
+  ]);
+  await expect(page.locator('[aria-live]')).toHaveCount(1);
+});
+
+test('the three answers, the verdict and the next step fit the tightest frame without scrolling', async ({ page }) => {
+  await toVerdict(page, 'asks-as-app');
+  for (const size of SIZES.slice(0, 3)) {
+    await page.setViewportSize(size);
+    for (const part of ['[data-which="old"]', '[data-which="swap"]', '[data-which="new"]', '[data-which="walk"]', '.verdict', '.act-main', 'button:has-text("Hide one item")']) {
+      await expect(page.locator(part).first(), `${part} at ${size.name}`).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => document.getElementById('root')!.scrollTop)).toBe(0);
+  }
+});
+
+test('the main action stays in sight when the answer is longer than the frame', async ({ page }) => {
+  await toFind(page, 'many-calls');
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await expect(page.locator('.act-main')).toBeInViewport({ ratio: 1 });
+  }
+  expect(await page.evaluate(() => document.getElementById('root')!.scrollHeight > document.getElementById('root')!.clientHeight)).toBe(true);
+});
+
+test('the square is big enough to read at every laptop size', async ({ page }) => {
+  await toHand(page);
+  await page.goBack().catch(() => {});
+  await toVerdict(page, 'film');
+  await press(page, 'See the change');
+  await press(page, 'Get the patch');
+  await press(page, 'Show the receipt');
+  for (const size of SIZES.slice(0, 3)) {
+    await page.setViewportSize(size);
+    const box = await page.locator('.square').boundingBox();
+    expect(box?.width, size.name).toBeGreaterThanOrEqual(420);
+    await expect(page.locator('.square')).toBeInViewport({ ratio: 1 });
+  }
+  await press(page, 'Open the checker page');
+  expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual([expect.stringMatching(/^https:\/\/[a-z.]+\/r#pretend-receipt-/)]);
+});
+
+test('a new app that fails to load leaves nothing of the last one on the page', async ({ page }) => {
+  await toVerdict(page, 'film');
+  await expect(page.locator('main')).toContainText('4,641');
+  await press(page, 'Details');
+  await press(page, 'Start again');
+  await page.getByLabel('Or check your own app').fill('github.com/someone/missing');
+  await press(page, 'Check');
+  await expect(page.locator('h1')).toContainText('We could not read that repository.');
+  await expect(page.locator('main')).not.toContainText('4,641');
+  await expect(page.locator('main')).not.toContainText('Same answer');
+  await expect(page.locator('.mark, .square, .change')).toHaveCount(0);
+});
+
+test('check again reads Jira again as a new attempt', async ({ page }) => {
+  await toVerdict(page, 'data-moved');
+  await expect(page.locator('.verdict')).toContainText('The data moved while we were checking.');
+  await press(page, 'Check again');
+  await expect(page.locator('.verdict .mark')).toHaveText('Not proven');
+  await press(page, 'Details');
+  await expect(page.locator('.more')).toContainText('old3');
+});
+
+test('Details opens with one press, closes with Escape, and gives the focus back', async ({ page }) => {
+  await toVerdict(page, 'film');
+  const before = (await ourWords(page)).length;
+  await page.getByRole('button', { name: 'Details' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.more')).toContainText('Same answers, played back with 1 item hidden. Jira was not asked again.');
+  await expect(page.locator('.more')).toContainText('GET /rest/software/1.0/board/{boardId}/backlog');
+  expect((await ourWords(page)).length).toBeGreaterThan(before);
+  await page.locator('.more button').last().focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.more')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Details' })).toBeFocused();
+});
+
+test('a person who has not allowed the app sees no failure, and goes on after allowing', async ({ page }) => {
+  await toFind(page, 'allow-access');
+  await expect(page.locator('h1')).toHaveText('Jira is asking for your yes. Press Allow access.');
+  await expect(page.locator('main')).not.toContainText('Not proven');
+  await press(page, 'Try again');
+  await expect(page.locator('h1')).toHaveText('1 of 3 Jira calls stops working on 30 January 2027.');
+});
+
+test("text from a stranger's repo is shown as plain letters, in every script", async ({ page }) => {
+  let dialogs = 0;
+  page.on('dialog', (dialog) => ((dialogs += 1), void dialog.dismiss()));
+  await toPick(page, 'odd-names');
+  await expect(page.locator('.status')).toContainText('<img src=x onerror=alert(1)>');
+  await expect(page.locator('main img')).toHaveCount(0);
+  expect(dialogs).toBe(0);
+  expect(await look(page)).toEqual({ sideways: 0, small: [], tight: [] });
+});
+
+test('the page is still once it has settled, with and without reduced motion', async ({ page }) => {
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    await toVerdict(page, 'film');
+    await page.emulateMedia({ reducedMotion });
+    await page.waitForTimeout(600);
+    const moving = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
+    expect(moving, reducedMotion).toBe(0);
+  }
+});
+
+test('the page works at twice the text size', async ({ page }) => {
+  await toVerdict(page, 'film');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  expect((await look(page)).sideways).toBe(0);
+  await expect(page.locator('.act-main')).toBeVisible();
+});
+
+test('a picked folder: keys stay on the computer and the page says so', async ({ page }, info) => {
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const folder = info.outputPath('my-app');
+  mkdirSync(join(folder, 'src'), { recursive: true });
+  mkdirSync(join(folder, 'node_modules', 'x'), { recursive: true });
+  // Put together here, so that no text shaped like a real key is written in this repo.
+  const block = `${'-'.repeat(5)}BEGIN PRIVATE ${'KEY'}${'-'.repeat(5)}`;
+  writeFileSync(join(folder, 'src', 'index.ts'), 'export const one = 1;\n');
+  writeFileSync(join(folder, 'src', 'config.ts'), `export const key = \`${block}\`;\n`);
+  writeFileSync(join(folder, 'src', 'credentials.ts'), 'export const user = "me";\n');
+  writeFileSync(join(folder, '.env'), 'PASSWORD=not-a-real-one\n');
+  writeFileSync(join(folder, 'node_modules', 'x', 'index.js'), 'module.exports = 1;\n');
+
+  await open(page, 'nothing-found');
+  await press(page, 'Pick a folder');
+  await expect(page.locator('.own')).toContainText('The files go to our app inside Atlassian. We delete our copy after 24 hours.');
+  await page.locator('input[type="file"]').setInputFiles(folder);
+  await expect(page.locator('h1')).toHaveText('We did not send 2 files that may hold a key.');
+  await expect(page.locator('main')).toContainText("So we can't say this app is fine.");
+  await expect(page.locator('main')).not.toContainText('Nothing in this app stops working.');
+  await press(page, 'Details');
+  const listed = page.locator('.more');
+  await expect(listed).toContainText("src/config.ts: May hold a key, so we didn't send it");
+  await expect(listed).toContainText("src/credentials.ts: May hold a key, so we didn't send it");
+  await expect(listed).toContainText('.env: Not code we read');
+  await expect(listed).toContainText('node_modules/x/index.js: A tool folder');
+  await expect(listed).not.toContainText('BEGIN');
+  await expect(listed).not.toContainText('not-a-real-one');
+
+  // A false alarm never blocks a scan: the person reads the reason, ticks the file, and it goes after all.
+  await expect(page.getByRole('button', { name: 'Send the ticked files' })).toBeDisabled();
+  await expect(listed.getByRole('checkbox')).toHaveCount(2);
+  await listed.getByRole('checkbox', { name: /credentials\.ts/ }).check();
+  await press(page, 'Send the ticked files');
+  await expect(page.locator('h1')).toHaveText('We did not send 1 file that may hold a key.');
+  await press(page, 'Details');
+  await expect(page.locator('.more')).not.toContainText('credentials.ts');
+  await expect(page.locator('.more').getByRole('checkbox')).toHaveCount(1);
+});
