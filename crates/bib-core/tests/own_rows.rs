@@ -635,6 +635,24 @@ fn control_only_tests_a_match() {
 }
 
 #[test]
+fn only_a_replay_can_make_no_requests() {
+    let mut c = Case::good();
+    c.repeat();
+    assert_eq!(c.run(Which::Control).requests, 0);
+    c.check(Why::Same);
+    for which in OLDS.into_iter().chain([Which::New, Which::New2]) {
+        c.run(which).requests = 0;
+        c.check(Why::WrongQuestion);
+        c.run(which).requests = 1;
+    }
+    answer(c.run(Which::New), SHORT);
+    answer(c.run(Which::New2), SHORT);
+    c.check(Why::DifferentTwice);
+    c.run(Which::New2).requests = 0;
+    c.check(Why::WrongQuestion);
+}
+
+#[test]
 fn last_item_can_be_caught_but_unchanged_boolean_cannot() {
     let mut c = Case::good();
     let h = c
@@ -811,6 +829,8 @@ const BAD_PROOF: &[fn(&mut Case)] = &[
     |c| c.run(Which::New).answer_sha256 = Some(hash(SHORT)),
     |c| c.run(Which::New2).patch_sha256 = None,
     |c| c.run(Which::New2).covers.clear(),
+    |c| c.run(Which::New2).requests = 0,
+    |c| c.run(Which::Old).requests = 0,
 ];
 
 #[test]

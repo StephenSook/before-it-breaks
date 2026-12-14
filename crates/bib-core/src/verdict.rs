@@ -116,7 +116,8 @@ fn failed(r: &RunRecord) -> bool {
 
 // 6
 fn wrong_question(p: &Pins, r: &RunRecord) -> bool {
-    r.used_old != old(r.which)
+    (r.which != Which::Control && r.requests == 0)
+        || r.used_old != old(r.which)
         || r.used_new == old(r.which)
         || r.targets_sha256.is_empty()
         || r.targets_sha256.iter().any(|hash| hash != &p.target_sha256)
