@@ -140,9 +140,9 @@ it('the end of a check deletes every answer and keeps no text of a difference', 
   await store.saveRead('p', 'new', run({ which: 'new' }));
   await store.saveRead('q', 'old', run());
   const verdict = { result: 'DIFFERENT', reason: 'different-twice', say: 'x', cautions: [], scope: 'code', control: 'caught', firstDifference: { path: 'a', old: 'a title', new: 'b' } } as const;
-  await store.saveEnd('p', { verdict: { ...verdict, cautions: [] }, swap: { ...verdict, cautions: [] } });
+  await store.saveEnd('p', { verdict: { ...verdict, cautions: [] }, swap: { ...verdict, cautions: [] }, held: true });
   expect(kv.keys().filter((key) => key.startsWith('answer:'))).toEqual(['answer:q:old']);
-  expect(await store.openEnd('p')).toMatchObject({ verdict: { result: 'DIFFERENT' } });
+  expect(await store.openEnd('p')).toMatchObject({ verdict: { result: 'DIFFERENT' }, held: true });
   expect(JSON.stringify(await store.openEnd('p'))).not.toContain('title');
 });
 
