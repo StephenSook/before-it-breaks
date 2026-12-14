@@ -165,7 +165,10 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   };
   const preview = [
     'Space ' + project.name + ' (' + project.key + '). ' + oneLine(type.name) + '. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
-    fields.summary, ...fields.description.content.map(p => p.content[0]!.text),
+    fields.summary, ...fields.description.content.map(p => {
+      const node = p.content[0]!;
+      return node.type === 'inlineCard' ? node.attrs.url : node.text;
+    }),
   ].join('\n');
   const { binding } = data;
   const operation = hashParts(['work', salt, person.site, binding.revision.url ?? binding.source, binding.callId]);

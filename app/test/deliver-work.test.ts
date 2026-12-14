@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { CHECKER_URL } from '@bib/contracts';
+import { contentOf, verify, type Fields } from '../src/deliver/jira.ts';
 import { approveWork, proposeWork, rejectWork, saveRevision } from '../src/deliver/work-item.ts';
 import { ownerOf, startProof } from '../src/proof/check.ts';
 import { receiptWriter } from '../src/receipt.ts';
@@ -48,12 +49,31 @@ it('shows the exact target and history first, stores the key before reading back
   expect(events).toEqual(['post', 'saved', 'read']);
   expect(fields).toMatchObject({ project: { id: projectId }, assignee: { id: ANNA.account }, duedate: '2027-01-23' });
   expect(draft.preview).toContain(String(fields.summary));
-  expect(JSON.stringify(fields.description)).toContain('"href":"' + CHECKER_URL);
+  const url = CHECKER_URL + proof.ended.receipt;
+  expect(draft.preview.includes(url)).toBe(true);
+  const card = (fields.description as Fields['description']).content.flatMap(p => p.content).find(node => node.type === 'inlineCard');
+  expect(card?.attrs.url === url).toBe(true);
+  expect(JSON.stringify(fields.description)).toContain('"href":"https://developer.atlassian.com/');
   const retry = await proposeWork(env, { ...input, proofId });
   expect(await approveWork(env, { proposalId: retry.proposalId })).toMatchObject({ key });
   expect(posts).toHaveLength(1);
   expect(tools.jira.log.some(r => r.path.includes('/search'))).toBe(false);
   for (const word of [mail, token]) expect(JSON.stringify([draft, posts, results, tools.lines])).not.toContain(word);
+});
+
+it('keeps incomplete links plain and catches a card that lost its fragment after saving', async () => {
+  const { tools, fields } = await desk();
+  const url = CHECKER_URL + 'A'.repeat(410);
+  const description = contentOf([{ href: url }, { href: CHECKER_URL }, url]);
+  expect(description.content.map(p => p.content[0]!.type)).toEqual(['inlineCard', 'text', 'text']);
+  const expected = { summary: 'Check', project: { id: projectId }, assignee: { id: ANNA.account },
+    issuetype: { id: '9' }, description };
+  Object.assign(fields, structuredClone(expected));
+  expect((await verify(tools, key, expected)).say).toBe('Saved as approved.');
+  const saved = (fields.description as Fields['description']).content[0]!.content[0]!;
+  if (saved.type !== 'inlineCard') throw Error('Missing card.');
+  saved.attrs.url = CHECKER_URL;
+  expect((await verify(tools, key, expected)).say).toBe('Saved but different: description.');
 });
 
 it('makes a new permission due today and leaves refused repairs actionable', async () => {
