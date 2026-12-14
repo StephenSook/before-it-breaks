@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
-import { samples } from './samples.ts';
+import { engine, samples } from './samples.ts';
 import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
 
 let data: ReturnType<typeof samples>;
@@ -29,6 +29,24 @@ test('checks good, edited, unknown, dated and conflicting receipts', () => {
     if (label === 'old') expect(result.madeAt).toBe(Date.UTC(2024, 1, 29));
   }
 });
+
+test('the small module agrees with the app and can change a copy of one number', () => {
+  execFileSync('cargo', ['build', '--release', '--locked', '-p', 'bib-check', '--target', 'wasm32-unknown-unknown'], { stdio: 'inherit' });
+  const wasm = readFileSync(join(process.env.CARGO_TARGET_DIR ?? 'target', 'wasm32-unknown-unknown', 'release', 'bib_check.wasm'));
+  const module = new WebAssembly.Module(wasm);
+  expect(WebAssembly.Module.imports(module)).toEqual([]);
+  expect(WebAssembly.Module.exports(module).filter(e => e.kind === 'function').map(e => e.name).sort())
+    .toEqual(['bib_alloc', 'bib_free', 'check']);
+  const check = engine(wasm);
+  const { call, cases, keys, now } = data;
+  for (const [label, receipt] of cases) {
+    const args = { receipt, keys, now };
+    expect(check('check', args), label).toEqual(call('check', args));
+  }
+  const args = { receipt: cases[0][1], keys, now };
+  expect(check('check', { ...args, changeNumber: true })).toEqual({ word: 'CHANGED AFTER SIGNING', cautions: [] });
+  expect(check('check', args)).toMatchObject({ word: 'SAME ANSWER' });
+}, 240_000);
 
 test('bib verify checks the same bytes offline, with only the pinned key', () => {
   execFileSync('cargo', ['build', '--locked', '-p', 'bib-cli'], { stdio: 'inherit' });

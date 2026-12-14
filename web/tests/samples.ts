@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { CheckWord, Receipt } from '../../packages/contracts/src/index.ts';
 
 // Drive the same UTF-8 interface that the app uses. The key only lives in this process.
-export function engine() {
-  const bytes = readFileSync(new URL('../../app/assets/bib.wasm', import.meta.url));
+export function engine(bytes = readFileSync(new URL('../../app/assets/bib.wasm', import.meta.url))) {
   const exports = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
   const memory = exports.memory as WebAssembly.Memory;
   const alloc = exports.bib_alloc as (n: number) => number;

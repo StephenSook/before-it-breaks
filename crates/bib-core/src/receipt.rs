@@ -430,11 +430,32 @@ struct Request {
     receipt: String,
     keys: Keys,
     now: u64,
+    #[serde(default, rename = "changeNumber")]
+    change_number: bool,
+}
+
+// Edit a copy in memory, preserving the original signature. The real checker
+// then evaluates the changed bytes just as it would a second scan.
+fn changed_copy(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let mut r = short_decode(bytes)?;
+    let count = r
+        .shown
+        .new
+        .as_mut()
+        .or(r.shown.old.as_mut())
+        .or(r.shown.counted.as_mut())
+        .ok_or(BROKEN)?;
+    let n = count.as_u64().ok_or(BROKEN)?;
+    *count = if n == 0 { 1 } else { n - 1 }.into();
+    Ok(short_encode(&r))
 }
 
 /// Shared JSON interface for the app engine and the smaller web module.
 pub fn check_json(input: &str) -> Result<String, &'static str> {
     let request: Request = serde_json::from_str(input).map_err(|_| BROKEN)?;
-    let bytes = from_fragment(&request.receipt).unwrap_or_default();
+    let mut bytes = from_fragment(&request.receipt).unwrap_or_default();
+    if request.change_number {
+        bytes = changed_copy(&bytes).unwrap_or_default();
+    }
     serde_json::to_string(&inspect(&bytes, &request.keys, request.now)).map_err(|_| BROKEN)
 }
