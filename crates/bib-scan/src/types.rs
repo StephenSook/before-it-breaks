@@ -200,3 +200,32 @@ impl Default for Loop {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Cheap,
+    Fallback,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
+pub enum RepairOutcome {
+    Patched {
+        recipe: String,
+        level: Level,
+        files: Vec<SourceFile>,
+        diff: String,
+        patch_sha256: String,
+        needs: Vec<String>,
+        uses_approximate: bool,
+    },
+    Refused {
+        code: String,
+        message: String,
+    },
+}

@@ -3,6 +3,7 @@ mod calls;
 mod entry;
 mod needs;
 mod parse;
+mod refuse;
 mod types;
 
 use sha2::{Digest, Sha256};
@@ -23,6 +24,13 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         .iter()
         .find(|f| parse::is_manifest(f))
         .map_or_else(Vec::new, |f| needs::scopes(f));
+    let connect = sorted.iter().any(|file| {
+        parse::is_manifest(file)
+            && file.text.lines().any(|line| {
+                line.trim_start().starts_with("connectModules:")
+                    || line.trim_start().starts_with("connect:")
+            })
+    });
     let mut bytes = 0;
     for (index, file) in sorted.into_iter().enumerate() {
         bytes += file.text.len();
@@ -42,9 +50,25 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         });
     }
     for c in &mut report.calls {
+        c.refusal_facts.connect_sign_in |= connect;
         c.scopes.clone_from(&scopes);
     }
     report.other_uses.sort();
     report.other_uses.dedup();
     report
+}
+pub fn repair(
+    files: &[SourceFile],
+    call_id: &str,
+    _level: Level,
+    catalogue: &Catalogue,
+) -> RepairOutcome {
+    let report = scan(files, catalogue);
+    let Some(f) = report.calls.iter().find(|f| f.id == call_id) else {
+        return refuse::bad_file();
+    };
+    if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {
+        return stop;
+    }
+    refuse::unsupported()
 }

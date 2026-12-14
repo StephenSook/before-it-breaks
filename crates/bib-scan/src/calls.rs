@@ -155,7 +155,11 @@ pub(crate) fn id(p: &Parsed<'_>, c: &CallExpression<'_>) -> String {
 }
 
 pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) {
-    for node in p.sem.nodes().iter() {
+    let mut writes = std::collections::HashSet::new();
+    let nodes = p.sem.nodes();
+    let server=nodes.iter().any(|n|matches!(n.kind(),AstKind::StringLiteral(lit) if matches!(lit.value.as_str(),Some("Server"|"Data Center"|"DataCenter")) && matches!(nodes.parent_kind(n.id()),AstKind::BinaryExpression(_))));
+    let connect=nodes.iter().any(|n|matches!(n.kind(),AstKind::ImportDeclaration(i) if i.source.value=="atlassian-connect-express"));
+    for node in nodes.iter() {
         if let AstKind::ImportDeclaration(i) = node.kind() {
             let pkg = i.source.value.as_str().unwrap_or_default();
             match pkg {
@@ -205,11 +209,18 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             continue;
         }
         let verb = method(p, c);
+        let scope = nodes.ancestor_ids(node.id()).find(|id| {
+            matches!(
+                nodes.kind(*id),
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+            )
+        });
         if verb != "GET"
             && verb != "?"
             && !(verb == "POST" && path.starts_with("/rest/api/3/search"))
         {
             report.other_uses.push("writes".into());
+            writes.insert(scope);
         }
         let unreadable = !path.starts_with('/') || verb == "?" || address.starts_with('{');
         let entry = cat
@@ -266,6 +277,11 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             scopes: vec![],
             refusal_facts: RefusalFacts::default(),
             unread,
+        };
+        facts.refusal_facts = RefusalFacts {
+            writes_then_searches: facts.call.family == "search" && writes.contains(&scope),
+            also_data_center: server,
+            connect_sign_in: connect,
         };
         needs::analyze(p, c, query, &mut facts);
         let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == "recursion");
