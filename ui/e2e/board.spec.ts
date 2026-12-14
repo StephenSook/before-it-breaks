@@ -111,6 +111,41 @@ for (const ratio of [1.25, 1.5, 2]) {
   });
 }
 
+test('the missing row is the first square of the first page, and the lower count is the last square', async ({ page }) => {
+  await toVerdict(page, 'film');
+  /** Where the dark squares are in the repaired answer's picture, as parts of its width and height. */
+  const darkAt = (): Promise<{ x: number; y: number; n: number }> =>
+    page.locator('[data-which="new"] canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const probe = document.createElement('i');
+      canvas.parentElement!.append(probe);
+      probe.style.color = getComputedStyle(canvas).getPropertyValue('--square-dim');
+      const [r, g, b] = (getComputedStyle(probe).color.match(/\d+/g) ?? []).map(Number);
+      probe.remove();
+      const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let n = 0;
+      let x = 0;
+      let y = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] !== r || data[i + 1] !== g || data[i + 2] !== b || data[i + 3] !== 255) continue;
+        n += 1;
+        x += ((i / 4) % width) / width;
+        y += Math.floor(i / 4 / width) / height;
+      }
+      return { x: x / n, y: y / n, n };
+    });
+  await press(page, 'Test it: hide one item');
+  await expect(page.locator('.verdict')).toContainText('One item is gone.');
+  const row = await darkAt();
+  expect(row.n).toBe(4);
+  expect(row.x).toBeLessThan(0.1);
+  expect(row.y).toBeLessThan(0.1);
+  await press(page, 'Test it: lower the count');
+  await expect(page.locator('.verdict')).toContainText('one lower.');
+  const last = await darkAt();
+  expect(last.n).toBe(4);
+  expect(last.y).toBeGreaterThan(0.9);
+});
+
 test('hiding one item puts out exactly one square and marks its place', async ({ page }) => {
   await toVerdict(page, 'film');
   const total = await totalOf(page);

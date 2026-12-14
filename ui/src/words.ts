@@ -268,13 +268,31 @@ export const PROVE = {
   scale: (each: number): string => `1 square, ${number(each)} items`,
   hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
-  caught: 'We hid one item from the repaired code. Caught.',
-  notCaught: "We made Jira's answers one item short. The answer did not change. Not caught.",
+  lower: 'Test it: lower the count',
   putBack: 'Put it back',
   firstDifference: 'First difference',
   was: 'Old',
   is: 'New',
 } as const;
+
+/**
+ * The two tests that must fail, each said for what it did. Both are a replay of answers we already have: Jira is
+ * never asked again and never changed.
+ */
+export const TEST = {
+  item: 'We hid one item from the repaired code.',
+  /** The row is gone and the total did not move, so a look at the number alone would have passed. */
+  itemSameTotal: 'Both totals still match. One item is gone.',
+  count: 'We played the count back one lower.',
+  caught: 'Caught.',
+  notCaught: 'The answer did not change. Not caught.',
+} as const;
+
+/** The sentence for one test with its last word, the way it is read out. */
+export const tested = ({ what, sameTotal, caught }: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean }): [string, string] => [
+  what === 'count' ? TEST.count : sameTotal ? TEST.itemSameTotal : TEST.item,
+  caught ? TEST.caught : TEST.notCaught,
+];
 
 export const CHANGE = {
   ask: 'What changes in your code?',

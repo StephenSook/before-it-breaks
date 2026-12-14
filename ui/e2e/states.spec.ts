@@ -154,6 +154,12 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Test it: hide one item');
     await expect(page.locator('.verdict')).toContainText('Caught.');
   },
+  'verdict-lower-count': async (page) => {
+    await toVerdict(page, 'film');
+    await press(page, 'Test it: hide one item');
+    await press(page, 'Test it: lower the count');
+    await expect(page.locator('.verdict')).toContainText('We played the count back one lower.');
+  },
   'verdict-small-board': (page) => toVerdict(page, 'small-board'),
   'verdict-big-board': (page) => toVerdict(page, 'big-board'),
   'verdict-asks-as-app': (page) => toVerdict(page, 'asks-as-app'),

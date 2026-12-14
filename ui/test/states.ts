@@ -135,6 +135,7 @@ export function everyState(): Promise<Reached>[] {
     reach('not-finished', 'verdict', { pass: 31_000 }),
     reach('allow-access-in-proof', 'verdict'),
     reach('film', 'hidden'),
+    reach('film', 'hidden').then(async (run) => (await run.flow.hideOne(), { ...run, name: 'film:lower-count' })),
     reach('film', 'change'),
     reach('film', 'saved'),
     reach('old-call-gone', 'change'),

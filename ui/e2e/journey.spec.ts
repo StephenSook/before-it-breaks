@@ -50,7 +50,12 @@ test('the whole path of a person\'s own app with the keyboard only', async ({ pa
   await tabTo(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
   await tabTo(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toHaveText('We hid one item from the repaired code. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('Both totals still match. One item is gone. Caught.');
+  await expect(page.locator('[data-which="new"] .num')).toHaveText('4,641');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await tabTo(page, 'Test it: lower the count');
+  await expect(page.locator('.verdict')).toHaveText('We played the count back one lower. Caught.');
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,640');
   await page.keyboard.press('Shift+Tab');
   await tabTo(page, 'Put it back');
@@ -82,7 +87,9 @@ test('each result is read out once, in order', async ({ page }) => {
   await press(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toBeVisible();
   await press(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toContainText('Caught.');
+  await expect(page.locator('.verdict')).toContainText('One item is gone.');
+  await press(page, 'Test it: lower the count');
+  await expect(page.locator('.verdict')).toContainText('one lower.');
   expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
     '1 of 3 Jira calls stops working on 30 January 2027. 2 files read.',
     'App today: 4,641.',
@@ -90,7 +97,8 @@ test('each result is read out once, in order', async ({ page }) => {
     'Repaired: 4,641.',
     'Counted one by one: 4,641.',
     'Same answer.',
-    'We hid one item from the repaired code. Caught.',
+    'Both totals still match. One item is gone. Caught.',
+    'We played the count back one lower. Caught.',
   ]);
   await expect(page.locator('[aria-live]')).toHaveCount(1);
 });

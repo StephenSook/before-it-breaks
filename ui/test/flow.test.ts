@@ -5,10 +5,10 @@ import { CASES, type CaseName } from '../dev/cases.ts';
 import { loadGolden } from '../dev/golden.ts';
 import { pretend, type Case } from '../dev/pretend.ts';
 import { NO_REPLY_MS, SLOW_MS, type Timers } from '../src/calls.ts';
-import { Flow, headline, heldBack, reasonOf, type State } from '../src/flow.ts';
+import { Flow, headline, heldBack, reasonOf, testsOf, type State } from '../src/flow.ts';
 import { entryNamed } from '../src/schedule.ts';
 import { KEY_REASON } from '../src/sendable.ts';
-import { FIND, PROVE, WHY, why, type NotProven } from '../src/words.ts';
+import { FIND, WHY, why, type NotProven } from '../src/words.ts';
 
 const golden = loadGolden();
 const site = { project: { id: '10000', key: 'DEMO' }, entries: catalogue.entries };
@@ -91,13 +91,38 @@ describe('the whole journey on the sample app', () => {
     ]);
   });
 
-  it('hides one item and says what was caught, then puts it back', async () => {
-    const { flow, said } = await toVerdict('film');
+  it('shows the missing row and then the lower count, each with its own values, and puts it back', async () => {
+    let asked = 0;
+    const run = start('film', (inner) => ({ ...inner, runStep: (input) => ((asked += input.which === 'control' ? 1 : 0), inner.runStep(input)) }));
+    const { flow, said } = run;
+    await flow.scan({ kind: 'sample' });
+    await flow.toPick();
+    await flow.prove();
     await flow.hideOne();
-    expect(flow.state.proof?.hidden).toEqual({ short: 4640, caught: true });
-    expect(said.at(-1)).toBe('We hid one item from the repaired code. Caught.');
+    const item = { what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 1, caught: true };
+    const count = { what: 'count', shown: 4640, rows: 50, sameTotal: false, position: null, caught: true };
+    expect(flow.state.proof?.hidden).toEqual({ at: 0, tests: [item, count] });
+    expect(said.at(-1)).toBe('Both totals still match. One item is gone. Caught.');
+    await flow.hideOne();
+    expect(flow.state.proof?.hidden).toEqual({ at: 1, tests: [item, count] });
+    expect(said.at(-1)).toBe('We played the count back one lower. Caught.');
+    // The second test is of the same reading: the backend was asked once.
+    expect(asked).toBe(1);
     flow.putBack();
     expect(flow.state.proof?.hidden).toBeNull();
+  });
+
+  it('shows only the test that a check has, and never a number that did not come with it', async () => {
+    const { state } = await toVerdict('film');
+    const fresh = state.proof!.reads.new!;
+    const [item, count] = state.proof!.controls;
+    expect(testsOf(fresh, [count!])).toEqual([{ what: 'count', shown: 4640, rows: 50, sameTotal: false, position: null, caught: true }]);
+    expect(testsOf(fresh, [item!])).toEqual([{ what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 1, caught: true }]);
+    // The lower count comes first from the engine here, and the missing row is still shown first.
+    expect(testsOf(fresh, [count!, item!]).map(({ what }) => what)).toEqual(['item', 'count']);
+    // A test that gives no number has none, and is not called a matching total.
+    expect(testsOf(fresh, [{ ...item!, shown: null }])).toMatchObject([{ shown: null, sameTotal: false }]);
+    expect(testsOf(fresh, [])).toEqual([]);
   });
 
   it('says not caught when a hidden item changes nothing', async () => {
@@ -113,8 +138,8 @@ describe('the whole journey on the sample app', () => {
     await run.flow.toPick();
     await run.flow.prove();
     await run.flow.hideOne();
-    expect(run.flow.state.proof?.hidden).toEqual({ short: null, caught: false });
-    expect(run.said.at(-1)).toBe(PROVE.notCaught);
+    expect(run.flow.state.proof?.hidden).toMatchObject({ at: 0, tests: [{ caught: false }, { caught: false }] });
+    expect(run.said.at(-1)).toBe('Both totals still match. One item is gone. The answer did not change. Not caught.');
   });
 });
 

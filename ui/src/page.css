@@ -626,6 +626,17 @@ label.call {
 /* Only an answer that is wrong is red: its frame, its corners, its squares, its number and its name. */
 .answer-box[data-wrong='true'] .plot {
   --rail: var(--go);
+}
+
+/*
+ * A wrong answer whose number is right all the same, because a row is gone and the total did not move. Its number
+ * and its squares stay light, so a person sees that the totals match. Its frame, its name and the place of the row are red.
+ */
+.answer-box[data-same='true'] .plot {
+  --square-mark: var(--go);
+}
+
+.answer-box[data-wrong='true']:not([data-same='true']) .plot {
   --square-dim: var(--square-dim-wrong);
   --square-hollow: var(--square-hollow-wrong);
   background: var(--field);
@@ -651,7 +662,7 @@ label.call {
   border-style: dashed;
 }
 
-.answer-box[data-wrong='true'] :is(.num, .word) {
+.answer-box[data-wrong='true']:not([data-same='true']) :is(.num, .word) {
   color: var(--go);
 }
 

@@ -48,10 +48,19 @@ test('on the proof board red means wrong and nothing else', async ({ page }) => 
   expect(isRed(await page.locator('.act-main').evaluate((node) => getComputedStyle(node).backgroundColor))).toBe(true);
 });
 
-test('with one item hidden only the repaired answer turns red', async ({ page }) => {
+test('a missing row turns only its own place red, and a lower count turns the repaired answer red', async ({ page }) => {
   await toVerdict(page, 'film');
   await press(page, 'Test it: hide one item');
   await expect(page.locator('.verdict')).toContainText('Caught.');
+  // The total did not move, so the number and the squares stay light. The name, the frame and the place of the row are red.
+  expect((await coloursOf(page, 'new')).map(isRed)).toEqual([true, true, false, false]);
+  const row = await drawn(page, 'new');
+  expect(row.red).toBeGreaterThanOrEqual(80);
+  expect(row.red).toBeLessThan(200);
+  expect(row.light).toBeGreaterThan(10_000);
+  for (const right of ['old', 'walk']) expect((await drawn(page, right)).red, right).toBe(0);
+  await press(page, 'Test it: lower the count');
+  await expect(page.locator('.verdict')).toContainText('one lower.');
   expect((await coloursOf(page, 'new')).filter(isRed)).toHaveLength(4);
   expect((await drawn(page, 'new')).red).toBeGreaterThan(1000);
   for (const right of ['old', 'walk']) expect((await coloursOf(page, right)).filter(isRed), right).toEqual([]);

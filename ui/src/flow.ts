@@ -4,7 +4,7 @@ import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Sp
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
-import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLAY, PRACTICE, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
+import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand';
 
@@ -20,10 +20,25 @@ export type Stop =
 
 export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work';
 
-export interface Hidden {
-  /** The number the repaired code gave with one item hidden, when it gives a number. */
-  short: number | null;
+/** One test that must fail: the repaired code read again, on answers played back with one thing changed. */
+export interface Test {
+  /** `item`: one row is gone from the list. `count`: the count is one lower and the list is whole. */
+  what: 'item' | 'count';
+  /** The number the repaired code gave in this test, when it gives a number, and how many rows it brought. */
+  shown: number | null;
+  rows: number;
+  /** True when that number is the one it gave without the test. Then only a look at each item can notice the loss. */
+  sameTotal: boolean;
+  /** Which item was hidden, counted from 1. Null when the engine did not say, and for the count. */
+  position: number | null;
+  /** True when the answer came out different, so the check noticed. */
   caught: boolean;
+}
+
+/** The tests of one check and the one that is on the screen now. A person sees them one after the other. */
+export interface Hidden {
+  tests: Test[];
+  at: number;
 }
 
 /** What a check is about, and whether Jira is asked. The page always starts with the code and a live check. */
@@ -217,12 +232,28 @@ export function reasonOf(proof: Proof): NotProven | null {
   return proof.verdict.reason as NotProven;
 }
 
-/** What the hidden-item test showed. Caught means every test gave another answer than the repaired read. */
-export function hiddenOf(fresh: StepResult, controls: StepResult[]): Hidden {
-  const caught = controls.length > 0 && controls.every(({ run }) => run.state === 'ok' && run.answerSha256 !== undefined && run.answerSha256 !== fresh.run.answerSha256);
-  const lower = controls.find(({ shown }) => shown !== null && fresh.shown !== null && shown < fresh.shown);
-  return { short: lower?.shown ?? null, caught };
+/**
+ * What each test showed, the missing row first and the lower count after it. Every value is the one that came with
+ * that test. A test is caught when its answer is another one than the repaired read gave.
+ */
+export function testsOf(fresh: StepResult, controls: StepResult[]): Test[] {
+  const tests = controls.map(({ run, shown }): Test => {
+    // The engine names what it hid. Without that, a lower number is the count and anything else is a row.
+    const what = run.hid?.what ?? (shown !== null && fresh.shown !== null && shown < fresh.shown ? 'count' : 'item');
+    return {
+      what,
+      shown,
+      rows: run.items,
+      sameTotal: shown !== null && shown === fresh.shown,
+      position: what === 'item' ? (run.hid?.position ?? null) : null,
+      caught: run.state === 'ok' && run.answerSha256 !== undefined && run.answerSha256 !== fresh.run.answerSha256,
+    };
+  });
+  return [...tests.filter(({ what }) => what === 'item'), ...tests.filter(({ what }) => what === 'count')];
 }
+
+/** The test that is on the screen, if one is. */
+export const testOf = (proof: Proof): Test | null => (proof.hidden === null || proof.hidden === 'asking' ? null : (proof.hidden.tests[proof.hidden.at] ?? null));
 
 const appNameOf = (source: ScanSource): string => {
   if (source.kind === 'sample') return 'sample app';
@@ -544,10 +575,22 @@ export class Flow {
     this.say(`${VERDICT['NOT PROVEN']}. ${STOP.noReply}`);
   }
 
-  /** The test that must fail, done again in front of the person. It reads the repaired code once more and saves nothing. */
+  private sayTest(test: Test | undefined): void {
+    this.say(test ? tested(test).join(' ') : TEST.notCaught);
+  }
+
+  /**
+   * The tests that must fail, done again in front of the person, one with each press. The first press reads the
+   * repaired code once more and saves nothing. The next press shows the next test of the same reading.
+   */
   hideOne = async (): Promise<void> => {
     const proof = this.state.proof;
     if (!proof || proof.hidden === 'asking') return;
+    if (proof.hidden && proof.hidden.at < proof.hidden.tests.length - 1) {
+      const at = proof.hidden.at + 1;
+      this.setProof({ hidden: { ...proof.hidden, at } });
+      return this.sayTest(proof.hidden.tests[at]);
+    }
     const round = this.round;
     this.setProof({ hidden: 'asking' });
     const answer = await ask(() => this.calls.runStep({ proofId: proof.proofId, which: 'control' }), this.timers);
@@ -559,9 +602,9 @@ export class Flow {
       return;
     }
     const { controls = [], ...fresh } = answer.value;
-    const hidden = hiddenOf(fresh, controls);
-    this.setProof({ hidden });
-    this.say(hidden.caught ? PROVE.caught : PROVE.notCaught);
+    const tests = testsOf(fresh, controls);
+    this.setProof({ hidden: { tests, at: 0 } });
+    this.sayTest(tests[0]);
   };
 
   putBack = (): void => this.setProof({ hidden: null });

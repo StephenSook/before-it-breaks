@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
 import { loadSquare } from '../src/square.ts';
-import { FIND, NEVER, WHY, countWords } from '../src/words.ts';
+import { FIND, NEVER, TEST, WHY, countWords } from '../src/words.ts';
 import { everyState, reach, type Reached } from './states.ts';
 
 const src = join(import.meta.dirname, '..', 'src');
@@ -83,7 +83,14 @@ describe('the three answers', () => {
   it('marks as wrong only an answer that is wrong', async () => {
     const wrong = (markup: string): string[] => [...markup.matchAll(/<figure[^>]*data-which="(\w+)"[^>]*data-wrong="true"/g)].map(([, which]) => which as string);
     expect(wrong(html(await reach('film', 'verdict')))).toEqual(['swap']);
-    expect(wrong(html(await reach('film', 'hidden')))).toEqual(['swap', 'new']);
+    // In both tests the repaired answer is the wrong one. With the row gone its number is right all the same.
+    const same = (markup: string): string[] => [...markup.matchAll(/<figure[^>]*data-which="(\w+)"[^>]*data-same="true"/g)].map(([, which]) => which as string);
+    const tested = await reach('film', 'hidden');
+    expect(wrong(html(tested))).toEqual(['swap', 'new']);
+    expect(same(html(tested))).toEqual(['new']);
+    await tested.flow.hideOne();
+    expect(wrong(html(tested))).toEqual(['swap', 'new']);
+    expect(same(html(tested))).toEqual([]);
     expect(wrong(html(await reach('different', 'verdict')))).toEqual(['swap', 'new']);
     expect(wrong(html(await reach('slow', 'verdict', { pass: 0 })))).toEqual([]);
     expect(html(await reach('film', 'verdict')).match(/data-wrong="false"/g)).toHaveLength(3);
@@ -157,11 +164,38 @@ describe('the three answers', () => {
     expect(html(await reach('film', 'verdict'))).toContain('>Test it: hide one item</button>');
   });
 
-  it('shows the hidden item as caught, with the lower number in place of the repaired one', async () => {
-    const markup = html(await reach('film', 'hidden'));
-    expect(markup).toContain('We hid one item from the repaired code. <strong class="mark caught">Caught.</strong>');
-    expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,640</p>');
-    expect(markup).toContain('>Put it back</button>');
+  const repaired = (markup: string): string => /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+
+  it('shows the missing row first: caught, with the total as it was and its place marked', async () => {
+    const run = await reach('film', 'hidden');
+    const markup = html(run);
+    expect(markup).toContain('Both totals still match. One item is gone. <strong class="mark caught">Caught.</strong>');
+    expect(repaired(markup)).toContain('<p class="num">4,641</p>');
+    expect(repaired(markup)).toMatch(/data-wrong="true" data-same="true"/);
+    // The next test is the main action, and the way back stays beside it.
+    expect(markup).toContain('<button type="button" class="act act-main">Test it: lower the count</button><button type="button" class="act">Put it back</button>');
+  });
+
+  it('shows the lower count with the next press: caught, with the number that test gave', async () => {
+    const run = await reach('film', 'hidden');
+    await run.flow.hideOne();
+    const markup = html(run);
+    expect(markup).toContain('We played the count back one lower. <strong class="mark caught">Caught.</strong>');
+    expect(repaired(markup)).toContain('<p class="num">4,640</p>');
+    expect(repaired(markup)).toMatch(/data-wrong="true" data-same="false"/);
+    expect(markup).toContain('<button type="button" class="act act-main">Put it back</button>');
+    expect(markup).not.toContain('Test it:');
+  });
+
+  it('names the button after the one test a check has, and never says that Jira was changed', async () => {
+    const run = await reach('film', 'verdict');
+    const proof = run.flow.state.proof!;
+    const only = (what: string): string => renderToStaticMarkup(<View state={{ ...run.flow.state, proof: { ...proof, controls: proof.controls.filter(({ run: read }) => read.hid?.what === what) } }} flow={run.flow} site={run.site} />);
+    expect(only('count')).toContain('>Test it: lower the count</button>');
+    expect(only('count')).not.toContain('hide one item');
+    expect(only('item')).toContain('>Test it: hide one item</button>');
+    expect(only('none')).not.toContain('Test it:');
+    for (const line of Object.values(TEST)) expect(line).not.toMatch(/Jira/);
   });
 });
 
