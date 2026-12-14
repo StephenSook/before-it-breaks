@@ -45,7 +45,11 @@ it('gives a plain reason for a bad key, removal, a missing repo and a timed rate
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-14T14:03:00Z'));
   app.respond = () => reply(403, { message: 'do not show this' }, { 'retry-after': '75' });
-  await expect(git.get('/pulls')).rejects.toThrow(/slow down.*14:04:15/i);
+  await expect(git.get('/pulls')).rejects.toThrow(/slow down.*14:04:15 UTC/i);
+  app.respond = () => reply(403, {}, {
+    'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Date.now() / 1000 + 100),
+  });
+  await expect(git.get('/pulls')).rejects.toThrow(/slow down.*14:04:40 UTC/i);
 });
 
 it('stops on redirects, large streams and a server that never answers', async () => {

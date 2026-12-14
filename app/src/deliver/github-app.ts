@@ -33,7 +33,8 @@ function slow(wait: string | null, reset: string | null) {
   const when = wait ? (/^\d+$/.test(wait) ? Date.now() + Number(wait) * 1000 : Date.parse(wait))
     : reset ? Number(reset) * 1000 : NaN;
   const date = new Date(when);
-  return 'GitHub says to slow down' + (Number.isFinite(date.getTime()) ? ' until ' + date.toISOString() : '') + '.';
+  const time = Number.isFinite(date.getTime()) ? ' until ' + date.toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '';
+  return 'GitHub says to slow down' + time + '.';
 }
 
 async function call<T>(path: string, auth: string, data?: object, missing = gone): Promise<T> {
@@ -61,6 +62,7 @@ async function call<T>(path: string, auth: string, data?: object, missing = gone
         throw new GitFailure(status, slow(wait, headers.get('x-ratelimit-reset')));
       }
       if (status === 404) throw new GitFailure(status, missing);
+      if (status === 401 && missing === gone) throw new GitFailure(status, 'Check that the GitHub App is still installed.');
       if (status === 401 || status === 403) throw new GitFailure(status, keyRefused);
       throw new GitFailure(status);
     }
