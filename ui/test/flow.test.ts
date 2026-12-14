@@ -335,6 +335,19 @@ describe('states before the proof', () => {
     expect(flow.state.practice).toMatchObject({ removed: { removed: 59, left: 1 }, kept: [{ key: 'DEMO-1', why: 'changed' }] });
   });
 
+  it('does not count an unresolved label as one item left', async () => {
+    const left = [{ key: 'before-it-breaks-aabbccdd', why: 'We could not confirm every item.' }];
+    const run = start('one-page', inner => ({
+      ...inner,
+      removePractice: async ({ batchId }) => ({ batchId, removed: 20, left }),
+    }));
+    await run.flow.sample();
+    await run.flow.addPractice();
+    await run.flow.removePractice();
+    expect(run.said.at(-1)).toBe('Removed 20. Check the label for any other items.');
+    expect(run.flow.state.practice?.kept).toEqual(left);
+  });
+
   it('adds practice items step by step, then finds a board', async () => {
     const run = start('one-page');
     await run.flow.scan({ kind: 'sample' });

@@ -264,7 +264,8 @@ export const PRACTICE = {
   wait: 'Wait again',
   finish: 'Finish the practice items',
   remove: 'Remove the practice items',
-  removed: (removed: number, left: number): string =>
+  removed: (removed: number, left: number | null): string =>
+    left === null ? `Removed ${number(removed)}. Check the label for any other items.` :
     left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. We left ${number(left)}, and here is why.`,
 } as const;
 

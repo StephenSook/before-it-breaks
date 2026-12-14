@@ -106,7 +106,7 @@ export interface Practice {
   kept?: { key: string; why: string }[];
   note?: string;
   taken?: number;
-  removed?: { removed: number; left: number };
+  removed?: { removed: number; left: number | null };
 }
 
 export interface State {
@@ -813,8 +813,9 @@ export class Flow {
       if (!gone || this.state.practice?.batchId !== batchId) return;
       const { again = false, stop } = gone as More['removePractice'];
       taken += gone.removed;
-      const summary = { removed: taken, left: gone.left.length };
-      const line = stop ?? PRACTICE.removed(taken, gone.left.length);
+      const uncertain = gone.left.some(({ key }) => key.startsWith('before-it-breaks-'));
+      const summary = { removed: taken, left: uncertain ? null : gone.left.length };
+      const line = stop ?? PRACTICE.removed(taken, summary.left);
       this.set({ practice: { ...practice, closing: true, taken, kept: gone.left, note: line, ...(again ? {} : { removed: summary }) } });
       // Continue a time-limited step, but never spin on a refusal or a stalled removal.
       if (again && !stop && gone.removed > 0) continue;
