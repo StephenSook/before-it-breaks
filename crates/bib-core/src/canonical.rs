@@ -1,10 +1,12 @@
 //! The wire tags remain part of the answer, including inside lists and objects.
 use crate::types::{FirstDifference, NotComparable};
 use serde_json::Value;
+use std::collections::HashMap;
 
+/// Each reason ends the sentence "We cannot compare this answer, because it holds ...".
 fn invalid() -> NotComparable {
     NotComparable {
-        why: "The answer has a missing or unsupported value tag.".into(),
+        why: "a kind of value we do not know".into(),
     }
 }
 
@@ -90,6 +92,10 @@ fn normalize(value: &mut Value) -> Result<(), NotComparable> {
             "s" => Ok(()),
             "d" if date(s) => Ok(()),
             "n" if number(s) => Ok(()),
+            // The box says what it could not write down, for example "a Map". The maker's code can choose that name.
+            "x" if !s.is_empty() => Err(NotComparable {
+                why: s.chars().take(60).collect(),
+            }),
             _ => Err(invalid()),
         },
         [Value::String(tag), Value::Array(items)] if tag == "a" => {
@@ -108,7 +114,7 @@ fn normalize(value: &mut Value) -> Result<(), NotComparable> {
             fields.sort_unstable_by(|a, b| a[0].as_str().cmp(&b[0].as_str()));
             if fields.windows(2).any(|pair| pair[0][0] == pair[1][0]) {
                 return Err(NotComparable {
-                    why: "An object has the same name twice.".into(),
+                    why: "one name twice".into(),
                 });
             }
             Ok(())
@@ -120,7 +126,7 @@ fn normalize(value: &mut Value) -> Result<(), NotComparable> {
 fn parse(tagged: &str) -> Result<Value, NotComparable> {
     // Keep serde_json's recursion limit. It bounds all later walks, including drop.
     let mut value = serde_json::from_str(tagged).map_err(|_| NotComparable {
-        why: "The answer is too deeply nested or is not valid JSON.".into(),
+        why: "something too deep or too broken to read".into(),
     })?;
     normalize(&mut value)?;
     Ok(value)
@@ -154,7 +160,7 @@ fn property(path: &mut String, name: &str) {
 fn change(steps: &[Step<'_>], a: Option<&Value>, b: Option<&Value>) -> FirstDifference {
     let mut path = String::new();
     if steps.is_empty() {
-        path.push('$');
+        path.push_str("the whole answer");
     }
     for step in steps {
         match step {
@@ -162,12 +168,30 @@ fn change(steps: &[Step<'_>], a: Option<&Value>, b: Option<&Value>) -> FirstDiff
             Step::Key(name) => property(&mut path, name),
         }
     }
-    // A key that does not exist differs even from a key explicitly set to undefined.
-    let show = |v: Option<&Value>| v.map_or_else(|| "absent".into(), ToString::to_string);
     FirstDifference {
         path,
-        old: show(a),
-        new: show(b),
+        old: shown(a),
+        new: shown(b),
+    }
+}
+
+/// What a person reads. A text keeps its quotes, so `"5"` never looks like the number 5.
+/// A key that does not exist differs even from a key explicitly set to undefined.
+fn shown(value: Option<&Value>) -> String {
+    let Some(value) = value else {
+        return "not there".into();
+    };
+    let size = value[1].as_array().map_or(0, Vec::len);
+    match value[0].as_str() {
+        Some("u") => "undefined".into(),
+        Some("z") => "null".into(),
+        Some("a") => format!("a list of {size}"),
+        Some("o") if size == 1 => "an object with 1 name".into(),
+        Some("o") => format!("an object with {size} names"),
+        Some("s") => value[1].to_string(),
+        _ => value[1]
+            .as_str()
+            .map_or_else(|| value[1].to_string(), str::to_owned),
     }
 }
 
@@ -182,30 +206,43 @@ fn difference<'a>(
         return (a != b).then(|| change(steps, Some(a), Some(b)));
     }
     let (left, right) = (a[1].as_array()?, b[1].as_array()?);
-    for i in 0..left.len().max(right.len()) {
-        let (x, y) = (left.get(i), right.get(i));
-        let (step, x, y) = if tag == "a" {
-            (Step::Index(i), x, y)
-        } else {
-            // The first unmatched name in sorted order is a deletion or insertion.
-            let old = x.and_then(|pair| pair[0].as_str());
-            let new = y.and_then(|pair| pair[0].as_str());
-            let key = old.into_iter().chain(new).min()?;
-            let old_value = x.filter(|_| old == Some(key)).map(|p| &p[1]);
-            let new_value = y.filter(|_| new == Some(key)).map(|p| &p[1]);
-            (Step::Key(key), old_value, new_value)
-        };
-        steps.push(step);
-        let diff = match (x, y) {
-            (Some(x), Some(y)) => difference(x, y, steps),
-            _ => Some(change(steps, x, y)),
-        };
-        steps.pop();
-        if diff.is_some() {
-            return diff;
-        }
+    if tag == "a" {
+        return (0..left.len().max(right.len()))
+            .find_map(|i| step_into(Step::Index(i), left.get(i), right.get(i), steps));
     }
-    None
+    // What the old answer had comes first, because a lost name is what breaks the maker's code.
+    let names = |pairs: &'a [Value]| -> HashMap<&'a str, &'a Value> {
+        pairs
+            .iter()
+            .filter_map(|pair| Some((pair[0].as_str()?, &pair[1])))
+            .collect()
+    };
+    let (before, after) = (names(left), names(right));
+    let added = right.iter().filter(|pair| {
+        pair[0]
+            .as_str()
+            .is_some_and(|key| !before.contains_key(key))
+    });
+    left.iter().chain(added).find_map(|pair| {
+        let key = pair[0].as_str()?;
+        let (x, y) = (before.get(key).copied(), after.get(key).copied());
+        step_into(Step::Key(key), x, y, steps)
+    })
+}
+
+fn step_into<'a>(
+    step: Step<'a>,
+    a: Option<&'a Value>,
+    b: Option<&'a Value>,
+    steps: &mut Vec<Step<'a>>,
+) -> Option<FirstDifference> {
+    steps.push(step);
+    let found = match (a, b) {
+        (Some(a), Some(b)) => difference(a, b, steps),
+        _ => Some(change(steps, a, b)),
+    };
+    steps.pop();
+    found
 }
 
 /// Invalid answers have no comparable path. Call canonical before deciding equality.

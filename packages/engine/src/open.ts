@@ -1,4 +1,4 @@
-import type { Catalogue, Level, Need, Pins, RepairOutcome, RunRecord, ScanReport, SourceFile, Verdict, Walk } from '@bib/contracts';
+import type { Catalogue, Level, Need, Pins, Receipt, RepairOutcome, RunRecord, ScanReport, SourceFile, Verdict, Walk } from '@bib/contracts';
 import { catalogue as defaults } from '@bib/catalogue';
 
 export interface Engine {
@@ -10,10 +10,15 @@ export interface Engine {
   toJs(files: SourceFile[]): SourceFile[];
   verdict(pins: Pins, needs: Need[], runs: RunRecord[], walk?: Walk | null): Verdict;
   canonical(tagged: string): { ok: true; text: string } | { ok: false; why: string };
+  /** The exact bytes of a receipt to sign, as base64url. A signature that is already there is left out. */
+  signText(receipt: Receipt): string;
+  /** A signed receipt as the short text that goes into its link. */
+  receiptText(receipt: Receipt): string;
 }
 
-type Operation = Exclude<keyof Engine, 'version'>;
-type Exports = Record<Operation, (start: number, length: number) => bigint> & {
+type Operation = Exclude<keyof Engine, 'version' | 'signText' | 'receiptText'>;
+type ReceiptOperation = 'sign_text' | 'short_encode';
+type Exports = Record<Operation | ReceiptOperation, (start: number, length: number) => bigint> & {
   memory: WebAssembly.Memory;
   bib_alloc(length: number): number;
   bib_free(start: number, length: number): void;
@@ -34,7 +39,7 @@ export function openTransport(wasm: Uint8Array<ArrayBuffer>) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', { fatal: true });
 
-  return (op: keyof Engine, request?: unknown): string => {
+  return (op: Operation | ReceiptOperation | 'version', request?: unknown): string => {
     const rust = current ??= start();
     try {
       let answer: bigint;
@@ -69,6 +74,11 @@ export function openEngine(wasm: Uint8Array<ArrayBuffer>): Engine {
     if (answer.error) throw new Error(answer.error);
     return answer;
   }
+  function receipt(op: ReceiptOperation, facts: Receipt): string {
+    const answer: unknown = JSON.parse(send(op, facts));
+    if (typeof answer !== 'string') throw new Error((answer as { error: string }).error);
+    return answer;
+  }
   return {
     version: () => send('version'),
     scan: (files, catalogue = defaults) => call('scan', { files, catalogue }),
@@ -78,5 +88,7 @@ export function openEngine(wasm: Uint8Array<ArrayBuffer>): Engine {
     toJs: (files) => call('toJs', { files }),
     verdict: (pins, needs, runs, walk) => call('verdict', { pins, needs, runs, walk }),
     canonical: (tagged) => call('canonical', { tagged }),
+    signText: (facts) => receipt('sign_text', facts),
+    receiptText: (facts) => receipt('short_encode', facts),
   };
 }

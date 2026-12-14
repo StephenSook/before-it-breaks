@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { openEngine } from '@bib/engine';
 import type { CallFacts, EntryPoint, Level, RepairOutcome, SourceFile, Verdict, Which } from '@bib/contracts';
 import { catalogue } from '../../../packages/catalogue/src/index.ts';
 import { withoutTypes } from '../../../packages/sandbox/test/jira.ts';
@@ -10,7 +11,6 @@ import { Plain } from '../../src/plain.ts';
 import type { ProofEngine } from '../../src/proof/engine.ts';
 import { filesSha256, sha256 } from '../../src/proof/hash.ts';
 import { ownerOf } from '../../src/proof/check.ts';
-import { standInFor } from '../../src/proof/stand-in/index.ts';
 import { makeStore, runsOf } from '../../src/store/index.ts';
 import { memoryKv } from '../../src/store/kv.ts';
 import { pretendJira, type Pretend } from './jira.ts';
@@ -56,8 +56,8 @@ const NO_FACTS: CallFacts = {
   unread: [],
 };
 
-/** The parts of the stand-in that know nothing about an app: the verdict and the exact text. */
-const rules = standInFor(sample);
+/** The engine that goes along with the app. `node scripts/build-app.mjs` makes it. */
+export const rust = openEngine(new Uint8Array(readFileSync(new URL('../../assets/bib.wasm', import.meta.url))));
 
 export interface Made {
   files: SourceFile[];
@@ -123,8 +123,8 @@ export function engineFor(made: Made, more: Partial<ProofEngine> = {}): ProofEng
       return made.swap;
     },
     toJs: (files) => withoutTypes(files),
-    verdict: rules.verdict,
-    canonical: rules.canonical,
+    verdict: rust.verdict,
+    canonical: rust.canonical,
     ...more,
   };
 }

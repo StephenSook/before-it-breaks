@@ -4,11 +4,11 @@ import { getAppContext } from '@forge/api';
 import type { SourceFile } from '@bib/contracts';
 import { useBoxFolder } from '@bib/sandbox';
 import { catalogue } from '../../../packages/catalogue/src/index.ts';
+import { engine } from '../engine.ts';
 import { askAsUser } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import type { Person, Tools } from '../proof/check.ts';
-import type { ProofEngine } from '../proof/engine.ts';
-import { standInFor } from '../proof/stand-in/index.ts';
+import { receiptWriter } from '../receipt.ts';
 import { forgeKv } from '../store/forge.ts';
 import { makeStore } from '../store/index.ts';
 
@@ -21,24 +21,22 @@ let files: SourceFile[] | undefined;
 /** Our sample app, as `scripts/build-app.mjs` wrote it from the folder `sample/`. */
 export const sample = (): SourceFile[] => structuredClone((files ??= JSON.parse(readFileSync(join(ASSETS, 'sample.json'), 'utf8')) as SourceFile[]));
 
-let engine: ProofEngine | undefined;
-/** The one line to change when the Rust engine can do all of this. */
-const openEngine = (): ProofEngine => (engine ??= standInFor(sample()));
-
 let boxIsSet = false;
 
 export function liveTools(): Tools {
   if (!boxIsSet) useBoxFolder(ASSETS);
   boxIsSet = true;
   const clock = () => Date.now();
+  const receipt = receiptWriter(engine(), process.env.RECEIPT_KEY);
   return {
     store: makeStore(forgeKv, clock),
-    engine: openEngine(),
+    engine: engine(),
     catalogue,
     ask: askAsUser,
     clock,
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),
     log: (line) => console.log(JSON.stringify(line)),
+    ...(receipt ? { receipt } : {}),
   };
 }
 
