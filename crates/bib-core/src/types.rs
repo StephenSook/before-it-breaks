@@ -530,6 +530,8 @@ pub enum Which {
 pub enum WalkEnded {
     #[serde(rename = "isLast")]
     IsLast,
+    #[serde(rename = "empty-page")]
+    EmptyPage,
     #[serde(rename = "no-token")]
     NoToken,
     #[serde(rename = "cut")]
@@ -539,6 +541,12 @@ pub enum WalkEnded {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Walk {
+    #[serde(rename = "attemptId")]
+    pub attempt_id: String,
+    pub who: String,
+    #[serde(rename = "targetSha256")]
+    pub target_sha256: String,
+    pub failures: u64,
     pub items: u64,
     #[serde(rename = "uniqueIds")]
     pub unique_ids: u64,
@@ -551,15 +559,7 @@ pub struct Walk {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum TapeEntryMethod {
-    #[serde(rename = "GET")]
-    Get,
-    #[serde(rename = "POST")]
-    Post,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum TapeEntryRole {
+pub enum CallRole {
     #[serde(rename = "old-call")]
     OldCall,
     #[serde(rename = "new-call")]
@@ -568,6 +568,14 @@ pub enum TapeEntryRole {
     CountCall,
     #[serde(rename = "other")]
     Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TapeEntryMethod {
+    #[serde(rename = "GET")]
+    Get,
+    #[serde(rename = "POST")]
+    Post,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -584,21 +592,39 @@ pub enum TapeEntryCodeAskedAs {
     App,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TapeEntryScopesSeen {
+    #[serde(rename = "global")]
+    Global,
+    #[serde(rename = "project")]
+    Project,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TapeEntry {
     pub n: u64,
     pub method: TapeEntryMethod,
     pub path: String,
-    pub role: TapeEntryRole,
+    pub role: CallRole,
     #[serde(rename = "targetSha256")]
     pub target_sha256: String,
     pub asked: TapeEntryAsked,
     #[serde(rename = "codeAskedAs")]
     pub code_asked_as: TapeEntryCodeAskedAs,
     pub status: i64,
+    #[serde(rename = "bodyValid")]
+    pub body_valid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    #[serde(rename = "pageSize", skip_serializing_if = "Option::is_none")]
+    pub page_size: Option<u64>,
     pub items: u64,
+    #[serde(rename = "newItems")]
+    pub new_items: u64,
     #[serde(rename = "fieldsSeen")]
     pub fields_seen: Vec<String>,
+    #[serde(rename = "scopesSeen", skip_serializing_if = "Option::is_none")]
+    pub scopes_seen: Option<Vec<TapeEntryScopesSeen>>,
     #[serde(rename = "idsSha256")]
     pub ids_sha256: String,
     pub ended: bool,
@@ -629,6 +655,8 @@ pub struct Refusal {
     pub path: String,
     pub reason: RefusalReason,
     pub detail: String,
+    #[serde(rename = "bodySha256", skip_serializing_if = "Option::is_none")]
+    pub body_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -722,12 +750,24 @@ pub enum RunRecordCutWhy {
     Points,
     #[serde(rename = "memory")]
     Memory,
+    #[serde(rename = "size")]
+    Size,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RunRecordFailuresKind {
+    #[serde(rename = "status")]
+    Status,
+    #[serde(rename = "bad-body")]
+    BadBody,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunRecordFailures {
+    pub role: CallRole,
     pub path: String,
     pub status: i64,
+    pub kind: RunRecordFailuresKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -736,21 +776,6 @@ pub struct RunRecordWantedWrites {
     pub path: String,
     #[serde(rename = "bodySha256")]
     pub body_sha256: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum RunRecordHidWhat {
-    #[serde(rename = "first-item")]
-    FirstItem,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RunRecordHid {
-    pub what: RunRecordHidWhat,
-    #[serde(rename = "inCall")]
-    pub in_call: String,
-    #[serde(rename = "itemSha256")]
-    pub item_sha256: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -775,11 +800,15 @@ pub struct RunRecord {
     pub patch_sha256: Option<String>,
     #[serde(rename = "argsSha256")]
     pub args_sha256: String,
+    pub now: u64,
+    pub seed: u64,
     pub state: RunRecordState,
     #[serde(rename = "answerText", skip_serializing_if = "Option::is_none")]
     pub answer_text: Option<String>,
     #[serde(rename = "answerSha256", skip_serializing_if = "Option::is_none")]
     pub answer_sha256: Option<String>,
+    #[serde(rename = "notComparable", skip_serializing_if = "Option::is_none")]
+    pub not_comparable: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(rename = "cutWhy", skip_serializing_if = "Option::is_none")]
@@ -795,8 +824,10 @@ pub struct RunRecord {
     pub refusals: Vec<Refusal>,
     #[serde(rename = "targetsSha256")]
     pub targets_sha256: Vec<String>,
+    #[serde(rename = "jiraTotal", skip_serializing_if = "Option::is_none")]
+    pub jira_total: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hid: Option<RunRecordHid>,
+    pub hid: Option<Hid>,
     #[serde(rename = "readStorage")]
     pub read_storage: bool,
     #[serde(rename = "codeAskedAs")]
@@ -809,6 +840,26 @@ pub struct RunRecord {
     pub ms: serde_json::Number,
     #[serde(rename = "startedAt")]
     pub started_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HidWhat {
+    #[serde(rename = "item")]
+    Item,
+    #[serde(rename = "count")]
+    Count,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Hid {
+    pub what: HidWhat,
+    #[serde(rename = "inCall")]
+    pub in_call: String,
+    pub role: CallRole,
+    pub position: u64,
+    pub tried: u64,
+    #[serde(rename = "itemSha256")]
+    pub item_sha256: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -827,6 +878,8 @@ pub struct Pins {
     pub who: String,
     #[serde(rename = "argsSha256")]
     pub args_sha256: String,
+    pub now: u64,
+    pub seed: u64,
     pub unread: u64,
     pub scope: Scope,
     #[serde(rename = "oldExecutedSha256")]
@@ -843,6 +896,8 @@ pub struct Pins {
     pub target_sha256: String,
     #[serde(rename = "holdsTotal")]
     pub holds_total: bool,
+    #[serde(rename = "mustCatch")]
+    pub must_catch: Vec<HidWhat>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1000,8 +1055,8 @@ pub struct Receipt {
     pub executed: ReceiptExecuted,
     #[serde(rename = "madeAt")]
     pub made_at: u64,
-    #[serde(rename = "callEnds")]
-    pub call_ends: String,
+    #[serde(rename = "callEnds", deserialize_with = "Deserialize::deserialize")]
+    pub call_ends: Option<String>,
     pub signature: String,
 }
 
@@ -1172,9 +1227,13 @@ pub struct StepResultRun {
     pub patch_sha256: Option<String>,
     #[serde(rename = "argsSha256")]
     pub args_sha256: String,
+    pub now: u64,
+    pub seed: u64,
     pub state: RunRecordState,
     #[serde(rename = "answerSha256", skip_serializing_if = "Option::is_none")]
     pub answer_sha256: Option<String>,
+    #[serde(rename = "notComparable", skip_serializing_if = "Option::is_none")]
+    pub not_comparable: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(rename = "cutWhy", skip_serializing_if = "Option::is_none")]
@@ -1190,8 +1249,10 @@ pub struct StepResultRun {
     pub refusals: Vec<Refusal>,
     #[serde(rename = "targetsSha256")]
     pub targets_sha256: Vec<String>,
+    #[serde(rename = "jiraTotal", skip_serializing_if = "Option::is_none")]
+    pub jira_total: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hid: Option<RunRecordHid>,
+    pub hid: Option<Hid>,
     #[serde(rename = "readStorage")]
     pub read_storage: bool,
     #[serde(rename = "codeAskedAs")]

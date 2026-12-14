@@ -23,11 +23,14 @@ fn proof_records_are_closed_and_keep_their_exact_names() {
     closed::<Pins>(json!({
         "who":"u","argsSha256":"a","attemptId":"id","unread":0,"scope":"code",
         "oldExecutedSha256":"o","newExecutedSha256":"n","swapExecutedSha256":"s",
-        "sourceSha256":"src","patchSha256":"p","targetSha256":"t","holdsTotal":false
+        "sourceSha256":"src","patchSha256":"p","targetSha256":"t","holdsTotal":false,
+        "now":123,"seed":0,"mustCatch":["item","count"]
     }));
     let run = json!({
         "which":"old2","attemptId":"id","executedSha256":"o","argsSha256":"a","who":"u",
-        "state":"ok","usedOld":true,"usedNew":false,"failures":[],"wantedWrites":[],
+        "now":123,"seed":0,"state":"ok","usedOld":true,"usedNew":false,"wantedWrites":[],
+        "failures":[{"role":"other","path":"/items","status":200,"kind":"bad-body"}],
+        "jiraTotal":2,"notComparable":"Map",
         "refusals":[],"targetsSha256":["t"],"readStorage":false,"codeAskedAs":"user",
         "covers":["fields-present"],"requests":1,"items":2,"pointsEstimate":3,"ms":4,"startedAt":"now"
     });
@@ -36,15 +39,16 @@ fn proof_records_are_closed_and_keep_their_exact_names() {
     let mut step = json!({"run":run,"shown":null});
     step["run"]["answerText"] = json!("secret");
     assert!(serde_json::from_value::<StepResult>(step).is_err());
-    closed::<Walk>(
-        json!({"items":2,"uniqueIds":2,"idsSha256":"a","pages":1,"ended":"isLast","startedAt":"now"}),
-    );
+    closed::<Walk>(json!({
+        "attemptId":"id","who":"u","targetSha256":"t","failures":0,"items":2,
+        "uniqueIds":2,"idsSha256":"a","pages":1,"ended":"empty-page","startedAt":"now"
+    }));
     let mut receipt = json!({
         "v":1,"keyName":"k","scope":"call","control":"not-run","result":"NOT PROVEN",
         "reason":"read-failed","cautions":["call-only"],"app":"test","sourceSha256":"s",
         "patchSha256":"p","inputsSha256":"i","siteHash":"s","accountHash":"u","old":"a",
         "new":"b","old2":"a","shown":{"old":null,"new":null,"counted":null},
-        "executed":{"old":"o","new":"n"},"madeAt":1,"callEnds":"then","signature":"sig"
+        "executed":{"old":"o","new":"n"},"madeAt":1,"callEnds":null,"signature":"sig"
     });
     closed::<Receipt>(receipt.clone());
     receipt["v"] = json!(2);
