@@ -3,7 +3,8 @@
 import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
-export type Fault = { on: keyof PageCalls; which?: Which | undefined; kind: 'allow' | 'throw' | 'hang' | 'slow'; times?: number };
+/** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
+export type Fault = { on: keyof PageCalls; which?: Which | undefined; kind: 'allow' | 'throw' | 'hang' | 'slow'; times?: number; skip?: number };
 
 export interface Case {
   /** In plain words, what this case shows. */
@@ -63,13 +64,14 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
   let walked = 0;
   let practiceMade = 0;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
+  let skip = play.fault?.skip ?? 0;
 
   const answer = async <T>(on: keyof PageCalls, which: Which | undefined, value: () => T): Promise<T> => {
     const fault = play.fault;
-    if (fault && fault.on === on && (fault.which === undefined || fault.which === which) && faults > 0) {
+    if (fault && fault.on === on && (fault.which === undefined || fault.which === which) && (skip -= 1) < 0 && faults > 0) {
       faults -= 1;
       if (fault.kind === 'hang') return never();
-      if (fault.kind === 'slow') await wait(12_000);
+      if (fault.kind === 'slow') await wait(20_000);
       if (fault.kind === 'allow') throw allow();
       if (fault.kind === 'throw') throw new Error('The pretend backend was told to fail here.');
     }

@@ -46,6 +46,7 @@ export const CASES = {
   'empty-site': { shows: 'An empty site, or no board', row: film, input: { none: 'empty-site' } },
   'one-page': { shows: 'Every backlog fits on one page', row: film, input: { none: 'one-page' } },
   'too-big': { shows: 'Every backlog is too big', row: film, input: { none: 'too-big' } },
+  'practice-adding': { shows: 'Practice items are being added', row: film, input: { none: 'one-page' }, fault: { on: 'makePractice', kind: 'hang', skip: 1 } },
   'too-many-points': { shows: 'The check would use too many points', row: film, tooManyPoints: true },
 
   'nothing-found': { shows: 'An app with no retiring call', row: film, shapes: [], scan: { filesRead: 14, otherAtlassianCalls: 5 } },
