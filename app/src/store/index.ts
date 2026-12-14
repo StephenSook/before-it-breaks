@@ -90,6 +90,8 @@ export interface Ended {
   verdict: Verdict;
   swap: Verdict;
   receipt?: string;
+  /** True when our own count was held against the numbers on screen. Only then may a stranger see them. */
+  held: boolean;
   at: number;
 }
 
@@ -294,13 +296,13 @@ export function makeStore(kv: Kv, now: () => number) {
     },
 
     /** Keeps the result and deletes every answer. The first difference holds text from Jira, so it is not kept. */
-    async saveEnd(id: string, { verdict, swap, receipt }: Omit<Ended, 'at'>): Promise<void> {
+    async saveEnd(id: string, { verdict, swap, receipt, held }: Omit<Ended, 'at'>): Promise<void> {
       const bare = (one: Verdict): Verdict => {
         const kept = { ...one };
         delete kept.firstDifference;
         return kept;
       };
-      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), at: now() } satisfies Ended, keep(PROOF_MS, true));
+      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
       await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.askedTexts(id)), drop(kv, keys.counting(id))]);
     },
     async openEnd(id: string): Promise<Ended | undefined> {
