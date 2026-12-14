@@ -487,7 +487,7 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
   await store.saveEnd(proofId, result);
   // A work item can be closed with this check, so the person never has to carry its id.
-  if (origin === 'live' && planted === undefined && word === 'SAME') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
+  if (origin === 'live' && planted === undefined && word === 'SAME' && found.verdict.scope === 'code') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
   if (origin === 'live') await store.saveMoved(question(proof), moved);
   tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
