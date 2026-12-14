@@ -567,7 +567,8 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
     const own = before.pages === 0 && n === 1 && hourOf(started) === hourOf(proof.madeAt);
     const payer = n === 1 ? proofId : `${proofId} walk-${before.pages} ${n}`;
     const booked = { points: own ? proof.cost.walk : 0, items: asked.items, more: (points: number) => bookHour(tools, proof.owner, payer, points) };
-    const counting = await countOn(before, { ask: askerOf(tools, proof), clock, wait: tools.wait, endsAt: started + STEP_MS, points: left, describer: describerOf(tools, proof), ...(proof.origin === 'live' ? { booked } : {}) });
+    // One page in each step. The page shows the ids of a page as soon as they are in, and then asks for the next one.
+    const counting = await countOn(before, { ask: askerOf(tools, proof), clock, wait: tools.wait, endsAt: started + STEP_MS, points: left, describer: describerOf(tools, proof), mostPages: 1, ...(proof.origin === 'live' ? { booked } : {}) });
     const walk = walkOf(counting);
     tools.log({ step: 'walk', proof: proofId.slice(0, 8), pages: counting.pages, items: walk.uniqueIds, failures: counting.failures, ms: Math.round(clock() - started), done: counting.ended !== null });
     if (counting.ended === null) await store.saveCounting(proofId, counting);

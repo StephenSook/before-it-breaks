@@ -66,14 +66,19 @@ export interface CountInput extends Pick<GuardInput, 'ask' | 'clock' | 'wait' | 
     /** Books some more, or says in an error how long to wait. */
     more: (points: number) => Promise<void>;
   };
+  /**
+   * The most pages that this step reads. The page asks for 1, so it gets each page of ids as soon as Jira has sent it,
+   * and never waits for the next one to see it. Without it a step reads on for as long as it has time.
+   */
+  mostPages?: number;
 }
 
 /** Reads pages until the end, or until this step has no time for another one. Gives a new state and leaves the old one alone. */
-export async function countOn(before: Counting, { ask, clock, wait, endsAt, points, describer, booked }: CountInput): Promise<Counting> {
+export async function countOn(before: Counting, { ask, clock, wait, endsAt, points, describer, booked, mostPages = Infinity }: CountInput): Promise<Counting> {
   const now: Counting = { ...before, used: [...before.used], ids: [...before.ids] };
   const started = clock();
   let room = booked?.points ?? Infinity;
-  while (now.ended === null && (now.pages === before.pages || clock() - started < START_PAGES_MS)) {
+  while (now.ended === null && now.pages - before.pages < mostPages && (now.pages === before.pages || clock() - started < START_PAGES_MS)) {
     const path = withToken(now.path, now.token);
     // The page must be about the same question. Nobody else changes this path, so another one is our own mistake.
     if (describer.about({ method: 'GET', path, as: 'user' }).targetSha256 !== now.targetSha256) throw new Error('Our own count asks about something else.');

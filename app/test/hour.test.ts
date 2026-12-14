@@ -141,12 +141,14 @@ it('our own count stops when its booking is used up, and goes on only with a new
       return { status: 200, headers: {}, body: JSON.stringify({ issues: Array.from({ length: 5_000 }, (_, n) => ({ id: String(at + n) })), isLast: pages === 3, nextPageToken: `t${pages}` }) };
     };
     const first = await walkStep(tools, ANNA, { proofId });
-    const second = first.done ? 'done' : await walkStep(tools, ANNA, { proofId }).catch((error: Error) => error.message);
+    // Each step reads one page. The steps after the first go on until the count is whole or one of them says why not.
+    let second: Awaited<ReturnType<typeof walkStep>> | string = first;
+    while (typeof second !== 'string' && !second.done) second = await walkStep(tools, ANNA, { proofId }).catch((error: Error) => error.message);
     return { first, second, pages };
   };
   // The hour is full, so the pages after the first one have to wait. What was counted stays.
   expect(await run(false)).toEqual({ first: { done: false, items: 5_000, origin: 'live' }, second: expect.stringMatching(MINE), pages: 1 });
-  expect(await run(true)).toMatchObject({ first: { done: true, items: 15_000 }, pages: 3 });
+  expect(await run(true)).toMatchObject({ first: { done: false, items: 5_000 }, second: { done: true, items: 15_000 }, pages: 3 });
 });
 
 it('a question that got no answer is spent, and nothing of it is given back', async () => {

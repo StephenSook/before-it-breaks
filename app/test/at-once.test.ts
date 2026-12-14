@@ -62,6 +62,20 @@ describe('the same step, asked for many times at once', () => {
   });
 });
 
+it('our own count hands each page to the page as soon as it is in, also when Jira is fast', async () => {
+  const { tools, proofId } = await ready();
+  await runStep(tools, ANNA, { proofId, which: 'old' });
+  // Four pages that all come at once. The clock does not move, so only the rule of one page a step can end a step.
+  tools.jira.before = ({ path }) => {
+    const at = Number(new URLSearchParams(path.split('?')[1]).get('nextPageToken') ?? 0);
+    const issues = Array.from({ length: 1_000 }, (_, n) => ({ id: String(at + n) }));
+    return { status: 200, headers: {}, body: JSON.stringify({ issues, isLast: at === 3_000, ...(at === 3_000 ? {} : { nextPageToken: String(at + 1_000) }) }) };
+  };
+  const seen: { done: boolean; items: number }[] = [];
+  while (seen.at(-1)?.done !== true && seen.length < 9) seen.push(await walkStep(tools, ANNA, { proofId }));
+  expect(seen.map(({ done, items }) => [items, done])).toEqual([[1_000, false], [2_000, false], [3_000, false], [4_000, true]]);
+});
+
 it('finishes once across windows and gives every window the saved receipt', async () => {
   const { tools, proofId } = await ready();
   let signed = 0;
