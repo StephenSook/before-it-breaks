@@ -13,7 +13,8 @@ export const bot = 'test-app[bot]';
 export function githubApp(project = demoProject) {
   vi.stubEnv('GITHUB_APP', JSON.stringify({ id: 73, pem: privateKey.export({ type: 'pkcs1', format: 'pem' }) }));
   const repo = { id: 29, full_name: project, default_branch: 'main' };
-  const permissions = { contents: 'write', pull_requests: 'write' };
+  const read = { contents: 'read', pull_requests: 'read' };
+  const write = { contents: 'write', pull_requests: 'write' };
   const root = '/repos/' + project;
   const events: string[] = [];
   const app = {
@@ -46,15 +47,16 @@ export function githubApp(project = demoProject) {
         if (app.removed) return reply(404, {});
         if (lookup) return reply(200, { id: 17, app_id: 73, app_slug: 'test-app' });
         if (!data) return reject();
-        const requested = data as { permissions: typeof permissions; repositories: string[] };
+        const requested = data as { permissions: typeof read; repositories: string[] };
+        const permissions = requested.permissions.contents === 'read' ? read : write;
         if (JSON.stringify(requested.repositories) !== JSON.stringify([project.split('/')[1]]) ||
             JSON.stringify(requested.permissions) !== JSON.stringify(permissions) || Object.keys(requested).length !== 2) return reject();
         return reply(201, {
-          token: bearer, repositories: app.wrongToken ? [{ ...repo, full_name: 'other/tools' }] : [repo],
+          token: bearer + permissions.contents, repositories: app.wrongToken ? [{ ...repo, full_name: 'other/tools' }] : [repo],
           permissions: { ...permissions, metadata: 'read', ...(app.broad ? { actions: 'write' } : {}) },
         });
       }
-      if ((path !== root && !path.startsWith(root + '/')) || auth !== 'Bearer ' + bearer) return reject();
+      if ((path !== root && !path.startsWith(root + '/')) || auth !== 'Bearer ' + bearer + (method === 'GET' ? 'read' : 'write')) return reject();
       if (app.removed) return reply(401, { message: bearer });
       return app.respond(method, path.slice(root.length), data);
     },

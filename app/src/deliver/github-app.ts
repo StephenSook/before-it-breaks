@@ -7,7 +7,6 @@ const keyRefused = 'GitHub refused the app key.';
 const unavailable = 'Could not confirm the change with GitHub. Check the branch before trying again.';
 const gone = 'GitHub could not find the repository.';
 const removed = 'Install the GitHub App on this repository first.';
-const permissions = { contents: 'write', pull_requests: 'write' };
 const cap = 2_000_000;
 
 function signed() {
@@ -95,31 +94,44 @@ export async function connect(project: string) {
   const install = await call<Installation>(root + '/installation', jwt, undefined, removed);
   if (!Number.isSafeInteger(install?.id) || install.id < 1 || install.app_id !== id || install.suspended_at ||
       typeof install.app_slug !== 'string' || !/^[\w-]+$/.test(install.app_slug)) throw new Plain(removed);
-  const grant = await call<Grant>('/app/installations/' + install.id + '/access_tokens', jwt,
-    { repositories: [project.split('/')[1]], permissions }, removed);
-  const repo = grant?.repositories?.[0];
-  const access = grant?.permissions;
-  if (!repo || !Array.isArray(grant.repositories) || grant.repositories.length !== 1 ||
-      typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== project.toLowerCase() ||
-      !Number.isSafeInteger(repo.id) || repo.id < 1 || typeof grant.token !== 'string' || !/^\S+$/.test(grant.token) ||
-      access?.contents !== 'write' || access.pull_requests !== 'write' ||
-      Object.keys(access).some(key => !Object.hasOwn(permissions, key) && (key !== 'metadata' || access.metadata !== 'read'))) {
-    throw new Plain(keyRefused);
+  async function authorize(level: 'read' | 'write') {
+    const permissions = { contents: level, pull_requests: level };
+    const grant = await call<Grant>('/app/installations/' + install.id + '/access_tokens', level === 'read' ? jwt : signed().jwt,
+      { repositories: [project.split('/')[1]], permissions }, removed);
+    const repo = grant?.repositories?.[0];
+    const access = grant?.permissions;
+    if (!repo || !Array.isArray(grant.repositories) || grant.repositories.length !== 1 ||
+        typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== project.toLowerCase() ||
+        !Number.isSafeInteger(repo.id) || repo.id < 1 || typeof grant.token !== 'string' || !/^\S+$/.test(grant.token) ||
+        access?.contents !== level || access.pull_requests !== level ||
+        Object.keys(access).some(key => !Object.hasOwn(permissions, key) && (key !== 'metadata' || access.metadata !== 'read'))) {
+      throw new Plain(keyRefused);
+    }
+    return { repoId: repo.id, token: grant.token };
   }
+
+  const reader = await authorize('read');
+  let writer: ReturnType<typeof authorize> | undefined;
   function address(path: string) {
     if (path && (!path.startsWith('/') || path.includes('..') || /[\\#\s]|%2e/i.test(path))) throw new Plain(gone);
     return root + path;
   }
   return {
-    project, repoId: repo.id, bot: install.app_slug + '[bot]',
+    project, repoId: reader.repoId, bot: install.app_slug + '[bot]',
     async get<T>(path: string): Promise<T> {
-      try { return await call<T>(address(path), grant.token); }
+      try { return await call<T>(address(path), reader.token); }
       catch (error) {
         if (!(error instanceof GitFailure && (!error.status || error.status >= 500))) throw error;
-        return call<T>(address(path), grant.token);
+        return call<T>(address(path), reader.token);
       }
     },
-    post: <T>(path: string, data: object) => call<T>(address(path), grant.token, data),
+    async post<T>(path: string, data: object) {
+      const url = address(path);
+      // Only the approved path posts. Concurrent blob writes share a single grant.
+      const grant = await (writer ??= authorize('write'));
+      if (grant.repoId !== reader.repoId) throw new Plain(keyRefused);
+      return call<T>(url, grant.token, data);
+    },
   };
 }
 

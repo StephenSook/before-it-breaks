@@ -94,6 +94,7 @@ export async function openPull(env: Delivery, raw: unknown): ReturnType<PullCall
             { now, ttlMs: PROOF_MS, once: true })) throw expired();
         }
         if (!await put(env.kv, 'pull:used:' + proposalId, true, { now, ttlMs: PROOF_MS, once: true })) throw expired();
+        checkTime();
         const commit = await stage(ready, change.title);
         attempt = { target, commit, patchSha256, at: now, proposalId, proofId: input.proofId, owner: draft.owner };
         await remember(env, attempt);

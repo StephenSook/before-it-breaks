@@ -110,6 +110,27 @@ function press(preview: Preview) {
   return { proposalId: preview.proposalId, patchSha256: preview.patch.patchSha256 };
 }
 
+it('asks for write access only after approval and a fresh repository check', async () => {
+  const { env, input, writes, branches } = await setup(own, site);
+  function grants() {
+    return fetch.mock.calls.flatMap(([url, init]) =>
+      url.endsWith('/access_tokens') ? [JSON.parse(init.body).permissions] : []);
+  }
+  const read = { contents: 'read', pull_requests: 'read' };
+  const write = { contents: 'write', pull_requests: 'write' };
+  const approval = press(await previewPull(env, input));
+  expect(grants()).toEqual([read]);
+  branches.set('main', moved);
+  expect(await openPull(env, approval)).toMatchObject({ refused: expect.stringMatching(/moved/) });
+  expect(grants()).toEqual([read, read]);
+  expect(writes).toHaveLength(0);
+  branches.set('main', base);
+  expect(await openPull(env, approval)).toMatchObject({ number: 1 });
+  expect(grants()).toEqual([read, read, read, write]);
+  expect(await pullState(env, { proofId: input.proofId })).toMatchObject({ number: 1 });
+  expect(grants()).toEqual([read, read, read, write, read]);
+});
+
 it('publishes only the checked bytes with their old modes and a receipt without the maker label', async () => {
   const { env, tools, input, writes, pulls, branches, blobs, original, commits, trees, restart } = await setup();
   const p = await previewPull(env, input);
