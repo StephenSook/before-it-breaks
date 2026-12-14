@@ -28,6 +28,12 @@ pub(crate) fn unmatched(f: &CallFacts) -> RepairOutcome {
     use bib_core::types::CallFactsCaller as Caller;
     let why = if f.r#loop.kind != LoopKind::None {
         "reads pages in a loop. We cannot match its startAt step and stop test to a full page walk."
+    } else if f.already_moved.is_some() {
+        if f.call.family == Family::Search {
+            "needs a count. We could not match the JQL to this use of the answer. Keep the JQL in the call."
+        } else {
+            "needs a count. We could not match the board, sprint or epic and its filters to a count call."
+        }
     } else if f.call.family == Family::WorkflowSearch {
         if !f.params.expand.is_empty() {
             "uses expand on a workflow search. We cannot match the extra fields to the new workflow format."
@@ -115,6 +121,12 @@ pub(crate) fn check(
         return Some(no(
             RefusalId::X2,
             format!("This code jumps to item {n}. The new call cannot jump. We did not change it."),
+        ));
+    }
+    if search && f.already_moved.is_some() && params.jql.kind == JqlKind::None {
+        return Some(no(
+            RefusalId::X6,
+            "We could not find the JQL here. Keep the JQL in the call so we can count the same list.",
         ));
     }
     if search && (params.jql.bounded == Bounded::No || params.jql.kind == JqlKind::None) {

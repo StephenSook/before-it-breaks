@@ -146,7 +146,15 @@ pub fn repair(
     if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {
         return stop;
     }
-    let Some(entry) = catalogue.entries.iter().find(|e| e.id == f.call.entry_id) else {
+    let Some(entry) = catalogue.entries.iter().find(|e| {
+        if f.already_moved.is_some() {
+            e.replacement
+                .as_ref()
+                .is_some_and(|r| format!("{} {}", r.method, r.path) == f.call.entry_id)
+        } else {
+            e.id == f.call.entry_id
+        }
+    }) else {
         return refuse::unsupported();
     };
     let Some((new, recipe)) = recipes::build(files, f, level, entry) else {

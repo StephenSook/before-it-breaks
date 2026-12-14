@@ -2,6 +2,7 @@
 mod flow;
 use crate::{calls::name, parse::Parsed, *};
 use bib_core::types::CallFactsLoopStops as Stop;
+pub(crate) use flow::trace;
 use oxc::{
     ast::{AstKind, ast::*},
     span::GetSpan,
@@ -284,7 +285,7 @@ pub(crate) fn analyze(
         }
     }
     normalize(f);
-    missing
+    !missing.is_empty()
 }
 
 fn normalize(f: &mut CallFacts) {

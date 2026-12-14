@@ -9,7 +9,8 @@ fn files(text: &str) -> Vec<SourceFile> {
 }
 
 fn catalogue() -> bib_scan::Catalogue {
-    serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json")).unwrap()
+    serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
+        .expect("catalogue")
 }
 
 fn read(text: &str) -> Value {
@@ -116,4 +117,97 @@ fn catalogue_has_ten_moved_routes_without_new_retirements() {
         hits += 1;
     }
     assert_eq!(hits, 10);
+}
+
+fn repair(request: &str, use_page: &str) -> Value {
+    let src = format!(
+        "export async function load(boardId: number, jql: string) {{
+  const r = await api.asUser().requestJira({request});
+  if (!r.ok) throw Error();
+  const page = await r.json();
+  {use_page}
+}}"
+    );
+    let cat = catalogue();
+    let input = files(&src);
+    let report = scan(&input, &cat);
+    let id = &report.calls[0].id;
+    assert_eq!(bib_scan::swap_only(&input, id), input);
+    json!(bib_scan::repair(&input, id, bib_scan::Level::Cheap, &cat))
+}
+
+#[test]
+fn adds_only_the_matching_count() {
+    for (request, output, count) in [
+        (
+            "route`/rest/software/1.0/board/${boardId}/backlog?maxResults=50`",
+            "return {issues: page.issues, total: page.total || page.issues.length};",
+            "/board/${boardId}/backlog/approximate-count",
+        ),
+        (
+            "route`/rest/api/3/search/jql?jql=${jql}`",
+            "return page.total ?? 0;",
+            "/search/approximate-count",
+        ),
+        (
+            "route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql, maxResults: 20 }) }",
+            "const issues = page.issues || []; return { count: issues.length };",
+            "/search/approximate-count",
+        ),
+        (
+            "'/rest/api/3/search/jql?jql=project%3DX'",
+            "return {found: page.issues.length};",
+            "/search/approximate-count",
+        ),
+        (
+            "route`/rest/software/1.0/board/42/issue`",
+            "return typeof page.total === 'number' ? page.total : page.issues.length;",
+            "/board/42/issue/approximate-count",
+        ),
+        (
+            "route`/rest/software/1.0/board/42/issue`",
+            "return page.total > page.issues.length;",
+            "/board/42/issue/approximate-count",
+        ),
+    ] {
+        let result = repair(request, output);
+        assert_eq!(result["kind"], "patched", "{result}");
+        let text = result["files"][0]["text"].as_str().unwrap();
+        assert!(text.contains(request) && text.contains(count), "{text}");
+        assert!(!text.contains("page.total"));
+        assert_eq!(result["holdsTotal"], true);
+        assert_eq!(result["usesApproximate"], true);
+        assert_eq!(
+            result["mustCatch"],
+            if output.contains("issues:") {
+                json!(["item", "count"])
+            } else {
+                json!(["count"])
+            }
+        );
+        assert_eq!(read(text)["calls"], json!([]));
+    }
+}
+
+#[test]
+fn refuses_an_uncertain_question() {
+    for (request, why) in [
+        (
+            "route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql: makeFilter() }) }",
+            "JQL",
+        ),
+        ("route`/rest/api/3/search/jql?jql=${jql}&jql=other`", "JQL"),
+        ("route`/rest/software/1.0/board/${choose()}/issue`", "board"),
+        (
+            "route`/rest/software/1.0/board/42/epic/none/issue`",
+            "board",
+        ),
+    ] {
+        let result = repair(request, "return page.total || 0;");
+        assert_eq!(result["kind"], "refused");
+        assert!(
+            result["message"].as_str().unwrap().contains(why),
+            "{result}"
+        );
+    }
 }

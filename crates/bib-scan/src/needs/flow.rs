@@ -31,8 +31,8 @@ struct Flow<'s, 'a> {
 // Only an actual access on the tracked JSON binding is evidence here.
 #[derive(Default)]
 struct Hazard {
-    total: bool,
-    named_length: bool,
+    total: Vec<NodeId>,
+    named_length: Vec<NodeId>,
     token: bool,
     overwritten: bool,
 }
@@ -45,15 +45,21 @@ pub(crate) fn all_items(name: &str) -> bool {
     )
 }
 
-pub(super) fn trace(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) -> bool {
+pub(crate) fn trace(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) -> Vec<NodeId> {
     walk(p, root, f, Value::Response, false)
 }
 
-pub(super) fn consumer(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) -> bool {
+pub(super) fn consumer(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) -> Vec<NodeId> {
     walk(p, root, f, Value::Body, true)
 }
 
-fn walk(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts, value: Value, helper: bool) -> bool {
+fn walk(
+    p: &Parsed<'_>,
+    root: NodeId,
+    f: &mut CallFacts,
+    value: Value,
+    helper: bool,
+) -> Vec<NodeId> {
     let mut walker = Flow {
         hazard: Hazard::default(),
         p,
@@ -71,8 +77,14 @@ fn walk(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts, value: Value, helper: b
         }
         walker.step(id, value, helper);
     }
-    let h = walker.hazard;
-    !h.overwritten && (h.total || (h.named_length && !h.token))
+    let mut h = walker.hazard;
+    if h.overwritten {
+        return vec![];
+    }
+    if !h.token {
+        h.total.extend(h.named_length);
+    }
+    h.total
 }
 
 impl<'a> Flow<'_, 'a> {
@@ -160,7 +172,7 @@ impl<'a> Flow<'_, 'a> {
                             self.hazard.overwritten = true;
                             return None;
                         }
-                        self.hazard.total = true;
+                        self.hazard.total.push(member);
                     }
                     Some(Value::Total)
                 }
@@ -483,7 +495,7 @@ impl<'a> Flow<'_, 'a> {
                 ) && let AstKind::IdentifierReference(i) = nodes.kind(id)
                     && all_items(i.name.as_str())
                 {
-                    self.hazard.named_length = true;
+                    self.hazard.named_length.push(id);
                 }
                 if let AstKind::ObjectProperty(k) = kind
                     && k.value.span() == span
@@ -491,7 +503,7 @@ impl<'a> Flow<'_, 'a> {
                         .static_name()
                         .is_some_and(|s| all_items(s.as_str().unwrap_or_default()))
                 {
-                    self.hazard.named_length = true;
+                    self.hazard.named_length.push(id);
                 }
                 if self.f.r#loop.kind != LoopKind::None
                     && let AstKind::BinaryExpression(b) = kind
