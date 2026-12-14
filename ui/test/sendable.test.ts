@@ -27,7 +27,7 @@ describe('what may leave the computer, by name', () => {
   it.each([
     'src/secret.ts', 'src/secrets.js', 'src/my-secret-store.tsx', 'src/SECRETS.mjs', 'src/credentials.ts', 'src/credential.js', 'src/aws-credentials.cjs',
     'src/service-account.js', 'src/service_account.ts', 'src/serviceAccount.ts', 'src/private-key.ts', 'src/private_key.js', 'src/privateKey.mts',
-    'src/token.ts', 'src/tokens.js', 'src/api-token.tsx', 'src/accessToken.ts', 'secret/package.json', 'src/secret.config.ts',
+    'secret/package.json', 'src/secret.config.ts', '.env.js', 'src/.env.local.ts', '.env.production.mjs', '.ENV.ts', 'id_rsa.js', 'src/id_ed25519.ts', 'id_ecdsa.pub.ts', 'id_dsa.cjs',
   ])('%s stays, because its name may mean a key', (path) => {
     expect(whyNotByName(path, 100)).toBe(KEY_REASON);
   });
@@ -41,6 +41,10 @@ describe('what may leave the computer, by name', () => {
 
   it.each(['node_modules/x/index.js', 'app/dist/index.js', 'build/main.js', '.next/server.js', 'src/app.min.js', 'src/vendor.bundle.js'])('%s stays, because it is not the maker\'s own code', (path) => {
     expect(whyNotByName(path, 100)).toBeTruthy();
+  });
+
+  it.each(['src/tokens.ts', 'src/token.js', 'src/design-tokens.tsx', 'src/accessToken.ts', 'src/identity.ts', 'src/environment.ts', 'src/valid_rsa.ts'])('%s is sent: the word alone is no key', (path) => {
+    expect(whyNotByName(path, 100)).toBeUndefined();
   });
 
   it('leaves a file over 200 KB behind', () => {
@@ -75,6 +79,13 @@ describe('what may leave the computer, by what is in it', () => {
     ].join('\n');
     expect(whyNotByText(code)).toBeUndefined();
     expect(whyNotByName('src/paging.ts', code.length)).toBeUndefined();
+  });
+
+  it('a tokens file with colours goes, and one with a real-looking key stays', () => {
+    const colours = "export const tokens = { ink: '#111111', page: '#ffffff', space: [4, 8, 12, 16], radius: 0 };\n";
+    expect(whyNotByName('src/tokens.ts', colours.length)).toBeUndefined();
+    expect(whyNotByText(colours)).toBeUndefined();
+    expect(whyNotByText(`${colours}export const api = '${SAMPLES['an Atlassian API token']}';\n`)).toBe(KEY_REASON);
   });
 
   it('does not take a short look-alike for a key', () => {

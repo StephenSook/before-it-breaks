@@ -14,8 +14,13 @@ export const KEY_REASON = "May hold a key, so we didn't send it";
 
 const TOOL_FOLDERS = new Set(['node_modules', 'dist', 'build', 'out', 'target', 'coverage', '.next', '.git', '.turbo', '.cache', '.vercel', '.forge']);
 const BUILT = ['.min.js', '.bundle.js', '.chunk.js'];
-/** Any form of these words in a file's path: secrets.ts, aws-credentials.js, serviceAccount.ts, private_key.mjs, api-token.tsx. */
-const KEY_NAME = /secret|credential|service[-_. ]?account|private[-_. ]?key|token/i;
+/**
+ * Any form of these words in a file's path: secrets.ts, aws-credentials.js, serviceAccount.ts, private_key.mjs.
+ * The word "token" is not one of them: tokens.ts is most often colours and spacing, and the text check finds real keys.
+ */
+const KEY_PATH = /secret|credential|service[-_. ]?account|private[-_. ]?key/i;
+/** File names that are a key or a settings file by their start, whatever ending follows: .env.local.ts, id_ed25519.js. */
+const KEY_FILE = /^(?:\.env(?:\.|$)|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.|_|-|$))/i;
 
 /** Text that is a key or looks like a well known one. Each needs its full length, so a short look-alike in code is not caught. */
 const KEY_TEXT: RegExp[] = [
@@ -39,7 +44,7 @@ export function whyNotByName(path: string, size: number): string | undefined {
   if (!isCode(name) && !ALSO_READ.includes(name)) return 'Not code we read';
   if (parts.slice(0, -1).some((part) => TOOL_FOLDERS.has(part))) return 'A tool folder';
   if (BUILT.some((ending) => name.endsWith(ending))) return 'Built code';
-  if (KEY_NAME.test(path)) return KEY_REASON;
+  if (KEY_FILE.test(name) || KEY_PATH.test(path)) return KEY_REASON;
   if (size > FILE_LIMIT_BYTES) return 'Over 200 KB';
   return undefined;
 }
