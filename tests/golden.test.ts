@@ -39,12 +39,12 @@ const syntaxErrors = (file: SourceFile) =>
   /\.(ts|js)$/.test(file.path) ? (ts.transpileModule(file.text, { fileName: file.path, reportDiagnostics: true, compilerOptions: { allowJs: true, target: ts.ScriptTarget.ES2023 } }).diagnostics ?? []) : [];
 
 describe('the golden files', () => {
-  test('there are 17 shapes, 12 refusals and 118 verdict rows, in order', () => {
+  test('there are 17 shapes, 12 refusals and 121 verdict rows, in order', () => {
     expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 17, 2));
     expect(shapeFiles).toEqual(shapes.map((one) => `${one.id}.json`));
     expect(refusals.map((one) => one.id)).toEqual(inOrder('X', 12, 1));
     expect(refusalFiles).toEqual(refusals.map((one) => `${one.id}.json`));
-    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 118, 3));
+    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 121, 3));
     expect(new Set(verdicts.map((one) => one.name)).size).toBe(verdicts.length);
   });
 
@@ -298,11 +298,22 @@ describe('shapes on the mock Jira', () => {
 
 // One whole proof on the mock Jira: run the code, write down each read as our backend does, and ask for the verdict.
 // `covers` always holds every need, so only the rules above it can stop a SAME.
+// The hidden-item reads get the answers of the new read again, not new ones. With one item gone, a repair that fills its
+// page asks for one page that was never recorded. That page is an empty last page. Anything else is an error.
 describe('a whole proof of a shape', () => {
-  const prove = async (one: GoldenShape, broken: (path: string) => boolean = () => false) => {
-    const [pins] = verdicts.map((row) => ({ ...row.pins, holdsTotal: one.holdsTotal, mustCatch: one.mustCatch.cheap, scope: 'code' as const }));
+  const prove = async (one: GoldenShape, broken: (path: string) => boolean = () => false, level: Level = 'cheap') => {
+    const [repaired, mustCatch] = [one[level], one.mustCatch[level]];
+    if (!repaired || !mustCatch) throw new Error(`${one.id} has no ${level} repair`);
+    const [pins] = verdicts.map((row) => ({ ...row.pins, holdsTotal: one.holdsTotal, mustCatch, scope: 'code' as const }));
     if (!pins) throw new Error('the verdict table is empty');
     const runs: RunRecord[] = [];
+    const recorded = new Map<string, Awaited<ReturnType<Door>>>();
+    const playBack: Door = async ({ method, path, body }) => {
+      const known = recorded.get(`${method} ${path} ${body}`);
+      if (known) return known;
+      if (!/nextPageToken/.test(`${path} ${body}`)) throw new Error('This call was not recorded.');
+      return { status: 200, headers: {}, body: JSON.stringify({ issues: [], isLast: true }) };
+    };
     const read = async (which: RunRecord['which'], files: SourceFile[], what?: Hid['what']) => {
       const jira = mockDoor(one.mock);
       const failures: RunRecord['failures'] = [];
@@ -310,7 +321,8 @@ describe('a whole proof of a shape', () => {
       let items = 0;
       let jiraTotal: number | undefined;
       const watched: Door = async (request) => {
-        const answer = broken(request.path) ? { status: 403, headers: {}, body: '{}' } : await (what ? hiding(what, jira) : jira)(request);
+        const answer = broken(request.path) ? { status: 403, headers: {}, body: '{}' } : await (what ? hiding(what, playBack) : jira)(request);
+        if (which === 'new') recorded.set(`${request.method} ${request.path} ${request.body}`, answer);
         const role = /count/.test(request.path) ? 'count-call' : /\/agile\/|\/search\?/.test(request.path) ? 'old-call' : 'new-call';
         roles.add(role);
         const body = JSON.parse(answer.body);
@@ -351,8 +363,8 @@ describe('a whole proof of a shape', () => {
       });
     };
     await read('old', one.files);
-    await read('new', one.cheap);
-    for (const what of one.mustCatch.cheap) await read('control', one.cheap, what);
+    await read('new', repaired);
+    for (const what of mustCatch) await read('control', repaired, what);
     await read('old2', one.files);
     await read('old3', one.files);
     const counted = runs[0]?.jiraTotal ?? 0;
@@ -362,8 +374,8 @@ describe('a whole proof of a shape', () => {
   };
   const named = (id: string) => shapes.find((one) => one.id === id) as GoldenShape;
 
-  test.each(['S01', 'S02', 'S03', 'S17'])('%s: the repair is SAME, so this proof can say it', async (id) => {
-    expect((await prove(named(id))).slice(0, 2)).toEqual(['SAME', 'same']);
+  test.each(['S01', 'S02', 'S03', 'S08', 'S09', 'S17'])('%s: both repairs are SAME, so this proof can say it', async (id) => {
+    for (const level of ['cheap', 'fallback'] as const) expect([level, ...(await prove(named(id), undefined, level)).slice(0, 2)]).toEqual([level, 'SAME', 'same']);
   });
 
   test('S15 and S16: while the new call works, the old code never asks the old one', async () => {
@@ -486,7 +498,7 @@ describe('verdicts', () => {
   test('every reason is in the table, and every SAME caught the hidden item', () => {
     expect(new Set(verdicts.map((row) => row.want.reason))).toEqual(new Set(Object.keys(REASONS)));
     const same = verdicts.filter((row) => row.want.result === 'SAME');
-    expect(same.map((row) => row.id)).toEqual(inOrder('V', 13, 3));
+    expect(same.map((row) => row.id)).toEqual(inOrder('V', 14, 3));
     expect(same.every((row) => row.want.control === 'caught')).toBe(true);
   });
 

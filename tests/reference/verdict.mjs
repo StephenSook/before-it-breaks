@@ -181,8 +181,18 @@ const newAgrees = ({ news, first }) => news.every((run) => run.answerSha256 === 
 function needNotTested(facts) {
   if (!newAgrees(facts)) return;
   const missing = facts.needs.filter((need) => !facts.olds.every((run) => run.covers.includes(need)));
-  if (!missing.includes('not-empty') && !facts.news.every((run) => run.covers.includes('not-empty'))) missing.unshift('not-empty');
+  if (!missing.includes('not-empty') && !notEmpty(facts)) missing.unshift('not-empty');
   if (missing.length > 0) return notProven('need-not-tested', `The answers match, but this data never tested ${missing.map((need) => NEED_WORDS[need]).join(' or ')}. Pick a bigger one.`);
+}
+
+/**
+ * Every read must have seen something: an item, or a number of 1 or more from Jira. A code that only asks for a number
+ * gets no items, and that is fine. But new code that uses the list or counts pages must have got items.
+ */
+function notEmpty({ pins, olds, news }) {
+  const some = (run) => run.items > 0 || run.jiraTotal >= 1;
+  const enough = pins.mustCatch.includes('item') ? (run) => run.items > 0 : some;
+  return olds.every(some) && news.every((run) => run.covers.includes('not-empty') && enough(run));
 }
 
 const NEED_WORDS = {
