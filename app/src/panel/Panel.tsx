@@ -2,7 +2,7 @@ import { Code, ErrorMessage, Inline, Label, Link, LoadingButton, Lozenge, Spinne
 import type { PanelNext, PanelView } from '../deliver/panel.ts';
 import type { Screen } from './flow.ts';
 import {
-  CHECK_BUTTON, CHECK_GONE, CHECK_LABEL, CLOSE_BUTTON, COMMIT_LABEL, LOADING, NO_CHECK, NO_RECEIPT, OPEN_PAGE,
+  CHECK_BUTTON, CHECK_GONE, CLOSE_BUTTON, COMMIT_LABEL, LOADING, NO_CHECK, NO_RECEIPT, OPEN_PAGE,
   dayOf, endsOf, lozengeOf, numbersOf, placeOf,
 } from './words.ts';
 
@@ -11,17 +11,13 @@ import {
 
 type Ours = Extract<PanelView, { is: 'ours' }>;
 
-export interface Typed {
-  commit: string;
-  proofId: string;
-}
-
 export interface Props {
   screen: Screen;
-  typed: Typed;
+  /** The commit that the person typed. */
+  typed: string;
   /** True while a press waits for the backend. */
   busy: boolean;
-  onType(typed: Typed): void;
+  onType(commit: string): void;
   onCheck(): void;
   onClose(closeId: string): void;
 }
@@ -102,11 +98,8 @@ function Step({ next, page, closing, wrong, typed, busy, onType, onCheck, onClos
       <PageLink page={page} />
       <Stack space="space.050">
         <Label labelFor="shipped-commit">{COMMIT_LABEL}</Label>
-        <Textfield id="shipped-commit" name="commit" isMonospaced maxLength={40} value={typed.commit} isDisabled={busy}
-          onChange={event => onType({ ...typed, commit: String(event.target.value) })} />
-        <Label labelFor="new-check">{CHECK_LABEL}</Label>
-        <Textfield id="new-check" name="check" isMonospaced maxLength={36} value={typed.proofId} isDisabled={busy}
-          onChange={event => onType({ ...typed, proofId: String(event.target.value) })} />
+        <Textfield id="shipped-commit" name="commit" isMonospaced maxLength={40} value={typed} isDisabled={busy}
+          onChange={event => onType(String(event.target.value))} />
         {wrong === undefined ? null : <ErrorMessage>{wrong}</ErrorMessage>}
       </Stack>
       {/* A button in a row keeps its own width. In a stack it would be as wide as the panel. */}

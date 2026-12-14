@@ -1,6 +1,6 @@
 import type { PanelCalls, PanelView } from '../deliver/panel.ts';
 import { saidBy, wantsAccess } from '../../../ui/src/calls.ts';
-import { ALLOW, FAILED, WRONG_CHECK, WRONG_COMMIT } from './words.ts';
+import { ALLOW, FAILED, WRONG_COMMIT } from './words.ts';
 
 // What the panel does, without anything that draws. Every step ends in a screen, also when a call fails.
 
@@ -31,15 +31,13 @@ export async function load(calls: Calls): Promise<Screen> {
   }
 }
 
-/** Asks the backend to compare the shipped commit with the new check. Nothing in Jira changes here. */
-export async function check(calls: Calls, view: PanelView, typed: { commit: string; proofId: string }): Promise<Screen> {
+/** Asks the backend to compare the shipped commit with my newest check of this repair. Nothing in Jira changes here. */
+export async function check(calls: Calls, view: PanelView, typed: string): Promise<Screen> {
   if (view.is !== 'ours' || view.next.step !== 'check') return { at: 'view', view };
-  const commit = typed.commit.trim().toLowerCase();
-  const proofId = typed.proofId.trim().toLowerCase();
+  const commit = typed.trim().toLowerCase();
   if (!/^[a-f0-9]{40}$/.test(commit)) return { at: 'view', view, wrong: WRONG_COMMIT };
-  if (!/^[a-f0-9-]{36}$/.test(proofId)) return { at: 'view', view, wrong: WRONG_CHECK };
   try {
-    const { closeId, preview } = await calls.checkShipped({ openId: view.next.openId, proofId, commit });
+    const { closeId, preview } = await calls.checkShipped({ openId: view.next.openId, commit });
     return { at: 'view', view, closing: { closeId, preview } };
   } catch (error) {
     return { at: 'view', view, wrong: failed(error) };

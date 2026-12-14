@@ -49,7 +49,7 @@ function drawn(node: ReactNode): string[] {
   });
 }
 
-const quiet = { typed: { commit: '', proofId: '' }, busy: false, onType: () => {}, onCheck: () => {}, onClose: () => {} };
+const quiet = { typed: '', busy: false, onType: () => {}, onCheck: () => {}, onClose: () => {} };
 const draw = (screen: Screen, more: Partial<Props> = {}) => drawn(Panel({ ...quiet, ...more, screen }));
 const show = (view: PanelView, more: Partial<Props> = {}) => draw({ at: 'view', view }, more);
 
@@ -73,7 +73,6 @@ it('draws an open item with its result first and one next step last', () => {
     ...facts,
     'Run a new check. Enter the commit you shipped.', '[Open Before It Breaks](' + page + ')',
     'label shipped-commit: Commit that shipped', 'field shipped-commit: ',
-    'label new-check: ID of the new check', 'field new-check: ',
     'button: Check the commit',
   ]);
 });
@@ -141,8 +140,8 @@ it('draws the close offer in place of the fields, and a refusal under them', () 
   expect(drawn(offered).join('\n')).not.toContain('field');
   (parts(offered).find(part => part.type === 'LoadingButton')!.props.onClick as () => void)();
   expect(onClose).toHaveBeenCalledWith(closing.closeId);
-  expect(show(full, { busy: true, typed: { commit: 'abc', proofId: 'def' } }).slice(-5)).toEqual([
-    'label shipped-commit: Commit that shipped', 'field shipped-commit: abc (off)', 'label new-check: ID of the new check', 'field new-check: def (off)', 'button: Check the commit (busy)',
+  expect(show(full, { busy: true, typed: 'abc' }).slice(-3)).toEqual([
+    'label shipped-commit: Commit that shipped', 'field shipped-commit: abc (off)', 'button: Check the commit (busy)',
   ]);
   expect(draw({ at: 'view', view: full, wrong: 'Enter the full commit you shipped.' }).slice(-2)).toEqual(['error: Enter the full commit you shipped.', 'button: Check the commit']);
   expect(draw({ at: 'view', view: { ...full, next: { step: 'checked', say: 'Checked before closing.', commit: 'a'.repeat(40) } }, said: 'Saved as approved.' }).slice(-2))
@@ -152,11 +151,11 @@ it('draws the close offer in place of the fields, and a refusal under them', () 
 it('hands what is typed and pressed to its owner and keeps no state', () => {
   const onType = vi.fn();
   const onCheck = vi.fn();
-  const panel = parts(Panel({ ...quiet, typed: { commit: 'a', proofId: 'b' }, onType, onCheck, screen: { at: 'view', view: full } }));
-  const [commit, proof] = panel.filter(part => part.type === 'Textfield');
-  (commit!.props.onChange as (event: unknown) => void)({ target: { value: 'a1' } });
-  (proof!.props.onChange as (event: unknown) => void)({ target: { value: 'b2' } });
-  expect(onType.mock.calls).toEqual([[{ commit: 'a1', proofId: 'b' }], [{ commit: 'a', proofId: 'b2' }]]);
+  const panel = parts(Panel({ ...quiet, typed: 'a', onType, onCheck, screen: { at: 'view', view: full } }));
+  const fields = panel.filter(part => part.type === 'Textfield');
+  expect(fields).toHaveLength(1);
+  (fields[0]!.props.onChange as (event: unknown) => void)({ target: { value: 'a1' } });
+  expect(onType.mock.calls).toEqual([['a1']]);
   (panel.find(part => part.type === 'LoadingButton')!.props.onClick as () => void)();
   expect(onCheck).toHaveBeenCalledOnce();
 });
@@ -171,7 +170,7 @@ it('uses at most 40 of our own words on any screen', () => {
   ];
   expect(ownWords(['Before 101, after 101. [Receipt](https://x.y/r#abc) `src/a.js:5` on 14 Dec 2026 UTC'])).toEqual(['Before', 'after', 'Receipt', 'on']);
   for (const lines of screens) expect(ownWords(lines).length).toBeLessThanOrEqual(40);
-  expect(screens.map(lines => ownWords(lines).length)).toEqual([38, 28, 35, 12]);
+  expect(screens.map(lines => ownWords(lines).length)).toEqual([33, 28, 35, 12]);
 });
 
 /** The panel's steps against the real backend: our note of the item, the pretend Jira and real checks. */
@@ -192,23 +191,22 @@ async function live() {
     checkShipped: sent => checkShipped(as, sent),
     closeWork: sent => closeWork(as, sent),
   });
-  return { ...d, first, proveAgain, calls: callsOf(env), callsOf };
+  return { ...d, proveAgain, calls: callsOf(env), callsOf };
 }
 
 it('goes from the open item to the checked one: typed commit, the exact offer, one close', async () => {
-  const { calls, tools, first, proveAgain, mode } = await live();
+  const { calls, tools, proveAgain, mode } = await live();
   const opened = await load(calls);
   if (opened.at !== 'view' || opened.view.is !== 'ours') throw new Error('Expected our item');
   const { view } = opened;
   const commit = 'a'.repeat(40);
   const posts = () => tools.jira.log.filter(r => r.method === 'POST').length;
   const before = posts();
-  expect(await check(calls, view, { commit: 'abc1234', proofId: first })).toMatchObject({ wrong: 'Enter the full commit you shipped.' });
-  expect(await check(calls, view, { commit, proofId: 'the last one' })).toMatchObject({ wrong: 'Enter the ID of the new check.' });
+  expect(await check(calls, view, 'abc1234')).toMatchObject({ wrong: 'Enter the full commit you shipped.' });
   // The check that the item was made with is older than the shipped code, so it can't close the item.
-  expect(await check(calls, view, { commit, proofId: first })).toMatchObject({ wrong: 'Open the work item and check the shipped commit again.' });
-  const fresh = await proveAgain();
-  const offered = await check(calls, view, { commit: ' ' + commit.toUpperCase() + '\n', proofId: fresh });
+  expect(await check(calls, view, commit)).toMatchObject({ wrong: 'Run a new check on the page first.' });
+  await proveAgain();
+  const offered = await check(calls, view, ' ' + commit.toUpperCase() + '\n');
   if (offered.at !== 'view' || !offered.closing) throw new Error('Expected an offer, got ' + JSON.stringify(offered));
   expect(offered.closing.preview).toBe('Close ' + key + ' for commit ' + commit + '?');
   expect(draw(offered).slice(-2)).toEqual([offered.closing.preview, 'button: Close this item']);
@@ -247,5 +245,5 @@ it('ends every failed call in a sentence', async () => {
   expect(await close(lost, opened.view, 'c'.repeat(36))).toEqual({ at: 'view', view: opened.view, wrong: 'We got no answer. Reload the work item.' });
   // A press on a screen that offers no check asks the backend nothing.
   const none = { is: 'line', say: 'x' } as const;
-  expect(await check(failing(new Error('must not be asked')), none, { commit: 'a'.repeat(40), proofId: '0'.repeat(36) })).toEqual({ at: 'view', view: none });
+  expect(await check(failing(new Error('must not be asked')), none, 'a'.repeat(40))).toEqual({ at: 'view', view: none });
 });

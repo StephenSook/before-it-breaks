@@ -11,11 +11,9 @@ export const NO_CHECK = 'No finished check came with this item.';
 export const CHECK_GONE = 'We can no longer open the check of this item.';
 export const NO_RECEIPT = 'No receipt.';
 export const COMMIT_LABEL = 'Commit that shipped';
-export const CHECK_LABEL = 'ID of the new check';
 export const CHECK_BUTTON = 'Check the commit';
 export const CLOSE_BUTTON = 'Close this item';
 export const WRONG_COMMIT = 'Enter the full commit you shipped.';
-export const WRONG_CHECK = 'Enter the ID of the new check.';
 
 /** Green only for a proof. Red for a proven difference. Anything else is yellow: look before you ship. */
 export const lozengeOf = (result: Result): { text: string; appearance: 'success' | 'removed' | 'moved' } =>

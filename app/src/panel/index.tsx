@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import ForgeReconciler from '@forge/react';
 import { check, close, load, type Calls, type Screen } from './flow.ts';
-import { Panel, type Typed } from './Panel.tsx';
+import { Panel } from './Panel.tsx';
 
 // The panel on a Jira work item. It asks our backend what to show and draws it with Jira's own parts.
 
@@ -16,7 +16,7 @@ const calls: Calls = {
 
 function App() {
   const [screen, setScreen] = useState<Screen>({ at: 'loading' });
-  const [typed, setTyped] = useState<Typed>({ commit: '', proofId: '' });
+  const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void load(calls).then(setScreen);
