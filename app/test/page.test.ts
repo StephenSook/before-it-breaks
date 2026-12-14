@@ -108,6 +108,19 @@ it('plays the day of the switch-off: labelled on every step, no work item, and t
   expect(flow.state.proof?.before).toMatchObject({ receipt: 'a-receipt', result: 'SAME', madeAt: expect.any(Number) });
 });
 
+it('trusts the label of the backend and not its own button', async () => {
+  const { flow } = open();
+  const { calls } = flow as unknown as { calls: ConstructorParameters<typeof Flow>[0] };
+  // A backend that does not know the played day would run a live check, and the page must not call that played.
+  const old = new Flow({ ...calls, startProof: (input) => calls.startProof({ ...input, play410: false } as typeof input) }, { project: null, entries: catalogue.entries });
+  await old.scan({ kind: 'sample' });
+  await old.toPick();
+  await old.playSwitchOff();
+  expect([old.state.proof, old.state.stop]).toEqual([null, { kind: 'failed' }]);
+  await old.prove();
+  expect(old.state.proof?.verdict?.result).toBe('SAME');
+});
+
 it('compares the calls only, for code that needs a package we do not have, and says on every step that it was not run', async () => {
   const files = [{ path: 'src/a.js', text: "import api, { route } from '@forge/api';\nimport { format } from 'not-here';\nexport async function run(boardId) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?fields=summary`);\n  const page = await res.json();\n  return format(page.total, page.issues.map((issue) => issue.key));\n}\n" }];
   const { flow } = open({ files });
