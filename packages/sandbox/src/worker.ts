@@ -9,7 +9,8 @@ export type FromWorker = { cpuMs: number; peakBytes: number } & (
   | { type: 'ask'; ask: AskMessage }
   | { type: 'refuse'; refusal: Refusal }
   | { type: 'line'; text: string }
-  | { type: 'end'; ending: Ending }
+  /** `lines` is how many the code printed, also the ones that were not sent. */
+  | { type: 'end'; ending: Ending; lines: number }
   | { type: 'failed'; message: string }
 );
 
@@ -25,7 +26,7 @@ openMachine(machine, job, {
   ask: (ask) => send({ type: 'ask', ask }),
   refuse: (refusal) => send({ type: 'refuse', refusal }),
   line: (text) => send({ type: 'line', text }),
-  end: (ending) => send({ type: 'end', ending }),
+  end: (ending, lines) => send({ type: 'end', ending, lines }),
 }).then(
   (opened) => {
     running = opened;

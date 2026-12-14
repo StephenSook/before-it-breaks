@@ -21,6 +21,9 @@ export interface Setup {
   limits: Limits;
   maxPath: number;
   maxMethod: number;
+  /** The headers of an answer that get through to here. */
+  answerHeaders: readonly string[];
+  maxText: number;
 }
 
 export interface Parts {
@@ -39,6 +42,8 @@ export interface Controls {
   answer(id: number, kind: 'ok' | 'refused' | 'failed', status: number, headers: string, body: string): void;
   /** Runs the timer that is due first. False when there is none. */
   tick(): boolean;
+  /** Writes down every refusal that is still owed. It comes last, whatever ended the run. */
+  settle(): void;
   describe(error: unknown): string;
 }
 
@@ -51,9 +56,9 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const { defineProperty, hasOwn, keys, entries, create } = Object;
   const text = String;
   const later = Promise;
-  const { isArray: isList } = Array;
   const slice = (value: string, length: number): string => (value.length > length ? apply(cut, value, [0, length]) + '...' : value);
   const cut = String.prototype.slice as (...args: unknown[]) => string;
+  const small = String.prototype.toLowerCase as (...args: unknown[]) => string;
 
   /** Ends the run. The engine stops this loop at its next check, and no code can catch that. */
   const halt = (limit: keyof Limits): never => {
@@ -66,23 +71,31 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   }
   // Every refusal is written down, whatever the maker's code does to stop it. Reading a detail can run that code, so each
   // detail is read inside a try. And the code can call us when there is hardly any stack left, and catch the error. So
-  // every function of ours that it can call is behind `guard`: `owing` goes up first, and comes down only when the call
-  // did its work or a record was made. What is still owed at the end, `tick` writes down.
-  let owing = 0;
+  // every function of ours that it can call is behind `guard`: what is owed goes up first, under its own reason, and comes
+  // down only when the call did its work or a record was made. `settle` writes down what is left, when the run ends.
+  type Owed = 'other-site' | 'bad-path' | 'storage' | 'missing-part';
+  const owed = { __proto__: null, 'other-site': 0, 'bad-path': 0, storage: 0, 'missing-part': 0 } as unknown as Record<Owed, number>;
   let recorded = 0;
-  const guard = <A extends unknown[], R>(fn: (...args: A) => R) =>
+  const guard = <A extends unknown[], R>(reason: Owed, fn: (...args: A) => R) =>
     (...args: A): R => {
-      owing++;
+      owed[reason]++;
       const before = recorded;
       try {
         const out = apply(fn, undefined, args) as R;
-        owing--;
+        owed[reason]--;
         return out;
       } catch (error) {
-        if (recorded !== before) owing--;
+        if (recorded !== before) owed[reason]--;
         throw error;
       }
     };
+  const settle = (): void => {
+    for (const reason in owed) {
+      if (owed[reason as Owed] === 0) continue;
+      owed[reason as Owed] = 0;
+      record(reason as Owed, 'a call that was made with no stack left', '', '');
+    }
+  };
   const record = (reason: Refusal['reason'], detail: string, method: string, path: string): void => {
     hands.refuse(reason, slice(detail, 300), slice(method, 20), slice(path, 300));
     recorded++;
@@ -114,8 +127,8 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const badPath = (address: () => unknown, options: unknown): void => refuseCall('bad-path', 'The address was not made with the route tag.', address, options);
   const missing = (what: string): unknown => {
     const no = (name?: string | symbol): never => refuse('missing-part', name === undefined ? what : `${what}.${text(name)}`);
-    const named = guard((_: object, name: string | symbol): never => no(name));
-    const whole = guard((): never => no());
+    const named = guard('missing-part', (_: object, name: string | symbol): never => no(name));
+    const whole = guard('missing-part', (): never => no());
     // Every way to use a value. Only `typeof` and passing it on say nothing. The handlers here have no prototype: a trap
     // that the maker's code puts on every object must not become a trap of ours.
     return new Proxy(function () {}, {
@@ -128,7 +141,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const missingGlobal = (name: string): void => {
     defineProperty(globals, name, {
       configurable: true,
-      get: guard(() => refuse('missing-part', name)),
+      get: guard('missing-part', () => refuse('missing-part', name)),
       set: (value: unknown) => defineProperty(globals, name, { value, writable: true, configurable: true }),
     });
   };
@@ -231,13 +244,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
       const timer = timers[id] as Timer;
       if (next === undefined || timer.due < next.due || (timer.due === next.due && timer.turn < next.turn)) next = timer;
     }
-    if (next === undefined) {
-      if (owing > 0) {
-        owing = 0;
-        record('missing-part', 'a call that was made with no stack left', '', '');
-      }
-      return false;
-    }
+    if (next === undefined) return false;
     delete timers[next.id];
     clock = next.due;
     if (next.every) {
@@ -271,32 +278,32 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   type Settings = Record<string | symbol, string>;
   const env = new Proxy({ NODE_ENV: 'production' } as Settings, {
     __proto__: null,
-    get: guard((target: Settings, name: string | symbol) => {
+    get: guard('missing-part', (target: Settings, name: string | symbol) => {
       if (typeof name === 'symbol' || hasOwn(target, name)) return target[name];
       note('missing-part', `process.env.${name}`);
       return undefined;
     }),
-    has: guard((target: Settings, name: string | symbol) => {
+    has: guard('missing-part', (target: Settings, name: string | symbol) => {
       if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
       return hasOwn(target, name);
     }),
-    getOwnPropertyDescriptor: guard((target: Settings, name: string | symbol) => {
+    getOwnPropertyDescriptor: guard('missing-part', (target: Settings, name: string | symbol) => {
       if (typeof name === 'string' && !hasOwn(target, name)) note('missing-part', `process.env.${name}`);
       return describeOwn(target, name);
     }),
-    ownKeys: guard(() => refuse('missing-part', 'the list of process.env')),
+    ownKeys: guard('missing-part', () => refuse('missing-part', 'the list of process.env')),
   } as ProxyHandler<Settings>);
   // Code asks for this name to see if it runs in Node.
   type Process = Record<string | symbol, unknown>;
   give('process', new Proxy({ env, [Symbol.toStringTag]: 'process' } as Process, {
     __proto__: null,
-    get: guard((target: Process, name: string | symbol) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name] : refuse('missing-part', `process.${name}`))),
-    getOwnPropertyDescriptor: guard((target: Process, name: string | symbol) =>
+    get: guard('missing-part', (target: Process, name: string | symbol) => (typeof name === 'symbol' || hasOwn(target, name) ? target[name] : refuse('missing-part', `process.${name}`))),
+    getOwnPropertyDescriptor: guard('missing-part', (target: Process, name: string | symbol) =>
       typeof name === 'symbol' || hasOwn(target, name) ? describeOwn(target, name) : refuse('missing-part', `process.${name}`)),
-    has: guard((target: Process, name: string | symbol) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`))),
-    set: guard((_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
-    defineProperty: guard((_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
-    ownKeys: guard(() => refuse('missing-part', 'the list of process')),
+    has: guard('missing-part', (target: Process, name: string | symbol) => typeof name === 'string' && (hasOwn(target, name) || refuse('missing-part', `process.${name}`))),
+    set: guard('missing-part', (_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
+    defineProperty: guard('missing-part', (_: Process, name: string | symbol) => refuse('missing-part', `setting process.${text(name)}`)),
+    ownKeys: guard('missing-part', () => refuse('missing-part', 'the list of process')),
   } as ProxyHandler<Process>));
   give('global', globalThis);
   for (const name of [
@@ -310,7 +317,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     // Not globals in a module, but code that was written for another loader looks for them.
     'require', 'module', 'exports', '__filename', '__dirname',
   ]) missingGlobal(name);
-  give('fetch', guard((address: unknown, options: unknown) => {
+  give('fetch', guard('other-site', (address: unknown, options: unknown) => {
     const before = recorded;
     try {
       return notJira(() => address, options);
@@ -320,24 +327,38 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     }
   }));
   parts.addUrls(globals);
-  parts.addLanguages(globals, hands.intl, hands.compare, missing, (what) => refuse('missing-part', what));
+  parts.addLanguages(globals, hands.intl, hands.compare, missing, (what) => guard('missing-part', () => refuse('missing-part', what)), setup.maxText);
 
   // --- Asking Jira --------------------------------------------------------------------------------------------------
+  const known = create(null) as Record<string, unknown>;
+  for (const name of setup.answerHeaders) known[name] = true;
+  /** Only a few headers get here. Code that looks for another one would go on without knowing that it was there. */
+  const askHeader = guard('missing-part', (name: unknown): string => {
+    const lower = apply(small, text(name), []) as string;
+    if (!(lower in known)) note('missing-part', `the answer header ${lower}`);
+    return lower;
+  });
+  const askHeaders = guard('missing-part', () => note('missing-part', 'the list of answer headers'));
   class Headers {
     #all: Record<string, string> = create(null) as Record<string, string>;
     constructor(all: Record<string, string>) {
       for (const [name, value] of entries(all)) this.#all[name.toLowerCase()] = value;
     }
     get(name: unknown): string | null {
-      return this.#all[text(name).toLowerCase()] ?? null;
+      return this.#all[askHeader(name)] ?? null;
     }
     has(name: unknown): boolean {
-      return text(name).toLowerCase() in this.#all;
+      return askHeader(name) in this.#all;
     }
     forEach(callback: (value: string, name: string, headers: Headers) => void, self?: unknown): void {
+      askHeaders();
       for (const name of keys(this.#all).sort()) callback.call(self, this.#all[name] as string, name, this);
     }
-    *entries(): Generator<[string, string]> {
+    entries(): Generator<[string, string]> {
+      askHeaders();
+      return this.#walk();
+    }
+    *#walk(): Generator<[string, string]> {
       for (const name of keys(this.#all).sort()) yield [name, this.#all[name] as string];
     }
     *keys(): Generator<string> {
@@ -383,7 +404,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     }
   }
   for (const name of ['arrayBuffer', 'blob', 'body', 'bytes', 'formData', 'redirected', 'type', 'url']) {
-    defineProperty(Answer.prototype, name, { configurable: true, get: guard(() => refuse('missing-part', `${name} of an answer`)) });
+    defineProperty(Answer.prototype, name, { configurable: true, get: guard('missing-part', () => refuse('missing-part', `${name} of an answer`)) });
   }
 
   // These say nothing that changes what Jira answers us. The door sends its own.
@@ -391,24 +412,43 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     __proto__: null, accept: 1, 'accept-encoding': 1, 'cache-control': 1, connection: 1, 'content-length': 1, 'content-type': 1, pragma: 1,
     'user-agent': 1, 'x-atlassian-token': 1,
   };
-  // From here to the question itself we use only what was taken at the start, and count places instead of asking a list to
-  // walk itself. Code that has changed `includes` or the list iterator can't make us miss a header or an option.
+  // Only three shapes, each walked by us. Anything else could say one thing to us and mean another, so it is refused. From
+  // here to the question itself we use only what was taken at the start. Code that has changed `includes` or the list
+  // iterator can't make us miss a header or an option.
   const iterator: typeof Symbol.iterator = Symbol.iterator;
-  const small = String.prototype.toLowerCase as (...args: unknown[]) => string;
+  const { getPrototypeOf, ownKeys } = Reflect;
+  const { prototype: objectProto } = Object;
+  const { prototype: listProto } = Array;
+  const { prototype: mapProto } = Map;
+  const eachOf = mapProto.forEach as (...args: unknown[]) => void;
   const checkHeader = (name: unknown, value: unknown): void => {
     const lower = apply(small, text(name), []) as string;
     if (value !== undefined && !(lower in plainHeaders)) refuse('missing-part', `the header ${lower}`);
   };
+  const strange = (): never => refuse('missing-part', 'headers that are not a plain object, a Map or a list of pairs');
+  /** A real list, with no way of its own to walk. */
+  const isPlainList = (value: unknown): value is unknown[] =>
+    typeof value === 'object' && value !== null && hands.kind(value) === 'Array' && getPrototypeOf(value) === listProto && !hasOwn(value, iterator);
   const checkHeaders = (headers: unknown): void => {
     if (headers === undefined || headers === null) return;
-    const walk: unknown = (headers as { [Symbol.iterator]?: unknown })[iterator];
-    if (typeof walk === 'function' && !isList(headers)) {
-      const steps = apply(walk as () => unknown, headers, []) as Iterator<[unknown, unknown]>;
-      for (let step = steps.next(); !step.done; step = steps.next()) checkHeader(step.value[0], step.value[1]);
-      return;
+    if (typeof headers !== 'object') return strange();
+    const kind = hands.kind(headers);
+    if (kind === 'Map' && getPrototypeOf(headers) === mapProto && ownKeys(headers).length === 0) {
+      apply(eachOf, headers, [(value: unknown, name: unknown) => checkHeader(name, value)]);
+    } else if (isPlainList(headers)) {
+      for (let i = 0; i < headers.length; i++) {
+        const pair = headers[i];
+        if (!isPlainList(pair)) return strange();
+        // A list can hold a getter, so each place is read once.
+        const name = pair[0];
+        checkHeader(name, pair[1]);
+      }
+    } else if (kind === 'Object' && (getPrototypeOf(headers) === objectProto || getPrototypeOf(headers) === null) && !hasOwn(headers, iterator)) {
+      const names = keys(headers);
+      for (let i = 0; i < names.length; i++) checkHeader(names[i], (headers as Record<string, unknown>)[names[i] as string]);
+    } else {
+      strange();
     }
-    const pairs = (isList(headers) ? headers : entries(headers as object)) as [unknown, unknown][];
-    for (let i = 0; i < pairs.length; i++) checkHeader((pairs[i] as [unknown, unknown])[0], (pairs[i] as [unknown, unknown])[1]);
   };
   type Waiting = { resolve: (answer: Answer) => void; reject: (error: unknown) => void };
   const waiting = create(null) as Record<number, Waiting>;
@@ -493,5 +533,5 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     hands.done('ok', out, '');
   };
   const standIns = parts.makeStandIns({ request, notJira, badPath, refuse, note, missing, tell, guard });
-  return { standIns, names: () => stringify(entries(standIns).map(([name, all]) => [name, keys(all)])), run, answer, tick, describe };
+  return { standIns, names: () => stringify(entries(standIns).map(([name, all]) => [name, keys(all)])), run, answer, tick, settle, describe };
 }

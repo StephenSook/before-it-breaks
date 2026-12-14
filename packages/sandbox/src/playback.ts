@@ -1,5 +1,6 @@
 import type { CallRole, Hid } from '@bib/contracts';
-import { plainText, Refused, sha256, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
+import { cleanAnswer, plainText, Refused, sha256, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
+import { answerBytes, MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES } from './sizes.ts';
 
 // The doors behind the test that must fail: remember what Jira said, then say it again with one thing missing.
 
@@ -10,14 +11,24 @@ export interface Recorded {
 
 export type RecordingDoor = Door & { readonly recorded: readonly Recorded[] };
 
-/** Passes every question on and remembers every answer, in the order the questions were asked. */
+/**
+ * Passes every question on and remembers every answer, in the order the questions were asked. It keeps the cleaned answer,
+ * the same one that the code gets, and nothing above the limits: the run ends there, so there is nothing to play back.
+ */
 export function recordingDoor(inner: Door): RecordingDoor {
   const slots: { request: DoorRequest; answer?: DoorAnswer }[] = [];
+  let kept = 0;
   const door: Door = async (request) => {
     const slot: (typeof slots)[number] = { request: { ...request } };
     slots.push(slot);
-    const answer = await inner(request);
-    slot.answer = { ...answer, headers: { ...answer.headers } };
+    const given = await inner(request);
+    const answer = cleanAnswer(given);
+    if (!answer) return given;
+    const size = answerBytes(answer);
+    if (size <= MAX_ANSWER_BYTES && kept + size <= MAX_ANSWERS_BYTES) {
+      kept += size;
+      slot.answer = { ...answer, headers: { ...answer.headers } };
+    }
     return answer;
   };
   return Object.defineProperty(door, 'recorded', {
@@ -56,7 +67,7 @@ function readBody({ status, body }: DoorAnswer): Json | null {
 function idOf(row: unknown): string {
   if (typeof row === 'object' && row !== null) {
     const { id, key } = row as Json;
-    if (typeof id === 'string' || typeof id === 'number') return `id ${id}`;
+    if (typeof id === 'string' || typeof id === 'number') return `id ${typeof id} ${id}`;
     if (typeof key === 'string') return `key ${key}`;
   }
   return `text ${JSON.stringify(row)}`;

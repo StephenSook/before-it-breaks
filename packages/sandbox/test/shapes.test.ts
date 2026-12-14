@@ -121,6 +121,20 @@ describe('the hidden item', () => {
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 
+  it('never gets more time than its own limit, whatever the caller says', async () => {
+    const { boxed, door } = await run(S01, S01.cheap);
+    const slow = code(`const { issues } = await ask(${LIST}); if (issues.length < 50) for (;;); return issues.length;`);
+    const answer = { recorded: door.recorded, tagged: '["n","50"]', kinds: ['item'] as const, describe: describeRoles };
+    expect(boxed.state).toBe('ok');
+    const started = performance.now();
+    const [found] = await runControls({ ...inputOf(S01, slow), ...answer, limits: { wallMs: 15_000, cpuMs: 8_000 }, maxTries: 1 });
+    expect(found).toMatchObject({ noticed: false, run: { state: 'stopped', stoppedBy: 'wallMs' } });
+    expect(performance.now() - started).toBeLessThan(8_000);
+    // It can still be made shorter.
+    const [short] = await runControls({ ...inputOf(S01, slow), ...answer, limits: { wallMs: 900 }, maxTries: 1 });
+    expect(short?.run).toMatchObject({ state: 'stopped', stoppedBy: 'wallMs' });
+  });
+
   it('is not called noticed when it was a project that was hidden, or when there was nothing to hide', async () => {
     const projects = code("const { values } = await ask(route`/rest/api/3/workflows/search`); const list = await ask(route`/rest/agile/1.0/sprint/${id}/issue`); return [values.length, list.total];");
     const one = { ...S01, mock: { dataset: 'workflows' as const, pageSize: 50 } };
@@ -128,6 +142,18 @@ describe('the hidden item', () => {
     expect(found?.hid?.role).toBe('new-call');
     const old = code('const list = await ask(route`/rest/agile/1.0/sprint/${id}/issue`); return list.issues.length;');
     expect(await control(S01, old, ['item', 'count'])).toEqual([{ what: 'item', noticed: false }, { what: 'count', noticed: false }]);
+  });
+
+  it.each([
+    ['before and after', 'return issues.length === 50 ? new Map() : new Set();'],
+    ['only before', 'return issues.length === 50 ? new Map() : issues.length;'],
+    ['only after', 'return issues.length === 50 ? issues.length : [new Set()];'],
+  ])('is not called noticed when an answer can not be compared, %s', async (_name, body) => {
+    const [found] = await control(S01, code(`const { issues } = await ask(${LIST}); ${body}`), ['item'], { maxTries: 2 });
+    expect(found).toMatchObject({ noticed: false });
+    // The control: the same code with answers that can be compared.
+    const [plainly] = await control(S01, code(`const { issues } = await ask(${LIST}); return issues.length;`), ['item'], { maxTries: 2 });
+    expect(plainly).toMatchObject({ noticed: true });
   });
 
   it('is not called noticed when the answer changes by itself', async () => {

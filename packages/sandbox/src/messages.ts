@@ -36,7 +36,7 @@ export function readMessage(raw: unknown): FromWorker | undefined {
       return isText(raw.message) ? { type: 'failed', message: raw.message, ...used } : undefined;
     case 'end': {
       const ending = readEnding(raw.ending);
-      return ending && { type: 'end', ending, ...used };
+      return ending && isAmount(raw.lines) ? { type: 'end', ending, lines: raw.lines, ...used } : undefined;
     }
     case 'refuse': {
       if (!isObject(raw.refusal)) return undefined;

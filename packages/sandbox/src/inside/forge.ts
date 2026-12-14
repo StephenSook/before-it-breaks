@@ -12,7 +12,7 @@ export interface Asking {
   /** A value as text, or a fixed word when reading it throws. */
   tell(read: () => unknown): string;
   /** Goes around every function here that refuses or asks, so that a call which fails half way is written down too. */
-  guard<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R;
+  guard<A extends unknown[], R>(reason: 'other-site' | 'bad-path' | 'storage' | 'missing-part', fn: (...args: A) => R): (...args: A) => R;
   /** Writes it down and goes on. */
   note(reason: 'storage', what: string): void;
   /** A value that says what it is as soon as somebody uses it. */
@@ -78,12 +78,12 @@ export function makeStandIns({ request, refuse, notJira, badPath, note, missing,
     throw new Error("You must create your route using the 'route' export from '@forge/api'.\nSee https://go.atlassian.com/forge-fetch-route for more information.");
   };
 
-  const otherProduct = guard((path: unknown, options: unknown): never => {
+  const otherProduct = guard('other-site', (path: unknown, options: unknown): never => {
     const address = safe(path, options);
     return notJira(() => address, options);
   });
   const askAs = (as: 'user' | 'app', other?: unknown) => ({
-    requestJira: guard((path: unknown, options: unknown) => {
+    requestJira: guard('bad-path', (path: unknown, options: unknown) => {
       const address = safe(path, options);
       // We can ask only as the person who is signed in.
       return other === undefined ? request(as, address, options) : refuse('missing-part', 'asUser with an account id');
@@ -98,7 +98,7 @@ export function makeStandIns({ request, refuse, notJira, badPath, note, missing,
   });
   const asUser = (accountId?: unknown) => askAs('user', accountId);
   const asApp = () => askAs('app');
-  const fetch = guard((address: unknown, options: unknown): never => notJira(() => (isRoute(address) ? address.value : address), options));
+  const fetch = guard('other-site', (address: unknown, options: unknown): never => notJira(() => (isRoute(address) ? address.value : address), options));
   // Without asUser() Forge does not ask as the signed-in person, so we count it as the app.
   const { requestJira, requestConfluence, requestBitbucket } = askAs('app');
 
@@ -173,7 +173,7 @@ export function makeStandIns({ request, refuse, notJira, badPath, note, missing,
 
   // --- @forge/bridge ----------------------------------------------------------------------------------------------
   const bridge = {
-    requestJira: guard((target: unknown, options: unknown) => {
+    requestJira: guard('bad-path', (target: unknown, options: unknown) => {
       if (typeof target !== 'string') return refuse('missing-part', 'requestJira from @forge/bridge with something other than a path');
       return request('user', target, options);
     }),
@@ -238,11 +238,11 @@ export function makeStandIns({ request, refuse, notJira, badPath, note, missing,
       const many = async () => ({ successfulKeys: [], failedKeys: [] });
       // Written down before anything else, outside the promise: a promise keeps an error to itself.
       const act = (verb: string, work: (key: unknown, value: unknown) => Promise<unknown>) =>
-        guard((key?: unknown, value?: unknown) => {
+        guard('storage', (key?: unknown, value?: unknown) => {
           says(verb, key);
           return work(key, value);
         });
-      const all = (verb: string) => guard(() => (says(verb), many()));
+      const all = (verb: string) => guard('storage', () => (says(verb), many()));
       return {
         get: act('get', async (key) => saved.get(at(key))),
         set: act('set', async (key, value) => void saved.set(at(key), value)),
@@ -253,8 +253,8 @@ export function makeStandIns({ request, refuse, notJira, badPath, note, missing,
         batchGet: all('batchGet'),
         batchSet: all('batchSet'),
         batchDelete: all('batchDelete'),
-        query: guard(() => chain('query', { getMany: async () => ({ results: [] }), getOne: async () => undefined })),
-        transact: guard(() => chain('transact', { execute: async () => undefined })),
+        query: guard('storage', () => chain('query', { getMany: async () => ({ results: [] }), getOne: async () => undefined })),
+        transact: guard('storage', () => chain('transact', { execute: async () => undefined })),
       };
     };
     const condition = (name: string) => (...values: unknown[]) => ({ condition: name, values });

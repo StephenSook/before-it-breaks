@@ -97,3 +97,51 @@ it('keeps the first lines the code printed and counts the rest', async () => {
     'PRINTED 97 more lines that we did not keep',
   ]);
 });
+
+it('says how many lines it did not keep, without sending them all to us', async () => {
+  const { logs, value } = await box(fn("for (let i = 0; i < 100_000; i++) console.log('line', i); return 1;"));
+  expect(value).toBe(1);
+  expect(logs).toHaveLength(LIMITS.maxLog + 1);
+  expect(logs.at(-1)).toBe(`PRINTED ${100_000 - LIMITS.maxLog} more lines that we did not keep`);
+});
+
+it.each([
+  ['promises that fail with nobody to catch them', "for (let i = 0; i < 1e6; i++) Promise.reject(i); return 1;", 'memBytes'],
+  ['different settings that we do not have', "for (let i = 0; i < 1e6; i++) process.env['A' + i]; return 1;", 'maxCalls'],
+] as const)('stops a flood of %s before it fills the thread', async (_name, body, stoppedBy) => {
+  const { run } = await box(fn(body));
+  expect(run).toMatchObject({ state: 'stopped', stoppedBy });
+  expect(run.refusals.length).toBeLessThanOrEqual(500);
+  expect(run.peakBytes).toBeLessThan(60e6);
+  expect((await box(fn("for (let i = 0; i < 200; i++) process.env['A' + i]; return 1;"))).run).toMatchObject({ state: 'ok' });
+});
+
+it('counts the same missing thing once, however often the code reads it', async () => {
+  const { run } = await box(fn('for (let i = 0; i < 100_000; i++) process.env.TEAM; return 1;'));
+  expect(run).toMatchObject({ state: 'ok', refusals: [{ detail: 'process.env.TEAM' }] });
+});
+
+// Each of these copies a huge text to our side of the thread, if it is copied before it is measured.
+it.each([
+  ['an option for a number in words', "try { new Intl.NumberFormat('en', { currency: huge + i }); } catch {}"],
+  ['a place', "try { new Intl.NumberFormat(huge + i); } catch {}"],
+  ['a text to compare', "try { (huge + i).localeCompare('a'); } catch {}"],
+  ['a text to change', "try { (huge + i).toLocaleUpperCase(); } catch {}"],
+  ['a list in words', "try { new Intl.ListFormat('en').format([huge + i]); } catch {}"],
+  ['a line', 'console.log(huge + i);'],
+  ['a setting', 'process.env[huge + i];'],
+  ['a verb', "await api.asUser().requestJira(route`/rest/a`, { method: (huge + i).slice(0, 60_000) }).catch(() => {});"],
+])('does not copy %s of 8 MB out of the box', async (_name, body) => {
+  const { run } = await box(fn(`const huge = 'x'.repeat(8_000_000); for (let i = 0; i < 40; i++) { ${body} } return 1;`));
+  // 40 copies of 8 MB would take the thread's whole 192 MB and more time than this.
+  expect(run.state).toBe('ok');
+  expect(run.cpuMs).toBeLessThan(4_000);
+});
+
+it('refuses a text that is too long for the languages by name, and does not answer it wrongly', async () => {
+  const { run } = await box(fn("try { 'x'.repeat(300_000).localeCompare('a'); } catch {} try { 'x'.repeat(300_000).toLocaleUpperCase(); } catch {} return 1;"));
+  expect(run.refusals).toMatchObject([{ reason: 'missing-part', detail: 'Intl with more than 200000 characters' }]);
+  const fine = await box(fn("return ['x'.repeat(90_000).localeCompare('y'), 'x'.repeat(190_000).toLocaleUpperCase().length];"));
+  expect(fine.value).toEqual([-1, 190_000]);
+  expect(fine.run.refusals).toEqual([]);
+});
