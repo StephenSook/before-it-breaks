@@ -57,6 +57,24 @@ describe('the built page', () => {
     expect(files(out).filter((file) => file.endsWith('.css'))).toHaveLength(1);
   });
 
+  it('ships the two local typefaces with their licenses inside the page budget', () => {
+    const shipped = files(out);
+    expect(shipped.length).toBeLessThan(25);
+    const fonts = shipped.filter((file) => file.endsWith('.woff2'));
+    expect(fonts).toHaveLength(2);
+    const css = readFileSync(shipped.find((file) => file.endsWith('.css'))!, 'utf8');
+    for (const font of fonts) {
+      expect(readFileSync(font).subarray(0, 4).toString()).toBe('wOF2');
+      expect(css).toContain(font.split(/[\\/]/).pop());
+    }
+    for (const family of ['archivo', 'geist-mono']) {
+      const license = readFileSync(join(out, 'LICENSE-' + family + '.txt'), 'utf8');
+      expect(license).toContain('Copyright');
+      expect(license).toContain('SIL OPEN FONT LICENSE Version 1.1');
+      expect(license).toContain('OTHER DEALINGS IN THE FONT SOFTWARE');
+    }
+  });
+
   it('keeps the first script under 160 KB when packed', async () => {
     const { gzipSync } = await import('node:zlib');
     const scripts = files(out).filter((file) => file.endsWith('.js'));

@@ -1,41 +1,52 @@
-/*
- * Every colour, size and space the page uses. Nothing else in ui/ holds a value of its own,
- * so the look can change here and nowhere else.
- */
+@font-face {
+  font-family: Archivo;
+  src: url('./fonts/archivo-62-800.woff2') format('woff2');
+  font-weight: 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./fonts/geist-mono-var.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
-  /* Colour. Each pair below was checked for contrast: ink and quiet ink on page and on field are over 7 to 1. */
-  --page: #ffffff;
-  --field: #f4f4f2;
-  --ink: #111111;
-  --ink-quiet: #4a4a48;
-  --line: #8a8a86;
-  --line-quiet: #d6d6d2;
-  --go: #111111;
-  --go-ink: #ffffff;
-  --stop: #b3261e;
-  --focus: #1f5fd1;
+  color-scheme: dark;
+  --page: #000000;
+  --field: #1c0503;
+  --ink: #f5ece8;
+  --ink-quiet: #b3a39e;
+  --line: #e6261a;
+  --line-quiet: #5a1410;
+  --go: #ff1207;
+  --go-ink: var(--page);
+  --stop: #ff5a4a;
+  --focus: var(--ink);
   --tile: #ffffff;
   --tile-ink: #000000;
 
-  /* Type. The page sizes follow the frame, never the screen. Nothing is smaller than the label. */
-  --font-text: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: var(--font-text);
-  --font-data: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-  --size-label: 0.875rem;
+  /* Keep personal data out of the display face. Let the OS choose other scripts. */
+  --font-data: 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, system-ui, 'Segoe UI Emoji', monospace;
+  --font-text: var(--font-data);
+  --font-display: Archivo, Impact, sans-serif;
+  --size-label: clamp(0.875rem, 1.35cqw, 1rem);
   --size-body: 1rem;
   --size-action: 1.125rem;
-  --size-lead: 1.25rem;
-  --size-ask: clamp(1.5rem, 3.4cqw, 2.25rem);
-  --size-word: clamp(1.25rem, 2.6cqw, 1.75rem);
-  --size-number: clamp(2rem, 5.4cqw, 3.5rem);
-  --size-verdict: clamp(1.5rem, 3.4cqw, 2.25rem);
-  --line-tight: 1.1;
-  --line-text: 1.5;
-  --weight-text: 400;
-  --weight-strong: 650;
-  --track-caps: 0.04em;
+  --size-lead: clamp(1rem, 1.8cqw, 1.25rem);
+  --size-ask: clamp(2.5rem, min(8.5cqw, 13vh), 8rem);
+  --size-word: clamp(1.5rem, 4cqw, 4rem);
+  --size-number: clamp(2rem, 7cqw, 7rem);
+  --size-verdict: clamp(2rem, 10cqw, 9rem);
+  --line-tight: 0.94;
+  --line-text: 1.45;
+  --weight-text: 450;
+  --weight-strong: 600;
+  --weight-display: 800;
+  --track-caps: -0.022em;
+  --track-text: -0.02em;
 
-  /* Space, in steps. */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -43,22 +54,26 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --measure: 40rem;
-  --page-width: 67rem;
+  --gutter: clamp(1rem, 2.8cqw, 2rem);
+  --gap: clamp(1rem, 2cqw, 1.5rem);
+  --measure: 42rem;
+  --page-width: 90rem;
   --square: 26.25rem;
   --field-min: 14rem;
   --answer-min: 11rem;
 
-  /* Shape. */
   --target: 2.75rem;
-  --target-main: 3rem;
+  --target-main: 3.25rem;
   --edge: 1px;
   --edge-strong: 2px;
   --edge-mark: 3px;
-  --focus-gap: 2px;
+  --focus-gap: 3px;
   --corner: 0;
+  --pin: 8px;
+  --pin-offset: calc((var(--edge) + var(--pin)) / -2);
+  --stamp: 1.25rem;
+  --depth-control: 1;
 
-  /* Motion. Things move once, then the page is still. */
   --time-tick: 100ms;
   --time-state: 240ms;
   --ease-in: cubic-bezier(0.33, 1, 0.68, 1);

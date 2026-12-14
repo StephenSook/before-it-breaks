@@ -4,6 +4,7 @@ html,
 body {
   height: 100%;
   margin: 0;
+  background: var(--page);
 }
 
 /* Jira never makes our frame taller, so the page scrolls itself. */
@@ -19,6 +20,8 @@ body {
   font-size: var(--size-body);
   font-weight: var(--weight-text);
   line-height: var(--line-text);
+  letter-spacing: var(--track-text);
+  overflow-wrap: anywhere;
 }
 
 *,
@@ -90,25 +93,44 @@ pre {
 .screen {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--gap);
   max-width: var(--page-width);
-  padding: var(--space-5) var(--space-5) 0;
+  min-height: 100%;
+  margin-inline: auto;
+  padding: var(--gap) var(--gutter) 0;
+}
+
+.mast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--stop);
+}
+
+.stamp {
+  flex: none;
+  width: var(--space-5);
+  height: var(--stamp);
+  fill: var(--go);
 }
 
 .status {
   display: flex;
+  flex: 1;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
-  color: var(--ink-quiet);
   font-family: var(--font-data);
   font-size: var(--size-label);
 }
 
 .ask {
-  max-width: var(--measure);
+  color: var(--go);
   font-family: var(--font-display);
   font-size: var(--size-ask);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
   line-height: var(--line-tight);
   text-wrap: balance;
 }
@@ -139,6 +161,8 @@ pre {
 /* The action row stays in sight at every frame size, also when the answer is long. */
 .acts {
   position: sticky;
+  z-index: var(--depth-control);
+  margin-top: auto;
   bottom: 0;
   display: flex;
   flex-wrap: wrap;
@@ -154,17 +178,20 @@ pre {
 }
 
 .act {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--target);
+  min-width: min(100%, var(--target));
+  max-width: 100%;
   min-height: var(--target);
   padding: var(--space-2) var(--space-4);
-  border: var(--edge) solid var(--line);
+  border: var(--edge) solid currentColor;
   border-radius: var(--corner);
   background: var(--page);
-  color: var(--ink);
+  color: var(--stop);
   font: inherit;
+  letter-spacing: inherit;
   font-size: var(--size-body);
   text-align: start;
   cursor: pointer;
@@ -180,19 +207,55 @@ pre {
   font-weight: var(--weight-strong);
 }
 
+.act-main::after {
+  content: '';
+  flex: none;
+  width: var(--size-lead);
+  height: var(--size-body);
+  margin-left: var(--space-5);
+  background: currentColor;
+  clip-path: polygon(0 43%, 78% 43%, 50% 10%, 60% 0, 100% 50%, 60% 100%, 50% 90%, 78% 57%, 0 57%);
+}
+
 .act-more {
   margin-inline-start: auto;
   border-color: transparent;
-  text-decoration: underline;
+  padding-inline-end: 0;
+}
+
+.act-more::before {
+  content: '';
+  width: var(--space-3);
+  height: var(--space-3);
+  margin-right: var(--space-2);
+  background: linear-gradient(currentColor 0 0) center / 100% var(--edge-strong) no-repeat,
+    linear-gradient(currentColor 0 0) center / var(--edge-strong) 100% no-repeat;
+}
+
+.act-more[aria-expanded='true']::before {
+  background-size: 100% var(--edge-strong), 0;
+}
+
+.act:not(:disabled):is(:hover, :focus-visible, :focus-within) {
+  color: var(--ink);
+  background-color: var(--field);
+}
+
+.act-main:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--page);
 }
 
 .act:disabled {
   cursor: default;
   border-style: dashed;
+  background: var(--field);
   color: var(--ink-quiet);
 }
 
 .link {
+  max-width: 100%;
   min-height: var(--target);
   padding: 0;
   border: 0;
@@ -215,9 +278,23 @@ pre {
 
 /* A frame holds one thing. */
 .frame {
-  padding: var(--space-3) var(--space-4);
-  border: var(--edge) solid var(--line);
+  --rail: var(--line);
+  position: relative;
+  padding: var(--space-4) var(--gap);
+  border: var(--edge) solid var(--rail);
   border-radius: var(--corner);
+}
+
+.frame::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: var(--pin-offset);
+  --square-ink: linear-gradient(var(--rail) 0 0);
+  background: var(--square-ink) top left, var(--square-ink) top right,
+    var(--square-ink) bottom left, var(--square-ink) bottom right;
+  background-size: var(--pin) var(--pin);
+  background-repeat: no-repeat;
 }
 
 .say {
@@ -275,6 +352,19 @@ pre {
   padding-block: var(--space-1);
 }
 
+label.call {
+  cursor: pointer;
+  scroll-margin-bottom: calc(var(--target-main) + var(--space-7));
+}
+
+.calls .call + .call {
+  border-top: var(--edge) solid var(--line-quiet);
+}
+
+.call:has(:checked) {
+  color: var(--stop);
+}
+
 .call input,
 .option input {
   flex: none;
@@ -292,7 +382,7 @@ pre {
 .choice {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--gap);
 }
 
 .option {
@@ -304,8 +394,8 @@ pre {
 }
 
 .option:has(input:checked) {
-  border-color: var(--go);
-  box-shadow: inset 0 0 0 var(--edge) var(--go);
+  --rail: var(--ink);
+  background: var(--field);
 }
 
 /* The proof: the answers side by side. */
@@ -436,7 +526,7 @@ pre {
 .sides {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--gap);
 }
 
 .side-name {
@@ -446,8 +536,7 @@ pre {
 }
 
 .side:last-child {
-  border-color: var(--go);
-  box-shadow: inset 0 0 0 var(--edge) var(--go);
+  --rail: var(--ink);
 }
 
 /* The receipt: the square first, the words beside it. */
@@ -484,7 +573,6 @@ pre {
 .more {
   padding: var(--space-4);
   margin-bottom: var(--space-5);
-  border: var(--edge) solid var(--line-quiet);
   background: var(--field);
   font-size: var(--size-label);
 }
@@ -503,6 +591,11 @@ pre {
 .more td {
   padding: 0 var(--space-4) var(--space-1) 0;
   vertical-align: top;
+}
+
+.more table {
+  width: 100%;
+  table-layout: fixed;
 }
 
 .more .fact,
@@ -527,15 +620,21 @@ pre {
   }
 
   .act-more {
-    margin-inline-start: 0;
+    padding-inline: var(--space-1);
+  }
+
+  .more td {
+    display: block;
   }
 }
 
 /* Things arrive once and then stay still. A person who asked for less motion gets none. */
 @media (prefers-reduced-motion: no-preference) {
-  .act {
-    transition:
-      background-color var(--time-tick) var(--ease-in),
-      color var(--time-tick) var(--ease-in);
+  .act-main::after {
+    transition: transform var(--time-tick) var(--ease-in);
+  }
+
+  .act-main:not(:disabled):is(:hover, :focus-visible)::after {
+    transform: translateX(var(--space-2));
   }
 }
