@@ -39,12 +39,12 @@ const syntaxErrors = (file: SourceFile) =>
   /\.(ts|js)$/.test(file.path) ? (ts.transpileModule(file.text, { fileName: file.path, reportDiagnostics: true, compilerOptions: { allowJs: true, target: ts.ScriptTarget.ES2023 } }).diagnostics ?? []) : [];
 
 describe('the golden files', () => {
-  test('there are 17 shapes, 12 refusals and 116 verdict rows, in order', () => {
+  test('there are 17 shapes, 12 refusals and 118 verdict rows, in order', () => {
     expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 17, 2));
     expect(shapeFiles).toEqual(shapes.map((one) => `${one.id}.json`));
     expect(refusals.map((one) => one.id)).toEqual(inOrder('X', 12, 1));
     expect(refusalFiles).toEqual(refusals.map((one) => `${one.id}.json`));
-    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 116, 3));
+    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 118, 3));
     expect(new Set(verdicts.map((one) => one.name)).size).toBe(verdicts.length);
   });
 
@@ -507,6 +507,8 @@ describe('verdicts', () => {
     const hashOf = (text: string) => createHash('sha256').update(exact(text)).digest('hex');
     const wrong = verdicts.filter((row) => row.runs.some((one) => one.answerText && one.answerSha256 && hashOf(one.answerText) !== one.answerSha256));
     expect(wrong.map((row) => row.name)).toEqual(['The text of one answer does not give its hash', 'One hash was made before the names were sorted']);
+    const broken = verdicts.filter((row) => row.runs.some((one) => one.answerSha256 && !/^[0-9a-f]{64}$/.test(one.answerSha256)));
+    expect(broken.map((row) => row.name)).toEqual(['Every read has only the start of a hash', 'The hidden-item read has text that is no hash']);
   });
 
   // Change one thing in a proof that is SAME. Whatever it is, the word may not stay SAME.

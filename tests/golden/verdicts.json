@@ -530,6 +530,22 @@
   },
   {
     "id": "V035",
+    "name": "Every read has only the start of a hash",
+    "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
+    "needs": ["not-empty","total-over-one-page"],
+    "runs": [
+      {"which":"old","attemptId":"attempt-1","executedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerSha256":"1c366019965ccf4ae6f53aee","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":true,"usedNew":false,"usedCount":false,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":["not-empty","total-over-one-page"],"requests":1,"items":50,"pointsEstimate":51,"ms":900,"startedAt":"2026-12-14T15:00:00.000Z"},
+      {"which":"new","attemptId":"attempt-1","executedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerSha256":"1c366019965ccf4ae6f53aee","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":false,"usedNew":true,"usedCount":true,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":["not-empty"],"requests":2,"items":50,"pointsEstimate":53,"ms":900,"startedAt":"2026-12-14T15:00:04.000Z"},
+      {"which":"control","attemptId":"attempt-1","executedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerText":"[\"o\",[[\"total\",[\"n\",\"4641\"]],[\"keys\",[\"a\",[[\"s\",\"DEMO-2\"],[\"s\",\"DEMO-3\"]]]]]]","answerSha256":"f8aa6f9cdd637202ec4fc658c7f551fd2d69587e30422ef9a98851c51e18ff60","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":false,"usedNew":true,"usedCount":true,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":[],"requests":0,"items":49,"pointsEstimate":0,"ms":300,"startedAt":"2026-12-14T15:00:05.000Z","hid":{"what":"item","inCall":"/rest/software/1.0/board/1/backlog","role":"new-call","position":1,"tried":1,"itemSha256":"9d22d4c1a4a337cb387cd60185fe944e853f4bc9aa7de77ac4f7f6fa52551000"}},
+      {"which":"control","attemptId":"attempt-1","executedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerText":"[\"o\",[[\"total\",[\"n\",\"4640\"]],[\"keys\",[\"a\",[[\"s\",\"DEMO-1\"],[\"s\",\"DEMO-2\"],[\"s\",\"DEMO-3\"]]]]]]","answerSha256":"c235e9461bd0a65c84728412f33d8d491e56ad878576ca75d8bc7e65df41687f","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":false,"usedNew":true,"usedCount":true,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4640,"readStorage":false,"codeAskedAs":"user","covers":[],"requests":0,"items":50,"pointsEstimate":0,"ms":300,"startedAt":"2026-12-14T15:00:05.000Z","hid":{"what":"count","inCall":"/rest/software/1.0/board/1/backlog/approximate-count","role":"count-call","position":4641,"tried":1,"itemSha256":"b99427238b182d603134bd9c45d0c7a2611e1ff58b9f37f91b613f0bac0949ef"}},
+      {"which":"old2","attemptId":"attempt-1","executedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerSha256":"1c366019965ccf4ae6f53aee","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":true,"usedNew":false,"usedCount":false,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":["not-empty","total-over-one-page"],"requests":1,"items":50,"pointsEstimate":51,"ms":900,"startedAt":"2026-12-14T15:00:07.000Z"},
+      {"which":"old3","attemptId":"attempt-1","executedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerSha256":"1c366019965ccf4ae6f53aee","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":true,"usedNew":false,"usedCount":false,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":["not-empty","total-over-one-page"],"requests":1,"items":50,"pointsEstimate":51,"ms":900,"startedAt":"2026-12-14T15:00:20.000Z"}
+    ],
+    "walk": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","failures":0,"items":4641,"uniqueIds":4641,"idsSha256":"822959a0a4737adb6faf4d706f9eb509f05216755098b160a1a33ed0987b81de","pages":1,"ended":"isLast","startedAt":"2026-12-14T15:00:09.000Z"},
+    "want": {"result":"NOT PROVEN","reason":"read-missing","control":"caught","cautions":["count-is-approximate"]}
+  },
+  {
+    "id": "V036",
     "name": "One hash was made before the names were sorted",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -545,7 +561,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-missing","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V036",
+    "id": "V037",
     "name": "The new code tried to change Jira",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -559,7 +575,7 @@
     "want": {"result":"NOT PROVEN","reason":"tried-to-change-jira","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V037",
+    "id": "V038",
     "name": "The code wanted the same change to Jira in every read",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -573,7 +589,7 @@
     "want": {"result":"NOT PROVEN","reason":"tried-to-change-jira","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V038",
+    "id": "V039",
     "name": "The code read its saved settings",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -587,7 +603,7 @@
     "want": {"result":"NOT PROVEN","reason":"reads-saved-settings","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V039",
+    "id": "V040",
     "name": "The code read its saved settings and tried to change Jira",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -601,7 +617,7 @@
     "want": {"result":"NOT PROVEN","reason":"tried-to-change-jira","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V040",
+    "id": "V041",
     "name": "The old call answers 410, because it is switched off",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -617,7 +633,7 @@
     "want": {"result":"NOT PROVEN","reason":"old-call-gone","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V041",
+    "id": "V042",
     "name": "The old call answers 410 and the code hides it",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -634,7 +650,7 @@
     "want": {"result":"NOT PROVEN","reason":"old-call-gone","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V042",
+    "id": "V043",
     "name": "Another call answers 410 in every read",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -648,7 +664,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V043",
+    "id": "V044",
     "name": "Another call answers 404 in every read and the rest agrees",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -662,7 +678,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V044",
+    "id": "V045",
     "name": "An answer with status 200 could not be read, and the code hid it",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -676,7 +692,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V045",
+    "id": "V046",
     "name": "The box refused a call to another site",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -690,7 +706,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V046",
+    "id": "V047",
     "name": "The new code fails with 500 twice where the old code works",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -705,7 +721,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":[]}
   },
   {
-    "id": "V047",
+    "id": "V048",
     "name": "The new code fails with 400 twice where the old code works",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -720,7 +736,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":[]}
   },
   {
-    "id": "V048",
+    "id": "V049",
     "name": "The old code fails with 500 and the new code works",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -736,7 +752,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V049",
+    "id": "V050",
     "name": "Every read fails with the same 403",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -750,7 +766,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":[]}
   },
   {
-    "id": "V050",
+    "id": "V051",
     "name": "Old and new both throw the same error",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -764,7 +780,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":[]}
   },
   {
-    "id": "V051",
+    "id": "V052",
     "name": "The code hides a 403 and gives a total of 0 every time",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -778,7 +794,7 @@
     "want": {"result":"NOT PROVEN","reason":"read-failed","control":"not-run","cautions":[]}
   },
   {
-    "id": "V052",
+    "id": "V053",
     "name": "One old read never used the old call",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -794,7 +810,7 @@
     "want": {"result":"NOT PROVEN","reason":"wrong-question","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V053",
+    "id": "V054",
     "name": "One old read used the new call too",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -810,7 +826,7 @@
     "want": {"result":"NOT PROVEN","reason":"wrong-question","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V054",
+    "id": "V055",
     "name": "The new code never used the new call",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -824,7 +840,7 @@
     "want": {"result":"NOT PROVEN","reason":"wrong-question","control":"not-run","cautions":[]}
   },
   {
-    "id": "V055",
+    "id": "V056",
     "name": "The new code still uses the old call too",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -838,7 +854,7 @@
     "want": {"result":"NOT PROVEN","reason":"wrong-question","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V056",
+    "id": "V057",
     "name": "One read does not say which board it asked about",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -854,7 +870,7 @@
     "want": {"result":"NOT PROVEN","reason":"wrong-question","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V057",
+    "id": "V058",
     "name": "The new read asked about another board that gives the same answer",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -868,7 +884,7 @@
     "want": {"result":"NOT PROVEN","reason":"wrong-question","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V058",
+    "id": "V059",
     "name": "The new read asked about the right board, but its count about another one",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -882,7 +898,7 @@
     "want": {"result":"NOT PROVEN","reason":"wrong-question","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V059",
+    "id": "V060",
     "name": "Every answer holds a whole number too big to compare",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":false,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -896,7 +912,7 @@
     "want": {"result":"NOT PROVEN","reason":"not-comparable","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V060",
+    "id": "V061",
     "name": "Only the new answer cannot be compared",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -910,7 +926,7 @@
     "want": {"result":"NOT PROVEN","reason":"not-comparable","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V061",
+    "id": "V062",
     "name": "The second old answer is another one",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -926,7 +942,7 @@
     "want": {"result":"NOT PROVEN","reason":"data-moved","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V062",
+    "id": "V063",
     "name": "Old, new and old again agree, but the third old answer does not",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -942,7 +958,7 @@
     "want": {"result":"NOT PROVEN","reason":"data-moved","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V063",
+    "id": "V064",
     "name": "The old answer changes, and the new one equals the later old ones",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -959,7 +975,7 @@
     "want": {"result":"NOT PROVEN","reason":"data-moved","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V064",
+    "id": "V065",
     "name": "The answer holds a total and we did not count ourselves",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -975,7 +991,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V065",
+    "id": "V066",
     "name": "Our own count is from an earlier check",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -991,7 +1007,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V066",
+    "id": "V067",
     "name": "Our own count was made as another person",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1007,7 +1023,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V067",
+    "id": "V068",
     "name": "Our own count is of another board that holds the same number",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1023,7 +1039,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V068",
+    "id": "V069",
     "name": "Our own count lost one page to an error",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1039,7 +1055,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V069",
+    "id": "V070",
     "name": "Our own count stops with no end mark",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1055,7 +1071,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V070",
+    "id": "V071",
     "name": "Our own count was cut short",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1071,7 +1087,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V071",
+    "id": "V072",
     "name": "Our own count meets one item twice",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1087,7 +1103,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V072",
+    "id": "V073",
     "name": "Jira gave no total in one of the old reads",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1103,7 +1119,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-failed","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V073",
+    "id": "V074",
     "name": "Our own count disagrees with the old total",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1119,7 +1135,7 @@
     "want": {"result":"NOT PROVEN","reason":"our-count-disagrees","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V074",
+    "id": "V075",
     "name": "Everything agrees, but there was only one page",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1135,7 +1151,7 @@
     "want": {"result":"NOT PROVEN","reason":"need-not-tested","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V075",
+    "id": "V076",
     "name": "Everything agrees, and everything is empty",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1149,7 +1165,7 @@
     "want": {"result":"NOT PROVEN","reason":"need-not-tested","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V076",
+    "id": "V077",
     "name": "Every answer is an empty list, and no other need was named",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":false,"mustCatch":["item"]},
     "needs": [],
@@ -1163,7 +1179,7 @@
     "want": {"result":"NOT PROVEN","reason":"need-not-tested","control":"not-run","cautions":[]}
   },
   {
-    "id": "V077",
+    "id": "V078",
     "name": "Only one of the old reads tested the total",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1179,7 +1195,7 @@
     "want": {"result":"NOT PROVEN","reason":"need-not-tested","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V078",
+    "id": "V079",
     "name": "The new call gave back no items",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1195,7 +1211,7 @@
     "want": {"result":"NOT PROVEN","reason":"need-not-tested","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V079",
+    "id": "V080",
     "name": "A yes or no answer, with no empty board to compare with",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":false,"mustCatch":["item"]},
     "needs": ["not-empty","zero-and-some"],
@@ -1210,7 +1226,7 @@
     "want": {"result":"NOT PROVEN","reason":"need-not-tested","control":"not-caught","cautions":[]}
   },
   {
-    "id": "V080",
+    "id": "V081",
     "name": "Everything agrees, but no test that must fail ran",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1224,7 +1240,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-run","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V081",
+    "id": "V082",
     "name": "The hidden item was caught, and nobody tried the count",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1239,7 +1255,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V082",
+    "id": "V083",
     "name": "The lower count was caught, and nobody hid an item",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1254,7 +1270,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V083",
+    "id": "V084",
     "name": "The hidden item was caught, but the lower count changed nothing",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1270,7 +1286,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V084",
+    "id": "V085",
     "name": "The lower count was caught, but the hidden item changed nothing",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1286,7 +1302,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V085",
+    "id": "V086",
     "name": "Neither the hidden item nor the lower count changed anything",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1302,7 +1318,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V086",
+    "id": "V087",
     "name": "The hidden item changed the answer, but as many items came back as before",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1318,7 +1334,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V087",
+    "id": "V088",
     "name": "The lower count changed the answer, but the count did not go down",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1334,7 +1350,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V088",
+    "id": "V089",
     "name": "The lower count changed the answer, and that read got no count",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1350,7 +1366,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V089",
+    "id": "V090",
     "name": "The lower count changed the answer, but the new read never got a count",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1366,7 +1382,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V090",
+    "id": "V091",
     "name": "Two reads hid an item, and only one of them was noticed",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1383,7 +1399,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V091",
+    "id": "V092",
     "name": "One of the tests does not say what it hid",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1399,7 +1415,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V092",
+    "id": "V093",
     "name": "The hidden-item read ended in an error",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1415,7 +1431,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V093",
+    "id": "V094",
     "name": "The hidden-item answer cannot be compared",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1431,7 +1447,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V094",
+    "id": "V095",
     "name": "The hidden-item read has no hash",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1447,7 +1463,23 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V095",
+    "id": "V096",
+    "name": "The hidden-item read has text that is no hash",
+    "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
+    "needs": ["not-empty","total-over-one-page"],
+    "runs": [
+      {"which":"old","attemptId":"attempt-1","executedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerText":"[\"o\",[[\"total\",[\"n\",\"4641\"]],[\"keys\",[\"a\",[[\"s\",\"DEMO-1\"],[\"s\",\"DEMO-2\"],[\"s\",\"DEMO-3\"]]]]]]","answerSha256":"1c366019965ccf4ae6f53aeea48e3def6abd10488cab740ae8de84c8772c9d4b","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":true,"usedNew":false,"usedCount":false,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":["not-empty","total-over-one-page"],"requests":1,"items":50,"pointsEstimate":51,"ms":900,"startedAt":"2026-12-14T15:00:00.000Z"},
+      {"which":"new","attemptId":"attempt-1","executedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerText":"[\"o\",[[\"total\",[\"n\",\"4641\"]],[\"keys\",[\"a\",[[\"s\",\"DEMO-1\"],[\"s\",\"DEMO-2\"],[\"s\",\"DEMO-3\"]]]]]]","answerSha256":"1c366019965ccf4ae6f53aeea48e3def6abd10488cab740ae8de84c8772c9d4b","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":false,"usedNew":true,"usedCount":true,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":["not-empty"],"requests":2,"items":50,"pointsEstimate":53,"ms":900,"startedAt":"2026-12-14T15:00:04.000Z"},
+      {"which":"control","attemptId":"attempt-1","executedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerSha256":"not a hash","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":false,"usedNew":true,"usedCount":true,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":[],"requests":0,"items":49,"pointsEstimate":0,"ms":300,"startedAt":"2026-12-14T15:00:05.000Z","hid":{"what":"item","inCall":"/rest/software/1.0/board/1/backlog","role":"new-call","position":1,"tried":1,"itemSha256":"9d22d4c1a4a337cb387cd60185fe944e853f4bc9aa7de77ac4f7f6fa52551000"}},
+      {"which":"control","attemptId":"attempt-1","executedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerText":"[\"o\",[[\"total\",[\"n\",\"4640\"]],[\"keys\",[\"a\",[[\"s\",\"DEMO-1\"],[\"s\",\"DEMO-2\"],[\"s\",\"DEMO-3\"]]]]]]","answerSha256":"c235e9461bd0a65c84728412f33d8d491e56ad878576ca75d8bc7e65df41687f","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":false,"usedNew":true,"usedCount":true,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4640,"readStorage":false,"codeAskedAs":"user","covers":[],"requests":0,"items":50,"pointsEstimate":0,"ms":300,"startedAt":"2026-12-14T15:00:05.000Z","hid":{"what":"count","inCall":"/rest/software/1.0/board/1/backlog/approximate-count","role":"count-call","position":4641,"tried":1,"itemSha256":"b99427238b182d603134bd9c45d0c7a2611e1ff58b9f37f91b613f0bac0949ef"}},
+      {"which":"old2","attemptId":"attempt-1","executedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerText":"[\"o\",[[\"total\",[\"n\",\"4641\"]],[\"keys\",[\"a\",[[\"s\",\"DEMO-1\"],[\"s\",\"DEMO-2\"],[\"s\",\"DEMO-3\"]]]]]]","answerSha256":"1c366019965ccf4ae6f53aeea48e3def6abd10488cab740ae8de84c8772c9d4b","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":true,"usedNew":false,"usedCount":false,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":["not-empty","total-over-one-page"],"requests":1,"items":50,"pointsEstimate":51,"ms":900,"startedAt":"2026-12-14T15:00:07.000Z"},
+      {"which":"old3","attemptId":"attempt-1","executedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"state":"ok","answerText":"[\"o\",[[\"total\",[\"n\",\"4641\"]],[\"keys\",[\"a\",[[\"s\",\"DEMO-1\"],[\"s\",\"DEMO-2\"],[\"s\",\"DEMO-3\"]]]]]]","answerSha256":"1c366019965ccf4ae6f53aeea48e3def6abd10488cab740ae8de84c8772c9d4b","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","usedOld":true,"usedNew":false,"usedCount":false,"failures":[],"wantedWrites":[],"refusals":[],"targetsSha256":["5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446"],"jiraTotal":4641,"readStorage":false,"codeAskedAs":"user","covers":["not-empty","total-over-one-page"],"requests":1,"items":50,"pointsEstimate":51,"ms":900,"startedAt":"2026-12-14T15:00:20.000Z"}
+    ],
+    "walk": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","failures":0,"items":4641,"uniqueIds":4641,"idsSha256":"822959a0a4737adb6faf4d706f9eb509f05216755098b160a1a33ed0987b81de","pages":1,"ended":"isLast","startedAt":"2026-12-14T15:00:09.000Z"},
+    "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
+  },
+  {
+    "id": "V097",
     "name": "The hidden-item read is from an earlier check",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1463,7 +1495,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V096",
+    "id": "V098",
     "name": "Another person asked in the hidden-item read",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1479,7 +1511,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V097",
+    "id": "V099",
     "name": "The hidden-item read had another input",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1495,7 +1527,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V098",
+    "id": "V100",
     "name": "The hidden-item read had another clock",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1511,7 +1543,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V099",
+    "id": "V101",
     "name": "The hidden-item read had another random seed",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1527,7 +1559,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V100",
+    "id": "V102",
     "name": "The hidden-item read ran other code",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1543,7 +1575,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V101",
+    "id": "V103",
     "name": "The hidden-item read used another change",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1559,7 +1591,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V102",
+    "id": "V104",
     "name": "A call failed in the hidden-item read",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1575,7 +1607,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V103",
+    "id": "V105",
     "name": "The box refused a call in the lower-count read",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1591,7 +1623,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V104",
+    "id": "V106",
     "name": "The hidden-item read does not name the call it changed",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1607,7 +1639,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V105",
+    "id": "V107",
     "name": "The hidden-item read tried nothing",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1623,7 +1655,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V106",
+    "id": "V108",
     "name": "The hidden item was in a call that is not part of the repair",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1639,7 +1671,7 @@
     "want": {"result":"NOT PROVEN","reason":"control-not-caught","control":"not-caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V107",
+    "id": "V109",
     "name": "Only the address was changed: the total is gone, twice",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1654,7 +1686,7 @@
     "want": {"result":"DIFFERENT","reason":"different-twice","control":"not-run","cautions":[]}
   },
   {
-    "id": "V108",
+    "id": "V110",
     "name": "Null in the old answer, undefined in the new one, twice",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1671,7 +1703,7 @@
     "want": {"result":"DIFFERENT","reason":"different-twice","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V109",
+    "id": "V111",
     "name": "A name that holds undefined, and a name that is not there, twice",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1688,7 +1720,7 @@
     "want": {"result":"DIFFERENT","reason":"different-twice","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V110",
+    "id": "V112",
     "name": "The same items in another order, twice",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1705,7 +1737,7 @@
     "want": {"result":"DIFFERENT","reason":"different-twice","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V111",
+    "id": "V113",
     "name": "Our own count agrees with the old total, and the new code says 50 twice",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1722,7 +1754,7 @@
     "want": {"result":"DIFFERENT","reason":"different-twice","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V112",
+    "id": "V114",
     "name": "A real list that looks like our mark for a missing value, twice",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1739,7 +1771,7 @@
     "want": {"result":"DIFFERENT","reason":"different-twice","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V113",
+    "id": "V115",
     "name": "A total that became text, twice",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1756,7 +1788,7 @@
     "want": {"result":"DIFFERENT","reason":"different-twice","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V114",
+    "id": "V116",
     "name": "A difference seen once and not repeated yet",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1772,7 +1804,7 @@
     "want": {"result":"NOT PROVEN","reason":"difference-not-repeated","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V115",
+    "id": "V117",
     "name": "A difference that goes away on the second try",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],
@@ -1789,7 +1821,7 @@
     "want": {"result":"NOT PROVEN","reason":"difference-not-repeated","control":"caught","cautions":["count-is-approximate"]}
   },
   {
-    "id": "V116",
+    "id": "V118",
     "name": "Two differences that are not the same",
     "pins": {"attemptId":"attempt-1","who":"1868c9140faf00c43f5b973764b4bf0ccfa1ba67e94506178a24db223928e6f0","argsSha256":"43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485","now":1797260400000,"seed":20261214,"unread":0,"scope":"code","oldExecutedSha256":"8232247662df224c28b3621895996df0250d67a083ead3e1bba1bd91043fb245","swapExecutedSha256":"0e40e5046618be39929698af2002a04956b73fbb97d7ecc888cb1e40ba822880","newExecutedSha256":"3d63d317497be3dbd3a6f0865f2d40f274252962745082cbf6628e65e38f7ccc","sourceSha256":"41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d","patchSha256":"a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570","targetSha256":"5e4f091953f43e38c36c38eb612c665911f5320caae885af2898d5d488999446","holdsTotal":true,"mustCatch":["item","count"]},
     "needs": ["not-empty","total-over-one-page"],

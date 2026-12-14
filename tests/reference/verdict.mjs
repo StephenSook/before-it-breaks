@@ -98,10 +98,10 @@ function readMissing({ pins, reads }) {
   if (reads.some((run) => run.state === 'ok' && !answerStands(run))) return say('We can no longer be sure of one of the answers.');
 }
 
-/** There must be a hash or a reason why there is none, and the text, when we still have it, must give that hash. */
+/** There must be a whole hash or a reason why there is none, and the text, when we still have it, must give that hash. */
 function answerStands(run) {
   if (run.notComparable) return true;
-  if (!run.answerSha256) return false;
+  if (!/^[0-9a-f]{64}$/.test(run.answerSha256 ?? '')) return false;
   if (run.answerText === undefined) return true; // too big to keep, so the hash our own step wrote stands
   const found = canonical(run.answerText);
   return found.ok && hashOf(found.text) === run.answerSha256;

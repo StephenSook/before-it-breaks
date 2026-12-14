@@ -188,7 +188,7 @@ export const run = exactly<RunRecord>({
   seed: count,
   state: oneOf<RunRecord['state']>({ ok: true, error: true, cut: true }),
   answerText: maybe(text),
-  answerSha256: maybe(hash),
+  answerSha256: maybe(text), // two rows hold a broken one on purpose
   notComparable: maybe(text),
   error: maybe(text),
   cutWhy: maybe(oneOf<NonNullable<RunRecord['cutWhy']>>({ time: true, calls: true, rate: true, points: true, memory: true, size: true })),
