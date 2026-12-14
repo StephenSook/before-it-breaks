@@ -9,7 +9,7 @@
 // usage: node scripts/build-app.mjs [--only engine|app|page]
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,10 +46,13 @@ function buildEngine() {
   if (cargo.error) throw new Error(`Could not start cargo. Is Rust installed? (${cargo.error.message})`);
   if (cargo.status !== 0) throw new Error(`cargo ended with code ${cargo.status}`);
 
-  const wasm = at('target', 'wasm32-unknown-unknown', 'release', 'bib_wasm.wasm');
+  // Two builds can run side by side, for example in the tests. So a good copy is left alone and a new one appears whole.
+  const wasm = readFileSync(at('target', 'wasm32-unknown-unknown', 'release', 'bib_wasm.wasm'));
   for (const copy of [at('packages', 'engine', 'dist', 'bib.wasm'), at('app', 'assets', 'bib.wasm')]) {
+    if (existsSync(copy) && readFileSync(copy).equals(wasm)) continue;
     mkdirSync(dirname(copy), { recursive: true });
-    copyFileSync(wasm, copy);
+    writeFileSync(`${copy}.${process.pid}`, wasm);
+    renameSync(`${copy}.${process.pid}`, copy);
   }
 }
 
