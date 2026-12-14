@@ -57,7 +57,11 @@ fn bound(p: &Pins, r: &RunRecord) -> bool {
 // A large answer may only have its digest. If both are present the digest
 // must cover the complete canonical value, including every returned field.
 fn has_evidence(r: &RunRecord) -> bool {
-    let Some(hash) = r.answer_sha256.as_deref().filter(|s| !s.trim().is_empty()) else {
+    let Some(hash) = r
+        .answer_sha256
+        .as_deref()
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+    else {
         return r
             .not_comparable
             .as_ref()

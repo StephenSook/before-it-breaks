@@ -330,6 +330,28 @@ fn swaps_have_no_effect_on_any_verdict_field() {
 }
 
 #[test]
+fn a_hash_without_text_must_be_64_lowercase_hex_digits() {
+    let mut c = Case::good();
+    for r in &mut c.runs {
+        r.answer_text = None;
+    }
+    c.check(Why::Same);
+    for bad in [
+        "a".repeat(63),
+        "0".repeat(65),
+        "A".repeat(64),
+        "g".repeat(64),
+    ] {
+        let mut replay = c.clone();
+        replay.run(Which::Control).answer_sha256 = Some(bad.clone());
+        replay.check(Why::ControlNotCaught);
+        let mut read = c.clone();
+        read.run(Which::New).answer_sha256 = Some(bad);
+        read.check(Why::ReadMissing);
+    }
+}
+
+#[test]
 fn a_hash_can_stand_alone_but_must_match_available_text() {
     let mut c = Case::good();
     c.repeat();
