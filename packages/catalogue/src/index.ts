@@ -1,5 +1,7 @@
 import type { Entry } from '@bib/contracts';
 import core from '../data/core.json' with { type: 'json' };
+import { quietNotices } from './quiet.ts';
+export { quietChanges } from './quiet.ts';
 export { headerDates } from './dates.ts';
 
 export interface PublicEntry extends Entry {
@@ -11,7 +13,7 @@ export interface PublicEntry extends Entry {
   notesOnly: boolean;
   missing: string[];
 }
-export const catalogue = core as { builtAt: string; entries: PublicEntry[] };
+export const catalogue = { builtAt: core.builtAt, entries: core.entries as PublicEntry[], quiet: quietNotices };
 
 // Prefer a literal child (such as /child/comment) over /child/{type}.
 const routes = catalogue.entries.map((entry) => ({ entry, parts: entry.path.split('/') }))
