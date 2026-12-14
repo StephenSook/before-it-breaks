@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { checkCalls, checkRepair, getProof, getRepair, proposeWork } from '../src/index.ts';
 import { approveWork, rejectWork, reviewWork } from '../src/deliver/work-item.ts';
@@ -161,4 +162,28 @@ it('saves only a request, then requires the owner to pick a space and approve ea
   expect(await openWork(env, { key })).toMatchObject({ approvedAt: expect.any(Number), approvedBy: ANNA.account, proposedBy: expect.stringContaining('MCP') });
   tools.later(86_400_001);
   await expect(reviewWork(env, input)).rejects.toThrow();
+});
+
+it('takes the guide examples through the five raw handlers using the manifest app id', async () => {
+  const guide = readFileSync(new URL('../../skills/before-it-breaks/SKILL.md', import.meta.url), 'utf8');
+  const manifest = readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8');
+  const appId = /ari:cloud:ecosystem::app\/([\da-f-]+)/.exec(manifest)?.[1];
+  expect(appId).toBeTruthy();
+  expect(guide).toContain('claude mcp add --transport http before-it-breaks https://mcp.atlassian.com/forge/' + appId);
+  const tools = bench(rust);
+  const id = await start(tools, { files: sample, args: ['1'] });
+  install(tools);
+  const questions = guide.split('\n').filter(row => row.startsWith('> '));
+  expect(questions).toHaveLength(6);
+  for (const [i, [run, field]] of cases.entries()) {
+    const question = questions[i]!;
+    const value = question.split('`')[1]!.replace('PROOF_ID', id);
+    const result = await run({ [field]: value }, context);
+    expect(question).toContain(String(result.tool));
+    expect(question).toContain(field);
+    expect(result.known).toBe(true);
+  }
+  const refusal = await proposeWork({ items_json: questions[5]!.split('`')[1] }, context);
+  expect(refusal).toMatchObject({ known: false, say: expect.stringContaining('approved') });
+  expect(tools.ask).not.toHaveBeenCalled();
 });
