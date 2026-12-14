@@ -1,16 +1,541 @@
-/* Jira never makes our frame taller, so the page scrolls itself. */
+/* How the page is laid out. Every value comes from tokens.css. */
+
 html,
 body {
   height: 100%;
   margin: 0;
 }
 
+/* Jira never makes our frame taller, so the page scrolls itself. */
 #root {
   box-sizing: border-box;
   height: 100%;
-  overflow: auto;
-  padding: 24px;
-  background: #fff;
-  color: #000;
-  font: 16px/1.5 system-ui, sans-serif;
+  overflow-x: hidden;
+  overflow-y: auto;
+  container-type: inline-size;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: var(--size-body);
+  font-weight: var(--weight-text);
+  line-height: var(--line-text);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+p,
+h1,
+dl,
+dd,
+figure,
+fieldset,
+pre,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+bdi,
+code,
+pre {
+  overflow-wrap: anywhere;
+}
+
+code,
+pre,
+.seconds {
+  font-family: var(--font-data);
+}
+
+.num,
+.none,
+.word,
+.mark {
+  font-family: var(--font-display);
+}
+
+code,
+pre {
+  font-size: var(--size-label);
+}
+
+pre {
+  white-space: pre-wrap;
+}
+
+/* For a screen reader only. */
+.sr {
+  position: absolute;
+  width: var(--edge);
+  height: var(--edge);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* One screen: where we are, the question, the answer, then the action. */
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--page-width);
+  padding: var(--space-5) var(--space-5) 0;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--ink-quiet);
+  font-family: var(--font-data);
+  font-size: var(--size-label);
+}
+
+.ask {
+  max-width: var(--measure);
+  font-family: var(--font-display);
+  font-size: var(--size-ask);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+  text-wrap: balance;
+}
+
+.ask:focus {
+  outline: none;
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.answer > p {
+  max-width: var(--measure);
+}
+
+.lead {
+  font-size: var(--size-lead);
+}
+
+.quiet {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+/* The action row stays in sight at every frame size, also when the answer is long. */
+.acts {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0 var(--space-5);
+  background: var(--page);
+}
+
+/* On the first screen the quiet second way sits below the action, so the action does not stick. */
+.acts-inline {
+  position: static;
+}
+
+.act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-4);
+  border: var(--edge) solid var(--line);
+  border-radius: var(--corner);
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--size-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.act-main {
+  min-height: var(--target-main);
+  padding-inline: var(--space-5);
+  border-color: var(--go);
+  background: var(--go);
+  color: var(--go-ink);
+  font-size: var(--size-action);
+  font-weight: var(--weight-strong);
+}
+
+.act-more {
+  margin-inline-start: auto;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+.act:disabled {
+  cursor: default;
+  border-style: dashed;
+  color: var(--ink-quiet);
+}
+
+.link {
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Focus is always in sight, on every control. */
+:focus-visible,
+.act-file:focus-within,
+.option:focus-within,
+.call:focus-within {
+  outline: var(--edge-strong) solid var(--focus);
+  outline-offset: var(--focus-gap);
+}
+
+/* A frame holds one thing. */
+.frame {
+  padding: var(--space-3) var(--space-4);
+  border: var(--edge) solid var(--line);
+  border-radius: var(--corner);
+}
+
+.say {
+  max-width: var(--measure);
+  font-size: var(--size-lead);
+}
+
+/* The first screen: the person's own app. */
+.own {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  margin-top: var(--space-5);
+  color: var(--ink-quiet);
+}
+
+.own-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.own input[type='url'] {
+  flex: 1 1 var(--field-min);
+  min-width: 0;
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-3);
+  border: var(--edge) solid var(--line);
+  border-radius: var(--corner);
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-data);
+  font-size: var(--size-body);
+}
+
+.problem {
+  min-height: calc(var(--size-label) * var(--line-text));
+  color: var(--stop);
+  font-size: var(--size-label);
+}
+
+/* Calls found by the scan. */
+.call {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-height: var(--target);
+}
+
+.calls {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-1);
+}
+
+.call input,
+.option input {
+  flex: none;
+  width: var(--size-lead);
+  height: var(--size-lead);
+  margin: 0;
+  accent-color: var(--go);
+}
+
+.call code {
+  color: var(--ink-quiet);
+}
+
+/* The kind of repair. */
+.choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--target);
+  cursor: pointer;
+}
+
+.option:has(input:checked) {
+  border-color: var(--go);
+  box-shadow: inset 0 0 0 var(--edge) var(--go);
+}
+
+/* The proof: the answers side by side. */
+.answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--answer-min), 1fr));
+  gap: var(--space-3);
+}
+
+.answer-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: calc(var(--size-number) * var(--line-tight) + var(--space-7) + var(--space-5));
+}
+
+.answer-box figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.ours {
+  border-style: dashed;
+}
+
+.tag {
+  font-style: italic;
+}
+
+.num,
+.none {
+  font-size: var(--size-number);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.none {
+  color: var(--line-quiet);
+}
+
+/* A word where a number would go. It is drawn in another size on purpose, so it is never read as a number. */
+.word {
+  font-size: var(--size-word);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.sub,
+.wait {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+/* The verdict: a word and a shape, never colour alone. */
+.verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: calc(var(--size-verdict) * var(--line-tight) + var(--space-4));
+}
+
+.mark {
+  display: inline-block;
+  padding: var(--space-1) var(--space-3);
+  border: var(--edge-mark) solid var(--ink);
+  font-size: var(--size-verdict);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.mark-solid {
+  background: var(--ink);
+  color: var(--page);
+}
+
+.mark-dashed {
+  border-style: dashed;
+}
+
+.asked {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: start;
+  gap: var(--space-2) var(--space-4);
+}
+
+.asked .mark {
+  font-size: var(--size-word);
+}
+
+.difference {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  max-width: var(--measure);
+  font-family: var(--font-data);
+  font-size: var(--size-label);
+}
+
+.difference dt {
+  color: var(--ink-quiet);
+}
+
+/* The change: today's lines beside the repaired lines. */
+.change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.change figcaption {
+  color: var(--ink-quiet);
+  font-family: var(--font-data);
+  font-size: var(--size-label);
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.side-name {
+  margin-bottom: var(--space-2);
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.side:last-child {
+  border-color: var(--go);
+  box-shadow: inset 0 0 0 var(--edge) var(--go);
+}
+
+/* The receipt: the square first, the words beside it. */
+.receipt {
+  display: grid;
+  grid-template-columns: minmax(0, var(--square)) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.receipt > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--measure);
+}
+
+.square {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: var(--edge) solid var(--line-quiet);
+}
+
+.square-tile {
+  fill: var(--tile);
+}
+
+.square-ink {
+  fill: var(--tile-ink);
+}
+
+/* Details: true, and not needed to act. */
+.more {
+  padding: var(--space-4);
+  margin-bottom: var(--space-5);
+  border: var(--edge) solid var(--line-quiet);
+  background: var(--field);
+  font-size: var(--size-label);
+}
+
+.more dl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.more dt {
+  color: var(--ink-quiet);
+}
+
+.more td {
+  padding: 0 var(--space-4) var(--space-1) 0;
+  vertical-align: top;
+}
+
+.more .fact,
+.more table {
+  max-width: 100%;
+}
+
+/* A narrow window: one column. */
+@container (max-width: 40rem) {
+  .screen {
+    padding-inline: var(--space-4);
+  }
+
+  .choice,
+  .sides,
+  .receipt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .answers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .act-more {
+    margin-inline-start: 0;
+  }
+}
+
+/* Things arrive once and then stay still. A person who asked for less motion gets none. */
+@media (prefers-reduced-motion: no-preference) {
+  .act {
+    transition:
+      background-color var(--time-tick) var(--ease-in),
+      color var(--time-tick) var(--ease-in);
+  }
 }

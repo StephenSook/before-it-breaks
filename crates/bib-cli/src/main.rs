@@ -1,4 +1,6 @@
 //! Read source files locally and print JSON. Never modify the input folder.
+mod verify;
+
 use std::{
     env, fs,
     io::{self, Read},
@@ -6,7 +8,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "Use bib scan <folder>, bib offer <folder> <call>, bib repair <folder> <call> [cheap|fallback], bib swapOnly <folder> <call>, or bib toJs <folder>. Use - for a JSON request on stdin.";
+const USAGE: &str = "Use bib scan <folder>, bib offer <folder> <call>, bib repair <folder> <call> [cheap|fallback], bib swapOnly <folder> <call>, bib toJs <folder>, or bib verify <receipt>. Use - for a JSON request on stdin.";
 
 fn folder(root: &Path) -> Result<Vec<bib_scan::SourceFile>, String> {
     let mut files = vec![];
@@ -90,6 +92,9 @@ fn run(args: &[String]) -> Result<String, String> {
 }
 
 fn main() -> ExitCode {
+    if env::args().nth(1).as_deref() == Some("verify") {
+        verify::run();
+    }
     match run(&env::args().skip(1).collect::<Vec<_>>()) {
         Ok(json) => {
             println!("{json}");

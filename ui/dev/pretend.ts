@@ -1,0 +1,171 @@
+// Development and tests only. A pretend backend that plays run records from the golden files.
+// It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
+import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
+import type { Golden, PlayRow, PlayShape } from './golden.ts';
+
+/** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
+export type Fault = { on: keyof PageCalls; which?: Which | undefined; kind: 'allow' | 'throw' | 'hang' | 'slow'; times?: number; skip?: number };
+
+export interface Case {
+  /** In plain words, what this case shows. */
+  shows: string;
+  /** Picks the golden row whose reads are played. The first row that fits is used. */
+  row?: (row: PlayRow) => boolean;
+  /** The golden shapes that the scan finds. The first one is the call that gets repaired. */
+  shapes?: string[];
+  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string };
+  refuse?: RefusalId;
+  input?: { none: 'empty-site' | 'one-page' | 'too-big' };
+  tooManyPoints?: boolean;
+  fault?: Fault;
+  workRefused?: boolean;
+}
+
+const plain = (row: PlayRow): boolean => row.reads.every(({ run }) => run.codeAskedAs === 'user') && row.verdict.scope === 'code';
+
+/** The film's row: every read agrees, as the person, with the approximate count named and nothing else to warn about. */
+export const film = (row: PlayRow): boolean => row.verdict.result === 'SAME' && plain(row) && row.verdict.cautions.join() === 'count-is-approximate' && row.walk !== null;
+
+/** Reads of the address-only version. Most rows judge only the repair, so these come from the row that judges the swap. */
+function swapReads(golden: Golden, row: PlayRow): Partial<Record<Which, StepResult>> {
+  const own = (which: Which): StepResult | undefined => row.reads.find(({ run }) => run.which === which && run.state === 'ok');
+  const mine = { swap: own('swap'), swap2: own('swap2') };
+  if (mine.swap && mine.swap2) return { swap: mine.swap, swap2: mine.swap2 };
+  const judged = golden.rows.find((other) => other.verdict.reason === 'different-twice' && other.reads.some(({ run, shown }) => run.which === 'new' && shown === null && run.items > 0));
+  if (!judged) return {};
+  const as = (from: Which, which: Which): StepResult | undefined => {
+    const read = judged.reads.find(({ run }) => run.which === from);
+    return read && { ...read, run: { ...read.run, which } };
+  };
+  const swap = as('new', 'swap');
+  const swap2 = as('new2', 'swap2');
+  return { ...(swap ? { swap } : {}), ...(swap2 ? { swap2 } : {}) };
+}
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const never = (): Promise<never> => new Promise(() => {});
+const allow = (): Error => Object.assign(new Error('Authentication required'), { code: 'NEEDS_AUTHENTICATION_ERR' });
+
+/** A backend for the page, made of recorded reads. `speed` is how long each call takes, in ms. */
+export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
+  const row = golden.rows.find(play.row ?? film);
+  if (!row) throw new Error(`No golden row fits this case: ${play.shows}`);
+  const shapes = (play.shapes ?? ['S02']).map((id) => {
+    const shape = golden.shapes.find((one) => one.id === id);
+    if (!shape) throw new Error(`No golden shape ${id}`);
+    return shape;
+  });
+  const refusal = golden.refusals.find(({ code }) => code === play.refuse);
+  const reads: Partial<Record<Which, StepResult>> = { ...swapReads(golden, row) };
+  for (const read of row.reads) if (read.run.which !== 'control') reads[read.run.which] ??= read;
+  // A row that ends before the second new read has none. Asked again, the same read comes back.
+  if (reads.new && !reads.new2) reads.new2 = { ...reads.new, run: { ...reads.new.run, which: 'new2' } };
+  const controls = row.reads.filter(({ run }) => run.which === 'control');
+  let walked = 0;
+  let practiceMade = 0;
+  let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
+  let skip = play.fault?.skip ?? 0;
+
+  const answer = async <T>(on: keyof PageCalls, which: Which | undefined, value: () => T): Promise<T> => {
+    const fault = play.fault;
+    if (fault && fault.on === on && (fault.which === undefined || fault.which === which) && (skip -= 1) < 0 && faults > 0) {
+      faults -= 1;
+      if (fault.kind === 'hang') return never();
+      if (fault.kind === 'slow') await wait(20_000);
+      if (fault.kind === 'allow') throw allow();
+      if (fault.kind === 'throw') throw new Error('The pretend backend was told to fail here.');
+    }
+    if (speed > 0) await wait(speed);
+    return value();
+  };
+
+  const callsOf = (): CallFacts[] => {
+    const rename = play.scan?.rename;
+    const facts = shapes.map((shape: PlayShape) => (rename === undefined ? shape.facts : { ...shape.facts, file: rename }));
+    const first = facts[0];
+    // A refused call is found by the scan like any other. Its file is the refusal's own.
+    if (refusal && first) return [{ ...first, file: refusal.files[0]?.path ?? first.file }];
+    return facts;
+  };
+
+  const report = (): ScanReport => {
+    const calls = callsOf();
+    const filesRead = play.scan?.filesRead ?? (refusal ? refusal.files.length : new Set(shapes.flatMap((shape) => shape.files.map(({ path }) => path))).size);
+    const skipped = play.scan?.skipped ?? [];
+    return {
+      filesFound: play.scan?.filesFound ?? filesRead + skipped.length,
+      filesRead,
+      skipped,
+      calls,
+      unreadable: play.scan?.unreadable ?? [],
+      entries: Object.fromEntries(calls.map((call, i) => [call.id, shapes[i]?.entry ?? { file: call.file, fn: 'unknown', exported: true, params: [] }])),
+      otherAtlassianCalls: play.scan?.otherAtlassianCalls ?? 2,
+      otherUses: play.scan?.uses ?? [],
+    };
+  };
+
+  const old = reads.old;
+  const input: BestInput = play.input ?? {
+    args: shapes[0]?.args ?? [],
+    label: 'Demo board backlog, Atlassian sample data',
+    items: old?.run.jiraTotal ?? old?.run.items ?? 0,
+    pointsEstimate: row.pointsEstimate,
+  };
+
+  return {
+    startScan: ({ source }) =>
+      answer('startScan', undefined, () => {
+        if (source.kind === 'repo' && /missing|404/.test(source.url)) throw new Error('404');
+        return { scanId: 'scan-1', report: report() };
+      }),
+    getRepair: ({ level }) =>
+      answer('getRepair', undefined, (): RepairOutcome => {
+        if (refusal) return { kind: 'refused', code: refusal.code, message: refusal.message };
+        const shape = shapes[0];
+        if (!shape) throw new Error('This case has no call to repair.');
+        return level === 'fallback' && shape.fallback ? shape.fallback : shape.cheap;
+      }),
+    bestInput: () => answer('bestInput', undefined, () => (practiceMade >= 60 && play.input ? { args: [], label: 'Practice items', items: 60, pointsEstimate: 70 } : input)),
+    startProof: () =>
+      answer('startProof', undefined, () => {
+        walked = 0;
+        return play.tooManyPoints ? { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 } : { proofId: `proof-${row.id}`, pointsEstimate: row.pointsEstimate };
+      }),
+    runStep: ({ which }) =>
+      answer('runStep', which, () => {
+        const read = which === 'control' ? reads.new : reads[which];
+        if (!read) throw new Error(`The golden row ${row.id} has no ${which} read.`);
+        return which === 'new' || which === 'control' ? { ...read, controls } : read;
+      }),
+    walkStep: () =>
+      answer('walkStep', undefined, () => {
+        if (!row.walk) throw new Error(`The golden row ${row.id} has no count of our own.`);
+        walked += 1;
+        return walked < 3 ? { done: false, items: Math.floor((row.walk.items * walked) / 3) } : { done: true, items: row.walk.uniqueIds };
+      }),
+    finishProof: () =>
+      answer('finishProof', undefined, () => {
+        const judged = golden.rows.find((other) => other.verdict.reason === 'different-twice' && other.reads.some(({ run, shown }) => run.which === 'new' && shown === null));
+        const signed = row.verdict.result === 'NOT PROVEN' ? {} : { receipt: `pretend-receipt-${row.id}` };
+        return { verdict: row.verdict, swap: judged?.verdict ?? row.verdict, ...signed };
+      }),
+    makePractice: ({ batchId }) =>
+      answer('makePractice', undefined, () => {
+        practiceMade = Math.min(60, practiceMade + 20);
+        return { batchId: batchId ?? 'batch-1', made: practiceMade, ready: practiceMade === 60 };
+      }),
+    removePractice: ({ batchId }) =>
+      answer('removePractice', undefined, () => {
+        const removed = practiceMade - 2;
+        practiceMade = 0;
+        return { batchId, removed, left: [{ key: 'DEMO-7', why: 'changed' }, { key: 'DEMO-9', why: 'changed' }] };
+      }),
+    proposeWork: () =>
+      answer('proposeWork', undefined, () => ({
+        proposalId: 'proposal-1',
+        preview: `Repair ${shapes[0]?.facts.call.path ?? 'this call'} in ${callsOf()[0]?.file ?? 'the app'} before Atlassian retires it.`,
+      })),
+    approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642' })),
+    rejectWork: () => answer('rejectWork', undefined, () => ({ rejected: true as const })),
+  };
+}

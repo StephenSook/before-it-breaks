@@ -9,6 +9,7 @@
 //! Link the unused wasm-bindgen imports to functions that throw. See the parity test.
 
 use std::str::Utf8Error;
+mod receipt;
 
 /// The version of the engine, read from the core crate.
 pub fn engine_version() -> &'static str {

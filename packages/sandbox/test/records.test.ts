@@ -80,7 +80,7 @@ describe('a message from the thread that is not as it should be', () => {
     for (const [part, name] of Object.entries(files)) await copyFile(need.resolve(`quickjs-wasi/${name}`), join(folder, BOX_FILES[part as keyof typeof files]));
     await writeFile(
       join(folder, BOX_FILES.worker),
-      `import { parentPort } from 'node:worker_threads';\nconst used = { cpuMs: 1, peakBytes: 1 };\nconst end = { type: 'end', ending: { state: 'ok', tagged: '["n","4641"]' }, ...used };\nfor (const message of [${messages}, end]) parentPort.postMessage(message);\nsetInterval(() => {}, 1000);`,
+      `import { parentPort } from 'node:worker_threads';\nconst used = { cpuMs: 1, peakBytes: 1 };\nconst end = { type: 'end', ending: { state: 'ok', tagged: '["n","4641"]' }, lines: 0, ...used };\nfor (const message of [${messages}, end]) parentPort.postMessage(message);\nsetInterval(() => {}, 1000);`,
     );
     useBoxFolder(folder);
     return box(fn('return 1;'));
@@ -100,9 +100,12 @@ describe('a message from the thread that is not as it should be', () => {
     ['a question from nobody', "{ type: 'ask', ask: { id: 1, method: 'GET', path: '/rest/', as: 'admin', body: null }, ...used }"],
     ['a question with a path that was not cut', "{ type: 'ask', ask: { id: 1, method: 'GET', path: '/rest/'.padEnd(9000, 'x'), as: 'user', body: null }, ...used }"],
     ['a question with a wrong number', "{ type: 'ask', ask: { id: 7, method: 'GET', path: '/rest/', as: 'user', body: null }, ...used }"],
-    ['an end we do not know', "{ type: 'end', ending: { state: 'SAME' }, ...used }"],
-    ['an end with no answer', "{ type: 'end', ending: { state: 'ok' }, ...used }"],
-    ['a limit we do not know', "{ type: 'end', ending: { state: 'stopped', stoppedBy: 'luck' }, ...used }"],
+    ['an end we do not know', "{ type: 'end', ending: { state: 'SAME' }, lines: 0, ...used }"],
+    ['an end with no answer', "{ type: 'end', ending: { state: 'ok' }, lines: 0, ...used }"],
+    ['an answer that is not exact text', "{ type: 'end', ending: { state: 'ok', tagged: '[\"n\",4641]' }, lines: 0, ...used }"],
+    ['an answer with the same name twice', "{ type: 'end', ending: { state: 'ok', tagged: '[\"o\",[[\"a\",[\"z\"]],[\"a\",[\"u\"]]]]' }, lines: 0, ...used }"],
+    ['a limit we do not know', "{ type: 'end', ending: { state: 'stopped', stoppedBy: 'luck' }, lines: 0, ...used }"],
+    ['an end that does not say how many lines there were', "{ type: 'end', ending: { state: 'ok', tagged: '[\"z\"]' }, ...used }"],
     ['a time that is no number', "{ type: 'ready', cpuMs: 'a', peakBytes: 1 }"],
     ['a kind we do not know', "{ type: 'hello', ...used }"],
     ['nothing', 'null'],
@@ -147,7 +150,7 @@ describe('a refusal is written down no matter what', () => {
     ['Jira, with a verb that is a symbol', `await ${JIRA}.requestJira(${HERE}, { method: Symbol('a') })`, 'missing-part'],
     ['Jira, with a getter for the body that throws', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', get body() { throw new Error('mine'); } })`, 'missing-part'],
     ['Jira, with headers that throw', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', headers: ${angry} })`, 'missing-part'],
-    ['Jira, with a list of headers that throws half way', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', headers: (function* () { yield ['accept', 'a']; throw new Error('mine'); })() })`, 'missing-part'],
+    ['Jira, with a list of headers that throws half way', `await ${JIRA}.requestJira(${HERE}, { method: 'PUT', headers: Object.defineProperty([['accept', 'a'], 0], 1, { get() { throw new Error('mine'); } }) })`, 'missing-part'],
     ['Jira, with a Proxy for the options', `await ${JIRA}.requestJira(${HERE}, ${angry})`, 'missing-part'],
     ['Jira, with a revoked Proxy for the options', `await ${JIRA}.requestJira(${HERE}, ${revoked})`, 'missing-part'],
     ['Jira, with an error of our own kind thrown by the code', `await ${JIRA}.requestJira(${HERE}, { get method() { try { Buffer; } catch (e) { throw new e.constructor('mine'); } } })`, 'missing-part'],
@@ -194,14 +197,47 @@ describe('a refusal is written down no matter what', () => {
       };
       dig(0, deepest - args[0]);
       return 1;`, "import { webTrigger } from '@forge/api'; import { kvs } from '@forge/kvs';");
-    for (const call of ["fetch('https://a.example')", "api.fetch('https://a.example')", "kvs.get('a')", "webTrigger.getUrl('a')", "jira.requestJira('/rest/api/3/myself')"]) {
-      // At the very edge the engine can't even start our function. Two steps higher it can, and from there on every try counts.
-      for (const up of [4, 5, 6, 7, 8, 9, 10, 12, 16, 24]) {
-        const { run, value } = await box(code(call).replace('let deepest', 'const jira = api.asUser();\n      let deepest'), { args: [up] });
-        expect({ call, up, value, recorded: run.refusals.length > 0 }).toEqual({ call, up, value: 1, recorded: true });
+    const calls: [call: string, reason: string][] = [
+      ["fetch('https://a.example')", 'other-site'],
+      ["api.fetch('https://a.example')", 'other-site'],
+      ["kvs.get('a')", 'storage'],
+      ["webTrigger.getUrl('a')", 'missing-part'],
+      ["jira.requestJira('/rest/api/3/myself')", 'bad-path'],
+      ['(5n).toLocaleString()', 'missing-part'],
+      ['words.format(5n)', 'missing-part'],
+    ];
+    for (const [call, reason] of calls) {
+      // At the very edge the engine can't even start our function. A little higher it can, and from there on every try counts.
+      for (const up of [6, 7, 8, 9, 10, 11, 12, 14, 18, 26]) {
+        const { run, value } = await box(code(call).replace('let deepest', "const jira = api.asUser(); const words = new Intl.NumberFormat('en');\n      let deepest"), { args: [up] });
+        // With no stack left the record says which kind of thing it was, so it can't pass for something smaller.
+        expect({ call, up, value, reasons: [...new Set(run.refusals.map((refusal) => refusal.reason))] }).toEqual({ call, up, value: 1, reasons: [reason] });
       }
     }
   }, 60_000);
+
+  it.each([
+    ['an error that nothing catches', "Promise.reject(new Error('mine'));"],
+    ['a timer that throws', "setTimeout(() => { throw new Error('mine'); }, 1);"],
+  ])('is written down when the run ends early, with %s', async (_name, last) => {
+    const code = (body: string) => fn(`
+      let deepest = 0;
+      const measure = (n) => { deepest = n; measure(n + 1); };
+      try { measure(0); } catch {}
+      const dig = (n, to) => { if (n < to) return dig(n + 1, to); try { ${body} } catch {} };
+      dig(0, deepest - args[0]);
+      ${last}
+      return 1;`, "import { kvs } from '@forge/kvs';");
+    let owed = 0;
+    for (const up of [1, 2, 3, 4, 5, 6, 8]) {
+      const { run } = await box(code("kvs.get('a').catch(() => {});"), { args: [up] });
+      expect(run).toMatchObject({ state: 'threw', errorMessage: expect.stringContaining('mine') });
+      if (run.refusals.some(({ detail }) => detail === 'a call that was made with no stack left')) owed++;
+      if (up >= 6) expect(run.refusals.map(({ reason }) => reason)).toEqual(['storage']);
+    }
+    // At one of these depths our function started and could not finish. That is the case this test is about.
+    expect(owed).toBeGreaterThan(0);
+  });
 
   it.each([
     ['a getter', "{ get method() { return n++ === 0 ? 'GET' : 'DELETE'; } }"],
