@@ -2,6 +2,8 @@ import type { PageCalls } from '@bib/contracts';
 import { makeResolver, type Request } from '@forge/resolver';
 import { COMMIT, engine } from '../engine.ts';
 import { notBuilt } from '../not-built.ts';
+import { makeCalls, type Calls } from './calls.ts';
+import { liveTools, personOf, sample } from './live.ts';
 
 /** One backend answer for each call in `PageCalls`. TypeScript stops the build when one is missing or has another form. */
 type Answers = {
@@ -13,14 +15,18 @@ const unfinished = (name: keyof PageCalls) => (): never => {
   throw new Error(notBuilt(name).say);
 };
 
+const calls = makeCalls({ tools: liveTools, sample });
+const built = <Name extends keyof Calls>(name: Name) =>
+  ((request: Request<unknown>) => calls[name](() => personOf(request.context), request.payload)) as unknown as Answers[Name];
+
 const answers: Answers = {
-  startScan: unfinished('startScan'),
-  getRepair: unfinished('getRepair'),
-  bestInput: unfinished('bestInput'),
-  startProof: unfinished('startProof'),
-  runStep: unfinished('runStep'),
-  walkStep: unfinished('walkStep'),
-  finishProof: unfinished('finishProof'),
+  startScan: built('startScan'),
+  getRepair: built('getRepair'),
+  bestInput: built('bestInput'),
+  startProof: built('startProof'),
+  runStep: built('runStep'),
+  walkStep: built('walkStep'),
+  finishProof: built('finishProof'),
   makePractice: unfinished('makePractice'),
   removePractice: unfinished('removePractice'),
   proposeWork: unfinished('proposeWork'),
