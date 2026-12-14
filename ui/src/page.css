@@ -1505,6 +1505,13 @@ label.call {
   max-height: var(--pick-max);
 }
 
+/* A result with one way on only: its picture is no wider than a line of text and no taller than it must be. */
+.picks:has(> :only-child) {
+  grid-auto-columns: minmax(0, var(--measure));
+  flex: none;
+  height: var(--pick-min);
+}
+
 .pick {
   display: grid;
   grid-template-rows: subgrid;
