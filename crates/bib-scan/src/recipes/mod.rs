@@ -56,7 +56,11 @@ pub(super) fn build(
         Some((
             text,
             Recipe {
-                id: RecipeId::A10,
+                id: if f.params.max_results.value == Some(0.into()) {
+                    RecipeId::A5
+                } else {
+                    RecipeId::A10
+                },
                 old_shape: true,
             },
         ))

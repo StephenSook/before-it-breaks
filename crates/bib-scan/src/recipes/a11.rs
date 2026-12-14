@@ -6,7 +6,12 @@ use super::*;
 pub(crate) fn can_wrap(f: &CallFacts) -> bool {
     if f.call.family == Family::WorkflowSearch
         || f.r#loop.kind != LoopKind::None
-        || f.params.max_results.value == Some(0.into())
+        || (f.params.max_results.value == Some(0.into())
+            && (f.reads.issues != Issues::No
+                || f.reads.body_escapes != Escape::No
+                || f.reads.start_at
+                || f.reads.max_results
+                || !matches!(f.reads.total, Total::Number | Total::GuardedFallback)))
         || f.reads.is_last
         || matches!(
             f.fallback_value.as_deref(),
@@ -31,6 +36,7 @@ pub(crate) fn can_wrap(f: &CallFacts) -> bool {
         return false;
     }
     !f.unread.is_empty()
+        || f.params.max_results.value == Some(0.into())
         || f.reads.body_escapes != Escape::No
         || f.params.start_at.kind != StartKind::None
         || f.params.max_results.kind == MaxKind::FromCaller
@@ -77,6 +83,7 @@ pub(super) fn rewrite(
     let post = f.call.method == Method::Post;
     let search = f.call.family == Family::Search;
     let cheap = level == Level::Cheap;
+    let only_count = f.params.max_results.value == Some(0.into());
     if query.contains('#') || (post && !query.is_empty()) {
         return None;
     }
@@ -117,15 +124,27 @@ pub(super) fn rewrite(
     let inputs = if post {
         options.to_owned()
     } else {
-        format!("new URLSearchParams({raw}), {options}")
+        let separator = call
+            .arguments
+            .get(1)
+            .map(|o| p.src(Span::new(arg.span().end, o.span().start)))
+            .unwrap_or(", ");
+        format!("new URLSearchParams({raw}){separator}{options}")
     };
-    let mut args = format!(",\n  {send}");
+    let mut args = if only_count && cheap {
+        String::new()
+    } else {
+        format!(",\n  {send}")
+    };
     let mut signature=match (post,typed) {
         (true,true)=>"options: any, read: (options: any) => Promise<any>",
         (false,true)=>"query: URLSearchParams, options: any, read: (query: URLSearchParams, options: any) => Promise<any>",
         (true,false)=>"options, read",
         _=>"query, options, read",
     }.to_owned();
+    if only_count && cheap {
+        signature.truncate(signature.find(", read")?);
+    }
     let mut count = String::new();
     if cheap {
         entry.count_call.as_ref()?;
@@ -154,9 +173,17 @@ pub(super) fn rewrite(
         } else {
             "query.get('jql') ?? ''"
         };
-        count = format!(
-            "\n  const count = await approximate({filter}, options);\n  if (!count.ok) return count;\n  total = (await count.json()).count;"
-        );
+        count = if only_count {
+            format!(
+                "const first = await approximate({filter}, options);
+  if (!first.ok) return first;
+  const body = {{ total: (await first.json()).count }};"
+            )
+        } else {
+            format!(
+                "\n  const count = await approximate({filter}, options);\n  if (!count.ok) return count;\n  total = (await count.json()).count;"
+            )
+        };
     }
     let setup = if post {
         "const { startAt = 0, maxResults: requested = 50, validateQuery, ...query } = JSON.parse(options.body);
@@ -164,21 +191,25 @@ pub(super) fn rewrite(
   query.fields ??= ['*all'];"
     } else {
         "const startAt = Number(query.get('startAt') ?? 0);
-  const requested = Number(query.get('maxResults') ?? 50);
-  query.delete('startAt');
-  query.delete('validateQuery');"
+  for (const key of ['startAt', 'validateQuery']) query.delete(key);"
     };
     let fields = if search && !post {
         "\n  if (!query.has('fields')) query.set('fields', '*all');"
     } else {
         ""
     };
-    let size = if search {
+    let size = if post {
         "Math.min(requested, 5000)"
+    } else if search {
+        "Math.min(Number(query.get('maxResults') ?? 50), 5000)"
     } else {
-        "Math.max(1, Math.min(requested, 5000))"
+        "Math.max(1, Math.min(Number(query.get('maxResults') ?? 50), 5000))"
     };
-    let read = if post {
+    let read = if only_count && post {
+        "const response = await read({ ...options, body: JSON.stringify({ ...query, fields: ['id'], maxResults: 5000 }) });"
+    } else if only_count {
+        "query.set('fields', 'id');\n    query.set('maxResults', '5000');\n    const response = await read(query, options);"
+    } else if post {
         "query.maxResults = Math.max(1, maxResults);\n    const response = await read({ ...options, body: JSON.stringify(query) });"
     } else {
         "query.set('maxResults', String(Math.max(1, maxResults)));\n    const response = await read(query, options);"
@@ -207,14 +238,18 @@ pub(super) fn rewrite(
         "page.expand"
     };
     let types = if typed { ": any[]" } else { "" };
-    let helper=format!("
-// Each skipped page costs another request. https://developer.atlassian.com/changelog/#{doc}
-async function {name}({signature}) {{
-  {setup}{fields}
+    let walk = if only_count && cheap {
+        let setup = if post {
+            "const query = JSON.parse(options.body);\n  "
+        } else {
+            ""
+        };
+        format!("{setup}{count}")
+    } else {
+        format!("{setup}{fields}
   const maxResults = {size};
-  const issues{types} = [];
+  const issues{types} = [], seen = new Set();
   let first, expand, total = 0;
-  const seen = new Set();
   for (;;) {{
     {read}
     if (!response.ok) return response;
@@ -229,7 +264,12 @@ async function {name}({signature}) {{
     seen.add(page.nextPageToken);
     {token}{ids}
   }}{count}
-  const body = {{ ...(issues.length && expand ? {{ expand }} : {{}}), startAt, maxResults, total, issues }};
+  const body = {{ ...(issues.length && expand ? {{ expand }} : {{}}), startAt, maxResults, total, issues }};")
+    };
+    let helper=format!("
+// Each skipped page costs another request. https://developer.atlassian.com/changelog/#{doc}
+async function {name}({signature}) {{
+  {walk}
   const {{ ok, status, statusText, headers }} = first;
   return {{ ok, status, statusText, headers, json: async () => body, text: async () => JSON.stringify(body) }};
 }}
@@ -243,7 +283,13 @@ async function {name}({signature}) {{
         .collect::<String>();
     // The original options can span many lines. Keep their bytes and indentation.
     let args = args.replace('\n', &format!("{nl}{indent}"));
-    let text = format!("{name}({inputs}{args})");
+    let tail = &src[call.arguments.last()?.span().end as usize..call.span.end as usize];
+    let close = if tail.contains('\n') {
+        format!("{nl}{indent})")
+    } else {
+        ")".to_owned()
+    };
+    let text = format!("{name}({inputs}{args}{close}");
     let end = src.len() as u32;
     edit::apply(
         src,
@@ -254,7 +300,12 @@ async function {name}({signature}) {{
             },
             Edit {
                 span: Span::new(end, end),
-                text: helper.replace('\n', nl),
+                text: if src.ends_with('\n') {
+                    helper.trim_start()
+                } else {
+                    &helper
+                }
+                .replace('\n', nl),
             },
         ],
     )

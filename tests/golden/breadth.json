@@ -357,5 +357,60 @@
     "args": [
       "project = DEMO"
     ]
+  },
+  {
+    "id": "field-lookup",
+    "recipe": "A7",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql, field) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search?jql=${jql}`);\n  const data = await res.json();\n  return data.issues.map(row => row.fields[field]);\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO",
+      "summary"
+    ]
+  },
+  {
+    "id": "guarded-count-cheap",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, {\n    method: \"POST\",\n    body: JSON.stringify({ jql, maxResults: 0 })\n  });\n  if (!res.ok) throw new Error(await res.text());\n  const page = await res.json();\n  return page.total ?? 0;\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ],
+    "level": "cheap"
+  },
+  {
+    "id": "guarded-count-fallback",
+    "recipe": "A5",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(route`/rest/api/3/search`, {\n    method: \"POST\",\n    body: JSON.stringify({ jql, maxResults: 0 })\n  });\n  if (!res.ok) throw new Error(await res.text());\n  const page = await res.json();\n  return page.total ?? 0;\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ],
+    "level": "fallback"
+  },
+  {
+    "id": "many-lines",
+    "recipe": "A10",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(jql) {\n  const res = await api.asUser().requestJira(\n    route`/rest/api/3/search?jql=${jql}`,\n    {\n      headers: { Accept: \"application/json\" }\n    }\n  );\n  return res.json();\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
   }
 ]

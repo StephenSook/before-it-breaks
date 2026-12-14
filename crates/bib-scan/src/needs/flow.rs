@@ -238,7 +238,8 @@ impl<'a> Flow<'_, 'a> {
         }
     }
     fn helper(&mut self, e: &'a Expression<'a>, index: usize, v: Value, used: bool, id: NodeId) {
-        if let Expression::Identifier(i) = e.get_inner_expression()
+        if matches!(v, Value::Body | Value::Response)
+            && let Expression::Identifier(i) = e.get_inner_expression()
             && matches!(
                 self.p.decl(i),
                 Some(AstKind::ImportSpecifier(_) | AstKind::ImportDefaultSpecifier(_))
@@ -502,6 +503,16 @@ impl<'a> Flow<'_, 'a> {
                 let key = match self.p.resolve(&m.expression) {
                     Expression::StringLiteral(s) => s.value.as_str().unwrap_or_default(),
                     Expression::NumericLiteral(n) => self.p.src(n.span),
+                    _ if matches!(&v, Value::Item(path) if path=="fields") => {
+                        // The field name is dynamic. Preserve the entire fields object.
+                        self.f.reads.field_paths.push("fields".into());
+                        return;
+                    }
+                    _ if v == Value::Issues => {
+                        self.item();
+                        self.work.push((parent, Value::Item(String::new()), helper));
+                        return;
+                    }
                     _ => {
                         self.f.unread.push("unknown item key".into());
                         self.unknown(id);

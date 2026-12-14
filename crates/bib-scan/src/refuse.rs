@@ -81,7 +81,7 @@ pub(crate) fn check(
             ),
         ));
     }
-    if f.r#loop.kind != LoopKind::None
+    if (f.r#loop.kind != LoopKind::None || refusal.connect_sign_in)
         && let Some(n) = &params.start_at.value
     {
         return Some(no(
@@ -174,6 +174,15 @@ pub(crate) fn check(
     if let Some(at) = f.unread.first()
         && !recipes::can_wrap(f)
     {
+        if f.r#loop.kind != LoopKind::None {
+            return Some(no(
+                RefusalId::X5,
+                format!(
+                    "Line {} reads pages in a loop. We could not trace the use of the page at {at}.",
+                    f.line
+                ),
+            ));
+        }
         return Some(no(
             RefusalId::X5,
             format!(
