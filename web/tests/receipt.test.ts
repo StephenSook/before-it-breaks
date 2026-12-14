@@ -1,7 +1,10 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 import { samples } from './samples.ts';
-import type { Check } from '../../packages/contracts/src/index.ts';
+import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
 
 let data: ReturnType<typeof samples>;
 beforeAll(() => {
@@ -26,6 +29,37 @@ test('checks good, edited, unknown, dated and conflicting receipts', () => {
     if (label === 'old') expect(result.madeAt).toBe(Date.UTC(2024, 1, 29));
   }
 });
+
+test('bib verify checks the same bytes offline, with only the pinned key', () => {
+  execFileSync('cargo', ['build', '--locked', '-p', 'bib-cli'], { stdio: 'inherit' });
+  const bib = join(process.env.CARGO_TARGET_DIR ?? 'target', 'debug', process.platform === 'win32' ? 'bib.exe' : 'bib');
+  const run = (...args: string[]) => {
+    const result = spawnSync(bib, ['verify', ...args], { encoding: 'utf8' });
+    expect(result.error).toBeUndefined();
+    return { status: result.status, word: JSON.parse(result.stdout).word };
+  };
+  const { cases, keys } = data;
+  const pin = ['--trusted-key', 'test-1=' + keys['test-1']];
+  for (const [label, receipt, word] of cases) {
+    expect(run(receipt, ...pin), label).toEqual({ status: ['good', 'old', 'different', 'cautions', 'partial'].includes(label) ? 0 : 1, word });
+  }
+  const good = cases[0][1];
+  expect(run(CHECKER_URL + good, ...pin)).toEqual({ status: 0, word: 'SAME ANSWER' });
+  expect(run(good, '--trusted-key', 'test-1=' + samples().keys['test-1'])).toEqual({ status: 1, word: 'CHANGED AFTER SIGNING' });
+  const dir = mkdtempSync(join(tmpdir(), 'bib-'));
+  try {
+    const file = join(dir, 'receipt.bin');
+    const bytes = Buffer.from(good, 'base64url');
+    for (const content of [bytes, bytes.subarray(1), bytes]) {
+      writeFileSync(file, content);
+      expect(run('--file', file, ...pin)).toEqual(content === bytes
+        ? { status: 0, word: 'SAME ANSWER' }
+        : { status: 1, word: 'NOT PROVEN' });
+    }
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}, 240_000);
 
 test('refuses alternative base64 spellings and malformed inputs', () => {
   const { call, cases, original, keys, now } = data;
