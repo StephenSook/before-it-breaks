@@ -120,6 +120,27 @@ fn every_bit_and_every_cut_including_a_changed_number() {
 }
 
 #[test]
+fn caught_and_coverage_reasons_require_the_answers_they_describe() {
+    let sk = key();
+    let mut r = facts();
+    r.result = Outcome::NotProven;
+    r.control = ControlState::NotCaught;
+    let run = |r: &Receipt| inspect(&seal(r, &sk), &trusted(&sk), NOW);
+    for reason in [ReasonId::ControlNotCaught, ReasonId::NeedNotTested] {
+        r.reason = reason;
+        assert_eq!(run(&r).message, None);
+        for edit in [
+            |r: &mut Receipt| r.old2 = "ff".repeat(12),
+            |r: &mut Receipt| r.new = "ff".repeat(12),
+        ] {
+            let mut other = r.clone();
+            edit(&mut other);
+            assert_eq!(run(&other).message, Some("this receipt does not add up"));
+        }
+    }
+}
+
+#[test]
 fn reject_even_signed_noncanonical_bytes() {
     let sk = key();
     let keys = trusted(&sk);

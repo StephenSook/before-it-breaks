@@ -340,7 +340,11 @@ fn decide(r: &Receipt) -> Option<CheckWord> {
             }
             (Outcome::Different, CheckWord::DifferentAnswer)
         }
-        ReasonId::ControlNotCaught if r.control == ControlState::Caught || !same => return None,
+        // These reasons only apply after all the comparable reads agreed.
+        ReasonId::ControlNotCaught if r.control == ControlState::Caught => return None,
+        ReasonId::ControlNotCaught | ReasonId::NeedNotTested if !same || r.old != r.old2 => {
+            return None;
+        }
         _ => (Outcome::NotProven, CheckWord::NotProven),
     };
     if r.result != expected {
