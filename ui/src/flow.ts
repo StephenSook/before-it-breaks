@@ -2,7 +2,7 @@
 import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Space, type Timers } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
-import { entryOf, hasPassed } from './schedule.ts';
+import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
 import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLAY, PRACTICE, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
 
@@ -120,18 +120,20 @@ export const heldBack = (left: { why: string }[]): number => left.filter(({ why 
  * It never says that nothing stops while a call could not be read or a file was not sent.
  */
 export function headline(report: ScanReport, entries: Entry[], now: number, gone: boolean, held = 0): string {
-  const first = report.calls[0];
-  if (first === undefined) {
+  // A call that we can't repair stops all the same, so it counts here.
+  const stopping = [...report.calls.map((call) => call.call.entryId), ...report.reportOnly.map((call) => call.entryId)];
+  if (stopping.length === 0) {
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
     if (held > 0) return notSent(held);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
   }
   // One date in the headline only when every call found shares it. If not, each row shows its own.
-  const dates = new Set(report.calls.map((call) => entryOf(entries, call)?.planFor ?? null));
-  const date = dates.size === 1 ? (entryOf(entries, first)?.planFor ?? null) : null;
+  const dates = new Set(stopping.map((id) => entryNamed(entries, id)?.planFor ?? null));
+  const [only = null] = dates;
+  const date = dates.size === 1 ? only : null;
   const passed = hasPassed(date, now);
   // A call that was switched off early is not past its date, and it does not wait for that date either.
-  return found(report.calls.length, report.calls.length + report.otherAtlassianCalls, gone && !passed ? null : date, passed);
+  return found(stopping.length, stopping.length + report.otherAtlassianCalls, gone && !passed ? null : date, passed);
 }
 
 const START: State = {
