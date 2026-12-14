@@ -108,6 +108,60 @@ it('a step that died is paid for again when it is made again', async () => {
   await expect(begin(tools)).rejects.toThrow(MINE);
 });
 
+it('a step that starts after the hour turned is booked in the new hour', async () => {
+  const tools = early(bench(rust));
+  // The check begins half a minute before the hour ends, and all of its steps run after that.
+  tools.later(58 * MINUTE + 30_000);
+  const proofId = await begin(tools);
+  tools.later(MINUTE);
+  for (const which of ['old', 'swap', 'new', 'old2'] as const) await runStep(tools, ANNA, { proofId, which });
+  expect(await walkStep(tools, ANNA, { proofId })).toMatchObject({ done: true });
+  for (let n = 0; n < 3; n++) await begin(tools);
+  await expect(begin(tools)).rejects.toThrow(/^You have used your checks for this hour, so try again in (?:60|59) minutes\.$/);
+});
+
+it('our own count stops when its booking is used up, and goes on only with a new one', async () => {
+  const run = async (free: boolean) => {
+    const tools = early(bench(rust));
+    const proofId = await begin(tools);
+    await runStep(tools, ANNA, { proofId, which: 'old' });
+    const who = ownerOf(await tools.store.salt(), ANNA);
+    if (!free) await tools.store.book({ id: 'another check', who, points: 15_050, free: 15_050 }, { person: PERSON_HOUR, site: SITE_HOUR });
+    // Jira said 4,641 items. The list is longer than that, and comes in pages of 5,000.
+    let pages = 0;
+    tools.jira.before = ({ path }) => {
+      if (!path.includes('maxResults=5000')) return undefined;
+      const at = 5_000 * pages++;
+      return { status: 200, headers: {}, body: JSON.stringify({ issues: Array.from({ length: 5_000 }, (_, n) => ({ id: String(at + n) })), isLast: pages === 3, nextPageToken: `t${pages}` }) };
+    };
+    const first = await walkStep(tools, ANNA, { proofId });
+    const second = first.done ? 'done' : await walkStep(tools, ANNA, { proofId }).catch((error: Error) => error.message);
+    return { first, second, pages };
+  };
+  // The hour is full, so the pages after the first one have to wait. What was counted stays.
+  expect(await run(false)).toEqual({ first: { done: false, items: 5_000, origin: 'live' }, second: expect.stringMatching(MINE), pages: 1 });
+  expect(await run(true)).toMatchObject({ first: { done: true, items: 15_000 }, pages: 3 });
+});
+
+it('a question that got no answer is spent, and nothing of it is given back', async () => {
+  const search = 'try { await ask(route`/rest/api/3/search/jql?jql=x&maxResults=5000`); } catch {}';
+  const made = app(`${search} ${GOOD_OLD}`, `${search} ${GOOD_NEW}`);
+  const tools = early(bench(engineFor(made), { items: 101 }));
+  tools.jira.before = ({ path }) => {
+    if (path.startsWith('/rest/api/3/search/jql')) throw new Error('The line was cut.');
+  };
+  const { scanId, callId } = await saveApp(tools, ANNA, made.files);
+  const started = await startProof(tools, ANNA, { scanId, callId, args: ['1'], level: 'cheap', app: '' });
+  if ('refused' in started) throw new Error('refused');
+  const { proofId } = started;
+  expect((await runStep(tools, ANNA, { proofId, which: 'old' })).run).toMatchObject({ state: 'ok', pointsEstimate: 5_001 + 51 });
+  await finishProof(tools, ANNA, { proofId });
+  // 20,000 less these 5,052.
+  const who = ownerOf(await tools.store.salt(), ANNA);
+  const book = (points: number) => tools.store.book({ id: 'the rest', who, points, free: points }, { person: PERSON_HOUR, site: SITE_HOUR });
+  expect([await book(14_949), await book(14_948)]).toEqual(['person', null]);
+});
+
 it('everybody on one site together has a limit too', async () => {
   const tools = early(bench(rust));
   for (const person of [ANNA, BEN]) for (let n = 0; n < 4; n++) await begin(tools, person);

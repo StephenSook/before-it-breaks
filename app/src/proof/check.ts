@@ -9,7 +9,7 @@ import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, typ
 import { costOf, HARD_LIMIT, PERSON_HOUR, SITE_HOUR, START_LIMIT, walkCost } from './budget.ts';
 import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
-import { firstAsked, makeDescriber, NO_TARGET, WALK_PAGE, type Describer } from './describe.ts';
+import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
 import type { ProofEngine } from './engine.ts';
 import { argsSha256, filesSha256, hashParts, newestName, sha256 } from './hash.ts';
 import { applyPatch } from './patch.ts';
@@ -19,7 +19,7 @@ import { hideAndRead, readOnce, type ReadInput } from './run.ts';
 import { shownOf, totalAt } from './shown.ts';
 import { countRequest, sizeOf } from './size.ts';
 import { unreadFor } from './unread.ts';
-import { countOn, MAX_PAGES, startCounting, walkOf } from './walk.ts';
+import { countOn, startCounting, walkOf } from './walk.ts';
 
 // One check from start to end: what is written down first, each read, our own count, and the two verdicts.
 
@@ -119,6 +119,7 @@ const knownOf = ({ catalogue }: Tools, { facts }: Pick<Proof, 'facts'>): Entry =
 const describerOf = (tools: Tools, proof: Pick<Proof, 'facts'>): Describer => makeDescriber(knownOf(tools, proof), proof.facts.reads.fieldPaths);
 
 const HOUR_MS = 3_600_000;
+const hourOf = (at: number): number => Math.floor(at / HOUR_MS);
 
 /**
  * Books points of this hour before Jira is asked, or says how long to wait. A new check has to fit as a whole. What a
@@ -382,7 +383,8 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   const left = HARD_LIMIT + (which === 'control' ? again : 0) - spentOn(reads, walk ? walkCost(walk.items) : 0, await store.openShows(proofId));
   if (left <= 0) throw new Plain('This check has asked Jira enough. Start a new one, or pick a smaller board.');
   const live = proof.origin === 'live';
-  const payer = which === 'control' ? `${proofId} ${turn}` : proofId;
+  // A try that died may have asked for everything, so the one after it is booked under a name of its own and both stay.
+  let payer = which === 'control' ? `${proofId} ${turn}` : proofId;
   const listOf = (target: string): number => [asked, proof.list].find((one) => one?.targetSha256 === target && one.items !== null)?.items ?? Infinity;
   const booked: Booked = {
     points: onTop ? again : proof.cost[which === 'new' ? 'newRead' : 'read'],
@@ -407,9 +409,9 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     ...(tools.limits ? { limits: tools.limits } : {}),
   };
   const make = async (n = 1) => {
-    if (live && onTop) await bookHour(tools, proof.owner, payer, again);
-    // A try that died may have asked for everything, so this one is booked by itself.
-    if (live && n > 1) await bookHour(tools, proof.owner, `${proofId} ${which} ${n}`, booked.points);
+    if (n > 1) payer = `${proofId} ${which} ${n}`;
+    // The check was booked in the hour in which it began. These are not in that booking.
+    if (live && (onTop || n > 1 || hourOf(started) !== hourOf(proof.madeAt))) await bookHour(tools, proof.owner, payer, booked.points);
     const read = await readOnce(input);
     const controls = which === 'new' || which === 'control' ? await hideAndRead(input, read) : undefined;
     const sunset = which === 'old' ? sunsetOf(read.recorded, describer) : undefined;
@@ -506,15 +508,13 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
     if (whole) return told(whole, true);
     return now && now.pages > before.pages ? told(walkOf(now), false) : undefined;
   };
-  // When Jira never said how long this list is, one whole page is booked for it.
-  const needed = asked.items === null ? WALK_PAGE + 1 : walkCost(asked.items);
   return onlyOnce(tools, started, { proofId, step: `walk-${before.pages}` }, further, async (n) => {
-    const live = proof.origin === 'live';
-    if (live && before.pages === 0 && needed > proof.cost.walk) await bookHour(tools, proof.owner, proofId, needed - proof.cost.walk);
-    if (live && n > 1) await bookHour(tools, proof.owner, `${proofId} walk-${before.pages} ${n}`, needed);
-    // Jira may cut the list into smaller pages than we ask for, and each page costs one more.
-    const points = Math.min(left, Math.max(needed, proof.cost.walk) + MAX_PAGES);
-    const counting = await countOn(before, { ask: askerOf(tools, proof), clock, wait: tools.wait, endsAt: started + STEP_MS, points, describer: describerOf(tools, proof) });
+    // Only the first try of the first step, in the hour of the check, is in its booking. Every other one books each page
+    // before it asks. What was booked twice is given back when the check ends.
+    const own = before.pages === 0 && n === 1 && hourOf(started) === hourOf(proof.madeAt);
+    const payer = n === 1 ? proofId : `${proofId} walk-${before.pages} ${n}`;
+    const booked = { points: own ? proof.cost.walk : 0, items: asked.items, more: (points: number) => bookHour(tools, proof.owner, payer, points) };
+    const counting = await countOn(before, { ask: askerOf(tools, proof), clock, wait: tools.wait, endsAt: started + STEP_MS, points: left, describer: describerOf(tools, proof), ...(proof.origin === 'live' ? { booked } : {}) });
     const walk = walkOf(counting);
     tools.log({ step: 'walk', proof: proofId.slice(0, 8), pages: counting.pages, items: walk.uniqueIds, failures: counting.failures, ms: Math.round(clock() - started), done: counting.ended !== null });
     if (counting.ended === null) await store.saveCounting(proofId, counting);
@@ -659,7 +659,7 @@ function sealed(salt: string, pins: Pins, reads: ForReceipt['reads']): Pick<ForR
 async function settleHour(tools: Tools, { id, madeAt }: Proof, reads: Reads, walk: Walk | undefined): Promise<void> {
   const { store, clock } = tools;
   // Last hour's points are gone for everybody.
-  if (Math.floor(madeAt / HOUR_MS) !== Math.floor(clock() / HOUR_MS)) return;
+  if (hourOf(madeAt) !== hourOf(clock())) return;
   const open = [...READ_NAMES.filter((name) => !reads[name]), ...(walk ? [] : ['walk-0'])];
   if ((await Promise.all(open.map((step) => store.wasClaimed(id, step)))).includes(true)) return;
   await settle(tools, id, spentOn(reads, walk ? walkCost(walk.items) : 0, 0));

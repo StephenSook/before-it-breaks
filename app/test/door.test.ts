@@ -124,6 +124,28 @@ describe('the points that are booked for a read', () => {
     expect((await guard.door(get(NEW))).status).toBe(200);
   });
 
+  it('stay spent for a question that never got an answer, also when it is still waiting at the end', async () => {
+    const { guard, jira } = booking(104);
+    jira.before = ({ path }) => {
+      if (path === SEARCH) throw new Error('The line was cut.');
+    };
+    await expect(guard.door(get(SEARCH))).rejects.toThrow('The line was cut.');
+    expect(guard.spent).toBe(5_001);
+    jira.before = () => new Promise<void>(() => {});
+    void guard.door(get(SEARCH));
+    await new Promise((done) => setTimeout(done, 5));
+    expect(guard.spent).toBe(2 * 5_001);
+  });
+
+  it('are not spent when the person had not allowed the app, because then nothing went out', async () => {
+    const { guard, jira } = booking(104);
+    jira.before = () => {
+      throw authenticationError();
+    };
+    await expect(guard.door(get(SEARCH))).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+    expect(guard.spent).toBe(0);
+  });
+
   it('count the larger one of two sizes, and a whole page when the size is no size', async () => {
     for (const [query, most] of [['maxResults=5&maxResults=700', 701], ['maxResults=0', 51], ['maxResults=all', 51], ['maxResults=99999', 5_001], ['x=1', 51]] as const) {
       const { guard, more } = booking(0);

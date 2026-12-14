@@ -37,7 +37,7 @@ export interface Guard {
   readonly cut: RunRecord['cutWhy'] | undefined;
   /** The answer that made the door end the read. The box never saw it. */
   readonly failure: { role: CallRole; path: string; status: number; kind: 'status' } | undefined;
-  /** What this read has cost so far. */
+  /** What this read has cost so far. A question without an answer counts as the most that it can cost, when points are booked. */
   readonly spent: number;
   /** The first question to the old call. The tape has it only when Jira answered. */
   readonly firstOld: { method: string; path: string; targetSha256: string } | undefined;
@@ -94,7 +94,7 @@ function pageOf({ body }: DoorAnswer): string | undefined {
 const PAGE = 50;
 const LARGEST_PAGE = 5_000;
 /** A read that has to book more books at least this much, so that it does not have to ask for each small call. */
-const MORE = 100;
+export const MORE = 100;
 
 /** How many items a question asks for at once. Of two sizes the larger one counts. */
 function sizeAsked({ path, body }: DoorRequest): number {
@@ -185,6 +185,8 @@ export function guardJira(input: GuardInput): Guard {
     try {
       given = await askPatiently({ method, path, ...(body === undefined ? {} : { body }) }, { ...input, ask, wait });
     } catch (error) {
+      // Forge asks for access before anything goes out. After any other error Jira may have done all of the work.
+      if (!wantsAccess(error)) spent += most;
       if (wantsAccess(error) && (await isMissingPermission())) throw new Error('This app lacks the permission for this call.', { cause: error });
       throw error;
     } finally {
@@ -221,7 +223,7 @@ export function guardJira(input: GuardInput): Guard {
       return failure;
     },
     get spent() {
-      return spent;
+      return spent + waiting;
     },
     get firstOld() {
       return firstOld;
