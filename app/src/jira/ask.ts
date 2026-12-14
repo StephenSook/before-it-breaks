@@ -11,6 +11,8 @@ export type AskJira = (request: { method: string; path: string; body?: string })
 export const askAsUser: AskJira = async ({ method, path, body }) => {
   const answer = await api.asUser().requestJira(assumeTrustedRoute(path), {
     method,
+    // A redirect could lead away from the path that was checked. Nobody behind this door could see that.
+    redirect: 'manual',
     headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     ...(body === undefined ? {} : { body }),
   });
