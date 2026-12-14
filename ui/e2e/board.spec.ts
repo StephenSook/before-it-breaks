@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { press, toVerdict } from './helpers.ts';
+import { press, toPick, toVerdict } from './helpers.ts';
 
 /** The frame a real Jira page gave us, and the laptop sizes of the plan. */
 const LAPTOPS = [
@@ -202,4 +202,28 @@ test('a phone says how many items one square stands for, and keeps the note in i
   await expect(page.locator('.aside')).toHaveText(/^1 square, \d+ items$/);
   const [note, first] = await Promise.all([page.locator('.aside').boundingBox(), page.locator('.answer-box').first().boundingBox()]);
   expect(note!.y + note!.height).toBeLessThanOrEqual(first!.y);
+});
+
+test('before the check the board is drawn with a square for each item and none of them lit', async ({ page }) => {
+  await toPick(page, 'film');
+  const seen = await page.locator('.plot-ahead canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    const colours = new Map<string, number>();
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] !== 0) colours.set(`${data[i]},${data[i + 1]},${data[i + 2]}`, (colours.get(`${data[i]},${data[i + 1]},${data[i + 2]}`) ?? 0) + 1);
+    const box = canvas.getBoundingClientRect();
+    return { colours: [...colours], height: box.height, width: box.width };
+  });
+  // One colour only: every square is dark. Each is a whole number of pixels, so their count comes out even.
+  expect(seen.colours).toHaveLength(1);
+  const [colour, pixels] = seen.colours[0]!;
+  expect(colour).toBe('58,51,49');
+  const sides = [2, 3, 4, 5, 6, 7, 8].filter((side) => pixels === 4641 * side * side);
+  expect(sides).toHaveLength(1);
+  // The picture fills the lower half of the screen and the screen does not scroll.
+  expect(seen.height).toBeGreaterThan(150);
+  for (const size of LAPTOPS) {
+    await page.setViewportSize(size);
+    expect(await page.locator('#root').evaluate((root) => root.scrollHeight - root.clientHeight), `${size.width}x${size.height}`).toBe(0);
+    await expect(page.locator('.plot-ahead')).toBeInViewport({ ratio: 1 });
+  }
 });

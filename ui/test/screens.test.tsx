@@ -493,3 +493,12 @@ describe('the file with the one line that stops', () => {
     expect(renderToStaticMarkup(<View state={{ ...run.flow.state, scan: first }} flow={run.flow} site={run.site} />)).not.toContain('<i></i>');
   });
 });
+
+describe('the board before it is asked', () => {
+  it('is drawn on the screen before the check, and not when there is no board to draw', async () => {
+    const run = await reach('film', 'pick');
+    expect(html(run)).toContain('<div class="frame plot plot-ahead"><canvas aria-hidden="true"></canvas></div>');
+    const none = renderToStaticMarkup(<View state={{ ...run.flow.state, input: { ...run.flow.state.input!, items: 0 } }} flow={run.flow} site={run.site} />);
+    expect(none).not.toContain('plot-ahead');
+  });
+});

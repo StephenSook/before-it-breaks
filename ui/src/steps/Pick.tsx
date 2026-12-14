@@ -1,11 +1,15 @@
+import { useState } from 'react';
+import { DotField } from '../DotField.tsx';
 import { callOf, countsTotal } from '../flow.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { DETAILS, NEXT, PICK, PRACTICE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
+import { DETAILS, NEXT, PICK, PRACTICE, PROVE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
 
 /** Before anything is asked: which repair, which board, and what it will cost. Or why we did not change the call. */
 export function Pick({ state, flow, site }: StepProps) {
+  // How many items one square of the board's picture stands for. More than one only on a very big board.
+  const [each, setEach] = useState(1);
   const call = callOf(state);
   const where = call ? (
     <>
@@ -104,6 +108,13 @@ export function Pick({ state, flow, site }: StepProps) {
         </strong>
         : {size}
       </p>
+      {/* The board we will ask, a square for each item. None is lit, because nothing has been asked yet. */}
+      {state.input.items > 0 ? (
+        <div className="frame plot plot-ahead">
+          <DotField total={state.input.items} lit={0} onScale={setEach} />
+        </div>
+      ) : null}
+      {each > 1 ? <p className="quiet">{PROVE.scale(each)}</p> : null}
     </Screen>
   );
 }

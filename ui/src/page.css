@@ -641,6 +641,23 @@ label.call {
   background: var(--field);
 }
 
+/*
+ * Before the check: the board we will ask, drawn with a square for each item and none lit. It takes the room the
+ * screen has left, and its frame is quiet, because nothing on it is an answer yet.
+ */
+[data-place='pick:ready'] .answer {
+  flex: 1;
+  min-height: 0;
+}
+
+.plot.plot-ahead {
+  --rail: var(--line-quiet);
+  flex: 1 1 0;
+  height: auto;
+  min-height: var(--plot-ahead);
+  margin-bottom: 0;
+}
+
 /* The proof: the answers side by side. On this screen red means wrong and nothing else, so its own parts are light. */
 [data-place='prove'] {
   gap: var(--space-3);

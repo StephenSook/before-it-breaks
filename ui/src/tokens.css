@@ -45,6 +45,8 @@
   /* The file drawn as its lines: how far apart they stand at most, and how tall the picture may be. */
   --line-step: 0.875rem;
   --lines-height: 22rem;
+  /* The board before it is asked: its picture is never lower than this. */
+  --plot-ahead: 4rem;
   --halo: 0 0 0.07em color-mix(in srgb, var(--go) 40%, transparent);
   --figure-open: min(32cqw, 52vh);
   --mat: 6px;
