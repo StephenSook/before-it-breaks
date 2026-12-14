@@ -62,7 +62,7 @@ export interface Proof {
 
 export type Work =
   | { at: 'proposed'; proposalId: string; preview: string }
-  | { at: 'made'; key: string }
+  | { at: 'made'; key: string; say: string }
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
 
@@ -627,7 +627,7 @@ export class Flow {
     if (!scan || callId === null || !project) return;
     const proofId = proof?.verdict ? proof.proofId : undefined;
     const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId: project.id, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork);
-    if (proposal) this.set({ work: { at: 'proposed', ...proposal } });
+    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview } });
   };
 
   approveWork = async (): Promise<void> => {
@@ -635,8 +635,8 @@ export class Flow {
     if (work?.at !== 'proposed') return;
     const made = await this.call('work', () => this.calls.approveWork({ proposalId: work.proposalId }), this.approveWork);
     if (!made) return;
-    this.set({ work: 'key' in made ? { at: 'made', key: made.key } : { at: 'refused', why: made.refused } });
-    if ('key' in made) this.say(`${HAND.made[0]} ${made.key}. ${HAND.made[1]}`);
+    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say } : { at: 'refused', why: made.refused } });
+    if ('key' in made) this.say(`${HAND.made[0]} ${made.key}. ${made.say}`);
   };
 
   rejectWork = async (): Promise<void> => {

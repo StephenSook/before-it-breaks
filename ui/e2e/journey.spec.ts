@@ -50,7 +50,7 @@ test('the whole path with the keyboard only', async ({ page }) => {
   await tabTo(page, 'Hand it over');
   await tabTo(page, 'Make a Jira work item');
   await tabTo(page, 'Approve');
-  await expect(page.locator('.answer')).toContainText('Made DEMO-4642. You close it after a new check.');
+  await expect(page.locator('.answer')).toContainText('Made DEMO-4642. Saved as approved. You close it after a new check.');
 });
 
 test('each result is read out once, in order', async ({ page }) => {

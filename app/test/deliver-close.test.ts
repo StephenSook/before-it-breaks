@@ -1,0 +1,143 @@
+import { expect, it } from 'vitest';
+import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
+import { approveWork, proposeWork, saveRevision } from '../src/deliver/work-item.ts';
+import { put, take } from '../src/store/pack.ts';
+import { BEN, prove, rust, sample } from './help/app.ts';
+import { desk, key } from './deliver-help.ts';
+
+const commit = 'a'.repeat(40);
+const url = 'https://github.com/example/sample';
+const press = { key };
+
+it('requires an open item, a fresh proof of the same change, shipped bytes and a separate Close press', { timeout: 90_000 }, async () => {
+  const { env, tools, input, as, mode, posts, owner } = await desk();
+  const old = await prove(tools, { files: sample, args: ['1'] });
+  const proof = await tools.store.openProof(owner, old.proofId);
+  const scanId = proof!.scanId;
+  await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url });
+  const draft = await proposeWork(env, { ...input, scanId, proofId: old.proofId });
+  expect(await approveWork(env, { proposalId: draft.proposalId })).toMatchObject({ key });
+  const repair = rust.repair(sample, input.callId, 'cheap');
+  if (repair.kind !== 'patched') throw new Error('No repair');
+  let shipped = repair.files;
+  const skipped: { path: string; why: string }[] = [];
+  env.repo = async (address, ref) => {
+    expect([address, ref]).toEqual([url, commit]);
+    return { commit, label: 'test', files: shipped, skipped, found: shipped.length + skipped.length };
+  };
+  await expect(openWork(as(BEN), press)).rejects.toThrow();
+  await expect(openWork(env, { key: 'OTHER-2' })).rejects.toThrow();
+  mode.done = true;
+  expect(await openWork(env, press)).toMatchObject({ checked: false, say: 'Not checked since it was closed.' });
+  mode.done = false;
+  const { openId } = await openWork(env, press);
+  const check = { openId, commit, proofId: old.proofId };
+  await expect(checkShipped(env, check)).rejects.toThrow();
+  const other = await prove(tools, { files: sample, args: ['2'] });
+  await expect(checkShipped(env, { ...check, proofId: other.proofId })).rejects.toThrow();
+  const fresh = await prove(tools, { files: sample, args: ['1'] });
+  const request = { ...check, proofId: fresh.proofId };
+  expect(other.verdict.result).toBe('SAME');
+  expect(fresh.verdict.result).toBe('SAME');
+  await expect(checkShipped(as(BEN), request)).rejects.toThrow();
+  mode.done = true;
+  await expect(checkShipped(env, request)).rejects.toThrow();
+  mode.done = false;
+  await expect(checkShipped(env, { ...request, commit: 'draft' })).rejects.toThrow();
+  shipped = sample;
+  await expect(checkShipped(env, request)).rejects.toThrow();
+  shipped = [...repair.files, { path: 'new.ts', text: 'export const n = 1;' }];
+  await expect(checkShipped(env, request)).rejects.toThrow();
+  shipped = repair.files;
+  // An unrelated merge can also add source that the loader had to skip.
+  skipped.push({ path: 'src/new.ts', why: 'Over 200 KB' });
+  await expect(checkShipped(env, request)).rejects.toThrow();
+  skipped[0] = { path: 'README.md', why: 'Not code we read' };
+  const { closeId } = await checkShipped(env, request);
+  expect(posts).toHaveLength(1);
+  await expect(closeWork(as(BEN), { closeId })).rejects.toThrow();
+  await expect(closeWork(env, { closeId, key: 'OTHER-2' })).rejects.toThrow();
+  mode.done = true;
+  await expect(closeWork(env, { closeId })).rejects.toThrow();
+  mode.done = false;
+  const two = await Promise.allSettled([closeWork(env, { closeId }), closeWork(env, { closeId })]);
+  expect(two.filter(one => one.status === 'fulfilled')).toEqual([{ status: 'fulfilled', value: { key, say: 'Saved as approved.' } }]);
+  expect(posts).toHaveLength(2);
+  expect(await openWork(env, press)).toMatchObject({ checked: true, proofId: fresh.proofId, commit });
+  mode.updated = '2026-12-14T12:01:00Z';
+  expect(await openWork(env, press)).toMatchObject({ checked: false });
+});
+
+async function closable() {
+  const d = await desk();
+  const { tools, env, input, owner } = d;
+  const proveAgain = async () => (await prove(tools, { files: sample, args: ['1'] })).proofId;
+  const proofId = await proveAgain();
+  const scanId = (await tools.store.openProof(owner, proofId))!.scanId;
+  await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url });
+  const { proposalId } = await proposeWork(env, { ...input, scanId, proofId });
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+  const repair = rust.repair(sample, input.callId, 'cheap');
+  if (repair.kind !== 'patched') throw new Error('No repair');
+  env.repo = async () => ({ commit, label: 'test', files: repair.files, skipped: [], found: repair.files.length });
+  const { openId } = await openWork(env, press);
+  const request = async () => ({ openId, commit, proofId: await proveAgain() });
+  return { ...d, request };
+}
+
+it('serializes close presses for one item even with different proofs', { timeout: 90_000 }, async () => {
+  const { env, request, posts } = await closable();
+  const first = await checkShipped(env, await request());
+  const second = await checkShipped(env, await request());
+  const replies = await Promise.allSettled([first, second].map(({ closeId }) => closeWork(env, { closeId })));
+  expect(posts).toHaveLength(2);
+  expect(replies.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+});
+
+it('reads Jira after a lost close reply without attributing the change or sending again', { timeout: 90_000 }, async () => {
+  const { env, tools, request, posts, mode, as } = await closable();
+  const { closeId } = await checkShipped(env, await request());
+  const before = tools.jira.before;
+  tools.jira.before = (req, n) => {
+    const answer = before?.(req, n);
+    if (req.method === 'POST') throw new Error('lost reply');
+    return answer;
+  };
+  expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('Could not check') });
+  await expect(closeWork(as(BEN), { closeId })).rejects.toThrow();
+  expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('Done') });
+  expect(await openWork(env, press)).toMatchObject({ checked: false });
+  mode.done = false;
+  expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('open') });
+  expect(posts).toHaveLength(2);
+});
+
+it.each(['folder', 'refused', 'no proof'])('skips unusable close controls for %s', async kind => {
+  const { env, tools, input, posts } = await desk();
+  if (kind !== 'folder') await saveRevision(env, input.scanId, { kind: 'commit', name: commit, url });
+  if (kind === 'refused') tools.engine = { ...rust, repair: () => ({ kind: 'refused', code: 'X5', message: 'No repair.' }) };
+  const { proposalId } = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+  const opened = await openWork(env, press);
+  expect(opened.say).toBe(kind === 'no proof' ? 'Run a check of this call on the page first' :
+    "Close it in Jira yourself. We can't check this one.");
+  expect(opened).not.toHaveProperty('openId');
+  expect(posts).toHaveLength(1);
+});
+
+it('requires both the original target and arguments even after the item was opened', { timeout: 90_000 }, async () => {
+  const { env, tools, request, posts } = await closable();
+  const input = await request();
+  const now = tools.clock();
+  const op = await take(env.kv, 'work:item:' + key, now);
+  const name = 'work:done:' + op;
+  const saved = await take(env.kv, name, now) as { binding: Record<string, string> };
+  for (const missing of ['target', 'args']) {
+    expect(saved.binding[missing]).toBeTruthy();
+    await put(env.kv, name, { ...saved, binding: { ...saved.binding, [missing]: undefined } }, { now, ttlMs: 60_000 });
+    await expect(checkShipped(env, input)).rejects.toThrow(/again/);
+  }
+  await put(env.kv, name, saved, { now, ttlMs: 60_000 });
+  expect(await checkShipped(env, input)).toHaveProperty('closeId');
+  expect(posts).toHaveLength(1);
+});
