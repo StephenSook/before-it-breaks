@@ -874,6 +874,12 @@ label.call {
   border-block: var(--bar) solid currentColor;
 }
 
+/* The sentence beside a verdict is read in the film at half size, so it is set larger than other sentences. */
+.verdict .say {
+  font-size: var(--size-said);
+  line-height: var(--line-said);
+}
+
 /* A verdict that needs a sentence under it gives the sentence its room. */
 .verdict > .mark-solid:has(+ .say) {
   font-size: var(--size-dispute);
