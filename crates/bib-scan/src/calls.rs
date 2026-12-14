@@ -1,4 +1,5 @@
 mod helpers;
+mod http;
 use crate::{parse::Parsed, *};
 use bib_core::types::{
     CallFactsCall, CallFactsCaller as Caller, CallFactsLoop, CallFactsParams,
@@ -429,6 +430,24 @@ pub(crate) fn collect(
         if receiver.is_some_and(|r| name(r) == "storage") {
             report.other_uses.push(OtherUse::Storage);
         }
+        let scope = || {
+            nodes.ancestor_ids(node.id()).find(|id| {
+                matches!(
+                    nodes.kind(*id),
+                    AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+                )
+            })
+        };
+        if !wrapped && let Some(found) = http::external(p, c, direct, receiver, &bindings, cat) {
+            if found.method != "GET" && !(found.method == "POST" && found.path.ends_with("/search"))
+            {
+                report.other_uses.push(OtherUse::Writes);
+                writes.insert(scope());
+            }
+            report.other_uses.push(OtherUse::OtherSites);
+            report.report_only.push(found);
+            continue;
+        }
         match product {
             "requestConfluence" | "requestBitbucket" | "requestGraph" | "requestJira" | "fetch" => {
             }
@@ -459,12 +478,7 @@ pub(crate) fn collect(
             continue;
         }
         let verb = forwarded_method.unwrap_or_else(|| method(p, c.arguments.get(1)));
-        let scope = nodes.ancestor_ids(node.id()).find(|id| {
-            matches!(
-                nodes.kind(*id),
-                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
-            )
-        });
+        let scope = scope();
         if verb != "GET"
             && verb != "?"
             && !(verb == "POST" && path.starts_with("/rest/api/3/search"))
@@ -485,7 +499,8 @@ pub(crate) fn collect(
                 e.method == verb
                     && belongs_to(product, &e.path)
                     && (matches_path(&e.path, path)
-                        || (offset
+                        || (product != "fetch"
+                            && offset
                             && e.family.is_some()
                             && e.replacement
                                 .as_ref()
@@ -518,7 +533,9 @@ pub(crate) fn collect(
             continue;
         };
         let Some(family) = entry.family.filter(|_| {
-            entry.status != EntryStatus::Unknown && matches!(verb.as_str(), "GET" | "POST")
+            product != "fetch"
+                && entry.status != EntryStatus::Unknown
+                && matches!(verb.as_str(), "GET" | "POST")
         }) else {
             report.report_only.push(ReportedCall {
                 id: id(p, c),
@@ -527,12 +544,12 @@ pub(crate) fn collect(
                 method: verb,
                 path: entry.path.clone(),
                 entry_id: entry.id.clone(),
+                reason: None,
             });
             continue;
         };
         let caller = match product {
             _ if wrapped => Caller::Wrapper,
-            "fetch" => Caller::Fetch,
             _ if receiver.is_none_or(|r| name(p.resolve(r)) == "bridge") => {
                 Caller::BridgeRequestJira
             }

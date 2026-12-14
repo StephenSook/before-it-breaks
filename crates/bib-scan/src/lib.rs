@@ -108,7 +108,10 @@ pub fn repair(
 ) -> RepairOutcome {
     let report = scan(files, catalogue);
     let Some(f) = report.calls.iter().find(|f| f.id == call_id) else {
-        if report.report_only.iter().any(|c| c.id == call_id) {
+        if let Some(site) = report.report_only.iter().find(|c| c.id == call_id) {
+            if let Some(reason) = &site.reason {
+                return refuse::no(RefusalId::X5, reason.message.clone());
+            }
             return refuse::unsupported();
         }
         // Unresolved calls have a location but no catalogue id or family.

@@ -81,6 +81,8 @@ export interface ReportedCall {
   /** The path as the catalogue writes it. */
   path: string;
   entryId: string;
+  /** The reason we can only report this call, with the catalogue date when known. */
+  reason?: { message: string; planFor: string | null };
 }
 
 export interface ScanReport {
