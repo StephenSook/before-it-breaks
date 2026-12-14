@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { Entry, Level, PageCalls } from '@bib/contracts';
 import { loadRepo } from '../input/index.ts';
 import { wantsAccess } from '../jira/ask.ts';
+import { retiring } from '../mcp/facts.ts';
+import { pendingCall } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
 import { openScan, outOfDate, ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { filesSha256, hashParts } from '../proof/hash.ts';
@@ -22,7 +24,9 @@ export interface Delivery {
 }
 
 export const PREVIEW_MS = 15 * 60_000;
-type Input = Parameters<PageCalls['proposeWork']>[0] & { level?: Level };
+type ScanInput = Parameters<PageCalls['proposeWork']>[0] & { level?: Level };
+type Review = { requestId: string; index: number; projectId: string };
+type Input = ScanInput | Review;
 export type Source = Revision & { url?: string };
 export const invalid = () => new Plain('Open the preview again. Check the text and space before you approve.');
 export function just(input: unknown, allowed: string[]) {
@@ -60,7 +64,7 @@ function dates(entry: Entry, permission: boolean, now: number) {
   return { due, lines };
 }
 
-async function finding(env: Delivery, salt: string, input: Input) {
+async function finding(env: Delivery, salt: string, input: ScanInput) {
   const { tools, person } = env;
   const { scanId, callId, proofId } = input;
   const { files, report } = await openScan(tools, salt, person, scanId);
@@ -97,11 +101,32 @@ async function finding(env: Delivery, salt: string, input: Input) {
   return { entry, lines, file: facts.file, line: facts.line, addsPermission: patch?.addsPermission ?? false, binding, board: history?.board };
 }
 
-type Binding = Awaited<ReturnType<typeof finding>>['binding'];
+type ScanBinding = Awaited<ReturnType<typeof finding>>['binding'];
+type AgentBinding = Pick<ScanBinding, 'source' | 'revision' | 'file' | 'entryId' | 'callId'> &
+  { agent: { proposedBy: string; read: string } };
+
+async function agentFinding(env: Delivery, salt: string, input: Review) {
+  const call = await pendingCall(env, salt, input.requestId, input.index);
+  const entry = call && retiring(call);
+  if (!call || !entry) throw invalid();
+  const { file, line, reads } = call;
+  const source = hashParts(['facts', file, String(line), entry.id]);
+  const agent = { proposedBy: 'Before It Breaks MCP (client name unknown)', read: reads.join(', ') || 'no fields reported' };
+  const binding: AgentBinding = {
+    source, revision: { kind: 'snapshot', name: source }, file, entryId: entry.id, callId: source, agent,
+  };
+  const lines = [
+    'Proposed through ' + agent.proposedBy + ' for the assignee.',
+    'Reported reads: ' + agent.read + '.',
+    'NOT PROVEN. Only call facts supplied. No patch or receipt. Run a check in Jira.',
+    'See the Before It Breaks panel for the person and time of approval.',
+  ];
+  return { entry, file, line, lines, binding, addsPermission: false, board: undefined };
+}
 export interface Saved {
   key: string;
   owner: string;
-  binding: Binding;
+  binding: ScanBinding | AgentBinding;
   projectId: string;
   approvedAt: number;
   proposalId: string;
@@ -109,7 +134,7 @@ export interface Saved {
 
 async function prepare(env: Delivery, salt: string, input: Input) {
   const { tools, person } = env;
-  const data = await finding(env, salt, input);
+  const data = 'requestId' in input ? await agentFinding(env, salt, input) : await finding(env, salt, input);
   const { projectId } = input;
   const { due, lines } = dates(data.entry, data.addsPermission, tools.clock());
   const typeId = await taskType(tools, projectId, !!due);
@@ -150,14 +175,28 @@ async function warning(tools: Tools, board: string | undefined, projectId: strin
 
 export async function proposeWork(env: Delivery, raw: unknown) {
   const value = just(raw, ['scanId', 'callId', 'proofId', 'projectId', 'level']);
-  const input: Input = {
+  const input: ScanInput = {
     scanId: scanIdIn(value), callId: callIdIn(value), projectId: space(value.projectId),
     ...(value.proofId !== undefined ? { proofId: proofIdIn(value) } : {}),
     ...(value.level !== undefined ? { level: levelIn(value) } : {}),
   };
+  return previewWork(env, input);
+}
+
+export async function reviewWork(env: Delivery, raw: unknown) {
+  const { requestId, index, projectId } = just(raw, ['requestId', 'index', 'projectId']);
+  if (typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId) ||
+      typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= 32) throw invalid();
+  return previewWork(env, { requestId, index, projectId: space(projectId) });
+}
+
+const decisionId = (input: Input, id: string) => 'requestId' in input ? input.requestId + ':' + input.index : id;
+
+async function previewWork(env: Delivery, input: Input) {
   const salt = await env.tools.store.salt();
+  if ('requestId' in input && await env.kv.get('work:decision:' + decisionId(input, ''))) throw invalid();
   const item = await prepare(env, salt, input);
-  const alert = input.proofId ? await warning(env.tools, item.board, input.projectId) : '';
+  const alert = 'proofId' in input && input.proofId ? await warning(env.tools, item.board, input.projectId) : '';
   const now = env.tools.clock();
   const until = now + PREVIEW_MS;
   const proposalId = randomUUID();
@@ -182,7 +221,7 @@ async function consume(env: Delivery, id: string, until: number, action: 'approv
 
 export async function rejectWork(env: Delivery, raw: unknown) {
   const { draft, proposalId } = await open(env, raw);
-  await consume(env, proposalId, draft.until, 'reject');
+  await consume(env, decisionId(draft.input, proposalId), draft.until, 'reject');
   return { rejected: true as const };
 }
 
@@ -227,7 +266,7 @@ export async function approveWork(env: Delivery, raw: unknown) {
     const { draft, proposalId, salt } = await open(env, raw);
     const item = await prepare(env, salt, draft.input);
     if (draft.seal !== seal(env, salt, proposalId, draft.until, draft.input, item)) throw invalid();
-    await consume(env, proposalId, draft.until, 'approve');
+    await consume(env, decisionId(draft.input, proposalId), draft.until, 'approve');
     return await send(env, proposalId, draft, item);
   } catch (error) {
     if (wantsAccess(error)) throw error;

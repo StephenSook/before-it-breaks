@@ -1,9 +1,69 @@
-import { notBuilt } from '../not-built.ts';
+import app from '../../package.json' with { type: 'json' };
+import { historyOf } from '../deliver/history.ts';
+import { COMMIT } from '../engine.ts';
+import { liveTools, personOf } from '../resolvers/live.ts';
+import { forgeKv } from '../store/forge.ts';
+import { advice, fieldText, inspect, many, one, Refusal, uuid } from './facts.ts';
+import { requestReview } from './pending.ts';
 
-// The five tools a coding agent can call. They take facts about the code, never the code itself.
+interface Context {
+  accountId?: unknown;
+  principal?: { accountId?: unknown };
+  installContext?: unknown;
+  cloudId?: unknown;
+}
+interface Answer {
+  known: boolean;
+  complete: boolean;
+  say: string;
+  [field: string]: unknown;
+}
+const fields = {
+  'check-calls': 'calls_json', 'get-repair': 'facts_json', 'check-repair': 'facts_json',
+  'get-proof': 'proof_id', 'propose-work': 'items_json',
+} as const;
 
-export const checkCalls = () => notBuilt('check-calls');
-export const getRepair = () => notBuilt('get-repair');
-export const checkRepair = () => notBuilt('check-repair');
-export const getProof = () => notBuilt('get-proof');
-export const proposeWork = () => notBuilt('propose-work');
+// Forge passes the fields and the trusted context separately. Never unwrap a page payload here.
+function handler(tool: keyof typeof fields) {
+  return async (raw?: unknown, context?: Context): Promise<Answer> => {
+    const field = fields[tool];
+    const meta = {
+      tool, app: 'Before It Breaks', version: app.version, commit: COMMIT, site: '',
+      assumed: tool === 'get-proof' ? 'Only your saved run in this install. No new check.' :
+        'Only the reported calls and the catalogue. No source or Jira data was read.',
+    };
+    const answer = (data: Answer) => ({ ...meta, ...data });
+    try {
+      const text = fieldText(raw, field);
+      const fromCloud = typeof context?.cloudId === 'string' && context.cloudId ? 'ari:cloud:jira::site/' + context.cloudId : undefined;
+      const installContext = context?.installContext ?? fromCloud;
+      const accountId = context?.accountId ?? context?.principal?.accountId;
+      if (typeof installContext === 'string') meta.site = installContext;
+      if (!meta.site || typeof accountId !== 'string' || !accountId ||
+          (context?.principal?.accountId && context.principal.accountId !== accountId) ||
+          (fromCloud && fromCloud !== installContext)) throw new Refusal('Sign in to the same Jira site and try again.');
+      const person = personOf({ accountId, installContext });
+      if (field === 'calls_json') return answer(inspect(many(text, field)));
+      if (field === 'facts_json') return answer(advice(one(text), tool === 'check-repair'));
+      if (field === 'items_json') {
+        const calls = many(text, field);
+        return answer(await requestReview({ kv: forgeKv, person, tools: liveTools(), version: COMMIT }, calls));
+      }
+      const id = uuid(text);
+      const history = await historyOf({ kv: forgeKv, person, tools: liveTools() }, id);
+      if (!history) return answer({ known: false, complete: false, say: 'No proof saved in this install. Check the site, app and proof_id.' });
+      if (history.running) return answer({ known: true, complete: false, step: history.step, proofId: id,
+        say: history.expired ? 'The check expired. Start again on the page.' : 'The check is still running. Keep the page open.' });
+      return answer({ known: true, complete: true, ...history.summary, say: history.summary.word });
+    } catch (error) {
+      return answer({ known: false, complete: false, say: error instanceof Refusal ? error.message :
+        field + '. Could not check this request. Use the app page to check it before trying again.' });
+    }
+  };
+}
+
+export const checkCalls = handler('check-calls');
+export const getRepair = handler('get-repair');
+export const checkRepair = handler('check-repair');
+export const getProof = handler('get-proof');
+export const proposeWork = handler('propose-work');

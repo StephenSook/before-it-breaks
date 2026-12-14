@@ -45,7 +45,9 @@ export async function openWork(env: Delivery, raw: unknown) {
     if (!await put(env.kv, 'work:open:' + openId, record, { now, ttlMs: ANSWER_MS, once: true })) throw again();
   }
   return {
-    key, approvedAt, checked, originalProofId: binding.proofId,
+    key, approvedAt, checked,
+    ...('agent' in binding ? { ...binding.agent, approvedBy: env.person.account, forAccount: env.person.account } :
+      { originalProofId: binding.proofId }),
     ...(checked ? { proofId: closed.proofId, commit: closed.commit } : {}),
     ...(!done ? { openId } : {}),
     say: checked ? 'Checked before closing.' : done ? 'Not checked since it was closed.' : 'Run a new check. Enter the commit you shipped.',
@@ -58,7 +60,7 @@ async function check(env: Delivery, input: Check, fetchCommit: boolean) {
   if (!opened || opened.version !== env.version) throw again();
   const { saved, current, actor, done } = await item(env, opened.key);
   const { key, binding } = saved;
-  if (actor !== opened.actor || done || !binding.after || !binding.revision.url || binding.proofId === input.proofId) throw again();
+  if (actor !== opened.actor || done || 'agent' in binding || !binding.after || !binding.revision.url || binding.proofId === input.proofId) throw again();
   const history = await historyOf(env, input.proofId);
   if (!history || history.running || history.proof.madeAt < opened.at || history.summary.at < history.proof.madeAt ||
       history.summary.result !== 'SAME' || history.summary.scope !== 'code' || history.summary.cautions.includes('asked-as-you-not-as-the-app')) throw again();

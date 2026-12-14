@@ -14,7 +14,7 @@ import { forgeKv } from '../store/forge.ts';
 import { checkShipped, closeWork, openWork } from './close.ts';
 import { uncertain } from './jira.ts';
 import { patchFile } from './patch.ts';
-import { approveWork, proposeWork, rejectWork, revisionOf, saveRevision, type Delivery, type Source } from './work-item.ts';
+import { approveWork, proposeWork, rejectWork, reviewWork, revisionOf, saveRevision, type Delivery, type Source } from './work-item.ts';
 
 /** Keep the resolved commit alongside the scan. Never resolve a moving branch twice. */
 export async function startScan(env: Delivery, input: unknown) {
@@ -61,6 +61,7 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
 
 const calls = {
   startScan: pageCall(startScan), getPatch: pageCall(getPatch),
+  reviewWork: pageCall(reviewWork),
   proposeWork: pageCall(proposeWork), approveWork: pageCall(approveWork), rejectWork: pageCall(rejectWork),
   openWork: pageCall(openWork), checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
 };

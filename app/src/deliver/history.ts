@@ -35,14 +35,15 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
     step: nextStep(runsOf(kept), !!walk, pins),
   };
   const { result, reason, control, scope, cautions: flags } = end.verdict;
-  if (!Object.hasOwn(reasons, reason) || reasons[reason] !== result || !['code', 'call'].includes(scope) ||
+  if (typeof reason !== 'string' || !Object.hasOwn(reasons, reason) || reasons[reason] !== result || !['code', 'call'].includes(scope) ||
       !['not-run', 'not-caught', 'caught'].includes(control) || !flags.every(c => cautions.includes(c)) ||
       (result === 'SAME' && (control !== 'caught' || !asked || !kept.new || !kept.old))) throw changed();
   const receipt = end.receipt;
-  if (receipt !== undefined && (!/^[A-Za-z0-9_-]{390,540}$/.test(receipt) || Buffer.from(receipt, 'base64url')[0] !== 1)) throw changed();
+  if (receipt !== undefined && (typeof receipt !== 'string' || !/^[A-Za-z0-9_-]{390,540}$/.test(receipt) || Buffer.from(receipt, 'base64url')[0] !== 1)) throw changed();
   const approximate = flags.includes('count-is-approximate') || kept.new?.run.usedCount === true;
   const word = result === 'NOT PROVEN' ? result : result + ' ANSWER';
   const counts = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: kept.old?.shown == null ? null : walk?.uniqueIds ?? null };
+  if (!Number.isSafeInteger(end.at) || Object.values(counts).some(n => n !== null && (!Number.isSafeInteger(n) || n < 0))) throw changed();
   const notes = [
     flags.includes('asked-as-you-not-as-the-app') && 'Asked as you: ' + word + '\nAsked as the app: NOT PROVEN',
     scope === 'call' && 'Only the call was checked. Your code was not run.',
