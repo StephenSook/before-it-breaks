@@ -203,6 +203,11 @@ test('a picked folder: keys stay on the computer and the page says so', async ({
 
   await open(page, 'nothing-found');
   await press(page, 'Pick a folder');
+  await expect(page.locator('input[type="file"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#repo')).toBeFocused();
+  await press(page, 'Pick a folder');
   await expect(page.locator('.own')).toContainText('The files go to our app inside Atlassian. We delete our copy after 24 hours.');
   await page.locator('input[type="file"]').setInputFiles(folder);
   await expect(page.locator('h1')).toHaveText('We did not send 2 files that may hold a key.');

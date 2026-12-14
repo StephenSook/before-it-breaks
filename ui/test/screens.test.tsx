@@ -117,7 +117,7 @@ describe('the three answers', () => {
 
   it('shows the hidden item as caught, with the lower number in place of the repaired one', async () => {
     const markup = html(await reach('film', 'hidden'));
-    expect(markup).toContain('We made Jira&#x27;s answers one item short. 4,640. Caught.');
+    expect(markup).toContain('We made Jira&#x27;s answers one item short. 4,640. <strong class="mark caught">Caught.</strong>');
     expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,640</p>');
     expect(markup).toContain('>Put it back</button>');
   });
@@ -154,6 +154,14 @@ describe('a file that was not sent because it may hold a key', () => {
 });
 
 describe('the first screen follows the calendar', () => {
+  it('opens on the question, with the retirement fact and a single sample action', async () => {
+    const markup = html(await reach('film', 'open'));
+    expect(markup).toContain('Before It Breaks');
+    expect(markup).toMatch(/<h1[^>]*>Will your Jira app still give the right answer\?<\/h1>/);
+    expect(markup).toContain('class="frame fracture" aria-hidden="true"');
+    expect(markup).toContain('Show me on a sample app');
+  });
+
   it.each([
     ['2027-01-29T23:59:59Z', '8 Jira calls stop working on 30 January 2027.'],
     ['2027-01-30T00:00:00Z', '8 Jira calls are past their date.'],

@@ -1,4 +1,5 @@
 import type { StepResult, Which } from '@bib/contracts';
+import { DotField } from '../DotField.tsx';
 import { callOf, countsTotal, readsOf, reasonOf, type Proof } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
@@ -16,20 +17,25 @@ interface AnswerProps {
   instead?: number | null | undefined;
   /** True when this code is meant to give a total, so an answer without one has lost it. */
   wantsTotal: boolean;
+  reference: number;
+}
+
+function Asking({ proof, now }: Pick<AnswerProps, 'proof' | 'now'>) {
+  return <p className="wait">{PROVE.asking} <Seconds since={proof.since} now={now} /></p>;
 }
 
 /** One of the answers. Before the read comes back it shows a dash or the wait, never a number. */
-function Answer({ label, which, proof, now, tag, instead, wantsTotal }: AnswerProps) {
+function Answer({ label, which, proof, now, tag, instead, wantsTotal, reference }: AnswerProps) {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
   const off = read?.run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410) ?? false;
+  const shown = instead ?? read?.shown;
+  const valid = read?.run.state === 'ok' && !off;
+  const picture = valid ? shown ?? read.run.items : null;
+  const missing = valid && wantsTotal && shown === null;
   let value;
   if (proof.asking === which) {
-    value = (
-      <p className="wait">
-        {PROVE.asking} <Seconds since={proof.since} now={now} />
-      </p>
-    );
+    value = <p className="none" aria-hidden="true">-</p>;
   } else if (read === undefined) {
     // A read that failed outright, or one the proof never reached. A dash while there is still hope.
     value = proof.missing.includes(which) || over ? <p className="word">{PROVE.failed}</p> : <p className="none" aria-hidden="true">-</p>;
@@ -44,10 +50,8 @@ function Answer({ label, which, proof, now, tag, instead, wantsTotal }: AnswerPr
     );
   } else if (read.run.state !== 'ok') {
     value = <p className="word">{PROVE.failed}</p>;
-  } else if (instead !== undefined && instead !== null) {
-    value = <p className="num">{number(instead)}</p>;
-  } else if (read.shown !== null) {
-    value = <p className="num">{number(read.shown)}</p>;
+  } else if (shown != null) {
+    value = <p className="num">{number(shown)}</p>;
   } else {
     // No number to show. When a total was meant to be there, say that it is gone.
     // The row count is small on purpose, so it can never be read as a total.
@@ -61,11 +65,17 @@ function Answer({ label, which, proof, now, tag, instead, wantsTotal }: AnswerPr
     );
   }
   return (
-    <figure className="frame answer-box" data-which={which}>
+    <figure className="answer-box" data-which={which} data-loss={missing || instead != null} data-long={shown != null && number(shown).length > 5}>
       <figcaption>
         {label}
         {tag ? <span className="tag">{tag}</span> : null}
       </figcaption>
+      <div className="frame plot">
+        {proof.asking === which ? <Asking proof={proof} now={now} /> : null}
+        {picture !== null && Number.isSafeInteger(picture) && picture >= 0 ? (
+          <DotField value={picture} reference={reference} />
+        ) : null}
+      </div>
       {value}
     </figure>
   );
@@ -86,11 +96,26 @@ export function Prove({ state, flow, site }: StepProps) {
   const entry = call ? entryOf(site.entries, call) : undefined;
   const asApp = verdict?.cautions.includes('asked-as-you-not-as-the-app') ?? false;
   const wantsTotal = countsTotal(call);
+  const previous = proof.reads.old;
+  const baseline = previous?.run.state === 'ok' ? previous.shown : null;
+  const reference = wantsTotal && baseline !== null && Number.isSafeInteger(baseline) ? Math.max(0, baseline) : 0;
+  const checking = proof.asking !== null && !['old', 'swap', 'new', 'walk'].includes(proof.asking);
+  const common = { proof, now: site.now, wantsTotal, reference };
 
   let result = null;
   let next = null;
   if (hidden) {
-    result = <p className="say">{hidden.caught ? PROVE.caught(hidden.short) : PROVE.notCaught}</p>;
+    if (hidden.caught) {
+      const message = PROVE.caught(hidden.short);
+      const boundary = message.lastIndexOf(' ') + 1;
+      result = (
+        <p className="say">
+          {message.slice(0, boundary)}<strong className="mark caught">{message.slice(boundary)}</strong>
+        </p>
+      );
+    } else {
+      result = <p className="say">{PROVE.notCaught}</p>;
+    }
     next = (
       <Act main onPress={flow.putBack}>
         {PROVE.putBack}
@@ -229,29 +254,33 @@ export function Prove({ state, flow, site }: StepProps) {
         </dl>
       }
     >
-      <div className="answers">
-        <Answer label={PROVE.old} which="old" proof={proof} now={site.now} wantsTotal={wantsTotal} />
-        <Answer label={PROVE.swap} which="swap" proof={proof} now={site.now} wantsTotal={wantsTotal} />
-        <Answer label={PROVE.fixed} which="new" proof={proof} now={site.now} wantsTotal={wantsTotal} tag={repair?.usesApproximate ? PROVE.approximate : undefined} instead={hidden?.short} />
+      <div className="answers" key={proof.attempt}>
+        <Answer label={PROVE.old} which="old" {...common} />
+        <Answer label={PROVE.swap} which="swap" {...common} />
+        <Answer label={PROVE.fixed} which="new" {...common} tag={repair?.usesApproximate ? PROVE.approximate : undefined} instead={hidden?.short} />
         {repair?.holdsTotal ? (
-          <figure className="frame answer-box ours" data-which="walk">
+          <figure className="answer-box ours" data-which="walk" data-long={proof.counted !== null && number(proof.counted).length > 5}>
             <figcaption>{PROVE.ours}</figcaption>
+            <div className="frame plot">
+              {proof.counted !== null ? (
+                <DotField value={proof.counted} reference={proof.countDone ? proof.counted : reference} walk complete={proof.countDone} />
+              ) : null}
+              {proof.asking === 'walk' && proof.counted === null ? <Asking proof={proof} now={site.now} /> : null}
+            </div>
             {proof.counted !== null ? (
               <p className="num">{number(proof.counted)}</p>
-            ) : proof.asking === 'walk' ? (
-              <p className="wait">
-                <Seconds since={proof.since} now={site.now} />
-              </p>
             ) : (
               <p className="none" aria-hidden="true">
                 -
               </p>
             )}
+            {proof.asking === 'walk' && proof.counted !== null ? <Asking proof={proof} now={site.now} /> : null}
           </figure>
         ) : null}
       </div>
       {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}
       <div className="verdict">
+        {checking ? <Asking proof={proof} now={site.now} /> : null}
         {result}
         {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
       </div>

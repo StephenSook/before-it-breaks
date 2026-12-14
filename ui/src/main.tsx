@@ -1,10 +1,7 @@
 import { catalogue } from '@bib/catalogue';
 import { invoke, router, view } from '@forge/bridge';
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { App } from './App.tsx';
 import { bridgeCalls } from './calls.ts';
-import { frameHasSize } from './frame.ts';
+import { startPage } from './start.tsx';
 import type { PageSite } from './site.ts';
 import './tokens.css';
 import './page.css';
@@ -23,7 +20,7 @@ async function project(): Promise<PageSite['project']> {
 }
 
 const site: PageSite = {
-  project: await project(),
+  project: null,
   entries: catalogue.entries,
   now: () => Date.now(),
   open: (url) => void router.open(url),
@@ -37,9 +34,4 @@ const site: PageSite = {
 };
 const calls = bridgeCalls((name, input) => invoke(name, input));
 
-await frameHasSize();
-createRoot(root).render(
-  <StrictMode>
-    <App calls={calls} site={site} />
-  </StrictMode>,
-);
+await startPage(root, calls, site, project());
