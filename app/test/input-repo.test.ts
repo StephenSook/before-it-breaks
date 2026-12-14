@@ -225,6 +225,67 @@ describe('public repository input', () => {
     }
   });
 
+  it('keeps tests until the last byte, then removes only tests, even without an app', async () => {
+    const tests = [
+      ...['test', 'tests', '__tests__', '__mocks__', 'e2e', 'cypress', 'fixtures'].map(dir => 'pkg/' + dir + '/a.ts'),
+      'a.test.js', 'pkg/b.spec.tsx', 'c.stories.jsx',
+    ];
+    const sources = Object.fromEntries(Array.from({ length: 5 }, (_, i) => ['src/' + i + '.ts', 'é'.repeat(99_999)]));
+    const files = { ...Object.fromEntries(tests.map(path => [path, 'x'])), ...sources };
+    read.mockResolvedValueOnce(archive(files)).mockResolvedValueOnce(archive({ ...files, 'src/contest.js': 'y' }));
+    expect((await loadRepo(git, head)).files.map(f => f.path)).toEqual(Object.keys(files));
+    const result = await loadRepo(git, head);
+    expect(result.files.map(f => f.path)).toEqual([...Object.keys(sources), 'src/contest.js']);
+    expect(result.skipped).toEqual(tests.map(path => ({ path, why: 'A test, left out because this repository is big' })));
+    expect(result.found).toBe(result.files.length + result.skipped.length);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps every app below a late manifest and accounts for both cuts', async () => {
+    const outside = Object.fromEntries(Array.from({ length: 400 }, (_, i) => ['apples/' + i + '.ts', 'a']));
+    const files: Record<string, string> = {
+      'app/src/main.ts': 'first', ...outside, 'app/manifest.yml': '',
+      'app/child/app.js': 'child', 'connect/main.js': 'last', 'connect/atlassian-connect.json': '{}',
+      'tests/old.js': 'test', 'tests/manifest.yml': '', 'app/fixtures/data.js': 'skip', 'app/logo.svg': '', 'manifest.yaml': '',
+    };
+    read.mockResolvedValueOnce(archive(files));
+    const repo = await loadRepo(git, branch);
+    expect(repo.files).toEqual(['app/src/main.ts', 'app/manifest.yml', 'app/child/app.js', 'connect/main.js']
+      .map(path => ({ path, text: files[path] })));
+    expect(repo.skipped.filter(item => item.why === "Outside the app's folder").map(item => item.path)).toEqual([...Object.keys(outside), 'manifest.yaml']);
+    expect(repo.skipped.filter(item => item.why === 'A test, left out because this repository is big')).toHaveLength(3);
+    expect(repo.found).toBe(Object.keys(files).length);
+    expect(repo.found).toBe(repo.files.length + repo.skipped.length);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the app limit in bytes and suggests at most three real folders on the right host', async () => {
+    const names = ['one', 'two', 'three', 'four'];
+    const apps = Object.fromEntries(names.flatMap(name => [[name + '/manifest.yml', ''], [name + '/a.js', '1']]));
+    const big = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [names[i % 4] + '/' + i + '.ts', 'x'.repeat(200_000)]));
+    for (const [base, route] of [[git, 'tree'], [bit, 'src']] as const) {
+      const files = { 'node_modules/foo/manifest.yml': '', 'empty/manifest.yml': '', ...apps, ...big };
+      read.mockResolvedValueOnce(refs()).mockResolvedValueOnce(archive(files));
+      const refused = await loadRepo(base, 'main').catch((error: unknown) => error);
+      expect(refused).toMatchObject({ code: 'too-big', message: expect.stringMatching(/too big.*paste/i) });
+      const message = (refused as Error).message;
+      const example = base + '/' + route + '/' + head + '/one';
+      expect(message).toContain(example);
+      expect(message).not.toMatch(/empty|node_modules/);
+      expect(names.filter(name => message.includes('/' + name))).toHaveLength(3);
+      read.mockResolvedValueOnce(archive(files));
+      expect((await loadRepo(example)).files.map(f => f.path)).toEqual(['one/manifest.yml', 'one/a.js', 'one/0.ts', 'one/4.ts']);
+    }
+  });
+
+  it('does not lose code under a root manifest or turn an oversized project into an empty scan', async () => {
+    const many = Object.fromEntries(Array.from({ length: 401 }, (_, i) => [i + '.ts', 'x']));
+    for (const files of [many, { ...many, 'manifest.yml': '', 'small/manifest.yml': '', 'small/a.ts': '1' }]) {
+      read.mockResolvedValueOnce(archive(files));
+      await expect(loadRepo(git, head)).rejects.toMatchObject({ code: 'too-big', message: expect.stringMatching(/paste.*folder/i) });
+    }
+  });
+
   it('uses a single 12 second deadline through the body and cancels the request', async () => {
     vi.useFakeTimers();
     read.mockImplementationOnce(async () => {

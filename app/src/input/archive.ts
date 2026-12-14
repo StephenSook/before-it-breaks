@@ -5,7 +5,7 @@ import { FILE_LIMIT_BYTES } from '../../../ui/src/sendable.ts';
 import { InputError } from './errors.ts';
 import { validPath } from './paths.ts';
 
-const PACKED = 10_000_000;
+export const PACKED = 10_000_000;
 const EXPANDED = 40_000_000;
 const BLOCK = 512;
 const zero = Buffer.alloc(BLOCK);
@@ -98,11 +98,12 @@ async function body(input: AsyncGenerator<Buffer>, size: number, keep: boolean) 
   return data;
 }
 
-async function readTar(source: AsyncIterable<Buffer>, visit: Visit, signal: AbortSignal) {
+async function readTar(source: AsyncIterable<Buffer>, visit: Visit, signal: AbortSignal, include: (path: string) => boolean) {
   const input = blocks(source);
   let root: string | undefined;
   let next: Overrides | undefined;
   let ending = 0;
+  let nameBytes = 0;
   for await (const h of input) {
     signal.throwIfAborted();
     if (h.equals(zero)) {
@@ -141,15 +142,24 @@ async function readTar(source: AsyncIterable<Buffer>, visit: Visit, signal: Abor
     root ??= folder;
     if (root !== folder || (slash < 0 && !directory)) throw new InputError('broken');
     if (directory) continue;
-    const data = await body(input, size, !link && size <= FILE_LIMIT_BYTES);
+    const relative = raw.slice(slash + 1);
+    const selected = include(relative);
+    const data = await body(input, size, selected && !link && size <= FILE_LIMIT_BYTES);
     signal.throwIfAborted();
-    visit(raw.slice(slash + 1), data, size, link);
+    if (selected) {
+      // Slices may retain the archive root too. Reserve two bytes per code
+      // unit, leaving room for 10 MB packed, 2 MB decoded and the open entry.
+      nameBytes += 2 * raw.length;
+      if (nameBytes > 24_000_000) throw new InputError('too-big');
+      visit(relative, data, size, link);
+    }
   }
   if (next || ending < 2) throw new InputError('broken');
 }
 
 /** Visit one file at a time. The caller may use the result only after the whole stream passes. */
-export async function unpack(source: AsyncIterable<Uint8Array>, visit: Visit, signal: AbortSignal): Promise<void> {
+export async function unpack(source: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, visit: Visit,
+  signal: AbortSignal, include: (path: string) => boolean = () => true): Promise<void> {
   let total = 0;
   // Closing the iterator can make pipeline report a premature close before it
   // reports the refusal. Pass the original error out of either end directly.
@@ -176,7 +186,7 @@ export async function unpack(source: AsyncIterable<Uint8Array>, visit: Visit, si
     const reading = pipeline(
       Readable.from(packed(), { objectMode: false }),
       gzip,
-      async stream => readTar(stream, visit, signal).catch(error => {
+      async stream => readTar(stream, visit, signal, include).catch(error => {
         refuse(error);
         throw error;
       }),

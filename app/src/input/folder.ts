@@ -11,12 +11,24 @@ export interface LoadedFiles {
 }
 
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const isTest = (path: string) => /(?:^|\/)(?:tests?|__tests__|__mocks__|e2e|cypress|fixtures)\/|\.(?:test|spec|stories)\.[^/]*$/i.test(path);
+const fits = (count: number, bytes: number) => count <= FILE_LIMIT_COUNT && bytes <= 1_000_000;
+
+function appOf(path: string, apps: Set<string>): string | undefined {
+  for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) {
+    const folder = path.slice(0, at);
+    if (apps.has(folder)) return folder;
+  }
+  return apps.has('') ? '' : undefined;
+}
 
 /** Both doors use the page's rules. Keep only the reason for a file we leave out. */
 export class FileList {
   private readonly seen = new Set<string>();
   private readonly files: SourceFile[] = [];
   private readonly skipped: ScanReport['skipped'] = [];
+  private readonly sizes = new Map<string, number>();
+  private readonly apps = new Set<string>();
   private bytes = 0;
   private oversized = false;
 
@@ -31,6 +43,10 @@ export class FileList {
     const skip = (why: string) => { this.skipped.push({ path, why }); };
     if (link) return skip('A link');
     if (/(^|\/)(?:vendor|vendored|third[-_]party)\//i.test(relative)) return skip('Vendored code');
+    // A Connect descriptor locates an app even though it is not source for the engine.
+    if (!this.asked && !isTest(relative) && /(^|\/)(manifest\.yml|atlassian-connect\.json)$/i.test(relative)) {
+      this.apps.add(path.slice(0, Math.max(0, path.lastIndexOf('/'))));
+    }
     const named = whyNotByName(relative, 0);
     const mayGo = named === undefined || (this.asked && named === KEY_REASON);
     if (!mayGo) return skip(named);
@@ -49,14 +65,62 @@ export class FileList {
     const held = this.asked ? undefined : whyNotByText(text);
     if (held) return skip(held);
     this.bytes += size;
-    if (this.bytes > 1_000_000 || this.files.length >= FILE_LIMIT_COUNT) throw new InputError('too-big');
+    this.sizes.set(path, size);
+    if (!fits(this.sizes.size, this.bytes)) {
+      if (this.asked) throw new InputError('too-big');
+      // Continue counting. An app's manifest can come after its last source file.
+      this.files.length = 0;
+      return;
+    }
     this.files.push({ path, text });
   }
 
+  /** Only a repository that overflowed needs a second pass over the same download. */
+  narrow(base: string) {
+    if (fits(this.sizes.size, this.bytes)) return;
+    const counts = { found: this.seen.size, eligible: this.sizes.size, bytes: this.bytes, skipped: this.skipped.length };
+    const omit = (drop: (path: string) => boolean, why: string) => {
+      for (const [path, size] of this.sizes) {
+        if (!drop(path)) continue;
+        this.sizes.delete(path);
+        this.bytes -= size;
+        this.skipped.push({ path, why });
+      }
+    };
+    omit(path => isTest(path.slice(this.prefix.length)), 'A test, left out because this repository is big');
+    if (!fits(this.sizes.size, this.bytes) && this.apps.size) {
+      omit(path => appOf(path, this.apps) === undefined, "Outside the app's folder");
+    }
+    if (!fits(this.sizes.size, this.bytes) || ![...this.sizes.keys()].some(isCode)) {
+      const examples = new Set<string>();
+      for (const path of this.sizes.keys()) {
+        if (!isCode(path)) continue;
+        const folder = appOf(path, this.apps);
+        if (!folder || folder.length > 200 || folder + '/' === this.prefix) continue;
+        examples.add(base + folder.split('/').map(encodeURIComponent).join('/'));
+        if (examples.size === 3) break;
+      }
+      const hint = examples.size ? ', like ' + [...examples].join(' or ') : '';
+      throw new InputError('too-big', 'This repository is too big to read at once, so paste the address of a smaller folder' + hint + '.', counts);
+    }
+    // The first pass checked these exact bytes and retained the names in archive order.
+    const selected = this.sizes.entries();
+    return {
+      include: (path: string) => this.sizes.has(path),
+      visit: (path: string, data: Uint8Array | undefined) => {
+        const entry = selected.next().value;
+        if (!entry || entry[0] !== path || !data || entry[1] !== data.byteLength) throw new InputError('broken');
+        this.files.push({ path: entry[0], text: decoder.decode(data) });
+      },
+    };
+  }
+
   finish(): LoadedFiles {
+    const files = this.files;
     if (this.prefix && !this.asked && !this.seen.size) throw new InputError('not-found');
-    if (!this.files.some(file => isCode(file.path))) throw new InputError(this.oversized ? 'too-big' : 'no-code');
-    return { files: this.files, found: this.seen.size, skipped: this.skipped };
+    if (files.length + this.skipped.length !== this.seen.size) throw new InputError('broken');
+    if (!files.some(file => isCode(file.path))) throw new InputError(this.oversized ? 'too-big' : 'no-code');
+    return { files, found: this.seen.size, skipped: this.skipped };
   }
 }
 

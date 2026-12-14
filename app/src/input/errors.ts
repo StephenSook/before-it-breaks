@@ -18,8 +18,9 @@ const messages = {
 
 /** Each of these sentences may go to the page as it is. */
 export class InputError extends Plain {
-  constructor(readonly code: keyof typeof messages) {
-    super(messages[code]);
+  constructor(readonly code: keyof typeof messages, message = messages[code],
+    readonly counts?: { found: number; eligible: number; bytes: number; skipped: number }) {
+    super(message);
   }
 }
 
