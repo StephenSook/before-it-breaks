@@ -77,6 +77,16 @@ describe('the built app', () => {
     expect(said).toEqual(['The background queue is not built yet. Nothing was done.', 'The daily watch is not built yet. Nothing was done.']);
   });
 
+  it('builds a page that Jira can open: no script inside the HTML, and only addresses beside it', () => {
+    const html = readFileSync(`${app}static/page/index.html`, 'utf8');
+    const links = [...html.matchAll(/(?:src|href)="([^"]*)"/g)].map((link) => link[1]);
+    expect(links.length).toBeGreaterThan(1);
+    expect(links.filter((link) => !link?.startsWith('./'))).toEqual([]);
+    const blocked = /<script(?![^>]*\ssrc=)[^>]*>|<style|\sstyle=|\son\w+=/i;
+    for (const bad of ['<script>go()</script>', '<style>', '<p style="x">', '<p onclick="x">']) expect(bad).toMatch(blocked);
+    expect(html).not.toMatch(blocked);
+  });
+
   it('has every file and every function the manifest names', () => {
     const names = inForgeFolder(`return Object.keys(app)`) as string[];
     const functions = modules('function');
@@ -125,6 +135,7 @@ describe('the manifest', () => {
       'codeload.github.com',
       'dac-changelogs.services.atlassian.com',
       'developer.atlassian.com',
+      'github.com',
     ]);
   });
 

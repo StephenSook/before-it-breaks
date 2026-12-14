@@ -102,6 +102,15 @@ describe('scripts/deploy.mjs', () => {
     ]);
   });
 
+  it.each(['staging', 'production'])('never approves new permissions on %s, because a person has to read them first', (environment) => {
+    const { code, text } = deploy('--env', environment, '--approve-new-permissions');
+    expect(text).toContain('A person');
+    expect(said()).toEqual([]);
+    expect(code).toBe(1);
+    expect(deploy('--env', environment).code).toBe(0);
+    expect(said().at(-1)).toBe(`forge deploy --non-interactive --environment ${environment}`);
+  });
+
   it.each([[[]], [['--env']], [['--env', 'somewhere; echo']], [['--env', 'development', '--force']]])('refuses the words %j', (args) => {
     expect(deploy(...args).code).toBe(2);
     expect(said()).toEqual([]);

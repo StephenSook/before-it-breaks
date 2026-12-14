@@ -2,8 +2,8 @@
 //
 // usage: node scripts/deploy.mjs --env development|staging|production [--approve-new-permissions]
 //
-// Forge stops a deploy that asks for new permissions, because every site then has to approve the app again.
-// Pass --approve-new-permissions only when that is what you want.
+// Forge stops a deploy that asks for new permissions and says what changed, because every site then has to approve the
+// app again. --approve-new-permissions lets it through on development. Anywhere else a person has to read the change.
 
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -38,6 +38,10 @@ function run(name, command, cwd) {
 const [flag, environment, approve, ...rest] = process.argv.slice(2);
 if (flag !== '--env' || !ENVIRONMENTS.includes(environment) || ![undefined, '--approve-new-permissions'].includes(approve) || rest.length > 0) {
   stop(`usage: node scripts/deploy.mjs --env ${ENVIRONMENTS.join('|')} [--approve-new-permissions]`, 2);
+}
+
+if (approve && environment !== 'development') {
+  stop(`New permissions on ${environment} reach real sites. Run this without --approve-new-permissions to see what changed. A person then decides and deploys by hand.`);
 }
 
 const commit = cleanCommit('yet');

@@ -28,6 +28,7 @@ Every Jira read and write is made as the signed-in person. The app can never see
 |---|---|
 | `api.github.com` | Reads a public repository when you give its address, and opens a pull request when you ask for one |
 | `codeload.github.com` | GitHub sends the files of that public repository from here |
+| `github.com` | Reads the list of branches and tags of that public repository |
 | `bitbucket.org` | Reads a public Bitbucket repository when you give its address. We only download it |
 | `developer.atlassian.com` | Reads Atlassian's public list of Jira calls, once a day. We send nothing |
 | `dac-changelogs.services.atlassian.com` | Reads Atlassian's public list of changes, once a day. We send nothing |
