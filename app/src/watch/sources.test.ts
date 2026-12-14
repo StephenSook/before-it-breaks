@@ -53,6 +53,23 @@ const notice = (words: string, key = 'CHANGE-1') => ({
   description: { type: 'doc', content: [{ type: 'text', text: 'GET /old' }] },
   moreDetails: { type: 'doc', content: [{ type: 'text', text: words }] },
 });
+it('shows the edited words from deep in moreDetails when the retirement date is unchanged', () => {
+  const read = (path: string) => feedIndex([{
+    ...notice('Unchanged text. '.repeat(60) + 'Use GET /' + path + '.'),
+    description: notice('Will be removed on 2027-04-02.').moreDetails,
+  }]);
+  const before = read('one');
+  const after = read('two');
+  const edits = compare('feed', before, after, when);
+  expect(edits).toHaveLength(1);
+  expect(edits[0]?.kind).toBe('edited words');
+  expect(edits[0]?.before?.words).toContain('Use GET /one.');
+  expect(edits[0]?.after?.words).toContain('Use GET /two.');
+  expect(edits[0]?.words).toBe(edits[0]?.after?.words);
+  expect(edits[0]!.words.length).toBeLessThanOrEqual(460);
+  expect(compare('feed', after, after, when)).toEqual([]);
+});
+
 it('sees late keys, in-place edits in the second half, date moves and withdrawals', () => {
   const old = notice('Will be removed on 2027-04-02.');
   const before = feedIndex([old]);

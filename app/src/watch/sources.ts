@@ -23,7 +23,7 @@ export interface Fact {
 }
 export interface Index {
   count: number;
-  items: Record<string, Fact>;
+  items: Record<string, Fact & { text?: string }>;
 }
 export interface Change {
   id: string;
@@ -95,7 +95,7 @@ export function feedIndex(changes: unknown[]): Index {
     const item = fact(text, retires && !cancelled.test(text));
     item.hash = hash(JSON.stringify([type, summary, body, details]));
     if (!item.retiring) item.words = summary;
-    items[key] = item;
+    items[key] = item.retiring ? { ...item, text } : item;
   }
   return { count: changes.length, items };
 }
@@ -133,12 +133,30 @@ export function specIndex(data: unknown): Index {
   return { count, items };
 }
 
+// Keep the full text in the current index only. Show a short excerpt around the first edit.
+function excerpt(item: Index['items'][string] | undefined, offset?: number): Fact | null {
+  if (!item) return null;
+  const { text, ...fact } = item;
+  if (text && offset !== undefined) {
+    const start = Math.max(0, offset - 100);
+    fact.words = text.slice(start, start + 460).trim() || fact.words;
+  }
+  return fact;
+}
+
 export function compare(source: Source, old: Index, next: Index, observedAt: string): Change[] {
   const changes: Change[] = [];
   for (const key of new Set([...Object.keys(old.items), ...Object.keys(next.items)])) {
-    const before = old.items[key] ?? null;
-    const after = next.items[key] ?? null;
-    if (before?.hash === after?.hash || (!before?.retiring && !after?.retiring)) continue;
+    const prior = old.items[key];
+    const current = next.items[key];
+    if (prior?.hash === current?.hash || (!prior?.retiring && !current?.retiring)) continue;
+    let offset: number | undefined;
+    if (prior?.text && current?.text && prior.date === current.date && prior.text !== current.text) {
+      offset = 0;
+      while (prior.text[offset] === current.text[offset]) offset++;
+    }
+    const before = excerpt(prior, offset);
+    const after = excerpt(current, offset);
     const kind = !after?.retiring ? 'withdrawn' : !before?.retiring || (!before.date && after.date) ? 'new retirement'
       : before.date && after.date && before.date !== after.date ? 'moved date' : 'edited words';
     changes.push({

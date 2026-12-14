@@ -14,6 +14,7 @@ const entries = new Map(catalogue.entries.map(e => [e.id, e]));
 function add(name, index, lastRead) {
   assert(index.count && Number.isFinite(Date.parse(lastRead)));
   for (const [key, fact] of Object.entries(index.items)) {
+    delete fact.text;
     const candidates = name === 'feed' ? catalogue.entries.filter(e => e.notices.includes(key)) : [entries.get(key)];
     const quotes = candidates.flatMap(e => e ? [...e.dates, ...e.undated] : []);
     fact.words = quotes.find(q => q.words && (name === 'feed' ? q.url.endsWith('#' + key) : q.url === specifications[name]))?.words ?? '';
