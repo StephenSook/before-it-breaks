@@ -38,13 +38,12 @@ function handler(tool: keyof typeof fields) {
     };
     const answer = (data: Answer) => ({ ...meta, ...data });
     try {
-      // Rovo can attach page details to these two actions. They never identify the person or the site.
-      if ((tool === 'next-breaks' || tool === 'get-proof') && raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        raw = Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'context'));
-      }
-      if (!field && raw !== undefined && (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length)) {
-        throw new Refusal('Send next-breaks with no inputs.');
-      }
+      // Rovo sends two fields of its own, seen live on 14 December 2026. Neither ever names the person or the site here.
+      const sent = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+      const own = ['context', 'orgId'];
+      const extra = Object.keys(sent).filter(key => key !== field && !own.includes(key));
+      if (extra.length) liveTools().log({ step: 'extra-fields', tool, names: extra.slice(0, 10).map(key => /^[\w.-]{1,40}$/.test(key) ? key : '?').join(' ') });
+      if (own.some(key => key in sent)) raw = Object.fromEntries(Object.entries(sent).filter(([key]) => !own.includes(key)));
       const text = field ? fieldText(raw, field) : '';
       const fromCloud = typeof context?.cloudId === 'string' && context.cloudId ? 'ari:cloud:jira::site/' + context.cloudId : undefined;
       const installContext = context?.installContext ?? fromCloud;

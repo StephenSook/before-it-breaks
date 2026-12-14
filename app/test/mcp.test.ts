@@ -35,6 +35,20 @@ function install(tools: Bench) {
   vi.spyOn(tools, 'ask');
 }
 
+it('answers each tool the same when Rovo adds its own two fields, and still refuses any other', async () => {
+  const tools = bench(rust);
+  install(tools);
+  const rovo = { context: { cloudId: 'other', accountId: BEN.account }, orgId: 'other' };
+  for (const [call, field, text] of cases) {
+    const plain = await call({ [field]: text }, context);
+    expect(plain.say).not.toContain('extra field');
+    const fromRovo = await call({ ...rovo, [field]: text }, context);
+    expect(Object.keys(fromRovo)).toEqual(Object.keys(plain));
+    expect(fromRovo.known).toBe(plain.known);
+    expect((await call({ [field]: text, approved: true }, context)).say).toContain('Remove the extra field.');
+  }
+});
+
 it('refuses bad raw fields by name without throwing, echoing the input or loading a page payload', async () => {
   const tools = bench(rust);
   install(tools);
