@@ -118,6 +118,18 @@ const STATES: Record<string, Reach> = {
   'pick-backend-failed': (page) => toPick(page, 'backend-failed'),
   'pick-empty-site': (page) => toPick(page, 'empty-site'),
   'pick-empty-site-no-space': (page) => toPick(page, 'empty-site', '&no-space'),
+  'pick-a-space': async (page) => {
+    await toPick(page, 'pick-a-space', '&no-space');
+    await press(page, 'Add 60 practice items');
+    await expect(page.getByRole('radio')).toHaveCount(2);
+    await expect(page.locator('.acts')).toContainText('Jira may send notices to people in this space.');
+  },
+  'pick-practice-not-counted': async (page) => {
+    await toPick(page, 'practice-not-counted');
+    await press(page, 'Add 60 practice items');
+    await expect(page.locator('h1')).toHaveText('Jira has not counted all 60 yet. Wait a minute.');
+    await expect(page.getByRole('button', { name: 'Wait again' })).toBeVisible();
+  },
   'pick-one-page': (page) => toPick(page, 'one-page'),
   'pick-too-big': (page) => toPick(page, 'too-big'),
   'pick-practice-adding': async (page) => {

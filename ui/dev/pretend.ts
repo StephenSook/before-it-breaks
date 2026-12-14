@@ -1,7 +1,7 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
 import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
-import type { Plant } from '../src/calls.ts';
+import type { Backend, Plant, Space } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
@@ -22,6 +22,10 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  /** The spaces that can take practice items, for a page that was opened outside a space. */
+  spaces?: Space[];
+  /** The sentence the backend sends when the practice items are made and not all counted in time. */
+  practiceStops?: string;
   /** Jira does not count the practice items at once: the 60 are made and the ways to count them lag behind. */
   lags?: boolean;
   /** The day that Jira sends with the old answer. `false` sends none, the way a site with no such header does. */
@@ -62,7 +66,7 @@ const never = (): Promise<never> => new Promise(() => {});
 const allow = (): Error => Object.assign(new Error('Authentication required'), { code: 'NEEDS_AUTHENTICATION_ERR' });
 
 /** A backend for the page, made of recorded reads. `speed` is how long each call takes, in ms. */
-export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
+export function pretend(golden: Golden, play: Case, speed = 0): Backend {
   const base = golden.rows.find(play.row ?? film);
   if (!base) throw new Error(`No golden row fits this case: ${play.shows}`);
   const shapes = (play.shapes ?? ['S02']).map((id) => {
@@ -210,13 +214,20 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
         // The list held 12 items before. The old call and the new one see the new items first, the count comes late.
         const now = 12 + practiceMade;
         const seen = { old: now, new: now, count: play.lags ? now - 9 : now, walk: practiceMade === 60 && !play.lags ? now : null };
-        return { batchId: batchId ?? 'batch-1', made: practiceMade, ready: practiceMade === 60 && !play.lags, before: 12, seen };
+        const stop = practiceMade === 60 && play.practiceStops !== undefined ? { stop: play.practiceStops } : {};
+        return { batchId: batchId ?? 'batch-1', made: practiceMade, ready: practiceMade === 60 && !play.lags, before: 12, seen, ...stop };
       }),
     removePractice: ({ batchId }) =>
       answer('removePractice', undefined, () => {
         const removed = practiceMade - 2;
         practiceMade = 0;
         return { batchId, removed, left: [{ key: 'DEMO-7', why: 'changed' }, { key: 'DEMO-9', why: 'changed' }] };
+      }),
+    practiceSpaces: ({ mineOnly }) =>
+      answer('makePractice', undefined, () => {
+        if (mineOnly) return { spaces: [] };
+        const spaces = play.spaces ?? [];
+        return spaces.length > 0 ? { spaces } : { spaces, why: 'You can add work items in no space of this Jira.' };
       }),
     getPatch: () => answer('getPatch', undefined, (): never => {
       throw new Error('The pretend backend has no patch file of its own.');

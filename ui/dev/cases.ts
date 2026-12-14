@@ -57,6 +57,13 @@ export const CASES = {
   'one-page': { shows: 'Every backlog fits on one page', row: film, input: { none: 'one-page' } },
   'too-big': { shows: 'Every backlog is too big', row: film, input: { none: 'too-big' } },
   'practice-adding': { shows: 'Practice items are being added', row: film, input: { none: 'one-page' }, fault: { on: 'makePractice', kind: 'hang', skip: 1 } },
+  'pick-a-space': {
+    shows: 'No board to ask, on a page that was opened outside a space',
+    row: film,
+    input: { none: 'empty-site' },
+    spaces: [{ projectId: '10001', name: 'Demo', board: 'Demo board', items: 0 }, { projectId: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', board: 'Team board', items: 12 }],
+  },
+  'practice-not-counted': { shows: 'The practice items are made and Jira did not count them in time', row: film, input: { none: 'one-page' }, lags: true, practiceStops: 'Jira has not counted all 60 yet. Wait a minute.' },
   'practice-lags': { shows: 'The practice items are made and Jira has not counted them all', row: film, input: { none: 'one-page' }, lags: true, fault: { on: 'makePractice', kind: 'hang', skip: 3 } },
   'too-many-points': { shows: 'The check would use too many points', row: film, tooManyPoints: true },
 

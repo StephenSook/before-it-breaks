@@ -561,3 +561,46 @@ describe('while Jira catches up with new practice items', () => {
     expect(renderToStaticMarkup(<View state={{ ...run.flow.state, practice: { batchId, made, ready } }} flow={run.flow} site={run.site} />)).not.toContain('class="ways"');
   });
 });
+
+describe('a stop', () => {
+  it('shows the sentence that our backend sent, word for word, and the general one when none came', async () => {
+    const run = await reach('practice-not-counted', 'practice');
+    expect(run.flow.state.stop).toEqual({ kind: 'failed', say: 'Jira has not counted all 60 yet. Wait a minute.' });
+    const markup = html(run);
+    expect(markup).toMatch(/<h1[^>]*>Jira has not counted all 60 yet\. Wait a minute\.<\/h1>/);
+    // The items are made, so the press waits again for the same ones, with what each way to count says.
+    expect(markup).toContain('<button type="button" class="act act-main">Wait again</button>');
+    expect(markup).toContain('class="ways"');
+    expect(html(await reach('backend-failed', 'pick'))).toMatch(/<h1[^>]*>Our app did not answer\.<\/h1>/);
+    expect(html(await reach('backend-failed', 'pick'))).toContain('>Try again</button>');
+  });
+
+  it('says beside the button that Jira may send notices, before the press that makes the items', async () => {
+    const markup = html(await reach('one-page', 'pick'));
+    expect(markup).toContain('>Add 60 practice items</button><p class="cost">Jira may send notices to people in this space.</p>');
+  });
+
+  it('lists the spaces first when the page was opened outside a space, and makes nothing by that', async () => {
+    const run = await reach('pick-a-space', 'pick', { noSpace: true });
+    // Before the list is read, nothing can be made, so nothing is said about notices.
+    expect(html(run)).not.toContain('Jira may send notices');
+    await run.flow.findSpaces();
+    expect(run.flow.state.practice).toBeNull();
+    const markup = html(run);
+    expect(markup).toContain('<legend class="sr">Which space gets the 60 practice items?</legend>');
+    expect(markup).toMatch(/<input type="radio" name="space" checked=""\/><strong><bdi>Demo<\/bdi><\/strong><bdi>Demo board: 0 items now<\/bdi>/);
+    expect(markup).toContain('<bdi>Team board: 12 items now</bdi>');
+    expect(markup).toContain('Jira may send notices to people in this space.');
+    await run.flow.addPractice('10002');
+    expect(run.flow.state.practice).toMatchObject({ projectId: '10002', made: 60 });
+  });
+
+  it('says why when no space can take the items, and offers no button that would do nothing', async () => {
+    const run = await reach('empty-site', 'pick', { noSpace: true });
+    await run.flow.findSpaces();
+    const markup = html(run);
+    expect(markup).toContain('<bdi>You can add work items in no space of this Jira.</bdi>');
+    expect(markup).not.toContain('Add 60 practice items');
+    expect(markup).toContain('>Check another app</button>');
+  });
+});
