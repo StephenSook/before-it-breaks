@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import type { PageCalls } from '@bib/contracts';
+import { InputError } from '../src/input/index.ts';
+import { makeCalls } from '../src/resolvers/calls.ts';
+import { ANNA, bench, BEN, rust, sample } from './help/app.ts';
+import { authenticationError } from './help/jira.ts';
+
+// The calls of the page: what comes in is checked, and what goes out is a result or one plain sentence.
+
+function page(tools = bench(rust, { boards: [{ id: 1, name: 'Board one', items: 4641 }] })) {
+  return { tools, calls: makeCalls({ tools: () => tools, sample: () => structuredClone(sample) }) };
+}
+const anna = () => ANNA;
+const ID = '00000000-0000-4000-8000-000000000000';
+const WRONG = 'The page sent something that we do not understand. Reload the page and try again.';
+const OURS = 'Something went wrong on our side. Nothing in Jira was changed. Try again.';
+
+async function said(run: () => Promise<unknown>): Promise<string> {
+  const error = await run().then(() => new Error('it answered'), (found: Error) => found);
+  // The page shows the message. The stack would show our code.
+  expect(error.stack).toBe(error.message === 'it answered' ? error.stack : error.message);
+  return error.message;
+}
+
+describe('what the page sends', () => {
+  const file = { path: 'a.js', text: '' };
+  const rows: [keyof ReturnType<typeof makeCalls>, unknown[]][] = [
+    ['startScan', [undefined, null, 5, 'x', [], {}, { source: null }, { source: { kind: 'other' } }, { source: { kind: 'files' } }, { source: { kind: 'files', files: [5] } },
+      { source: { kind: 'files', files: [{ path: 5, text: '' }] } }, { source: { kind: 'files', files: [{ path: 'a.js' }] } }, { source: { kind: 'files', files: [{ path: '../a.js', text: '' }] } },
+      { source: { kind: 'files', files: [{ path: '/etc/a.js', text: '' }] } }, { source: { kind: 'files', files: [{ path: 'a\0.js', text: '' }] } }, { source: { kind: 'files', files: [{ path: 'a'.repeat(301), text: '' }] } },
+      { source: { kind: 'repo', url: 5, ref: 'main' } }]],
+    ['getRepair', [{}, { scanId: 'scan:1', callId: 'x', level: 'cheap' }, { scanId: ID, callId: 5, level: 'cheap' }, { scanId: [ID], callId: 'x', level: 'cheap' }]],
+    ['bestInput', [{}, { scanId: `${ID}:part:1`, callId: 'x' }, { scanId: ID }]],
+    ['startProof', [{}, { scanId: ID, callId: 'x', args: 'no list', level: 'cheap', app: '' }, { scanId: ID, callId: 'x', args: Array.from({ length: 21 }), level: 'cheap', app: '' },
+      { scanId: ID, callId: 'x', args: [], level: 'best', app: '' }, { scanId: ID, callId: 'x', args: [], level: 'cheap', app: 'a'.repeat(25) }, { scanId: ID, callId: 'x', args: [], level: 'cheap', app: {} }]],
+    ['runStep', [{}, { proofId: ID }, { proofId: ID, which: 'OLD' }, { proofId: ID, which: ['old'] }, { proofId: ID.toUpperCase() + 'A', which: 'old' }, { proofId: { toString: () => ID }, which: 'old' }]],
+    ['walkStep', [{}, { proofId: 5 }, { proofId: 'answer:x' }]],
+    ['finishProof', [{}, { proofId: null }, { proofId: '' }]],
+  ];
+
+  it.each(rows)('%s refuses what it does not understand, before it touches storage or Jira', async (name, inputs) => {
+    const { tools, calls } = page();
+    for (const input of inputs) expect([JSON.stringify(input), await said(() => calls[name](anna, input) as Promise<unknown>)]).toEqual([JSON.stringify(input), WRONG]);
+    expect([tools.jira.log, tools.kv.keys().filter((key) => key !== 'salt')]).toEqual([[], []]);
+    expect(file.path).toBe('a.js');
+  });
+
+  it('two files with one name and long inputs get their own sentence', async () => {
+    const { calls } = page();
+    expect(await said(() => calls.startScan(anna, { source: { kind: 'files', files: [file, file] } }))).toBe('Two files have the same name. Pick the folder again.');
+    expect(await said(() => calls.startProof(anna, { scanId: ID, callId: 'x', args: ['a'.repeat(10_001)], level: 'cheap', app: '' }))).toBe('These inputs are too long.');
+  });
+});
+
+describe('where the code comes from', () => {
+  const source = { kind: 'repo', url: 'https://github.com/a/b', ref: '' };
+
+  it('reads a public repository, finds the call in it and repairs it', async () => {
+    const asked: unknown[] = [];
+    const tools = bench(rust);
+    const calls = makeCalls({
+      tools: () => tools,
+      sample: () => [],
+      repo: async (...given) => {
+        asked.push(given);
+        return { files: structuredClone(sample), found: sample.length + 1, skipped: [{ path: 'logo.svg', why: 'Not code we read' }], commit: 'c'.repeat(40), label: 'github.com/a/b@HEAD' };
+      },
+    });
+    const { scanId, report } = await calls.startScan(anna, { source });
+    expect(asked).toEqual([['https://github.com/a/b', undefined]]);
+    expect(report.calls).toHaveLength(1);
+    expect(report.skipped).toContainEqual({ path: 'logo.svg', why: 'Not code we read' });
+    expect(report.filesFound).toBe(report.filesRead + report.skipped.length);
+    expect(await calls.getRepair(anna, { scanId, callId: report.calls[0]!.id, level: 'cheap' })).toMatchObject({ kind: 'patched' });
+  });
+
+  it('says in a plain sentence why a repository or a folder could not be read', async () => {
+    const tools = bench(rust);
+    const calls = makeCalls({ tools: () => tools, sample: () => [], repo: async () => { throw new InputError('not-found'); } });
+    expect(await said(() => calls.startScan(anna, { source }))).toBe('We could not find that repository or version, or it is private.');
+    const files = (path: string, text: string) => ({ source: { kind: 'files', files: [{ path, text }] } });
+    expect(await said(() => calls.startScan(anna, files('a.css', 'a {}')))).toBe('We found no JavaScript or TypeScript we could read.');
+    expect(await said(() => calls.startScan(anna, files('a.js', 'export default 1;')))).toBe('We found no Jira calls in the code we read.');
+    expect(tools.kv.keys().filter((key) => key !== 'salt')).toEqual([]);
+  });
+});
+
+describe('what the page gets', () => {
+  it('the same sentence for something that is not there and for something of another person', async () => {
+    const { calls } = page();
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'sample' } });
+    const callId = report.calls[0]!.id;
+    const ask = (person: typeof anna, id: string) => said(() => calls.getRepair(person, { scanId: id, callId, level: 'cheap' }));
+    expect(await ask(anna, scanId)).toBe('it answered');
+    expect(await ask(() => BEN, scanId)).toBe(await ask(() => BEN, ID));
+    expect(await ask(() => BEN, ID)).toBe('We could not find these files. We keep them for 24 hours. Scan the app again.');
+  });
+
+  it('the files and the patch of our sample, and "1 of 3 calls"', async () => {
+    const { calls } = page();
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'sample' } });
+    expect([report.filesFound, report.filesRead, report.calls.length, report.otherAtlassianCalls]).toEqual([5, 5, 1, 2]);
+    const repair = await calls.getRepair(anna, { scanId, callId: report.calls[0]!.id, level: 'cheap' });
+    expect(repair).toMatchObject({ kind: 'patched', recipe: 'A2', usesApproximate: true, mustCatch: ['item', 'count'], holdsTotal: true });
+    expect(await calls.getRepair(anna, { scanId, callId: report.calls[0]!.id, level: 'fallback' })).toMatchObject({ kind: 'refused', code: 'X5' });
+    expect(await calls.bestInput(anna, { scanId, callId: report.calls[0]!.id })).toMatchObject({ args: ['1'], items: 4641, label: 'Board one' });
+  });
+
+  it('no answer text and no page token in any read', async () => {
+    const { calls } = page();
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'sample' } });
+    const started = (await calls.startProof(anna, { scanId, callId: report.calls[0]!.id, args: ['1'], level: 'cheap', app: 'Mine' })) as Extract<Awaited<ReturnType<PageCalls['startProof']>>, { proofId: string }>;
+    for (const which of ['old', 'swap', 'new'] as const) {
+      const step = await calls.runStep(anna, { proofId: started.proofId, which });
+      expect(JSON.stringify(step)).not.toMatch(/answerText|DEMO-|Item \d/);
+    }
+  });
+
+  it("a sentence that is ours when something breaks, and the log gets the kind of error and no word of it", async () => {
+    const { tools, calls } = page();
+    const broken = { ...tools, engine: { ...tools.engine, scan: () => { throw new TypeError('person@example.invalid is not a function'); } } };
+    const message = await said(() => makeCalls({ tools: () => broken, sample: () => sample }).startScan(anna, { source: { kind: 'sample' } }));
+    expect(message).toBe(OURS);
+    expect(tools.lines.at(-1)).toEqual({ step: 'failed', kind: 'TypeError', at: expect.stringMatching(/^calls\.test\.ts:\d+:\d+$/) });
+    expect(calls).toBeDefined();
+  });
+
+  it('the request for access exactly as Forge threw it, from every call that asks Jira', async () => {
+    const { tools, calls } = page();
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'sample' } });
+    const callId = report.calls[0]!.id;
+    const started = (await calls.startProof(anna, { scanId, callId, args: ['1'], level: 'cheap', app: '' })) as { proofId: string };
+    const error = authenticationError();
+    const once = { deny: () => { throw error; } };
+    tools.jira.before = once.deny;
+    await expect(calls.bestInput(anna, { scanId, callId })).rejects.toBe(error);
+    await expect(calls.startProof(anna, { scanId, callId, args: ['1'], level: 'cheap', app: '' })).rejects.toBe(error);
+    await expect(calls.runStep(anna, { proofId: started.proofId, which: 'old' })).rejects.toBe(error);
+    tools.jira.before = undefined;
+    await calls.runStep(anna, { proofId: started.proofId, which: 'old' });
+    tools.jira.before = once.deny;
+    await expect(calls.walkStep(anna, { proofId: started.proofId })).rejects.toBe(error);
+    expect(error.stack).toContain('authenticationError');
+  });
+
+  it('nobody is signed in: one sentence, and nothing happens', async () => {
+    const { tools, calls } = page();
+    const nobody = () => {
+      throw Object.assign(new Error('Sign in first.'), { name: 'Plain' });
+    };
+    expect(await said(() => calls.startScan(nobody, { source: { kind: 'sample' } }))).toBe(OURS);
+    expect(tools.kv.keys()).toEqual([]);
+  });
+});

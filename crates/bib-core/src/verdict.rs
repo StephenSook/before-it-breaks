@@ -340,44 +340,153 @@ fn wanted_changes(reads: &[&RunRecord]) -> String {
         })
         .collect();
     let list = operations.into_iter().collect::<Vec<_>>().join(", ");
-    format!("Jira changes were blocked ({list}), so choose a function that only reads.")
+    format!("This code tried to change Jira. We sent none of it: {list}.")
 }
 
-fn say(why: ReasonId, reads: &[&RunRecord]) -> String {
+/// Says which part of the second rule stopped the check. `decide` has already found that one of them did.
+fn what_is_missing(p: &Pins, reads: &[&RunRecord]) -> &'static str {
+    let count = |which| reads.iter().filter(|r| r.which == which).count();
+    let four = [Which::Old, Which::New, Which::Old2, Which::Old3];
+    let any = |wrong: &dyn Fn(&RunRecord) -> bool| reads.iter().any(|r| wrong(r));
+    if four.into_iter().any(|which| count(which) == 0) {
+        "One of the reads is missing. Start a new check."
+    } else if four.into_iter().any(|which| count(which) > 1) || count(Which::New2) > 1 {
+        "One of the reads is there twice. Start a new check."
+    } else if any(&|r| r.state == RunRecordState::Cut || r.cut_why.is_some()) {
+        "One of the reads was cut short. Start a new check."
+    } else if any(&|r| r.attempt_id != p.attempt_id) {
+        "One of the reads is from another check. Start a new check."
+    } else if any(&|r| r.who != p.who) {
+        "The person or the permissions changed between the reads. Start a new check."
+    } else if any(&|r| r.args_sha256 != p.args_sha256) {
+        "One of the reads used another input. Start a new check."
+    } else if any(&|r| !bound(p, r)) {
+        "One of the reads ran another code, change or clock. Start a new check."
+    } else {
+        "We can no longer be sure of one of the answers. Start a new check."
+    }
+}
+
+fn why_our_count_failed(p: &Pins, walk: Option<&Walk>) -> &'static str {
+    match walk {
+        None => "We did not count the items ourselves. Check again.",
+        Some(w)
+            if w.attempt_id != p.attempt_id
+                || w.who != p.who
+                || w.target_sha256 != p.target_sha256 =>
+        {
+            "Our own count belongs to another check, person or board. Check again."
+        }
+        Some(w) if w.failures != 0 => "Our own count could not read every page. Check again.",
+        Some(w) if !matches!(w.ended, WalkEnded::IsLast | WalkEnded::EmptyPage) => {
+            "Our own count stopped before the end. Check again."
+        }
+        Some(w) if w.items != w.unique_ids => "Our own count met the same item twice. Check again.",
+        Some(_) => "Jira gave no total in one of the reads. Check again.",
+    }
+}
+
+fn untested(needs: &[Need], reads: &[&RunRecord]) -> String {
+    let missing: Vec<_> = needs
+        .iter()
+        .filter(|need| {
+            **need == Need::ZeroAndSome
+                || reads
+                    .iter()
+                    .any(|r| old(r.which) && !r.covers.contains(need))
+        })
+        .map(|need| match need {
+            Need::NotEmpty => "a list with items in it",
+            Need::TotalOverOnePage => "a total bigger than one page",
+            Need::TwoPages => "a second page",
+            Need::ZeroAndSome => "both an empty list and a full one",
+            Need::FieldsPresent => "every field the code reads",
+            Need::ScopeSeen => "both kinds of workflow",
+        })
+        .collect();
+    let what = if missing.is_empty() {
+        "a list with items in it".into()
+    } else {
+        missing.join(" or ")
+    };
+    format!("The answers match, but this data never tested {what}. Pick a bigger one.")
+}
+
+fn why_not_caught(p: &Pins, runs: &[RunRecord]) -> &'static str {
+    let new = runs.iter().find(|r| r.which == Which::New);
+    let missed = |kind| {
+        runs.iter()
+            .filter(|r| r.which == Which::Control)
+            .find(|r| r.hid.as_ref().is_some_and(|h| h.what == kind))
+            // The read lost something and still gave the same answer.
+            .is_some_and(|r| sound(p, r) && new.is_some_and(|n| n.answer_sha256 == r.answer_sha256))
+    };
+    if p.must_catch.contains(&HidWhat::Item) && missed(HidWhat::Item) {
+        "We hid one item and the answer did not change, so this check can't see a lost item."
+    } else if p.must_catch.contains(&HidWhat::Count) && missed(HidWhat::Count) {
+        "We took one off the count and the answer did not change, so this check can't see a wrong total."
+    } else {
+        "The test that must fail did not run the way it should. Check again."
+    }
+}
+
+fn say(
+    why: ReasonId,
+    p: &Pins,
+    needs: &[Need],
+    reads: &[&RunRecord],
+    runs: &[RunRecord],
+    walk: Option<&Walk>,
+) -> String {
     use ReasonId::*;
     match why {
-        NotPinned => "Some code or input was missing, so scan the whole project again.",
-        ReadMissing => "A read was missing, repeated or incomplete, so start a fresh check.",
-        TriedToChangeJira => return wanted_changes(reads),
-        ReadsSavedSettings => {
-            "The code reads saved settings, so supply them as inputs and check again."
+        NotPinned if p.unread != 0 => {
+            "We could not read part of this code, so we did not check it."
         }
-        OldCallGone => "Jira says the old call is gone, so review the last dated result.",
+        NotPinned => "Something in this check was not written down first. Start a new check.",
+        ReadMissing => what_is_missing(p, reads),
+        TriedToChangeJira => return wanted_changes(reads),
+        ReadsSavedSettings => "This code reads its own saved settings, which we cannot see.",
+        OldCallGone => {
+            "Jira has switched the old call off here, so there is nothing left to compare with."
+        }
         ReadFailed
             if reads.iter().filter(|r| failed(r)).count() == 2
                 && reads.iter().all(|r| !failed(r) || new_code(r.which)) =>
         {
-            "Only the new code failed twice, so check its requests and try again."
+            "Only the new code failed, twice. Look at its error, then check again."
         }
-        ReadFailed => "A read failed, so check access and try again.",
+        ReadFailed => "A read failed, so equal answers would prove nothing. Check again.",
+        WrongQuestion
+            if reads
+                .iter()
+                .any(|r| r.used_old != old(r.which) || r.used_new == old(r.which)) =>
+        {
+            "One of the reads did not use the call it should. Start a new check."
+        }
         WrongQuestion => {
-            "The calls did not ask the same question, so check the target and filters."
+            "One of the reads asked about another board, query or filter. Start a new check."
         }
-        NotComparable => "We could not compare the answers, so return plain data and check again.",
-        DataMoved => "The original answer changed, so try again when the data settles.",
-        OurCountFailed => "We could not count every item once, so retry with a smaller board.",
+        NotComparable => {
+            let odd = reads.iter().find_map(|r| r.not_comparable.as_deref());
+            let odd = odd.unwrap_or("something we do not know").escape_debug();
+            return format!("We cannot compare this answer, because it holds {odd}.");
+        }
+        DataMoved => "The data moved while we were checking. Check again.",
+        OurCountFailed => why_our_count_failed(p, walk),
         OurCountDisagrees => {
-            "Our count disagrees with the original total, so check the filters and try again."
+            let ours = walk.map_or(0, |w| w.unique_ids);
+            return format!(
+                "We counted {ours} ourselves, and the old call gave another number. Check again."
+            );
         }
-        NeedNotTested => "These items did not test every case, so choose another input.",
-        ControlNotCaught => {
-            "The check could not detect a loss, so try a result that shows individual changes."
+        NeedNotTested => return untested(needs, reads),
+        ControlNotCaught => why_not_caught(p, runs),
+        Same => "The old code and the new code gave the same answer.",
+        DifferentTwice => "The new code gave another answer, twice. Do not ship this change.",
+        DifferenceNotRepeated => {
+            "We saw a difference, but it did not come back the same way twice. Check again."
         }
-        Same => "The answers match and the check caught each loss, so review the repair.",
-        DifferentTwice => {
-            "Both new reads agreed but differed from the old answer, so review the change."
-        }
-        DifferenceNotRepeated => "The difference did not repeat, so run a fresh check.",
     }
     .into()
 }
@@ -424,7 +533,7 @@ pub fn verdict(pins: &Pins, needs: &[Need], runs: &[RunRecord], walk: Option<&Wa
     Verdict {
         result,
         reason,
-        say: say(reason, &reads),
+        say: say(reason, pins, needs, &reads, runs, walk),
         cautions,
         scope: pins.scope,
         control,

@@ -2,6 +2,8 @@
 //
 //   engine   the Rust engine      -> packages/engine/dist/bib.wasm and app/assets/bib.wasm
 //   app      app/src, packages/*  -> app/src/dist/*.js, one file for each place Forge starts our code
+//            packages/sandbox     -> app/assets/box-*, the sealed box
+//            sample/              -> app/assets/sample.json, the app that "Show me on a sample app" reads
 //   page     ui/                  -> app/static/page
 //
 // Forge's own bundler then only has to add its `@forge/*` packages. It never sees our TypeScript or our workspaces.
@@ -9,7 +11,7 @@
 // usage: node scripts/build-app.mjs [--only engine|app|page]
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,8 +58,18 @@ function buildEngine() {
   }
 }
 
+/** Our sample app as one file: its manifest and its code, the same list that a person's folder would give. */
+function writeSample() {
+  const paths = ['manifest.yml', ...readdirSync(at('sample', 'src')).sort().map((name) => `src/${name}`)];
+  const files = paths.map((path) => ({ path, text: readFileSync(at('sample', path), 'utf8') }));
+  writeFileSync(at('app', 'assets', 'sample.json'), JSON.stringify(files));
+}
+
 async function buildApp() {
   const { build } = await import('esbuild');
+  const { buildBox } = await import('../packages/sandbox/build.mjs');
+  await buildBox(at('app', 'assets'));
+  writeSample();
   const outdir = at('app', 'src', 'dist');
   rmSync(outdir, { recursive: true, force: true });
   await build({
@@ -70,7 +82,8 @@ async function buildApp() {
     target: 'node22',
     jsx: 'automatic',
     external: ['@forge/*', 'react', 'react/jsx-runtime'],
-    define: { __BIB_COMMIT__: JSON.stringify(commit()) },
+    // Only code that runs from the sources asks where it stands. Forge's bundler would go and look for those files.
+    define: { __BIB_COMMIT__: JSON.stringify(commit()), 'import.meta.url': 'undefined' },
     logLevel: 'warning',
   });
 }

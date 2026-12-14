@@ -1,6 +1,6 @@
 // The one check script. Builders, the push hook and the hosted checks all run it.
 //
-//   node scripts/gate.mjs light    before every push
+//   node scripts/gate.mjs light    on every pull request, and here before you hand work over
 //   node scripts/gate.mjs heavy    on main and before a release
 //
 //   --only a,b    run some checks while you work. Never counts as a full run
