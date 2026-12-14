@@ -178,7 +178,7 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('h1')).toContainText('The limit is 10,000.');
   },
   ...Object.fromEntries(REFUSALS.map((code): [string, Reach] => [`refused-${code}`, (page) => toPick(page, `refused-${code}`)])),
-  'refused-typed': async (page) => {
+  'calls-only-typed-first': async (page) => {
     await toPick(page, 'refused-typed');
     await page.getByLabel('Type the query that your code sends.').fill('project = DEMO ORDER BY created');
     await expect(page.getByRole('button', { name: 'Compare the calls only' })).toBeVisible();
