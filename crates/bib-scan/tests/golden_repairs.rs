@@ -68,6 +68,12 @@ fn golden(id: &str, level: Level, recipe: &str) {
     let new: Vec<_> = serde_json::from_value(out["files"].clone()).expect("output files");
     let after = scan(&new, &cat);
     assert!(after.calls.is_empty() && after.skipped.is_empty());
+    assert!(
+        after.unreadable.is_empty(),
+        "{id} {key}: {:?}",
+        after.unreadable
+    );
+    assert!(after.other_atlassian_calls > 0, "{id} {key}");
     assert!(matches!(
         repair(&new, call, level, &cat),
         bib_scan::RepairOutcome::Refused(_)

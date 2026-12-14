@@ -98,17 +98,40 @@ fn route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route, String)
     if let Expression::ConditionalExpression(c) = e {
         let a = literal_route(p, Some(&c.consequent));
         let b = literal_route(p, Some(&c.alternate));
-        if a == b
-            || (a.0 == b.0
-                && a.1.strip_prefix(&b.1).is_some_and(|tail| {
-                    tail.starts_with("&nextPageToken=") || tail.starts_with("?nextPageToken=")
-                }))
-        {
-            return b;
+        if a.0 == b.0 {
+            if a.1 == b.1 || adds_token(&a.1, &b.1) {
+                return b;
+            }
+            if adds_token(&b.1, &a.1) {
+                return a;
+            }
         }
         return (Route::NotReadable, String::new());
     }
     literal_route(p, Some(e))
+}
+
+// A conditional may add the token at any position. The endpoint and
+// all other parameters must still be identical in both branches.
+fn adds_token(later: &str, first: &str) -> bool {
+    let Some((path, query)) = later.split_once('?') else {
+        return false;
+    };
+    let (base, original) = first.split_once('?').unwrap_or((first, ""));
+    let mut remaining = query
+        .split('&')
+        .filter(|s| !s.starts_with("nextPageToken="));
+    path == base
+        && query
+            .split('&')
+            .filter(|s| s.starts_with("nextPageToken="))
+            .count()
+            == 1
+        && if original.is_empty() {
+            remaining.next().is_none()
+        } else {
+            remaining.eq(original.split('&'))
+        }
 }
 
 fn literal_route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route, String) {
@@ -330,6 +353,12 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
                 || matches_path("/rest/api/2/issue/{id}", path)
                 || cat.entries.iter().any(|e| {
                     matches_path(&e.path, path)
+                        || e.count_call
+                            .as_deref()
+                            .and_then(|call| call.split_whitespace().nth(1))
+                            .is_some_and(|url| {
+                                matches_path(url.split('?').next().unwrap_or_default(), path)
+                            })
                         || e.replacement
                             .as_ref()
                             .is_some_and(|r| matches_path(&r.path, path))
