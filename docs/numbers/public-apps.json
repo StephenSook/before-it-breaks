@@ -1,7 +1,7 @@
 {
-  "measuredAt": "2026-12-14T20:54:46.236Z",
+  "measuredAt": "2026-12-14T21:57:50.128Z",
   "searchedAt": "2026-12-14T20:39:06.348Z",
-  "commit": "451633bcf99443c3d35ed9c5acc7b826af682c6e",
+  "commit": "e153b49549c4dd76e6ded14add8643c7600c9cce",
   "script": "node --experimental-transform-types scripts/public-apps.mjs",
   "what": "Forge apps in public GitHub repositories whose manifest names a Jira module or a Jira permission. Forks and exact copies are left out.",
   "limits": [
@@ -14,7 +14,10 @@
     "appsPastTheDay": "Apps with at least one call whose last day is already behind us. The old search is one of them.",
     "appsWithADayToCome": "Apps with at least one call whose last day is still to come.",
     "appsWithNoDayOnly": "Apps whose only hits are calls that Atlassian marks as old without naming a day.",
-    "appsThatStop": "Apps with at least one call that stops on the day in \"stops\"."
+    "appsThatStop": "Apps with at least one call that stops on the day in \"stops\".",
+    "appsUsingNewCall": "Apps where the finder read a new search, board, sprint or epic call.",
+    "appsWithMissingTotal": "Of those apps, how many read a missing total or give one page as the whole count.",
+    "missingTotalPlaces": "Calls with that pattern. Reading the code does not tell us how many answers were wrong."
   },
   "stops": "2027-01-30",
   "repositories": 957,
@@ -26,6 +29,9 @@
   "apps": 926,
   "copies": 11,
   "notReadApps": 0,
+  "appsUsingNewCall": 180,
+  "appsWithMissingTotal": 7,
+  "missingTotalPlaces": 7,
   "appsThatUseOne": 198,
   "appsPastTheDay": 184,
   "appsWithADayToCome": 17,
@@ -35,7 +41,7 @@
   "appsWithHiddenAddress": 594,
   "calls": 358,
   "callsThatStop": 26,
-  "callsWithRepair": 111,
+  "callsWithRepair": 110,
   "callsThatStopWithRepair": 15,
   "byCall": {
     "POST /rest/api/3/search": 36,
