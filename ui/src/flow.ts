@@ -14,7 +14,7 @@ export type Stop =
   | { kind: 'no-reply' }
   /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
   | { kind: 'failed'; say?: string }
-  | { kind: 'no-repo' }
+  | { kind: 'no-repo'; says?: string }
   | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
@@ -218,9 +218,16 @@ export function hiddenOf(fresh: StepResult, controls: StepResult[]): Hidden {
 
 const appNameOf = (source: ScanSource): string => {
   if (source.kind === 'sample') return 'sample app';
-  if (source.kind === 'repo') return (source.url.replace(/\/+$/, '').split('/').at(-1) ?? 'app').slice(0, 24);
-  return (source.files[0]?.path.split('/')[0] ?? 'app').slice(0, 24);
+  if (source.kind === 'repo') return source.url.replace(/\/+$/, '').split('/').at(-1) ?? 'app';
+  return source.files[0]?.path.split('/')[0] ?? 'app';
 };
+
+/** Only the receipt has a 24-character limit. Never split a joined emoji or accented letter. */
+function receiptName(name: string): string {
+  if (name.length <= 24) return name;
+  const boundary = new Intl.Segmenter().segment(name).containing(24);
+  return name.slice(0, boundary?.index ?? 24) || 'app';
+}
 
 export class Flow {
   state: State = START;
@@ -309,11 +316,12 @@ export class Flow {
     if (round !== this.round) return;
     this.set({ busy: null });
     if (!answer.ok) {
-      // A repository we can't read has its own sentence. Asking for access never does.
+      // A repository we can't read has its own sentence: the one our backend sent, or ours when none came.
+      // Asking for access never does.
       if (source.kind === 'repo' && answer.why === 'failed') {
         this.again = null;
-        this.set({ stop: { kind: 'no-repo' } });
-        this.say(FIND.noRepo);
+        this.set({ stop: answer.says === undefined ? { kind: 'no-repo' } : { kind: 'no-repo', says: answer.says } });
+        this.say(answer.says ?? FIND.noRepo);
       } else this.stopWith(answer, () => this.scan(source, left, held));
       return;
     }
@@ -408,7 +416,7 @@ export class Flow {
     }
     // Our own function always gives back the total, so that check always holds our own count too.
     const counts = scope === 'call' || (repair?.kind === 'patched' && repair.holdsTotal);
-    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level, app: this.state.appName, ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}) };
+    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}) };
     const started = await this.call('board', () => this.calls.startProof(asked), again);
     if (!started) return;
     if ('refused' in started) {
@@ -526,7 +534,7 @@ export class Flow {
     const { controls = [], ...fresh } = answer.value;
     const hidden = hiddenOf(fresh, controls);
     this.setProof({ hidden });
-    this.say(hidden.caught ? PROVE.caught(hidden.short) : PROVE.notCaught);
+    this.say(hidden.caught ? PROVE.caught : PROVE.notCaught);
   };
 
   putBack = (): void => this.setProof({ hidden: null });

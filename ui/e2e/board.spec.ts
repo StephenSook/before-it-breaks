@@ -1,0 +1,170 @@
+import { expect, test, type Page } from '@playwright/test';
+import { press, toVerdict } from './helpers.ts';
+
+/** The frame a real Jira page gave us, and the laptop sizes of the plan. */
+const LAPTOPS = [
+  { width: 1120, height: 714 },
+  { width: 960, height: 749 },
+  { width: 960, height: 744 },
+  { width: 1120, height: 844 },
+] as const;
+
+interface Drawn {
+  /** Pixels of each colour in the picture, most first. A blurred picture has many colours, a sharp one a few. */
+  colours: [string, number][];
+  lit: string;
+  dim: string;
+  mark: string;
+}
+
+/** What is really drawn in one frame, read from its own pixels. */
+const drawn = (page: Page, which: string): Promise<Drawn> =>
+  page.locator(`[data-which="${which}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    const seen = new Map<string, number>();
+    for (let i = 0; i < data.length; i += 4) {
+      const key = data[i + 3] === 0 ? 'none' : `rgb(${data[i]}, ${data[i + 1]}, ${data[i + 2]})`;
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    // The browser's own reading of each colour name, so the test knows which pixels are lit, dark and the mark.
+    const probe = document.createElement('i');
+    canvas.parentElement!.append(probe);
+    const look = getComputedStyle(canvas);
+    const as = (colour: string): string => ((probe.style.color = colour), getComputedStyle(probe).color);
+    const names = { lit: look.color, dim: as(look.getPropertyValue('--square-dim')), mark: as(look.getPropertyValue('--square-mark')) };
+    probe.remove();
+    return { colours: [...seen].sort((a, b) => b[1] - a[1]), ...names };
+  });
+
+/** How many colours the middle of one frame's picture has in a still of the screen. Sharp squares on black give two. */
+async function coloursOnScreen(page: Page, which: string): Promise<number> {
+  const box = (await page.locator(`[data-which="${which}"] canvas`).boundingBox())!;
+  const clip = { x: Math.ceil(box.x + box.width * 0.2), y: Math.ceil(box.y + box.height * 0.2), width: Math.floor(box.width * 0.6), height: Math.floor(box.height * 0.5) };
+  const still = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const paper = canvas.getContext('2d')!;
+    paper.drawImage(image, 0, 0);
+    const pixels = paper.getImageData(0, 0, image.width, image.height).data;
+    const seen = new Set<number>();
+    for (let i = 0; i < pixels.length; i += 4) seen.add((pixels[i]! << 16) | (pixels[i + 1]! << 8) | pixels[i + 2]!);
+    return seen.size;
+  }, still);
+}
+
+const count = (picture: Drawn, colour: string): number => picture.colours.find(([key]) => key === colour)?.[1] ?? 0;
+const totalOf = async (page: Page): Promise<number> => Number((await page.locator('[data-which="old"] .num').innerText()).replace(/\D/g, ''));
+
+test('one square is one item in all four frames, sharp, at every laptop size', async ({ page }) => {
+  await toVerdict(page, 'film');
+  const total = await totalOf(page);
+  expect(total).toBeGreaterThan(4000);
+  for (const size of LAPTOPS) {
+    await page.setViewportSize(size);
+    const at = `${size.width}x${size.height}`;
+    await expect(page.locator('.aside'), at).toHaveText('');
+    for (const which of ['old', 'new', 'walk']) {
+      const picture = await drawn(page, which);
+      // A square of 2 by 2 pixels for each item, in one colour, and nothing else in the frame.
+      expect(picture.colours, `${which} at ${at}`).toEqual([['none', expect.any(Number)], [picture.lit, total * 4]]);
+    }
+    // And on the screen itself the squares are not stretched or smeared: light and black, nothing between.
+    for (const which of ['old', 'new', 'walk']) expect(await coloursOnScreen(page, which), `${which} on screen at ${at}`).toBe(2);
+    const swap = await drawn(page, 'swap');
+    expect(swap.colours.map(([key]) => key).sort(), at).toEqual(['none', swap.lit, swap.dim].sort());
+    expect(count(swap, swap.lit), at).toBe(50 * 4);
+    expect(count(swap, swap.dim), at).toBe((total - 50) * 4);
+  }
+});
+
+for (const ratio of [1.25, 1.5, 2]) {
+  test(`the squares stay whole and one to one on a screen with ${ratio} pixels to the point`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1120, height: 714 }, deviceScaleFactor: ratio });
+    const page = await context.newPage();
+    await toVerdict(page, 'film');
+    const total = await totalOf(page);
+    await expect(page.locator('.aside')).toHaveText('');
+    const picture = await drawn(page, 'old');
+    expect(picture.colours).toHaveLength(2);
+    const side = Math.sqrt(count(picture, picture.lit) / total);
+    expect(Number.isInteger(side), `a square is ${side} screen pixels wide`).toBe(true);
+    // Each picture starts and ends on a whole screen pixel and has exactly that many of its own, so it is never stretched.
+    // A browser keeps places to the 64th of a page pixel, which is up to 0.05 of a screen pixel at these sizes.
+    for (const which of ['old', 'swap', 'new', 'walk']) {
+      const off = await page.locator(`[data-which="${which}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
+        const box = canvas.getBoundingClientRect();
+        const scale = window.devicePixelRatio;
+        const edges = [box.left, box.top, box.right, box.bottom].map((edge) => Math.abs(edge * scale - Math.round(edge * scale)));
+        return [...edges, Math.abs(box.width * scale - canvas.width), Math.abs(box.height * scale - canvas.height)].map((miss) => miss < 0.05);
+      });
+      expect(off, which).toEqual([true, true, true, true, true, true]);
+    }
+    // The test browser lays a page out in page pixels, so only a whole number of screen pixels to the point can be
+    // checked on its screen. A real screen at 1.25 or 1.5 lays out in its own pixels.
+    if (Number.isInteger(ratio)) for (const which of ['old', 'new', 'walk']) expect(await coloursOnScreen(page, which), `${which} on screen`).toBe(2);
+    await context.close();
+  });
+}
+
+test('hiding one item puts out exactly one square and marks its place', async ({ page }) => {
+  await toVerdict(page, 'film');
+  const total = await totalOf(page);
+  const before = await drawn(page, 'new');
+  expect(count(before, before.dim)).toBe(0);
+  expect(count(before, before.mark)).toBe(total * 4);
+  await press(page, 'Test it: hide one item');
+  await expect(page.locator('.verdict')).toContainText('Caught.');
+  const hidden = await drawn(page, 'new');
+  // One square is dark. The line around it is drawn over a few of its neighbours and takes none of them away.
+  expect(count(hidden, hidden.dim)).toBe(4);
+  const line = count(hidden, hidden.mark);
+  expect(line).toBeGreaterThanOrEqual(80);
+  expect(line).toBeLessThan(160);
+  const lit = count(hidden, hidden.lit);
+  expect(lit).toBeLessThanOrEqual((total - 1) * 4);
+  expect(lit).toBeGreaterThan((total - 1) * 4 - line);
+  expect(hidden.colours).toHaveLength(4);
+  await press(page, 'Put it back');
+  expect((await drawn(page, 'new')).colours).toEqual(before.colours);
+});
+
+test('a board too big for one square each says so, from the numbers', async ({ page }) => {
+  await toVerdict(page, 'big-board');
+  const total = await totalOf(page);
+  const said = await page.locator('.aside').innerText();
+  const each = Number(/^1 square, ([\d,]+) items$/.exec(said)?.[1]?.replace(/,/g, ''));
+  expect(each).toBeGreaterThan(1);
+  const picture = await drawn(page, 'old');
+  const squares = count(picture, picture.lit) / 4;
+  expect(squares).toBe(Math.ceil(total / each));
+  // One fewer item for each square would have fitted the same board, so the label is the smallest true one.
+  expect(Math.ceil(total / (each - 1))).toBeGreaterThan(squares);
+});
+
+test('a small board gets big squares, and the ones that did not come back are outlines', async ({ page }) => {
+  await toVerdict(page, 'small-board');
+  expect(await totalOf(page)).toBe(60);
+  await expect(page.locator('.aside')).toHaveText('');
+  const old = await drawn(page, 'old');
+  const side = Math.sqrt(count(old, old.lit) / 60);
+  expect(Number.isInteger(side)).toBe(true);
+  expect(side).toBeGreaterThanOrEqual(12);
+  const swap = await drawn(page, 'swap');
+  expect(count(swap, swap.lit)).toBe(50 * side * side);
+  expect(swap.colours.map(([key]) => key)).toHaveLength(3);
+  // Ten outlines of one pixel, each around an empty middle.
+  expect(swap.colours.find(([key]) => key !== 'none' && key !== swap.lit)?.[1]).toBe(10 * (side * 4 - 4));
+});
+
+test('a phone says how many items one square stands for, and keeps the note in its own room', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await toVerdict(page, 'film');
+  await expect(page.locator('.aside')).toHaveText(/^1 square, \d+ items$/);
+  const [note, first] = await Promise.all([page.locator('.aside').boundingBox(), page.locator('.answer-box').first().boundingBox()]);
+  expect(note!.y + note!.height).toBeLessThanOrEqual(first!.y);
+});

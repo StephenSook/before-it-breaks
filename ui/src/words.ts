@@ -244,10 +244,11 @@ export const PRACTICE = {
 export const PROVE = {
   askTotal: 'How many items are in this backlog?',
   askPlain: 'Do the old code and the new code agree?',
+  /** The time of the first read, with its label. One status fact, like `50 rows`. */
+  checked: (time: string): string => `Checked ${time}`,
   old: 'App today',
-  swap: 'Only the address changed',
+  swap: 'New address, no repair',
   fixed: 'Repaired',
-  approximate: 'approximate',
   noTotal: 'No total',
   rows: (n: number): string => `${number(n)} ${plural(n, 'row', 'rows')}`,
   noNumber: 'Answered',
@@ -256,10 +257,11 @@ export const PROVE = {
   asking: 'Asking your Jira',
   slow: 'Still asking. Jira can be slow.',
   ours: PROVE_OURS,
-  hide: 'Hide one item',
+  /** Only on a board too big to give every item its own square. */
+  scale: (each: number): string => `1 square, ${number(each)} items`,
+  hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
-  caught: (short: number | null): string =>
-    short === null ? "We made Jira's answers one item short. Caught." : `We made Jira's answers one item short. ${number(short)}. Caught.`,
+  caught: 'We hid one item from the repaired code. Caught.',
   notCaught: "We made Jira's answers one item short. The answer did not change. Not caught.",
   putBack: 'Put it back',
   firstDifference: 'First difference',
@@ -311,6 +313,7 @@ export const STOP = {
 
 export const DETAILS = {
   open: 'Details',
+  approximate: 'Jira calls this count approximate.',
   again: HAND.again,
   question: 'The question',
   oldAddress: 'Old address',

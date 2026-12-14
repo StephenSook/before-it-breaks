@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { readFolder, repoOf } from '../files.ts';
 import { Act, Screen } from '../parts.tsx';
 import { nextRetirement } from '../schedule.ts';
@@ -10,7 +10,15 @@ export function Open({ state, flow, site }: StepProps) {
   const [mode, setMode] = useState<'address' | 'folder'>('address');
   const [problem, setProblem] = useState('');
   const address = useRef<HTMLInputElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
+  const previous = useRef(mode);
   const facts = nextRetirement(site.entries, site.now());
+
+  useEffect(() => {
+    if (previous.current === mode) return;
+    previous.current = mode;
+    (mode === 'folder' ? chooser : address).current?.focus();
+  }, [mode]);
 
   const check = (event: FormEvent): void => {
     event.preventDefault();
@@ -34,12 +42,13 @@ export function Open({ state, flow, site }: StepProps) {
   return (
     <Screen
       place="open"
+      status="Before It Breaks"
       ask={OPEN.ask}
-      actions={
+      actions={mode === 'address' && (
         <Act main onPress={() => void flow.scan({ kind: 'sample' })}>
           {OPEN.sample}
         </Act>
-      }
+      )}
       after={
         mode === 'address' ? (
           <form className="own" onSubmit={check} noValidate>
@@ -61,12 +70,12 @@ export function Open({ state, flow, site }: StepProps) {
             </p>
           </form>
         ) : (
-          <div className="own">
-            <p>{OPEN.folderSays}</p>
+          <div className="own folder">
+            <p id="folder-notice">{OPEN.folderSays}</p>
             <div className="own-row">
-              <label className="act act-file">
+              <label className="act act-main act-file">
                 {OPEN.choose}
-                <input type="file" className="sr" multiple onChange={(event) => void folder(event.currentTarget.files)} {...{ webkitdirectory: '' }} />
+                <input ref={chooser} type="file" className="sr" aria-describedby="folder-notice" multiple onChange={(event) => void folder(event.currentTarget.files)} {...{ webkitdirectory: '' }} />
               </label>
               <Act
                 onPress={() => {
@@ -84,7 +93,25 @@ export function Open({ state, flow, site }: StepProps) {
         )
       }
     >
-      <p className="lead">{state.gone ? STOP.gone : schedule(facts)}</p>
+      <div className="frame fracture" aria-hidden="true">
+        <svg viewBox="0 0 320 320">
+          <defs>
+            <pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="1.35" />
+            </pattern>
+            <pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="0.75" />
+            </pattern>
+          </defs>
+          <rect width="320" height="320" fill="url(#shade)" />
+          <g transform="translate(160 160) scale(.92) skewY(-18) translate(-174 -150)">
+            <path fill="url(#grain)" d="M24 72H180L159 135H24ZM24 172H147L126 235H24ZM211 86H296V149H190ZM178 186H296V249H157Z" />
+            <path d="M24 72L52 51H215L180 72ZM24 172L52 151H181L147 172ZM211 86L245 65H324L296 86ZM178 186L212 165H324L296 186Z" />
+            <path className="facet" d="M180 72L215 51L194 114L159 135ZM147 172L181 151L160 214L126 235ZM296 86L324 65V128L296 149ZM296 186L324 165V228L296 249Z" />
+          </g>
+        </svg>
+      </div>
+      {mode === 'address' ? <p className="lead">{state.gone ? STOP.gone : schedule(facts)}</p> : null}
     </Screen>
   );
 }

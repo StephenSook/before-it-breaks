@@ -1,10 +1,14 @@
+import { useEffect } from 'react';
 import { changedLines } from '../diff.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
+import { loadSquare } from '../square.ts';
 import { CHANGE, DETAILS } from '../words.ts';
 
 /** The repair itself: today's lines beside the repaired lines, and the patch to take away. */
 export function Change({ state, flow, site }: StepProps) {
+  // The receipt comes next, and its square needs a part that the first screen did not load.
+  useEffect(() => void loadSquare(), []);
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
   if (repair === null) return null;
   const changes = changedLines(repair.diff);

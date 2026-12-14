@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadGolden } from '../dev/golden.ts';
@@ -57,11 +57,41 @@ describe('the built page', () => {
     expect(files(out).filter((file) => file.endsWith('.css'))).toHaveLength(1);
   });
 
+  it('ships the two local typefaces with their licenses inside the page budget', () => {
+    const shipped = files(out);
+    expect(shipped.length).toBeLessThan(25);
+    const fonts = shipped.filter((file) => file.endsWith('.woff2'));
+    expect(fonts).toHaveLength(2);
+    const css = readFileSync(shipped.find((file) => file.endsWith('.css'))!, 'utf8');
+    for (const font of fonts) {
+      expect(readFileSync(font).subarray(0, 4).toString()).toBe('wOF2');
+      expect(css).toContain(font.split(/[\\/]/).pop());
+    }
+    for (const family of ['archivo', 'geist-mono']) {
+      const license = readFileSync(join(out, 'LICENSE-' + family + '.txt'), 'utf8');
+      expect(license).toContain('Copyright');
+      expect(license).toContain('SIL OPEN FONT LICENSE Version 1.1');
+      expect(license).toContain('OTHER DEALINGS IN THE FONT SOFTWARE');
+    }
+  });
+
+  it('retains the animation license in the compressed script', () => {
+    const scripts = files(out).filter((file) => file.endsWith('.js')).map((file) => readFileSync(file, 'utf8')).join('');
+    expect(scripts.includes('GSAP 3.15.1')).toBe(true);
+    expect(scripts.includes('@gsap/react 2.1.2')).toBe(true);
+    expect(scripts.includes('gsap.com/standard-license')).toBe(true);
+  });
+
   it('keeps the first script under 160 KB when packed', async () => {
     const { gzipSync } = await import('node:zlib');
+    const size = (list: string[]): number => list.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0);
     const scripts = files(out).filter((file) => file.endsWith('.js'));
-    const packed = scripts.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0);
-    expect(packed).toBeGreaterThan(10_000);
-    expect(packed).toBeLessThan(160_000);
+    // What the page names itself loads at once: its own script and the ones it asks for ahead of time.
+    const page = readFileSync(join(out, 'index.html'), 'utf8');
+    const first = scripts.filter((file) => page.includes(basename(file)));
+    expect(first.length).toBeGreaterThan(0);
+    expect(size(first)).toBeGreaterThan(10_000);
+    expect(size(first)).toBeLessThan(160_000);
+    expect(size(scripts)).toBeLessThan(180_000);
   });
 });

@@ -20,7 +20,13 @@ function goldenRows(): Plugin {
 
 export default defineConfig(({ command }) => ({
   plugins: [react(), ...(command === 'serve' ? [goldenRows()] : [])],
+  // The animation hook and the renderer must share the page's React instance.
+  resolve: { dedupe: ['react', 'react-dom'] },
   // Jira serves our files from a folder whose address we don't know, so every link is relative.
   base: './',
-  build: { outDir: '../app/static/page', emptyOutDir: true },
+  build: {
+    outDir: '../app/static/page',
+    emptyOutDir: true,
+    rolldownOptions: { output: { comments: { legal: true } } },
+  },
 }));

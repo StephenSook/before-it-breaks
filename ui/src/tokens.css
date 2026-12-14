@@ -1,41 +1,89 @@
-/*
- * Every colour, size and space the page uses. Nothing else in ui/ holds a value of its own,
- * so the look can change here and nowhere else.
- */
+@font-face {
+  font-family: Archivo;
+  src: url('./fonts/archivo-62-800.woff2') format('woff2');
+  font-weight: 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./fonts/geist-mono-var.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
-  /* Colour. Each pair below was checked for contrast: ink and quiet ink on page and on field are over 7 to 1. */
-  --page: #ffffff;
-  --field: #f4f4f2;
-  --ink: #111111;
-  --ink-quiet: #4a4a48;
-  --line: #8a8a86;
-  --line-quiet: #d6d6d2;
-  --go: #111111;
-  --go-ink: #ffffff;
-  --stop: #b3261e;
-  --focus: #1f5fd1;
+  color-scheme: dark;
+  --page: #000000;
+  --field: #1c0503;
+  --ink: #f5ece8;
+  --ink-quiet: #b3a39e;
+  --line: #e6261a;
+  --line-quiet: #5a1410;
+  --go: #ff1207;
+  --go-ink: var(--page);
+  --stop: #ff5a4a;
+  --focus: var(--ink);
   --tile: #ffffff;
   --tile-ink: #000000;
 
-  /* Type. The page sizes follow the frame, never the screen. Nothing is smaller than the label. */
-  --font-text: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: var(--font-text);
-  --font-data: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-  --size-label: 0.875rem;
+  /* Keep personal data out of the display face. Let the OS choose other scripts. */
+  --font-data: 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, system-ui, 'Segoe UI Emoji', monospace;
+  --font-text: var(--font-data);
+  --font-display: Archivo, Impact, sans-serif;
+  --size-label: clamp(0.875rem, 1.35cqw, 1rem);
   --size-body: 1rem;
   --size-action: 1.125rem;
-  --size-lead: 1.25rem;
-  --size-ask: clamp(1.5rem, 3.4cqw, 2.25rem);
-  --size-word: clamp(1.25rem, 2.6cqw, 1.75rem);
-  --size-number: clamp(2rem, 5.4cqw, 3.5rem);
-  --size-verdict: clamp(1.5rem, 3.4cqw, 2.25rem);
-  --line-tight: 1.1;
-  --line-text: 1.5;
-  --weight-text: 400;
-  --weight-strong: 650;
-  --track-caps: 0.04em;
+  --size-lead: clamp(1rem, 1.8cqw, 1.25rem);
+  --size-said: clamp(1.125rem, 2.3cqw, 1.625rem);
+  --size-ask: clamp(2.5rem, min(8.5cqw, 13vh), 8rem);
+  --size-open: clamp(3.25rem, min(8.85cqw, 14.7vh), 8.5rem);
+  --size-open-narrow: clamp(2rem, 15cqw, 5rem);
+  --word-gap: 0.045em;
+  --halo: 0 0 0.07em color-mix(in srgb, var(--go) 40%, transparent);
+  --figure-open: min(32cqw, 52vh);
+  --mat: 6px;
+  --size-question: clamp(1.5rem, 3cqw, 2.5rem);
+  /* The board. Its frames are sized so that a board of some thousands of items has a square for each one. */
+  --plot-mat: 5px;
+  --size-caption: clamp(0.875rem, 6.9cqw, 1.125rem);
+  --size-word: clamp(1.5rem, 19.5cqw, 3.75rem);
+  --size-number: clamp(2rem, 29cqw, 5.5rem);
+  --size-number-long: clamp(1.5rem, 21cqw, 4rem);
+  --size-word-narrow: clamp(1.5rem, 25cqw, 3.75rem);
+  --size-number-narrow: clamp(2rem, 38cqw, 5.5rem);
+  --size-number-long-narrow: clamp(1.5rem, 27cqw, 4rem);
+  --plot-height: clamp(5rem, 31vh, 17rem);
+  --plot-narrow: clamp(4.5rem, min(62cqw, 13vh), 9rem);
+  --plot-gap: clamp(0.75rem, 1.4cqw, 1.25rem);
+  --pending: repeating-linear-gradient(-45deg, var(--line-faint) 0 var(--edge-strong), transparent var(--edge-strong) var(--space-3));
+  --size-seconds: clamp(1rem, min(17cqw, 6vh), 3rem);
+  --missing: #c83b32;
+  /* On the proof board light is right and red is wrong. Squares that did not come back are dark in the same hue. */
+  --square-dim: #3a3331;
+  --square-hollow: var(--ink-quiet);
+  --square-dim-wrong: var(--line-quiet);
+  --square-hollow-wrong: var(--missing);
+  --square-mark: var(--ink);
+  --field-plain: #141110;
+  --line-faint: #2b2624;
+  --size-verdict: clamp(2rem, min(15cqw, 19vh), 11rem);
+  --size-dispute: clamp(2rem, min(8.25cqw, 13vh), 8rem);
+  --size-scope: clamp(1.5rem, min(6cqw, 8.5vh), 5rem);
+  --size-verdict-narrow: 14.7cqw;
+  --size-dispute-narrow: 11.6cqw;
+  --bar: 0.2em;
+  --bars-height: 0.54em;
+  --bars-width: 0.94em;
+  --line-tight: 0.94;
+  --line-text: 1.45;
+  --line-said: 1.3;
+  --weight-text: 450;
+  --weight-strong: 600;
+  --weight-display: 800;
+  --track-caps: -0.022em;
+  --track-text: -0.02em;
 
-  /* Space, in steps. */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -43,23 +91,41 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --measure: 40rem;
-  --page-width: 67rem;
+  --gutter: clamp(1rem, 2.8cqw, 2rem);
+  --gap: clamp(1rem, 2cqw, 1.5rem);
+  --measure: 42rem;
+  --page-width: 90rem;
   --square: 26.25rem;
   --field-min: 14rem;
   --answer-min: 11rem;
 
-  /* Shape. */
   --target: 2.75rem;
-  --target-main: 3rem;
+  --target-main: 3.25rem;
   --edge: 1px;
   --edge-strong: 2px;
   --edge-mark: 3px;
-  --focus-gap: 2px;
+  --focus-gap: 3px;
   --corner: 0;
+  --pin: 8px;
+  --join: 1.25rem;
+  --join-out: -9px;
+  --join-reach: 11px;
+  --pin-offset: calc((var(--edge) + var(--pin)) / -2);
+  --stamp: 1.25rem;
+  --depth-control: 1;
 
-  /* Motion. Things move once, then the page is still. */
   --time-tick: 100ms;
   --time-state: 240ms;
+  /* The way in: corner squares, the bar runs, the bar goes, the frame opens in two steps, the headline arrives. 1160 ms in all. */
+  --time-first: 40ms;
+  --time-run: 240ms;
+  --time-out: 80ms;
+  --time-open: 140ms;
+  --time-pause: 40ms;
+  --time-grow: 200ms;
+  --time-limit: 1200ms;
+  --time-reveal: 420ms;
+  --loader-width: min(66cqw, 48rem);
+  --block-height: clamp(1rem, 3cqw, 2.5rem);
   --ease-in: cubic-bezier(0.33, 1, 0.68, 1);
 }
