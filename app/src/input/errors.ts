@@ -1,4 +1,5 @@
 import type { ScanReport } from '@bib/contracts';
+import { Plain } from '../plain.ts';
 
 const messages = {
   'not-found': 'We could not find that repository or version, or it is private.',
@@ -15,7 +16,8 @@ const messages = {
   'timeout': 'The download took too long, so try again or upload the folder.',
 };
 
-export class InputError extends Error {
+/** Each of these sentences may go to the page as it is. */
+export class InputError extends Plain {
   constructor(readonly code: keyof typeof messages) {
     super(messages[code]);
   }
