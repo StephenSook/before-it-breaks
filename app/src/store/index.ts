@@ -66,6 +66,7 @@ export interface Asked {
 export interface Ended {
   verdict: Verdict;
   swap: Verdict;
+  receipt?: string;
   at: number;
 }
 
@@ -88,7 +89,8 @@ type Texts = Pick<RunRecord, 'answerText' | 'error'>;
 
 export const runsOf = (kept: Partial<Record<ReadName, Kept>>): Reads => Object.fromEntries(Object.entries(kept).map(([name, { run }]) => [name, run]));
 
-function withoutTexts({ run, shown }: Kept): Kept {
+/** A read without the parts that can hold text from Jira. */
+export function withoutTexts({ run, shown }: Kept): Kept {
   const bare = { ...run };
   delete bare.answerText;
   delete bare.error;
@@ -215,13 +217,13 @@ export function makeStore(kv: Kv, now: () => number) {
     },
 
     /** Keeps the result and deletes every answer. The first difference holds text from Jira, so it is not kept. */
-    async saveEnd(id: string, { verdict, swap }: { verdict: Verdict; swap: Verdict }): Promise<void> {
+    async saveEnd(id: string, { verdict, swap, receipt }: Omit<Ended, 'at'>): Promise<void> {
       const bare = (one: Verdict): Verdict => {
         const kept = { ...one };
         delete kept.firstDifference;
         return kept;
       };
-      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), at: now() } satisfies Ended, keep(PROOF_MS, true));
+      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), at: now() } satisfies Ended, keep(PROOF_MS, true));
       await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.counting(id))]);
     },
     async openEnd(id: string): Promise<Ended | undefined> {

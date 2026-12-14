@@ -234,6 +234,32 @@ describe('what was written down first', () => {
   });
 });
 
+describe('the receipt', () => {
+  it('is made once, from the pins, the verdict and the hashes, and no answer is in it', async () => {
+    const made = good();
+    const tools = bench(engineFor(made));
+    const given: object[] = [];
+    const signing = { ...tools, receipt: async (ended: object) => `receipt ${given.push(ended)}` };
+    const done = await prove(signing, { files: made.files, args: ['1'] });
+    expect(done).toMatchObject({ receipt: 'receipt 1', verdict: { result: 'SAME' } });
+    expect(await finishProof(signing, ANNA, { proofId: done.proofId })).toMatchObject({ receipt: 'receipt 1' });
+    expect(given).toHaveLength(1);
+    expect(given[0]).toMatchObject({ app: 'a test', shown: { old: 4641, new: 4641, counted: 4641 }, verdict: { result: 'SAME', control: 'caught' }, pins: { targetSha256: done.steps.old?.run.targetsSha256[0] } });
+    expect(JSON.stringify(given[0])).not.toMatch(/answerText|DEMO-/);
+  });
+
+  it('that can not be signed leaves the result as it is', async () => {
+    const made = good();
+    const tools = bench(engineFor(made));
+    const broken = { ...tools, receipt: async () => { throw new RangeError('the key is abc'); } };
+    const done = await prove(broken, { files: made.files, args: ['1'] });
+    expect(done.verdict.result).toBe('SAME');
+    expect(done).not.toHaveProperty('receipt');
+    expect(tools.lines).toContainEqual({ step: 'receipt', failed: true, kind: 'RangeError' });
+    expect(JSON.stringify(tools.lines)).not.toContain('abc');
+  });
+});
+
 describe('what a check costs', () => {
   it('above the limit it does not start: Jira is asked for a name and a count, and for nothing else', async () => {
     const made = good();

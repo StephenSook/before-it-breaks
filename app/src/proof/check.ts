@@ -3,7 +3,7 @@ import type { Catalogue, Level, Limits, Patched, Pins, RunRecord, ScanReport, So
 import { askPatiently } from '../jira/door.ts';
 import { WHO_AM_I, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
-import { ANSWER_MS, runsOf, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
+import { ANSWER_MS, runsOf, withoutTexts, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
 import { costOf, HARD_LIMIT, START_LIMIT, walkCost } from './budget.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
@@ -34,8 +34,24 @@ export interface Tools {
   wait: (ms: number) => Promise<void>;
   /** One line for each step: counts, status numbers and short ids of our own. Never text from Jira or from the code. */
   log: (line: Record<string, string | number | boolean>) => void;
+  /** Writes and signs the receipt of a finished check. Until there is one, a check ends without a receipt. */
+  receipt?: (ended: ForReceipt) => Promise<string>;
   /** For tests. */
   limits?: Partial<Limits>;
+}
+
+/** Everything that a receipt is made from. No answer and no name is in it. */
+export interface ForReceipt {
+  /** What was written down first, with the target that the old code asked about. */
+  pins: Pins;
+  verdict: Verdict;
+  /** The name that the maker typed. */
+  app: string;
+  /** The catalogue entry of the old call, for the day on which it ends. */
+  entryId: string;
+  reads: Partial<Record<Exclude<Which, 'control'>, Omit<RunRecord, 'answerText' | 'error'>>>;
+  shown: { old: number | null; new: number | null; counted: number | null };
+  madeAt: number;
 }
 
 /** A call from the page ends after 25 seconds. This is when we stop by ourselves. */
@@ -335,15 +351,42 @@ export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' |
   return { verdict, swap };
 }
 
-export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<{ verdict: Verdict; swap: Verdict }> {
+export interface Finished {
+  verdict: Verdict;
+  swap: Verdict;
+  receipt?: string;
+}
+
+export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<Finished> {
   const { store, engine } = tools;
   const { proof } = await openProof(tools, person, proofId);
   const [kept, asked, walk, ended] = await Promise.all([store.openReads(proofId), store.openAsked(proofId), store.openWalk(proofId), store.openEnd(proofId)]);
-  if (ended) return { verdict: ended.verdict, swap: ended.swap };
+  if (ended) return { verdict: ended.verdict, swap: ended.swap, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }) };
   const found = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
-  await store.saveEnd(proofId, found);
+  // The one place where a receipt is made: after the verdict, before anything is saved or given back.
+  const receipt = await receiptFor(tools, {
+    pins: { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET },
+    verdict: found.verdict,
+    app: proof.app,
+    entryId: proof.facts.call.entryId,
+    reads: Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run])),
+    shown: { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null },
+    madeAt: tools.clock(),
+  });
+  const result: Finished = { ...found, ...(receipt === undefined ? {} : { receipt }) };
+  await store.saveEnd(proofId, result);
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
   await store.saveMoved(question(proof), moved);
   tools.log({ step: 'finish', proof: proofId.slice(0, 8), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
-  return found;
+  return result;
+}
+
+/** A receipt that can't be signed takes nothing away from the result. The page then shows the result without one. */
+async function receiptFor(tools: Tools, ended: ForReceipt): Promise<string | undefined> {
+  try {
+    return await tools.receipt?.(ended);
+  } catch (error) {
+    tools.log({ step: 'receipt', failed: true, kind: error instanceof Error ? error.name : 'unknown' });
+    return undefined;
+  }
 }
