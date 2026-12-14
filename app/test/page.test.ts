@@ -108,6 +108,19 @@ it('plays the day of the switch-off: labelled on every step, no work item, and t
   expect(flow.state.proof?.before).toMatchObject({ receipt: 'a-receipt', result: 'SAME', madeAt: expect.any(Number) });
 });
 
+it('does not blame the old call when the new one gives an empty list, as it may for a closed board', async () => {
+  const { tools, flow } = open();
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  const empty = { status: 200, headers: {}, body: '{"issues":[],"isLast":true,"count":0}' };
+  tools.jira.before = ({ path }) => (path.startsWith('/rest/agile/1.0/board/1/') ? { status: 404, headers: {}, body: '{}' } : path.startsWith('/rest/software/1.0/board/1/') ? empty : undefined);
+  await flow.prove();
+  const proof = flow.state.proof!;
+  expect([proof.reads.new?.run.state, proof.reads.new?.run.items, proof.verdict?.reason]).toEqual(['ok', 0, 'read-failed']);
+  expect(why('read-failed', readsOf(proof)).say).toBe('A read failed, so there is nothing to compare.');
+  expect(proof.verdict?.say).not.toMatch(/no longer answers/);
+});
+
 it('trusts the label of the backend and not its own button', async () => {
   const { flow } = open();
   const { calls } = flow as unknown as { calls: ConstructorParameters<typeof Flow>[0] };
