@@ -152,10 +152,14 @@ pre {
 }
 
 .aside {
-  min-height: calc(var(--size-label) * var(--line-text));
   color: var(--ink-quiet);
   font-size: var(--size-label);
   white-space: nowrap;
+}
+
+/* An empty note still has a line of text in it, so the row is the same with and without its words. */
+.aside:empty::before {
+  content: '\a0';
 }
 
 .answer {
@@ -538,6 +542,11 @@ label.call {
   text-shadow: none;
 }
 
+/* Room for the main action from the start, so the verdict above it does not move when the action comes. */
+[data-place='prove'] .acts {
+  min-height: calc(var(--target-main) + var(--space-4) + var(--space-5));
+}
+
 [data-place='prove'] .act:not(.act-main, :disabled) {
   color: var(--ink);
 }
@@ -614,7 +623,7 @@ label.call {
   min-height: 0;
 }
 
-.plot:empty:has(+ .none) {
+.answer-box[data-state='waiting'] .plot {
   --rail: var(--ink-quiet);
   background-image: var(--pending);
   background-clip: content-box;
@@ -627,6 +636,11 @@ label.call {
 
 .answer-box[data-wrong='true'] :is(.sub, figcaption) {
   color: var(--stop);
+}
+
+/* The number, or the word that stands where a number would. Its room is always the same, so nothing moves when it comes. */
+.value {
+  height: var(--value-height);
 }
 
 .num,

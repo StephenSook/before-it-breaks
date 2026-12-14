@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField } from '../DotField.tsx';
 import { callOf, countsTotal, readsOf, reasonOf, type Proof } from '../flow.ts';
@@ -7,43 +7,49 @@ import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { ASKED, DETAILS, DIFFERENT, NEXT, PICK, PROVE, VERDICT, callOnly, clock, number, why } from '../words.ts';
 
-interface AnswerProps {
-  label: string;
-  which: Which;
-  proof: Proof;
-  now: () => number;
-  /** A number to show in place of the read's own, while one item is hidden. */
-  instead?: number | null | undefined;
-  /** True when this code is meant to give a total, so an answer without one has lost it. */
-  wantsTotal: boolean;
-  /** How many items the board holds. The same in every frame, so the pictures can be compared. */
-  total: number;
-  onScale: (each: number) => void;
+/** What one frame of the board has to show. Worked out in one place, so the frame and its colour always agree. */
+interface Seen {
+  /** `waiting` has not been asked yet, `asking` is being read now, `back` has its answer or its failure. */
+  state: 'waiting' | 'asking' | 'back';
+  /** The number or the word under the frame. */
+  value: ReactNode;
+  /** How many squares are lit, or null when there is no picture to draw. */
+  lit: number | null;
+  /** True for an answer that is not the right one: a lost total, another answer, or the answer with one item hidden. */
+  wrong: boolean;
+  /** True when one item is hidden from this answer, so its place is marked on the board. */
+  marked: boolean;
+  /** The value takes more room than a short number. */
+  long: boolean;
 }
 
-function Asking({ proof, now }: Pick<AnswerProps, 'proof' | 'now'>) {
+function Asking({ proof, now }: { proof: Proof; now: () => number }) {
   return <p className="wait">{PROVE.asking} <Seconds since={proof.since} now={now} /></p>;
 }
 
-/** One of the answers. Before the read comes back it shows a dash or the wait, never a number. */
-function Answer({ label, which, proof, now, instead, wantsTotal, total, onScale }: AnswerProps) {
+const dash = <p className="none" aria-hidden="true">-</p>;
+
+/** One of Jira's answers. Before the read comes back it has a dash or the wait, never a number. */
+function seenOf(proof: Proof, which: Which, wantsTotal: boolean, instead: number | null | undefined): Seen {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
   const off = read?.run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410) ?? false;
   const shown = instead ?? read?.shown;
   const valid = read?.run.state === 'ok' && !off;
   const picture = valid ? shown ?? read.run.items : null;
+  const lit = picture !== null && Number.isSafeInteger(picture) && picture >= 0 ? picture : null;
   const missing = valid && wantsTotal && shown === null;
   // Wrong: the total is gone, one item is hidden, or the check found that this version gives another answer.
   const other = (which === 'new' ? proof.verdict : which === 'swap' ? proof.swap : null)?.result === 'DIFFERENT';
-  const wrong = missing || instead != null || (valid && other);
-  let value;
-  if (proof.asking === which) {
-    value = <p className="none" aria-hidden="true">-</p>;
-  } else if (read === undefined) {
+  const base = { lit, wrong: missing || instead != null || (valid && other), marked: instead != null, long: shown != null && number(shown).length > 5 };
+  if (proof.asking === which) return { ...base, state: 'asking', value: dash };
+  if (read === undefined) {
     // A read that failed outright, or one the proof never reached. A dash while there is still hope.
-    value = proof.missing.includes(which) || over ? <p className="word">{PROVE.failed}</p> : <p className="none" aria-hidden="true">-</p>;
-  } else if (off) {
+    const failed = proof.missing.includes(which) || over;
+    return { ...base, state: failed ? 'back' : 'waiting', value: failed ? <p className="word">{PROVE.failed}</p> : dash };
+  }
+  let value;
+  if (off) {
     value = (
       <>
         <p className="word">{PROVE.off}</p>
@@ -68,16 +74,43 @@ function Answer({ label, which, proof, now, instead, wantsTotal, total, onScale 
       </>
     );
   }
+  return { ...base, state: 'back', value };
+}
+
+/** Our own count. One square is lit for each item we read, and the number rises with it. */
+function countOf(proof: Proof): Seen {
+  const counted = proof.counted;
+  return {
+    state: counted !== null ? 'back' : proof.asking === 'walk' ? 'asking' : 'waiting',
+    value: counted === null ? dash : <p className="num">{number(counted)}</p>,
+    lit: counted,
+    wrong: false,
+    marked: false,
+    long: counted !== null && number(counted).length > 5,
+  };
+}
+
+interface FrameProps {
+  name: Which | 'walk';
+  label: string;
+  seen: Seen;
+  /** How many items the board holds. The same in every frame, so the pictures can be compared. */
+  total: number;
+  proof: Proof;
+  now: () => number;
+  onScale: (each: number) => void;
+}
+
+/** One frame of the board: its name, its picture and its number. It keeps its size and its place in every state. */
+function Frame({ name, label, seen, total, proof, now, onScale }: FrameProps) {
   return (
-    <figure className="answer-box" data-which={which} data-wrong={wrong} data-long={shown != null && number(shown).length > 5}>
+    <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-long={seen.long}>
       <figcaption>{label}</figcaption>
       <div className="frame plot">
-        {proof.asking === which ? <Asking proof={proof} now={now} /> : null}
-        {picture !== null && Number.isSafeInteger(picture) && picture >= 0 ? (
-          <DotField total={Math.max(total, picture)} lit={picture} marked={instead != null} onScale={onScale} />
-        ) : null}
+        {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
+        {seen.state !== 'asking' && seen.lit !== null ? <DotField total={Math.max(total, seen.lit)} lit={seen.lit} marked={seen.marked} onScale={onScale} /> : null}
       </div>
-      {value}
+      <div className="value">{seen.value}</div>
     </figure>
   );
 }
@@ -102,8 +135,16 @@ export function Prove({ state, flow, site }: StepProps) {
   const previous = proof.reads.old;
   const baseline = previous?.run.state === 'ok' ? previous.shown : null;
   const total = wantsTotal && baseline !== null && Number.isSafeInteger(baseline) ? Math.max(0, baseline) : 0;
-  const checking = proof.asking !== null && !['old', 'swap', 'new', 'walk'].includes(proof.asking);
-  const common = { proof, now: site.now, wantsTotal, total, onScale: setEach };
+
+  const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
+    { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null) },
+    { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
+    { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, hidden?.short) },
+    ...(repair?.holdsTotal ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
+  ];
+  // A read waits inside its own frame. Every wait that has no frame of its own to wait in is said under the board,
+  // in room that is always there, so no frame moves.
+  const below = proof.asking !== null && !frames.some(({ name, seen }) => name === proof.asking && seen.state === 'asking');
 
   let result = null;
   let next = null;
@@ -259,32 +300,13 @@ export function Prove({ state, flow, site }: StepProps) {
       }
     >
       <div className="answers" key={proof.attempt}>
-        <Answer label={PROVE.old} which="old" {...common} />
-        <Answer label={PROVE.swap} which="swap" {...common} />
-        <Answer label={PROVE.fixed} which="new" {...common} instead={hidden?.short} />
-        {repair?.holdsTotal ? (
- <figure className="answer-box" data-which="walk" data-wrong="false" data-long={proof.counted !== null && number(proof.counted).length > 5}>
-            <figcaption>{PROVE.ours}</figcaption>
-            <div className="frame plot">
-              {proof.counted !== null ? (
-                <DotField total={Math.max(total, proof.counted)} lit={proof.counted} onScale={setEach} />
-              ) : null}
-              {proof.asking === 'walk' && proof.counted === null ? <Asking proof={proof} now={site.now} /> : null}
-            </div>
-            {proof.counted !== null ? (
-              <p className="num">{number(proof.counted)}</p>
-            ) : (
-              <p className="none" aria-hidden="true">
-                -
-              </p>
-            )}
-            {proof.asking === 'walk' && proof.counted !== null ? <Asking proof={proof} now={site.now} /> : null}
-          </figure>
-        ) : null}
+        {frames.map(({ name, label, seen }) => (
+          <Frame key={name} name={name} label={label} seen={seen} total={total} proof={proof} now={site.now} onScale={setEach} />
+        ))}
       </div>
-      {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}
       <div className="verdict">
-        {checking ? <Asking proof={proof} now={site.now} /> : null}
+        {below ? <Asking proof={proof} now={site.now} /> : null}
+        {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}
         {result}
         {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
       </div>
