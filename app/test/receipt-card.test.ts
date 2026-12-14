@@ -59,6 +59,19 @@ it('uses every Rust word, preserves limits and never cuts a number in half', () 
   expect(card.description).toContain('12,345,678 before, 12,345,678 after.');
 });
 
+it('uses the receipt mark on the Jira panel', () => {
+  const icon = readFileSync(new URL('../icons/icon.svg', import.meta.url), 'utf8');
+  const receipt = readFileSync(new URL('../../web/receipt.html', import.meta.url), 'utf8');
+  const mark = /<svg class="stamp"[^>]*>\s*<path d="([^"]+)"/.exec(receipt)?.[1];
+  expect(mark).toBeTruthy();
+  expect(icon).toContain('d="' + mark + '"');
+});
+
+it('names the icon resource on the Jira global page', () => {
+  const { modules } = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
+  expect(modules['jira:globalPage'][0].icon).toBe('resource:icons;icon.svg');
+});
+
 it('matches only the public receipt route, including a missing fragment', () => {
   const { modules } = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
   const [module] = modules['graph:smartLink'];

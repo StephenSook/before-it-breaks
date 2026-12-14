@@ -7,15 +7,17 @@ import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
 import { openPull, previewPull, pullState } from '../src/deliver/pull.ts';
+import { approveWork, proposeWork } from '../src/deliver/work-item.ts';
+import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
+import { panelOf } from '../src/deliver/panel.ts';
 import { count, readable, when } from '../src/deliver/pull-check.ts';
-import { proposeWork } from '../src/deliver/work-item.ts';
 import { sha256 } from '../src/proof/hash.ts';
 import { startProof } from '../src/proof/check.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { makeStore } from '../src/store/index.ts';
 import { put, take } from '../src/store/pack.ts';
-import { ANNA, BEN, carryOn, rust, sample } from './help/app.ts';
-import { desk, projectId, reply } from './deliver-help.ts';
+import { ANNA, BEN, carryOn, prove, rust, sample } from './help/app.ts';
+import { desk, key, projectId, reply } from './deliver-help.ts';
 import { base, gitData, moved, samplePackage, site } from './help/git-data.ts';
 import { demoProject, sampleProject } from './help/github.ts';
 
@@ -305,6 +307,66 @@ it('reads current state by number for the owner and links the checked work item'
     Object.assign(pulls[0]!, { state: state === 'open' ? 'open' : 'closed', merged: state === 'merged' });
     expect(await pullState(restart(), key)).toMatchObject({ number: 1, state, url: result.url, commit: result.commit, patchSha256: result.patchSha256 });
   }
+});
+
+it('closes a sample item after a new check against the merged files in its public repository', async () => {
+  const { env, input, tools, pulls, blobs, trees, commits, branches } = await setup();
+  const pull = await openPull(env, press(await previewPull(env, input)));
+  if (!('url' in pull)) throw new Error(pull.refused);
+  const work = await proposeWork(env, { ...input, projectId });
+  expect(work.preview).toContain(pull.url);
+  const actions = work.form.description.content.find(block => block.type === 'orderedList');
+  expect(actions?.content[0]?.content[0]?.content).toMatchObject([
+    { text: 'Review the pull request ' }, { type: 'inlineCard', attrs: { url: pull.url } }, { text: expect.stringContaining('or apply') },
+  ]);
+  expect(work.preview).toContain('3. Run a new check, then close this item from the panel.');
+  expect(await approveWork(env, { proposalId: work.proposalId })).toMatchObject({ key, say: 'Saved as approved.' });
+  const here = { key, page: null };
+  expect(await openWork(env, { key })).toHaveProperty('openId');
+  const panel = await panelOf(env, {}, here);
+  if (panel.is !== 'ours' || panel.next.step !== 'check') throw new Error('Cannot start a new check');
+  const commit = moved;
+  const row = pulls[0]!;
+  Object.assign(row, { merge_commit_sha: commit });
+  const suggestion = async () => {
+    const item = await panelOf(env, {}, here);
+    if (item.is !== 'ours' || item.next.step !== 'check') throw new Error('No manual check');
+    return item.next.mergeCommit;
+  };
+  // GitHub returns a test merge for open pull requests.
+  expect(await suggestion()).toBeUndefined();
+  Object.assign(row, { state: 'closed', merged: true, merge_commit_sha: commit });
+  expect(await suggestion()).toBe(commit);
+  Object.assign(row, { merge_commit_sha: 'short' });
+  expect(await suggestion()).toBeUndefined();
+  Object.assign(row, { merge_commit_sha: commit });
+  row.head.sha = base;
+  expect(await suggestion()).toBeUndefined();
+  row.head.sha = pull.commit;
+  expect(await suggestion()).toBe(commit);
+  branches.set('main', commit);
+  const head = commits.get(row.head.sha)!;
+  commits.set(commit, { ...head, sha: commit, parents: [{ sha: base }, { sha: row.head.sha }] });
+  const files = [...trees.get(commits.get(commit)!.tree.sha)!.values()]
+    .filter(f => f.path !== 'README.md').map(f => ({ path: f.path, text: blobs.get(f.sha)! }));
+  expect(files).toContainEqual(samplePackage);
+  env.repo = async (url, ref) => {
+    expect([url, ref]).toEqual(['https://github.com/' + sampleProject, branches.get('main')]);
+    return { commit, label: 'sample', files, skipped: [], found: files.length };
+  };
+  const request = { openId: panel.next.openId, commit };
+  await expect(checkShipped(env, request)).rejects.toThrow(/new check/);
+  expect((await prove(tools, { files: sample, args: ['1'] })).verdict.result).toBe('SAME');
+  files.push({ path: 'src/unseen.js', text: 'export const n = 1;' });
+  await expect(checkShipped(env, request)).rejects.toThrow(/again/);
+  files.pop();
+  const settings = files.find(f => f.path === samplePackage.path)!;
+  settings.text = '{}';
+  await expect(checkShipped(env, request)).rejects.toThrow(/again/);
+  settings.text = samplePackage.text;
+  const { closeId } = await checkShipped(env, request);
+  expect(await closeWork(env, { closeId })).toEqual({ key, say: 'Saved as approved.' });
+  expect(await panelOf(env, {}, here)).toMatchObject({ next: { step: 'checked', commit } });
 });
 
 it('reserves one open request per install and patch across independent previews', async () => {

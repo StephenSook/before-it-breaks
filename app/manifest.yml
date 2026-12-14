@@ -4,6 +4,7 @@ modules:
   jira:globalPage:
     - key: main-page
       title: Before It Breaks
+      icon: resource:icons;icon.svg
       layout: blank
       resource: page
       resolver:
