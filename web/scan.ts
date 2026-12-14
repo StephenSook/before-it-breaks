@@ -10,6 +10,8 @@ export interface Finding {
   day: string | null;
   notices: string[];
   id: string | null;
+  /** Why this call is only named. Null when we can repair it. */
+  why: string | null;
 }
 
 export type Reply =
@@ -53,10 +55,11 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string
         day: entry?.planFor ?? null,
         notices: entry?.datesDisagree ? entry.dates.map(d => d.source + ' ' + d.date) : [],
         id: 'call' in item ? item.id : null,
+        why: 'call' in item ? null : item.reason?.message ?? 'No repair yet.',
       };
     });
     const issues = [
-      ...report.skipped.map(item => item.path + ': ' + item.why),
+      ...report.skipped.map(item => item.path + ': ' + item.why.replace(/^X\d+: /, '')),
       ...report.unreadable.map(item => item.file + ':' + item.line + ' ' + item.why),
     ];
     send({ kind: 'list', findings, issues, builtAt: catalogue.builtAt });

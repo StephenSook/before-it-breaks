@@ -91,7 +91,7 @@ function showList({ findings, issues, builtAt }: Extract<Reply, { kind: 'list' }
     add(row, 'code', finding.address);
     add(row, 'span', 'Atlassian: ' + date(finding.day));
     if (finding.notices.length) add(row, 'span', finding.notices.join(' / '), 'quiet');
-    if (finding.id === null) add(row, 'strong', 'No repair yet.');
+    if (finding.id === null) add(row, 'strong', finding.why ?? '');
     else if (selected === undefined) select(row, finding);
     else row.setAttribute('aria-pressed', 'false');
   }
