@@ -6,9 +6,10 @@
 //! 2. It calls an export. The answer is one number: where the answer starts, and how long it is.
 //! 3. It reads the answer, then gives both pieces of room back with `bib_free`.
 //!
-//! The module imports nothing from the host, so it can't reach the network, files or a clock.
+//! Link the unused wasm-bindgen imports to functions that throw. See the parity test.
 
 use std::str::Utf8Error;
+mod receipt;
 
 /// The version of the engine, read from the core crate.
 pub fn engine_version() -> &'static str {
@@ -123,3 +124,26 @@ mod tests {
         assert_eq!(pack(0xffff_ffff, 0xffff_ffff), u64::MAX);
     }
 }
+
+// Each operation accepts a UTF-8 JSON request in memory allocated by bib_alloc.
+macro_rules! operation {
+    ($rust:ident,$js:literal) => {
+        /// # Safety
+        /// The input must remain readable and unchanged until this call returns.
+        #[unsafe(export_name=$js)]
+        pub unsafe extern "C" fn $rust(start: *const u8, length: usize) -> u64 {
+            // SAFETY: the host owns this block for the duration of the call.
+            let result = unsafe { read_text(start, length) }
+                .ok()
+                .and_then(|s| bib_scan::run_json($js, s).ok());
+            answer(result.unwrap_or_else(|| r#"{"error":"Invalid engine request."}"#.into()))
+        }
+    };
+}
+operation!(scan, "scan");
+operation!(offer, "offer");
+operation!(repair, "repair");
+operation!(swap_only, "swapOnly");
+operation!(to_js, "toJs");
+operation!(verdict, "verdict");
+operation!(canonical, "canonical");

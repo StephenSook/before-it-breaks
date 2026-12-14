@@ -1,0 +1,64 @@
+# Check a receipt
+
+The phone camera opens the full link. The browser checks the signature and compares the signed facts on the device.
+This records one comparison at one time. It cannot replay the original Jira reads or prove the app got them right.
+Anyone with the link can read the receipt, including the app name and counts.
+
+## Build and publish
+
+1. Run `npm ci` at the repository root. Install the Rust toolchain in `rust-toolchain.toml`.
+2. Add each app's **public** Ed25519 key to `web/keys.json`. Map its name to the unpadded base64url of the 32 raw public bytes.
+   The public JWK field `x` has this form. Give a new key a new name. Keep earlier trusted keys for old receipts.
+3. Run `node web/build.mjs`. The five files in `web/dist` are the static site. An empty key list cannot verify a signature.
+4. Check that the Vercel project owns the host in `CHECKER_URL`. Publish **only** `web/dist` as a static folder with its `vercel.json`.
+   Keep the internal rewrite from `/r` to `/index.html` and the response headers. Disable injected scripts and analytics.
+5. Open a signed link in a signed-out browser. Check its date and numbers, then use **Change one number**.
+   Check that the result becomes CHANGED AFTER SIGNING. Check the same link with each phone camera.
+
+## App interface
+
+The app calls the exports in `bib-wasm` with UTF-8 JSON. See [the working example](tests/samples.ts).
+Each export returns JSON. Stop on an object with an `error` field.
+
+1. Fill the [Receipt fields](../packages/contracts/src/index.ts). Set `signature` to an empty string.
+2. Pass the receipt to `sign_text`. Decode its returned string with `Buffer.from(text, 'base64url')`.
+   These bytes equal the array from `build_body`.
+3. Sign those bytes inside the Forge function with Ed25519. Keep the private key in an encrypted Forge variable.
+   The function can use `sign(null, bytes, privateKey).toString('base64url')` from `node:crypto`.
+4. Set `signature` to that string. Pass the receipt to `short_encode` to get the fragment.
+5. Call `check` with `{ receipt: fragment, keys, now: Date.now() }`. Compare the returned word to the expected result before sharing.
+   `short_decode` only reads the fields. It does not check the signature.
+6. Join `CHECKER_URL` from `@bib/contracts` and the fragment directly. The constant already ends in `#`.
+   Use medium error correction and a white border of four squares. Allow at least 560 px on screen and 700 px in 1080p video.
+
+### Version 1 limits
+
+- Use 1 to 6 ASCII letters, digits, hyphens or underscores for `keyName`. Use at most 24 Unicode characters for `app`.
+- Use lowercase hex. Supply 32 bytes each for source, patch, inputs and both salted hashes.
+  Use the first 12 bytes for answers and the first 8 for executed code. Zero hashes cannot establish a match or difference.
+- Keep cautions in verdict order, once each. Counts are whole numbers from 0 to 16,777,214 or null.
+- Use Unix milliseconds for `madeAt` and `now`. Use `YYYY-MM-DD` in 2000 to 2127 for `callEnds`, or null.
+- Use unpadded base64url for the 64 signature bytes and for the whole receipt. The maximum is 400 bytes or 534 characters.
+
+## Offline check
+
+Build with `cargo build --locked -p bib-cli`. The binary uses the public keys present at build time.
+To trust only a key you got separately, use `bib verify "LINK" --trusted-key NAME=PUBLIC_KEY`.
+The first argument can also be the fragment alone. Use `bib verify --file PATH` for a raw short receipt.
+
+Read the JSON `word` for the comparison. Exit 0 means the record is authentic and consistent, including a recorded NOT PROVEN.
+Exit 1 rejects the record. Exit 2 means the command could not run.
+
+## Local checks
+
+Run these from the root in order. The first command builds both modules and the command line.
+The browser test needs Playwright Chromium and WebKit. The last test needs FFmpeg with libx264.
+
+```sh
+npm test -- web/tests/receipt.test.ts
+node --experimental-strip-types web/tests/browser.ts
+node --experimental-strip-types web/tests/camera.ts
+```
+
+The tests create temporary key pairs. The local server supplies a test public key without changing the published files.
+The camera test checks decoded pixels. Physical scans are a separate check.

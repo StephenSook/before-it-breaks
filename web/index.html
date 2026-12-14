@@ -4,10 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
     <title>Before It Breaks: check a receipt</title>
+    <script type="module" src="/check.js"></script>
   </head>
   <body>
-    <h1>Check a receipt</h1>
-    <p>This page will check receipts from Before It Breaks. It is being built.</p>
+    <main>
+      <noscript>Turn on JavaScript and WebAssembly to check this receipt.</noscript>
+      <section id="result" aria-live="polite" aria-atomic="true"></section>
+      <p>The receipt stays on your device.</p>
+    </main>
   </body>
 </html>

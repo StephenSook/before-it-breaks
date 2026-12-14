@@ -1,0 +1,56 @@
+// Run after building the native debug tool and the release WebAssembly module.
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+import { openTransport } from '../../../packages/engine/src/open.ts';
+
+const read = path => JSON.parse(readFileSync(path, 'utf8'));
+const catalogue = read('packages/catalogue/data/core.json');
+const binary = readFileSync('packages/engine/dist/bib.wasm');
+const exe = process.platform === 'win32' ? 'target/debug/bib.exe' : 'target/debug/bib';
+const start = performance.now();
+const send = openTransport(binary);
+const loadMs = performance.now() - start;
+let comparisons = 0;
+
+function compare(op, args) {
+  const input = Buffer.from(JSON.stringify(args));
+  const output = Buffer.from(send(op, args));
+  const native = execFileSync(exe, [op, '-'], { input });
+  assert.equal(native.at(-1), 10);
+  assert.deepEqual(output, native.subarray(0, -1), op);
+  comparisons++;
+  return JSON.parse(output);
+}
+
+for (let i = 1; i <= 17; ++i) {
+  const id = 'S' + String(i).padStart(2, '0');
+  const row = read('tests/golden/shapes/' + id + '.json');
+  const { files } = row;
+  const scan = compare('scan', { files, catalogue });
+  assert.equal(scan.calls.length, 1, id);
+  const callId = scan.calls[0].id;
+  assert.deepEqual(scan.entries[callId], row.entry);
+  assert.deepEqual(compare('swapOnly', { files, callId }), row.swap);
+  const js = compare('toJs', { files });
+  assert.ok(js.some(f => f.path === row.entry.file && f.text.includes(row.entry.fn)), id);
+  const ready = ['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S09', 'S11', 'S13', 'S15', 'S16', 'S17'].includes(id);
+  assert.deepEqual(compare('offer', { files, callId, catalogue }), ready ? row.offer : [], id);
+  for (const level of ['cheap', 'fallback']) {
+    const outcome = compare('repair', { files, callId, level, catalogue });
+    if (ready && row.offer.includes(level)) {
+      assert.equal(outcome.kind, 'patched');
+      assert.deepEqual(outcome.files, row[level]);
+    } else {
+      assert.equal(outcome.kind, 'refused');
+    }
+  }
+}
+const verdicts = read('tests/golden/verdicts.json');
+assert.ok(verdicts.length > 0);
+for (const row of verdicts) assert.equal(compare('verdict', row).reason, row.want.reason);
+for (const tagged of ['["o",[["\uD83D\uDE00",["z"]],["\uFF5E",["u"]]]]', '["n","1"]', '["n","1e-12"]', '["n","1.0"]', '["n","1e21"]', 'bad']) {
+  compare('canonical', { tagged });
+}
+console.log({ runtime: process.version, bytes: binary.length, loadMs, comparisons });

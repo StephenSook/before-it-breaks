@@ -1,0 +1,244 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { CallFacts, EntryPoint, Level, Need, Pins, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
+import { Plain } from '../plain.ts';
+import type { Counting } from '../proof/walk.ts';
+import type { Kv } from './kv.ts';
+import { drop, put, putSqueezed, squeeze, take } from './pack.ts';
+
+// Everything we keep, and for how long. A scan and a proof open only for the person who made them. For anybody else the
+// answer is the same as for something that was never there.
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** We delete our copy after 24 hours. */
+export const SCAN_MS = DAY;
+/** How long a check can be carried on. The answers are kept for the same time. */
+export const ANSWER_MS = 30 * MINUTE;
+/** The result of a check, without any answer in it. */
+export const PROOF_MS = 90 * DAY;
+const SALT_MS = 365 * DAY;
+
+export const MAX_FILES = 400;
+export const MAX_FILE_BYTES = 200_000;
+/** A page can send 500 KB in one call. JSON makes code longer, so we count what was sent. */
+export const MAX_SENT_BYTES = 500_000;
+export const MAX_REPO_BYTES = 1_000_000;
+/** An answer larger than this, compressed, is not kept. Its hash is. */
+const MAX_ANSWER_CHARACTERS = 200_000;
+
+export interface Scan {
+  owner: string;
+  files: SourceFile[];
+  report: ScanReport;
+}
+
+export interface Proof {
+  id: string;
+  owner: string;
+  scanId: string;
+  callId: string;
+  level: Level;
+  /** The name that goes on the receipt. */
+  app: string;
+  args: unknown[];
+  facts: CallFacts;
+  entry: EntryPoint;
+  needs: Need[];
+  /** Written down before the first read. The target comes from what the old code asks first. */
+  pins: Omit<Pins, 'targetSha256'>;
+  /** The address-only version has its own hash, because it is another change. */
+  swapPatchSha256: string;
+  pointsEstimate: number;
+  madeAt: number;
+}
+
+/** What the first old read asked. Every other read must ask the same. */
+export interface Asked {
+  targetSha256: string;
+  /** The same question for our own count: the new call, the same filters, ids only. */
+  walkPath: string | null;
+  /** Where in the answer the total stands. */
+  totalAt: string[] | null;
+}
+
+export interface Ended {
+  verdict: Verdict;
+  swap: Verdict;
+  receipt?: string;
+  at: number;
+}
+
+export type ReadName = Exclude<Which, 'control'>;
+const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'old3', 'swap2', 'new2'];
+export type Reads = Partial<Record<ReadName, RunRecord>>;
+/** A read and the one number that a person saw for it. The number stays when the answer is gone. */
+export interface Kept {
+  run: RunRecord;
+  shown: number | null;
+  /**
+   * The hidden-item tests of this read, without their answers. They are saved in one piece with it, so they can never
+   * belong to the read of another window.
+   */
+  controls?: Kept[];
+}
+
+/** The parts of a read that can hold text from Jira. */
+type Texts = Pick<RunRecord, 'answerText' | 'error'>;
+
+export const runsOf = (kept: Partial<Record<ReadName, Kept>>): Reads => Object.fromEntries(Object.entries(kept).map(([name, { run }]) => [name, run]));
+
+/** A read without the parts that can hold text from Jira. */
+export function withoutTexts({ run, shown }: Kept): Kept {
+  const bare = { ...run };
+  delete bare.answerText;
+  delete bare.error;
+  return { run: bare, shown };
+}
+
+const bytesOf = (text: string): number => Buffer.byteLength(text);
+
+/** Says no, with one sentence, before anything is saved. */
+export function checkSize(files: readonly SourceFile[], from: 'page' | 'repo'): void {
+  if (files.length === 0) throw new Plain('There are no files to read.');
+  if (files.length > MAX_FILES) throw new Plain(`This app has ${files.length} files. We read at most ${MAX_FILES}. Pick a smaller folder.`);
+  const large = files.find(({ text }) => bytesOf(text) > MAX_FILE_BYTES);
+  if (large) throw new Plain(`${large.path} is larger than 200 KB. Leave it out and try again.`);
+  const [size, most, words] = from === 'page' ? [bytesOf(JSON.stringify(files)), MAX_SENT_BYTES, '500 KB'] : [files.reduce((sum, { text }) => sum + bytesOf(text), 0), MAX_REPO_BYTES, '1 MB'];
+  if (size > most) throw new Plain(`These files are ${Math.ceil(size / 1000)} KB together. We take at most ${words}. Pick a smaller folder.`);
+}
+
+export function makeStore(kv: Kv, now: () => number) {
+  const keys = {
+    scan: (id: string) => `scan:${id}`,
+    proof: (id: string) => `proof:${id}`,
+    asked: (id: string) => `proof:${id}:asked`,
+    read: (id: string, name: ReadName) => `proof:${id}:read:${name}`,
+    walk: (id: string) => `proof:${id}:walk`,
+    end: (id: string) => `proof:${id}:end`,
+    answer: (id: string, name: ReadName) => `answer:${id}:${name}`,
+    shows: (id: string) => `proof:${id}:shows`,
+    counting: (id: string) => `answer:${id}:counting`,
+    tries: (question: string) => `tries:${question}`,
+  };
+  const keep = (ttlMs: number, once = false) => ({ ttlMs, now: now(), once });
+
+  return {
+    /** A secret text of this install. It goes into every hash of a person, so nobody can find the person from the hash. */
+    async salt(): Promise<string> {
+      const there = await kv.get('salt');
+      if (typeof there === 'string') return there;
+      await kv.set('salt', randomBytes(32).toString('hex'), { ttlMs: SALT_MS, once: true });
+      const salt = await kv.get('salt');
+      if (typeof salt !== 'string') throw new Error('Storage did not keep the salt.');
+      return salt;
+    },
+
+    async saveScan(scan: Scan, from: 'page' | 'repo'): Promise<string> {
+      checkSize(scan.files, from);
+      const id = randomUUID();
+      await put(kv, keys.scan(id), scan, keep(SCAN_MS));
+      return id;
+    },
+
+    async openScan(owner: string, id: string): Promise<Scan | undefined> {
+      const scan = (await take(kv, keys.scan(id), now())) as Scan | undefined;
+      return scan?.owner === owner ? scan : undefined;
+    },
+
+    async saveProof(proof: Proof): Promise<void> {
+      await put(kv, keys.proof(proof.id), proof, keep(PROOF_MS));
+    },
+
+    async openProof(owner: string, id: string): Promise<Proof | undefined> {
+      const proof = (await take(kv, keys.proof(id), now())) as Proof | undefined;
+      return proof?.owner === owner ? proof : undefined;
+    },
+
+    /** The first read asks the question, and it stays. */
+    async saveAsked(id: string, asked: Asked): Promise<void> {
+      await put(kv, keys.asked(id), asked, keep(PROOF_MS, true));
+    },
+    async openAsked(id: string): Promise<Asked | undefined> {
+      return (await take(kv, keys.asked(id), now())) as Asked | undefined;
+    },
+
+    /**
+     * Keeps one read. The first one stays: when two windows ask for the same read at once, both get the same result back.
+     * What the code gave back or threw can hold text from Jira. It goes to its own place for 30 minutes, and only when
+     * it is small enough.
+     */
+    async saveRead(id: string, name: ReadName, read: Kept): Promise<Kept> {
+      const { answerText, error } = read.run;
+      const controls = read.controls?.map(withoutTexts);
+      const first = await put(kv, keys.read(id, name), { ...withoutTexts(read), ...(controls ? { controls } : {}) }, keep(PROOF_MS, true));
+      if (!first) return this.openRead(id, name) as Promise<Kept>;
+      if (answerText !== undefined || error !== undefined) {
+        const squeezed = squeeze({ answerText, error });
+        if (squeezed.length <= MAX_ANSWER_CHARACTERS) await putSqueezed(kv, keys.answer(id, name), squeezed, keep(ANSWER_MS));
+      }
+      return { ...read, ...(controls ? { controls } : {}) };
+    },
+
+    async openRead(id: string, name: ReadName): Promise<Kept | undefined> {
+      const kept = (await take(kv, keys.read(id, name), now())) as Kept | undefined;
+      if (!kept) return undefined;
+      const { answerText, error } = ((await take(kv, keys.answer(id, name), now())) ?? {}) as Texts;
+      return { ...kept, run: { ...kept.run, ...(answerText === undefined ? {} : { answerText }), ...(error === undefined ? {} : { error }) } };
+    },
+
+    async openReads(id: string): Promise<Partial<Record<ReadName, Kept>>> {
+      const found = await Promise.all(READ_NAMES.map(async (name) => [name, await this.openRead(id, name)] as const));
+      return Object.fromEntries(found.filter(([, kept]) => kept !== undefined)) as Partial<Record<ReadName, Kept>>;
+    },
+
+    /** What the live demonstrations of this check have cost. Their answers are never kept. */
+    async saveShows(id: string, points: number): Promise<void> {
+      await put(kv, keys.shows(id), points, keep(SCAN_MS));
+    },
+    async openShows(id: string): Promise<number> {
+      return ((await take(kv, keys.shows(id), now())) as number | undefined) ?? 0;
+    },
+
+    async saveCounting(id: string, counting: Counting): Promise<void> {
+      await put(kv, keys.counting(id), counting, keep(ANSWER_MS));
+    },
+    async openCounting(id: string): Promise<Counting | undefined> {
+      return (await take(kv, keys.counting(id), now())) as Counting | undefined;
+    },
+
+    async saveWalk(id: string, walk: Walk): Promise<void> {
+      await put(kv, keys.walk(id), walk, keep(PROOF_MS, true));
+      await drop(kv, keys.counting(id));
+    },
+    async openWalk(id: string): Promise<Walk | undefined> {
+      return (await take(kv, keys.walk(id), now())) as Walk | undefined;
+    },
+
+    /** Keeps the result and deletes every answer. The first difference holds text from Jira, so it is not kept. */
+    async saveEnd(id: string, { verdict, swap, receipt }: Omit<Ended, 'at'>): Promise<void> {
+      const bare = (one: Verdict): Verdict => {
+        const kept = { ...one };
+        delete kept.firstDifference;
+        return kept;
+      };
+      await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), at: now() } satisfies Ended, keep(PROOF_MS, true));
+      await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.counting(id))]);
+    },
+    async openEnd(id: string): Promise<Ended | undefined> {
+      return (await take(kv, keys.end(id), now())) as Ended | undefined;
+    },
+
+    /** How many checks of this question in a row ended because the data moved. */
+    async countMoved(question: string): Promise<number> {
+      return ((await take(kv, keys.tries(question), now())) as number | undefined) ?? 0;
+    },
+    async saveMoved(question: string, times: number): Promise<void> {
+      if (times === 0) await drop(kv, keys.tries(question));
+      else await put(kv, keys.tries(question), times, keep(15 * MINUTE));
+    },
+  };
+}
+
+export type Store = ReturnType<typeof makeStore>;

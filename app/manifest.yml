@@ -168,7 +168,7 @@ app:
     architecture: arm64
   package:
     extraFiles:
-      - assets/*.wasm
+      - assets/*
   rovo:
     tag: bib
     description: Finds retiring Jira calls in an app, gives the repair, and shows
