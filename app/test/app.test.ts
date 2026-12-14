@@ -57,11 +57,12 @@ describe('the built app', () => {
     expect(answer).toEqual({ engine: '0.1.0', commit: expect.stringMatching(/^[0-9a-f]{7,}(\+changes)?$/) });
   });
 
-  it('names the missing raw field in every built tool', () => {
+  it('names the missing raw field in every built tool that needs an input', () => {
     const answers = inForgeFolder(`return {
       'check-calls': await app.checkCalls({}), 'get-repair': await app.getRepair({}), 'check-repair': await app.checkRepair({}),
       'get-proof': await app.getProof({}), 'propose-work': await app.proposeWork({}) }`) as Record<string, unknown>;
     expect(Object.keys(answers)).toHaveLength(5);
+    expect(inForgeFolder('return app.nextBreaks({})')).toMatchObject({ tool: 'next-breaks', known: false, complete: false });
     for (const [tool, answer] of Object.entries(answers)) {
       expect(answer).toMatchObject({ tool, known: false, complete: false, say: expect.stringMatching(/_json|proof_id/) });
     }
@@ -162,11 +163,26 @@ describe('the manifest', () => {
     expect(modules('action').map((a) => a.key)).toEqual(modules('rovo:mcp')[0]?.tools);
   });
 
-  it('has the modules and the five tools we planned', () => {
+  it('shares the read-only question with the two tools of the Jira agent', () => {
     expect(Object.keys(manifest.modules).sort()).toEqual(
-      ['action', 'consumer', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel', 'rovo:mcp', 'scheduledTrigger'].sort(),
+      ['action', 'consumer', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel',
+        'rovo:mcp', 'rovo:agent', 'rovo:skill', 'scheduledTrigger'].sort(),
     );
-    expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work']);
+    expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work', 'next-breaks']);
+    const tools = ['next-breaks', 'get-proof'];
+    expect(modules('rovo:agent')).toMatchObject([{ key: 'calls-agent', name: 'Before It Breaks', actions: tools,
+      conversationStarters: ['What breaks next in my app?'], skills: ['retiring-calls'] }]);
+    const dir = 'skills/retiring-calls';
+    expect(modules('rovo:skill')).toMatchObject([{ key: 'retiring-calls', source: { dir }, dependencies: { tools } }]);
+    const skill = readFileSync(app + dir + '/SKILL.md', 'utf8');
+    expect(skill).toContain('allowed-tools: ' + tools.join(' '));
+    expect(skill).toBe(readFileSync(root + dir + '/SKILL.md', 'utf8'));
+    const guide = readFileSync(root + 'skills/before-it-breaks/SKILL.md', 'utf8');
+    expect(guide).toContain('next-breaks');
+    expect(guide).toContain('Expose tools to MCP-compatible apps');
+    const permissions = readFileSync(root + 'docs/permissions.md', 'utf8');
+    expect(permissions).toContain('90 days');
+    expect(permissions).toContain('10 Rovo credits');
   });
 
   it('is for Jira only and asks for no unsafe permission', () => {

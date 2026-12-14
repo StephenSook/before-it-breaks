@@ -53,7 +53,7 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
   ].filter(Boolean).join('\n');
   // Project into a small public record. In particular, never spread a verdict or a read into a reply.
   return {
-    proof, running: false as const, target: asked?.targetSha256, board: asked?.walkPath?.match(/^\/rest\/software\/1\.0\/board\/(\d+)\//)?.[1],
+    proof, running: false as const, approximate, target: asked?.targetSha256, board: asked?.walkPath?.match(/^\/rest\/software\/1\.0\/board\/(\d+)\//)?.[1],
     summary: { proofId: id, result, word, reason, control, scope, cautions: flags, counts, notes, at: end.at, receipt: receipt ? CHECKER_URL + receipt : null },
   };
 }
