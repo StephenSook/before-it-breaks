@@ -6,27 +6,30 @@ import { callOf, nextCallOf, type Pull, type State, type Work } from '../flow.ts
 import { Act, Screen, Yours, soft } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { PageSite, StepProps } from '../site.ts';
-import { CHANGE, FIND, HAND, PRACTICE, PROVE, STOP, clock, number, stopsOn } from '../words.ts';
+import { CHANGE, FIND, HAND, PROVE, STOP, clock, number, stopsOn } from '../words.ts';
+import { Cleanup, Remove } from './Cleanup.tsx';
+import { Item } from './Form.tsx';
 import { Square } from './Receipt.tsx';
 
 /** A Jira key such as `DEMO-12`. Only such a key becomes a link to the work item. */
 const KEY = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
 
 /**
- * The preview, word for word and in its own order. Only the look tells its parts apart: the warning about the count
- * that the backend puts first, the line that names the space, and the text of the work item.
+ * The work item before it is made. With a form it is drawn as the document that goes to Jira: every part in its own
+ * order, and nothing left out. Without one it is the preview, word for word. A warning about the count stands first.
  */
-function Preview({ work }: { work: Extract<Work, { at: 'proposed' }> }) {
-  const { warnings } = partsOf(work.preview);
+function Preview({ work, open }: { work: Extract<Work, { at: 'proposed' }>; open: (url: string) => void }) {
+  // The warning is the form's own when there is a form. Without one it is the lines that the backend puts first.
+  const warnings = work.form === null ? partsOf(work.preview).warnings : work.form.warning === null ? [] : [work.form.warning];
   return (
-    <div className="frame preview" data-by={work.by}>
+    <div className="frame preview" data-by={work.by} data-form={work.form !== null}>
       {work.by === 'agent' ? <p className="by">{HAND.agent}</p> : null}
       {warnings.map((line) => (
         <p className="warn" key={line}>
           <Yours>{line}</Yours>
         </p>
       ))}
-      <Draft preview={work.preview} />
+      {work.form === null ? <Draft preview={work.preview} /> : <Item form={work.form} open={open} />}
     </div>
   );
 }
@@ -76,8 +79,8 @@ function Made({ work, open }: { work: Extract<Work, { at: 'made' }>; open: (url:
         {/* Without our own note of the item, a check can't close it, so then this line would not be true. */}
         {work.say.startsWith('Saved') ? <p className="lead">{HAND.next}</p> : null}
       </div>
-      <div className="frame preview made-holds">
-        <Draft preview={work.preview} />
+      <div className="frame preview made-holds" data-form={work.form !== null}>
+        {work.form === null ? <Draft preview={work.preview} /> : <Item form={work.form} open={open} />}
       </div>
     </div>
   );
@@ -318,7 +321,7 @@ function Spaces({ targets, chosen, onSearch, onPick }: { targets: Target[] | nul
 
 /** Where the result goes next: a Jira work item that a person approves, and the patch file. */
 export function Hand({ state, flow, site }: StepProps) {
-  const { work, practice, targets, pending, space, pull } = state;
+  const { work, targets, pending, space, pull } = state;
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
   // The space the page was opened from, or the one that is chosen: the checked board's own, until the person picks another.
   const hasSpace = site.project !== null || space !== null;
@@ -373,11 +376,7 @@ export function Hand({ state, flow, site }: StepProps) {
             </Act>
           ) : null}
           {repair && !choosing ? <Act onPress={save}>{HAND.patch}</Act> : null}
-          {practice && !practice.removed ? (
-            <Act onPress={() => void flow.removePractice()} disabled={state.busy !== null}>
-              {PRACTICE.remove}
-            </Act>
-          ) : null}
+          <Remove state={state} flow={flow} />
         </>
       }
     >
@@ -472,22 +471,9 @@ export function Hand({ state, flow, site }: StepProps) {
           </ul>
         </div>
       ) : null}
-      {work?.at === 'proposed' && !reviewing && !opened ? <Preview work={work} /> : null}
+      {work?.at === 'proposed' && !reviewing && !opened ? <Preview work={work} open={site.open} /> : null}
       {made ? <Made work={work} open={site.open} /> : null}
-      {practice?.removed ? <p className="quiet">{PRACTICE.removed(practice.removed.removed, practice.removed.left)}</p> : null}
-      {/* Every practice item that we left where it is, each with the reason, word for word. */}
-      {practice?.kept && practice.kept.length > 0 ? (
-        <ul className="frame calls kept">
-          {practice.kept.map(({ key, why }) => (
-            <li key={key} className="call">
-              <strong>
-                <Yours>{key}</Yours>
-              </strong>
-              <Yours>{why}</Yours>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <Cleanup state={state} />
       {state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}
     </Screen>
   );

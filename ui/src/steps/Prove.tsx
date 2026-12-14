@@ -6,7 +6,9 @@ import { callOf, countsTotal, faultsOf, headline, nextCallOf, readsOf, reasonOf,
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
+import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
+import { MOVED } from '../words.ts';
 import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
@@ -162,6 +164,29 @@ export function Prove({ state, flow, site }: StepProps) {
   // The sample app is on its way to its check: the scan, the repair and the board are found while the board waits.
   const getting = state.proof === null;
   const call = callOf(state);
+  if (call?.alreadyMoved) {
+    const result = proof.moved;
+    const failed = proof.notFinished || result?.result === 'NOT PROVEN';
+    const numbers = result && result.result !== 'NOT PROVEN' ? result : null;
+    return (
+      <Screen
+        place={result ? 'prove:count' : 'prove:counting'}
+        status={<Yours>{state.appName}</Yours>}
+        ask={numbers ? MOVED.says(numbers.app, numbers.counted) : failed ? VERDICT['NOT PROVEN'].toUpperCase() : MOVED.waiting}
+        actions={result || failed ? <>
+          <Act main onPress={() => flow.go('change')}>{NEXT.change}</Act>
+          <Act onPress={flow.startAgain}>{DETAILS.again}</Act>
+        </> : <Act onPress={flow.stopCheck}>{PROVE.stop}</Act>}
+      >
+        {numbers ? <div className="frame">
+          <p>{MOVED[numbers.result]}</p>
+          <p className="num">{MOVED.repaired(numbers.repaired)}</p>
+          <p>{ASKED.you}. {CHANGE.approximate}</p>
+        </div> : null}
+        {failed ? <p>{result?.result === 'NOT PROVEN' ? result.why : STOP.noReply}</p> : null}
+      </Screen>
+    );
+  }
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
   const reads = readsOf(proof);
   const reason = reasonOf(proof);
@@ -422,6 +447,7 @@ export function Prove({ state, flow, site }: StepProps) {
           {done && nextCallOf(state) ? (
             <Act onPress={() => void flow.nextCall()} disabled={state.busy !== null}>{FIND.next}</Act>
           ) : null}
+          {verdict && !hidden && state.practice ? <Remove state={state} flow={flow} /> : null}
         </>
       }
       details={
@@ -442,6 +468,7 @@ export function Prove({ state, flow, site }: StepProps) {
           ) : null}
           {verdict?.cautions.includes('count-is-approximate') ? <p>{DETAILS.approximate}</p> : null}
           <p>{PICK.asYou}</p>
+          {proof.watched ? <p>{DETAILS.watched(proof.watched)}</p> : null}
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}
           <Fact name={DETAILS.question}>{state.input ? <Yours>{state.input.label}</Yours> : null}</Fact>
           {call ? (
@@ -517,6 +544,7 @@ export function Prove({ state, flow, site }: StepProps) {
         {result}
         {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
       </div>
+      {verdict && !hidden ? <Cleanup state={state} /> : null}
     </Screen>
   );
 }

@@ -1,0 +1,82 @@
+import { expect, test, type Page } from '@playwright/test';
+import { CHECKER_URL } from '@bib/contracts';
+import { SIZES, open, ourWords, press, sample, shoot } from './helpers.ts';
+
+// Count actual painted squares, including the hollow ones. The text alone can't tell us if they filled.
+async function boxes(page: Page, lit: number) {
+  const pixels = await page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+    const ink = (x: number, y: number) => x >= 0 && y >= 0 && (data[4 * (y * width + x) + 3] ?? 0) > 0;
+    let total = 0;
+    let filled = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      if (!ink(x, y) || ink(x - 1, y) || ink(x, y - 1)) continue;
+      total++;
+      if (ink(x + 2, y + 2)) filled++;
+    }
+    return { total, filled };
+  });
+  expect(pixels).toEqual({ total: 60, filled: lit });
+}
+
+async function aboveActions(page: Page, selector: string) {
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    const edge = await page.locator(selector).last().evaluate(el => el.getBoundingClientRect().bottom);
+    const actions = await page.locator('.acts').evaluate(el => el.getBoundingClientRect().top);
+    expect(edge, selector + ' at ' + size.name).toBeLessThanOrEqual(Math.min(actions, size.height));
+  }
+  await page.setViewportSize(SIZES[0]);
+}
+
+test('one press takes an empty site to the sample answer and cleanup', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => message.type() === 'error' && errors.push(message.text()));
+  await open(page, 'pick-a-space', '&no-space');
+  await sample(page);
+  await expect(page.locator('main')).toContainText('We add 60 labelled items to Demo.');
+  await boxes(page, 0);
+  await shoot(page, 'practice-offer');
+  await press(page, 'Add 60 practice items');
+  await expect(page.locator('.mark-solid').first()).toHaveText(/Same answer/i);
+  await expect(page.locator('.num')).toHaveText(['60', '60', '60']);
+  await expect(page.locator('[data-which="swap"]')).toContainText('No total');
+  expect((await ourWords(page)).length).toBeLessThanOrEqual(40);
+  await shoot(page, 'practice-verdict');
+  await aboveActions(page, '.verdict .mark-solid');
+  await press(page, 'Remove the practice items');
+  await expect(page.locator('main')).toContainText('Removed 58. We left 2');
+  await expect(page.locator('.kept')).toContainText('DEMO-7');
+  await expect(page.locator('.kept')).toContainText('DEMO-9');
+  await expect(page.locator('.kept')).toContainText('changed');
+  await shoot(page, 'practice-removed');
+  await aboveActions(page, '.kept .call');
+  expect(errors).toEqual([]);
+});
+
+test('shows confirmed progress while Jira works', async ({ page }) => {
+  await page.clock.install();
+  await open(page, 'practice-adding');
+  await sample(page);
+  await press(page, 'Add 60 practice items');
+  await expect(page.locator('h1')).toHaveText('Made 30 of 60.');
+  await page.clock.fastForward(8_001);
+  await expect(page.locator('main')).toContainText('Waiting for Jira to confirm');
+  await boxes(page, 30);
+  await shoot(page, 'practice-progress');
+});
+
+test('offers the recorded sample when no space can take items', async ({ page }) => {
+  await open(page, 'empty-site', '&no-space');
+  await sample(page);
+  await press(page, 'Sample receipt');
+  await press(page, 'Sample pull request');
+  const links = await page.evaluate(() => window.pretendSaw.opened);
+  expect(links).toEqual([expect.stringContaining(CHECKER_URL), expect.stringMatching(/\/backlog-brief\/pull\/1$/)]);
+  expect(links[0]!.length).toBeGreaterThan(CHECKER_URL.length + 100);
+  await expect(page.locator('main')).toContainText('14 December 2026');
+  await expect(page.getByRole('button', { name: 'Add 60 practice items' })).toHaveCount(0);
+  await shoot(page, 'practice-no-space');
+});

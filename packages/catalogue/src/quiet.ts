@@ -9,7 +9,8 @@ function affected(jql: string) {
     return /^\s*(?:[!~=<>[]|(?:is|in|not)\b)/i.test(after) ? s.slice(1, -1) : ' ? ';
   });
   return {
-    history: /\bupdatedby\s*\(|(?:[\w\]]|\?)\s+(?:was|changed)\b/i.test(query),
+    // WAS and CHANGED come after a field. After AND, OR, NOT or ORDER BY the same word is a field with that name.
+    history: /\bupdatedby\s*\(|(?:[\w\]]|\?)(?<!\b(?:and|or|not|by))\s+(?:was|changed)\b/i.test(query),
     limits: /\b(?:linkedIssues|linkedWorkItems|issuesWithRemoteLinksByGlobalId|workItemsWithRemoteLinksByGlobalId)\s*\(|\b(?:(?:issue|workItem)Link(?:Type)?|worklog(?:Author|Date|Comment))\s*(?:[!~=<>[]|(?:is|in|not)\b)/i.test(query),
   };
 }

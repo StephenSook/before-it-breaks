@@ -57,6 +57,27 @@ async function toVerdict(play: Case | CaseName): Promise<{ flow: Flow; said: str
   return { ...run, state: run.flow.state };
 }
 
+it('runs only the two versions of moved code and the independent ID count', async () => {
+  const steps: string[] = [];
+  const { flow } = start('film', (inner) => ({
+    ...inner,
+    runStep: (input) => (steps.push(input.which), inner.runStep(input)),
+    walkStep: (input) => (steps.push('walk'), inner.walkStep(input)),
+    finishProof: async (input) => ({
+      ...await inner.finishProof(input),
+      moved: { result: 'differs', app: 50, counted: 4641, repaired: 4641 },
+    }),
+  }));
+  await flow.scan({ kind: 'sample' });
+  flow.state.scan = structuredClone(flow.state.scan);
+  flow.state.scan!.report.calls[0]!.alreadyMoved = true;
+  await flow.toPick();
+  await flow.prove();
+  expect(steps).toEqual(['old', 'new', 'walk', 'walk', 'walk']);
+  expect(flow.state.proof?.moved?.result).toBe('differs');
+  expect(flow.state.proof?.receipt).toBeNull();
+});
+
 describe('the whole journey on the sample app', () => {
   it('reads in the order the person sees, counts for itself, and ends with the verdict and a receipt', async () => {
     const asked: string[] = [];
@@ -261,6 +282,143 @@ describe('states before the proof', () => {
     await run.flow.scan({ kind: 'sample' });
     await run.flow.toPick();
     expect(run.flow.state.stop).toEqual({ kind: 'no-input', none });
+  });
+
+  it('offers the best space with no writes, then checks the sample on one press', async () => {
+    const writes: string[] = [];
+    const { flow } = start('pick-a-space', inner => ({
+      ...inner,
+      makePractice: input => {
+        writes.push(input.projectId);
+        return inner.makePractice(input);
+      },
+    }));
+    await flow.sample();
+    expect(flow.state.spaces?.list.map(one => one.projectId)).toEqual(['10001', '10002']);
+    expect(writes).toEqual([]);
+    await flow.addPractice();
+    expect(new Set(writes)).toEqual(new Set(['10001']));
+    expect(flow.state).toMatchObject({ stage: 'prove', level: 'cheap', proof: { counted: 60, verdict: { result: 'SAME' } } });
+  });
+
+  it('resumes a lost space lookup and a lost board lookup after setup', async () => {
+    let choices = 0;
+    let boards = 0;
+    const { flow } = start('one-page', inner => ({
+      ...inner,
+      practiceSpaces: async () => {
+        if (++choices === 1) throw new Error('Function stopped');
+        return { spaces: [{ projectId: '10000', name: 'Demo', board: 'Demo board', items: 0 }] };
+      },
+      bestInput: input => {
+        if (++boards === 2) throw new Error('Function stopped');
+        return inner.bestInput(input);
+      },
+    }));
+    await flow.sample();
+    expect(choices).toBe(2);
+    await flow.addPractice();
+    expect(boards).toBe(3);
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
+  it('offers the public sample if permission changes before the press', async () => {
+    const stop = 'You may not add work items to this space. Pick another one.';
+    const { flow } = start('one-page', inner => ({
+      ...inner,
+      makePractice: async () => ({ batchId: '', made: 0, ready: false, stop }),
+    }));
+    await flow.sample();
+    expect(flow.state.spaces?.list).toHaveLength(1);
+    await flow.addPractice();
+    expect(flow.state).toMatchObject({ practice: null, spaces: { list: [], why: stop }, stop: { kind: 'no-input', none: 'one-page' } });
+  });
+
+  it.each(['hang', 'throw', 'allow'] as const)('retries a dead practice step once, without retrying access (%s)', async kind => {
+    let tries = 0;
+    const run = start({ shows: 'Interrupted', input: { none: 'one-page' }, fault: { on: 'makePractice', kind } }, inner => ({
+      ...inner,
+      makePractice: input => { tries++; return inner.makePractice(input); },
+    }));
+    await run.flow.sample();
+    const work = run.flow.addPractice();
+    await settle();
+    if (kind === 'hang') {
+      run.pass(8_001);
+      expect(run.flow.state.busy?.slow).toBe(true);
+      for (let i = 0; i < 2; i++) {
+        run.pass(19_999);
+        await settle();
+      }
+    }
+    await work;
+    expect(tries).toBe(kind === 'allow' ? 1 : 2);
+    expect(run.flow.state.stop?.kind).toBe(kind === 'allow' ? 'allow' : 'failed');
+  });
+
+  it('keeps the batch after a lost step and never shows an error if the next one works', async () => {
+    const ids: (string | undefined)[] = [];
+    const run = start('one-page', inner => ({
+      ...inner,
+      makePractice: async input => {
+        ids.push(input.batchId);
+        if (ids.length === 2) throw new Error('Function stopped');
+        return inner.makePractice(input);
+      },
+    }));
+    await run.flow.sample();
+    await run.flow.addPractice();
+    expect(ids.slice(0, 3)).toEqual([undefined, 'batch-1', 'batch-1']);
+    expect(run.said.join(' ')).not.toContain('Our app did not answer');
+    expect(run.flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
+  it('offers cleanup if no more parts ever fit in a step', async () => {
+    let calls = 0;
+    const run = start('one-page', inner => ({
+      ...inner,
+      makePractice: async input => {
+        if (++calls === 1 || calls > 20) return inner.makePractice(input);
+        run.pass(10_000);
+        return { batchId: 'batch-1', made: 30, ready: false };
+      },
+    }));
+    await run.flow.sample();
+    await run.flow.addPractice();
+    expect(run.flow.state.stop).toMatchObject({ kind: 'failed', say: expect.stringContaining('remove') });
+    expect(run.flow.state.practice?.made).toBe(30);
+    expect(calls).toBeLessThan(20);
+    await run.flow.removePractice();
+    expect(run.flow.state.practice?.removed?.removed).toBe(28);
+  });
+
+  it('finishes a long removal in one press and reports every item left', async () => {
+    let attempts = 0;
+    const { flow } = start('one-page', inner => ({
+      ...inner,
+      removePractice: async ({ batchId }) => {
+        const again = attempts++ === 0;
+        return { batchId, again, removed: again ? 30 : 29, left: [{ key: 'DEMO-1', why: 'changed' }] };
+      },
+    }));
+    await flow.sample();
+    await flow.addPractice();
+    await flow.removePractice();
+    expect(attempts).toBe(2);
+    expect(flow.state.practice).toMatchObject({ removed: { removed: 59, left: 1 }, kept: [{ key: 'DEMO-1', why: 'changed' }] });
+  });
+
+  it('does not count an unresolved label as one item left', async () => {
+    const left = [{ key: 'before-it-breaks-aabbccdd', why: 'We could not confirm every item.' }];
+    const run = start('one-page', inner => ({
+      ...inner,
+      removePractice: async ({ batchId }) => ({ batchId, removed: 20, left }),
+    }));
+    await run.flow.sample();
+    await run.flow.addPractice();
+    await run.flow.removePractice();
+    expect(run.said.at(-1)).toBe('Removed 20. Check the label for any other items.');
+    expect(run.flow.state.practice?.kept).toEqual(left);
   });
 
   it('adds practice items step by step, then finds a board', async () => {
@@ -622,5 +780,86 @@ describe('a repair of our own sample that is broken on purpose', () => {
     await run.flow.proposeWork();
     expect(run.flow.state.work).toEqual({ at: 'refused', why: 'This repair was broken on purpose. No work item is made from it.' });
     expect(run.flow.state.stop).toBeNull();
+  });
+});
+
+describe("a person's saved filters", () => {
+  it('are read quietly as the first screen opens, and a backend without that call leaves nothing behind', async () => {
+    const run = start('filters-some');
+    expect(run.flow.state.saved.list).toBeNull();
+    await run.flow.peekFilters();
+    expect(run.flow.state.saved.list).toMatchObject({ read: 12, notRead: 0, hits: [{ id: '10001' }, { id: '10002' }, { id: '10003' }, { id: '10004' }] });
+    expect([run.flow.state.stage, run.flow.state.stop, run.said]).toEqual(['open', null, []]);
+    const none = start('film');
+    await none.flow.peekFilters();
+    expect([none.flow.readsFilters(), none.flow.countsFilters(), none.flow.state.saved.list]).toEqual([false, false, null]);
+  });
+
+  it('say nothing on the first screen when they can not be read, and say why on their own screen', async () => {
+    const run = start('filters-allow');
+    await run.flow.peekFilters();
+    expect([run.flow.state.saved.list, run.flow.state.stop]).toEqual([null, null]);
+    await run.flow.toFilters('watch');
+    expect([run.flow.state.stage, run.flow.state.stop, run.said.at(-1)]).toEqual(['filters', { kind: 'allow' }, 'Jira is asking for your yes. Press Allow access.']);
+    // The way back leaves the stop behind and goes where the person came from.
+    run.flow.leaveFilters();
+    expect([run.flow.state.stage, run.flow.state.stop]).toEqual(['watch', null]);
+    // An answer that is not whole is no answer.
+    const odd = start('filters-some', (inner) => ({ ...inner, quietFilters: async () => ({ read: 'many', hits: null }) }) as unknown as PageCalls);
+    await odd.flow.peekFilters();
+    expect(odd.flow.state.saved.list).toBeNull();
+    await odd.flow.toFilters('open');
+    expect(odd.flow.state.stop).toEqual({ kind: 'failed' });
+  });
+
+  it('are counted one after the other, and each number is on the page as soon as it came', async () => {
+    const seen: string[] = [];
+    const run = start('filters-some', (inner) => {
+      const all = inner as ReturnType<typeof pretend>;
+      return { ...all, countFilter: async (input: { id: string }) => (seen.push(`${input.id} while ${run.flow.state.saved.counting}, ${run.flow.state.saved.list?.hits.filter(({ counts }) => counts.length > 0).length} counted`), all.countFilter!(input)) } as PageCalls;
+    });
+    await run.flow.toFilters('open');
+    await run.flow.countFilters();
+    expect(seen).toEqual(['10001 while 10001, 0 counted', '10002 while 10002, 1 counted', '10003 while 10003, 2 counted', '10004 while 10004, 3 counted']);
+    expect(run.flow.state.saved.list?.hits.map(({ counts }) => counts.map(({ count }) => count))).toEqual([[2104], [318], [12_640], [57]]);
+    expect([run.flow.state.saved.counting, run.flow.state.busy, run.said.at(-1)]).toEqual([null, null, 'Counted 4 filters.']);
+  });
+
+  it('count the first ten only', async () => {
+    const run = start('filters-many');
+    await run.flow.toFilters('open');
+    await run.flow.countFilters();
+    const counted = run.flow.state.saved.list?.hits.map(({ counts }) => counts.length);
+    expect(counted).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
+    expect(run.said.at(-1)).toBe('Counted 10 filters.');
+  });
+
+  it('keep the first count beside the new one', async () => {
+    const run = start('filters-lower');
+    await run.flow.toFilters('open');
+    await run.flow.countFilters();
+    expect(run.flow.state.saved.list?.hits[0]?.counts).toEqual([{ count: 2104, at: '2026-12-14T15:00:00.000Z' }, { count: 1377, at: '2027-01-12T10:00:00.000Z' }]);
+  });
+
+  it('stop counting at the sentence of our backend, and keep the numbers that came', async () => {
+    const run = start('filters-hour-full');
+    await run.flow.toFilters('open');
+    await run.flow.countFilters();
+    const says = 'You have asked Jira enough for this hour, so try again in 12 minutes.';
+    expect(run.flow.state.saved).toMatchObject({ counting: null, says });
+    expect(run.flow.state.saved.list?.hits.map(({ counts }) => counts.length)).toEqual([1, 1, 0, 0]);
+    expect([run.flow.state.busy, run.flow.state.stop, run.said.at(-1)]).toEqual([null, null, says]);
+    // The next press starts again and takes the old sentence away first.
+    const again = run.flow.countFilters();
+    expect(run.flow.state.saved.says).toBeNull();
+    await again;
+  });
+
+  it('stay when the person starts over, so the first screen keeps its line', async () => {
+    const run = start('filters-some');
+    await run.flow.peekFilters();
+    await run.flow.scan({ kind: 'sample' });
+    run.flow.startAgain();
+    expect(run.flow.state.saved.list?.hits).toHaveLength(4);
   });
 });

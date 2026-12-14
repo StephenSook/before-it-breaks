@@ -99,6 +99,7 @@ const files = list(exactly<SourceFile>({ path: text, text }));
 type Params = CallFacts['params'];
 
 const facts = partOf<CallFacts>({
+  alreadyMoved: flag,
   id: text,
   file: text,
   line: count,

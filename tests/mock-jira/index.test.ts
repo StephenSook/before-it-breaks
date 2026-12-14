@@ -325,3 +325,45 @@ it('serves the same bytes over loopback and logs both identities and a POST body
   }
   await expect(fetch(server.url + old)).rejects.toThrow();
 });
+
+const filters = Array.from({ length: 230 }, (_, n) => ({
+  id: String(10000 + n), name: 'Filter ' + String(n + 1).padStart(3, '0'), jql: n % 50 === 7 ? 'status was "In Progress"' : 'project = DEMO',
+  ...(n % 3 ? {} : { owner: 'someone' }), ...(n === 7 ? { favourite: true, approximateLastUsed: '2026-12-01T09:00:00.000+0000' } : {}),
+}));
+
+it('serves saved filters page by page, with only what the request asks to expand', async () => {
+  const door = mockDoor({ filters });
+  const seen: string[] = [];
+  for (let startAt = 0; ; startAt += 100) {
+    const page = await read(door, '/rest/api/3/filter/search?expand=jql,favourite,approximateLastUsed,owner&maxResults=100&startAt=' + startAt);
+    expect(page).toMatchObject({ startAt, maxResults: 100, total: 230, isLast: startAt === 200 });
+    for (const row of page.values) seen.push(row.id);
+    if (page.isLast) break;
+  }
+  expect(seen).toEqual(filters.map(row => row.id));
+  const page = await read(door, '/rest/api/3/filter/search?expand=jql,favourite,approximateLastUsed,owner&maxResults=100');
+  expect(page.values[7]).toEqual({
+    self: 'https://jira.invalid/rest/api/3/filter/10007', id: '10007', name: 'Filter 008', jql: 'status was "In Progress"',
+    favourite: true, approximateLastUsed: '2026-12-01T09:00:00.000+0000', owner: { accountId: 'someone-else', accountType: 'atlassian', active: true, displayName: 'A Person' },
+  });
+  expect(page.values[0]).toMatchObject({ favourite: false, approximateLastUsed: null, owner: { accountId: 'someone' } });
+  // Without an expand the query, the owner and the rest stay out. The default page is 50.
+  const plain = await read(door, '/rest/api/3/filter/search');
+  expect([plain.maxResults, plain.values.length, plain.values[7]]).toEqual([50, 50, { self: 'https://jira.invalid/rest/api/3/filter/10007', id: '10007', name: 'Filter 008' }]);
+  for (const bad of ['expand=jql,nothing', 'startAt=x', 'maxResults=-1']) expect((await door(get('/rest/api/3/filter/search?' + bad))).status).toBe(400);
+  // A site without saved filters answers with an empty page, and the other modes still apply.
+  expect(await read(mockDoor(), '/rest/api/3/filter/search')).toMatchObject({ total: 0, isLast: true, values: [] });
+  expect((await mockDoor({ filters, mode: 'forbidden' })(get('/rest/api/3/filter/search'))).status).toBe(403);
+});
+
+it('serves one saved filter with its query, and counts what that query finds', async () => {
+  const door = mockDoor({ filters, items: 12, counts: { 'status was "In Progress"': 2104 } });
+  expect(await read(door, '/rest/api/3/filter/10007')).toMatchObject({ id: '10007', name: 'Filter 008', jql: 'status was "In Progress"', favourite: true, owner: { accountId: 'someone-else' } });
+  for (const bad of ['/rest/api/3/filter/99', '/rest/api/3/filter/x', '/rest/api/3/filter/10007/columns']) expect([bad, (await door(get(bad))).status]).toEqual([bad, bad.endsWith('99') ? 400 : 404]);
+  const counted = async (jql: string) => JSON.parse((await door({ method: 'POST', path: search + '/approximate-count', as: 'user', body: JSON.stringify({ jql }) })).body);
+  expect(await counted('status was "In Progress"')).toEqual({ count: 2104 });
+  // A query with no number of its own gets the size of the dataset, as before.
+  expect(await counted('project = DEMO')).toEqual({ count: 12 });
+  door.set({ counts: { 'status was "In Progress"': 1377 } });
+  expect(await counted('status was "In Progress"')).toEqual({ count: 1377 });
+});

@@ -120,6 +120,23 @@ describe('one daily read', () => {
     expect(pack(state).length).toBeLessThanOrEqual(220 * 1024);
   });
 
+  it('keeps the day of the newest change, also after a change that was seen is long gone', async () => {
+    expect(page(initial(), later).since).toBeNull();
+    const { state } = await daily(initial(), get, later);
+    expect(state.lastChange).toBe(later);
+    expect(page(state, later).since).toBe(later);
+    // A read that finds nothing new leaves that day as it is.
+    const quiet: RequestPublic = async url => url.startsWith(feedUrl) ? ok({ changes: [change(1), change(2)], offset: 0, totalCount: 2 }) : ok(body('14 March 2027'));
+    const next = await daily(state, quiet, '2026-12-16T00:00:00Z');
+    expect([next.state.changes.length, next.state.lastChange]).toEqual([2, later]);
+    // Changes that a person has seen leave after 30 days. The day stays, so no screen can say that nothing was new since an older day.
+    for (const one of next.state.changes) markSeen(next.state, one.id);
+    const gone = await daily(next.state, quiet, '2027-01-20T00:00:00Z');
+    expect([gone.state.changes.length, page(gone.state, later).since]).toEqual([0, later]);
+    // A state from before this was kept says the day of the newest change that it still holds.
+    expect(page({ sources: state.sources, changes: state.changes }, later).since).toBe(later);
+  });
+
   it('stops before the outside call limit and rejects a deadline overrun', async () => {
     const state = initial();
     const large = await daily(state, async url => {

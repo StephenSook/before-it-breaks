@@ -4,6 +4,7 @@ import { Flow, labelsOf, type State } from './flow.ts';
 import { Live } from './parts.tsx';
 import type { PageSite, StepProps } from './site.ts';
 import { Change } from './steps/Change.tsx';
+import { Filters } from './steps/Filters.tsx';
 import { Find } from './steps/Find.tsx';
 import { Hand } from './steps/Hand.tsx';
 import { Open } from './steps/Open.tsx';
@@ -22,6 +23,7 @@ const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
   receipt: Receipt,
   hand: Hand,
   watch: Watch,
+  filters: Filters,
 };
 
 /**

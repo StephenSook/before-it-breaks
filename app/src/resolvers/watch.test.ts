@@ -86,6 +86,16 @@ describe('getWatch', () => {
     }
   });
 
+  it('says since which day nothing is new: the newest change, or our first look when there is none', async () => {
+    // A site where the daily read never ran: the day our first look was made.
+    expect(((await ask('getWatch', {})) as { since: string }).since).toMatch(/^2026-12-13T21:56:50/);
+    save([change(1, { status: 'seen' }), change(3, { status: 'seen' })]);
+    expect(((await ask('getWatch', {})) as { since: string }).since).toBe('2026-12-04T04:10:00.000Z');
+    // The day that the daily read wrote down wins, because a seen change leaves after 30 days.
+    site.set('watch:state', pack({ ...initialState(), changes: [], lastChange: '2026-12-20T04:10:00.000Z' }));
+    expect(((await ask('getWatch', {})) as { since: string }).since).toBe('2026-12-20T04:10:00.000Z');
+  });
+
   it('gives the newest change first, with what the page shows and nothing else', async () => {
     save([change(1, { status: 'seen' }), change(3), change(2)]);
     const { changes } = (await ask('getWatch', {})) as { changes: Record<string, unknown>[] };

@@ -219,8 +219,9 @@ pub(crate) fn finish(
         );
     }
     let mut needs = vec![Need::NotEmpty];
-    let holds_total =
-        recipe == RecipeId::A11 || matches!(f.reads.total, Total::Number | Total::GuardedFallback);
+    let holds_total = f.already_moved.is_some()
+        || recipe == RecipeId::A11
+        || matches!(f.reads.total, Total::Number | Total::GuardedFallback);
     if holds_total && f.params.max_results.value != Some(0.into()) {
         needs.push(Need::TotalOverOnePage);
     }
@@ -241,7 +242,9 @@ pub(crate) fn finish(
     let uses_approximate = recipe == RecipeId::A2
         || (matches!(recipe, RecipeId::A11 | RecipeId::A5) && level == Level::Cheap);
     let mut must_catch = vec![];
-    if f.reads.issues != Issues::No
+    // A page length replaced by a count no longer depends on any list item.
+    if f.reads.issues == Issues::Items
+        || (f.already_moved.is_none() && f.reads.issues == Issues::Length)
         || matches!(recipe, RecipeId::A3 | RecipeId::A6 | RecipeId::A10)
         || (recipe == RecipeId::A11
             && (!uses_approximate || f.params.max_results.value != Some(0.into())))

@@ -531,24 +531,22 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const opened = async (given: unknown): Promise<unknown> => {
     if (typeof given !== 'object' || given === null) return given;
     let body = Answer.rest(given);
-    const plain = given as { ok: unknown; status: unknown; text: unknown };
+    const { ok, status, text: say } = given as { ok: unknown; status: unknown; text: unknown };
     const parts = ['ok', 'status', 'statusText', 'headers', 'json', 'text'];
     if (body === null) {
       if (hands.kind(given) !== 'Object' || getPrototypeOf(given) !== objectProto) return given;
       const names = ownKeys(given);
       if (names.length !== parts.length) return given;
       for (let i = 0; i < parts.length; i++) if (names[i] !== parts[i]) return given;
-      if (typeof plain.text !== 'function') return given;
-      body = text(await apply(plain.text as () => unknown, given, []));
+      if (typeof say !== 'function') return given;
+      body = text(await apply(say as () => unknown, given, []));
     }
-    const { ok, status } = plain;
-    let read: unknown = body;
     try {
-      read = parse(body);
+      return { ok, status, json: parse(body) };
     } catch {
-      // Not JSON. Then the text itself is compared.
+      // Not JSON. Then the text itself is compared, under another name, so the two can never look the same.
+      return { ok, status, text: body };
     }
-    return { ok, status, body: read };
   };
   const run = async (namespace: object, name: string, args: string): Promise<void> => {
     let out: string;

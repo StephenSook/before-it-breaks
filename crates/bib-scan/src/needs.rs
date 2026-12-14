@@ -2,6 +2,7 @@
 mod flow;
 use crate::{calls::name, parse::Parsed, *};
 use bib_core::types::CallFactsLoopStops as Stop;
+pub(crate) use flow::trace;
 use oxc::{
     ast::{AstKind, ast::*},
     span::GetSpan,
@@ -264,14 +265,14 @@ pub(crate) fn analyze(
     query: &str,
     f: &mut CallFacts,
     json: bool,
-) {
+) -> bool {
     loop_facts(p, c, f);
     params(p, c, query, f);
-    if json {
+    let missing = if json {
         flow::consumer(p, c.node_id.get(), f)
     } else {
-        flow::trace(p, c.node_id.get(), f);
-    }
+        flow::trace(p, c.node_id.get(), f)
+    };
     if f.r#loop.kind != LoopKind::None {
         if f.reads.total == Total::LoopEndOnly {
             f.r#loop.stops.insert(0, Stop::Total);
@@ -284,6 +285,7 @@ pub(crate) fn analyze(
         }
     }
     normalize(f);
+    !missing.is_empty()
 }
 
 fn normalize(f: &mut CallFacts) {

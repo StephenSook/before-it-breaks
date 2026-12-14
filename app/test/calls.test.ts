@@ -197,7 +197,7 @@ describe('practice items through the page calls', () => {
     } };
     const bad = makeCalls({ tools: () => broken, sample: () => [] });
     expect(await said(() => bad.makePractice(anna, { projectId: '10001' }))).toMatch(/Some practice items may be there already/);
-    expect(spaces.made.size).toBe(50);
+    expect(spaces.made.size).toBe(30);
     const { mine } = await calls.practiceSpaces(anna, {});
     const failing = makeCalls({ tools: () => ({ ...tools, store: { ...tools.store, dropOwn: async () => { throw new TypeError('gone'); } } }), sample: () => [] });
     tools.later(60_000);

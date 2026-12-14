@@ -20,6 +20,16 @@ const withClock = (reach: Reach, ms: number): Reach => async (page) => {
   await page.clock.fastForward(ms);
 };
 
+/** The day of the stills of the daily read, so that "today" is the same day whenever they are taken. */
+const NOW = '&now=2026-12-14T15:00:00Z';
+
+/** The screen of the saved filters, by the one line on the first screen that leads to it. */
+async function toFilters(page: Page, play: CaseName, more = NOW): Promise<void> {
+  await open(page, play, more);
+  await page.locator('.filters-line').click();
+  await expect(page.locator('main[data-place="filters"] .filters-say')).toBeVisible();
+}
+
 /** Every state in the plan, by the name of its still. */
 const STATES: Record<string, Reach> = {
   'open': (page) => open(page, 'film'),
@@ -29,10 +39,12 @@ const STATES: Record<string, Reach> = {
     await expect(page.getByRole('button', { name: 'What changed at Atlassian' })).toBeVisible();
   },
   'watch': async (page) => {
-    await open(page, 'watch');
+    await open(page, 'watch', NOW);
     await press(page, 'What changed at Atlassian');
     await expect(page.locator('.shift')).toHaveCount(3);
-    await expect(page.locator('.pages tbody tr')).toHaveCount(4);
+    // The answer is the changes themselves. The list that was not read is named under them.
+    await expect(page.locator('.none-new')).toHaveCount(0);
+    await expect(page.locator('.unread')).toHaveText('Service Management, last read 11 December.');
     // The link is the whole address, and the button holds its word on one line.
     await page.locator('.shift .link').first().click();
     expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://developer.atlassian.com/cloud/jira/software/changelog/']);
@@ -46,14 +58,14 @@ const STATES: Record<string, Reach> = {
     await page.setViewportSize(SIZES[0]);
   },
   'watch-many': async (page) => {
-    await open(page, 'watch-many');
+    await open(page, 'watch-many', NOW);
     await press(page, 'What changed at Atlassian');
     await expect(page.locator('.shift')).toHaveCount(4);
-    await expect(page.locator('.answer > .quiet')).toHaveText('+5');
-    await expect(page.locator('.pages tbody tr')).toHaveCount(8);
+    await expect(page.locator('.answer > .quiet').first()).toHaveText('+5');
+    await expect(page.locator('.lists i')).toHaveCount(8);
   },
   'watch-one-seen': async (page) => {
-    await open(page, 'watch');
+    await open(page, 'watch', NOW);
     await press(page, 'What changed at Atlassian');
     await page.getByRole('button', { name: 'Seen' }).first().click();
     await expect(page.getByRole('button', { name: 'Seen' })).toHaveCount(1);
@@ -61,17 +73,132 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('.shift[data-status="seen"]')).toHaveCount(2);
   },
   'watch-nothing-new': async (page) => {
-    await open(page, 'watch-nothing-new');
+    await open(page, 'watch-nothing-new', NOW);
     await press(page, 'What changed at Atlassian');
     await expect(page.locator('.shift')).toHaveCount(0);
-    await expect(page.locator('main')).not.toContainText(/no change|nothing/i);
-    await expect(page.locator('.pages[data-alone="true"] tbody tr')).toHaveCount(4);
+    // The answer first, then how many lists we read. The one that was not read is named, and is not counted as read.
+    await expect(page.locator('.none-new')).toHaveText('Nothing new since 13 December.');
+    await expect(page.locator('.lists-read')).toHaveText("3 of Atlassian's 4 lists, read today.");
+    await expect(page.locator('.lists [data-read="false"]')).toHaveCount(1);
+    await expect(page.locator('.unread')).toHaveText('Service Management, last read 11 December.');
+    await expect(page.locator('table')).toHaveCount(0);
+  },
+  'watch-all-read': async (page) => {
+    await open(page, 'watch-all-read', NOW);
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.none-new')).toHaveText('Nothing new since 13 December.');
+    await expect(page.locator('.lists-read')).toHaveText("8 of Atlassian's lists, read today.");
+    await expect(page.locator('.unread')).toHaveCount(0);
+    // The answer takes two lines at most, and its day is never cut in two.
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      const lines = await page.locator('.none-new').evaluate((line) => Math.round(line.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(line).lineHeight)));
+      expect(lines, `lines at ${size.name}`).toBeLessThanOrEqual(2);
+      expect(await page.locator('.none-new bdi').evaluate((day) => day.getClientRects().length), `the day at ${size.name}`).toBe(1);
+    }
+    await page.setViewportSize(SIZES[0]);
+  },
+  'watch-details': async (page) => {
+    await open(page, 'watch-all-read', NOW);
+    await press(page, 'What changed at Atlassian');
+    await press(page, 'Details');
+    await expect(page.locator('.pages tbody tr')).toHaveCount(8);
+    await expect(page.locator('.pages tbody th')).toHaveText(['Jira', 'Jira Software', 'Service Management', 'Service Management Operations', 'Confluence (old)', 'Confluence (new)', 'Bitbucket', 'Changelog']);
     await expect(page.locator('.pages tbody tr').first()).toContainText('14 December 2026, 04:10 UTC');
     // In a narrow window the head of the table is gone, so each time says what it is.
     await page.setViewportSize(SIZES[3]);
     expect(await page.locator('.pages tbody td').first().evaluate((cell) => [cell.getAttribute('data-label'), getComputedStyle(cell, '::before').content !== 'none'])).toEqual(['Last read', true]);
     await page.setViewportSize(SIZES[0]);
     expect(await page.locator('.pages tbody td').first().evaluate((cell) => getComputedStyle(cell, '::before').content)).toBe('none');
+  },
+  'open-with-saved-filters': async (page) => {
+    await open(page, 'filters-some', NOW);
+    await expect(page.locator('.filters-line')).toHaveText('4 saved filters, from 11 January 2027.');
+  },
+  'watch-with-saved-filters': async (page) => {
+    await open(page, 'filters-watch', NOW);
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.shift')).toHaveCount(4);
+    await expect(page.locator('.filters-line')).toHaveText('4 saved filters, from 11 January 2027.');
+  },
+  'filters-none': async (page) => {
+    await open(page, 'filters-none', NOW);
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.answer > .quiet').last()).toHaveText('None of your 12 filters is hit.');
+    await expect(page.locator('.filters-line')).toHaveCount(0);
+  },
+  'filters-one': (page) => toFilters(page, 'filters-one'),
+  'filters-some': async (page) => {
+    await toFilters(page, 'filters-some');
+    await expect(page.locator('.filters-say')).toHaveText('3 of your 12 filters look at history. 1 searches links or worklogs.');
+    await expect(page.locator('.filter')).toHaveCount(4);
+    // A name is the link to the filter in Jira, by Jira's own number.
+    await page.locator('.filter .link').first().click();
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['/issues/?filter=10001']);
+    await page.locator('h1').focus();
+  },
+  'filters-many': async (page) => {
+    await toFilters(page, 'filters-many');
+    await expect(page.locator('.filter')).toHaveCount(10);
+    await expect(page.locator('.answer > .quiet')).toHaveText('+4');
+  },
+  'filters-many-details': async (page) => {
+    await toFilters(page, 'filters-many');
+    await press(page, 'Details');
+    await expect(page.locator('.more .filter')).toHaveCount(4);
+  },
+  'filters-odd-names': async (page) => {
+    await toFilters(page, 'filters-odd-names');
+    await expect(page.locator('.filter')).toHaveCount(5);
+    // A name is text and nothing else: no part of it becomes a part of the page.
+    await expect(page.locator('.filter b, .filter script')).toHaveCount(0);
+    await expect(page.locator('.filter').nth(3)).toContainText('<script>alert(1)</script> & "quotes" <b>bold</b>');
+  },
+  'filters-limit': async (page) => {
+    await toFilters(page, 'filters-limit');
+    await expect(page.locator('.filters-say')).toHaveText('3 of the first 1,000 filters look at history. 1 searches links or worklogs.');
+    await expect(page.locator('.unread')).toHaveText('204 more were not read.');
+  },
+  'filters-counting': withClock(async (page) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/dev.html?case=filters-some&speed=1000&now=2026-12-14T15:00:00Z');
+    await page.clock.fastForward(1000);
+    await page.locator('.filters-line').click();
+    await press(page, 'Count now');
+    await page.clock.fastForward(1500);
+    await expect(page.locator('.tallies[data-state="asking"]')).toHaveCount(1);
+    await expect(page.locator('.tally')).toHaveCount(1);
+  }, 0),
+  'filters-counted': async (page) => {
+    await toFilters(page, 'filters-some');
+    const before = await page.locator('.filter .link').evaluateAll((names) => names.map((name) => name.getBoundingClientRect().left + ':' + name.getBoundingClientRect().top));
+    await press(page, 'Count now');
+    await expect(page.locator('.tally')).toHaveCount(4);
+    await expect(page.locator('.tally').first()).toHaveText('2,10414 December');
+    // No name moved when the numbers came.
+    expect(await page.locator('.filter .link').evaluateAll((names) => names.map((name) => name.getBoundingClientRect().left + ':' + name.getBoundingClientRect().top))).toEqual(before);
+    await expect(page.locator('.fewer')).toHaveCount(0);
+  },
+  'filters-counted-before': (page) => toFilters(page, 'filters-lower', '&now=2027-01-12T10:00:00Z'),
+  'filters-counted-again-lower': async (page) => {
+    await toFilters(page, 'filters-lower', '&now=2027-01-12T10:00:00Z');
+    await press(page, 'Count now');
+    await expect(page.locator('.tally')).toHaveCount(8);
+    await expect(page.locator('.tally[data-lower="true"]')).toHaveCount(2);
+    await expect(page.locator('.fewer')).toHaveText("Fewer items. Atlassian's new limit started on 11 January.");
+    await expect(page.locator('.notice-day').first()).toHaveText('Since 11 January 2027');
+  },
+  'filters-hour-full': async (page) => {
+    await toFilters(page, 'filters-hour-full');
+    await press(page, 'Count now');
+    await expect(page.locator('.tally')).toHaveCount(2);
+    await expect(page.locator('.unread')).toHaveText('You have asked Jira enough for this hour, so try again in 12 minutes.');
+  },
+  'filters-allow-access': async (page) => {
+    await open(page, 'filters-allow', NOW);
+    await press(page, 'What changed at Atlassian');
+    await press(page, 'Your saved filters');
+    await expect(page.locator('h1')).toHaveText('Jira is asking for your yes. Press Allow access.');
   },
   'open-folder': async (page) => {
     await open(page, 'film');
@@ -215,9 +342,12 @@ const STATES: Record<string, Reach> = {
   'pick-empty-site-no-space': (page) => toPick(page, 'empty-site', '&no-space'),
   'pick-a-space': async (page) => {
     await toPick(page, 'pick-a-space', '&no-space');
-    await press(page, 'Add 60 practice items');
+    await expect(page.locator('main')).toContainText('We add 60 labelled items to Demo. One press removes them.');
+    await page.getByText('Change', { exact: true }).click();
     await expect(page.getByRole('radio')).toHaveCount(2);
-    await expect(page.locator('.acts')).toContainText('Jira may send notices to people in this space.');
+    await page.getByRole('radio').last().check();
+    await expect(page.locator('main')).toContainText('We add 60 labelled items to Za\u017c\u00f3\u0142\u0107 \u958b\u767a.');
+    await expect(page.locator('.acts')).toContainText('People in this space may get notices.');
   },
   'pick-practice-not-counted': async (page) => {
     await toPick(page, 'practice-not-counted');
@@ -230,7 +360,7 @@ const STATES: Record<string, Reach> = {
   'pick-practice-adding': async (page) => {
     await toPick(page, 'practice-adding');
     await press(page, 'Add 60 practice items');
-    await expect(page.locator('h1')).toHaveText('Made 20 of 60 practice items.');
+    await expect(page.locator('h1')).toHaveText('Made 30 of 60.');
   },
   'pick-practice-lags': async (page) => {
     await toPick(page, 'practice-lags');
@@ -519,6 +649,46 @@ const STATES: Record<string, Reach> = {
     await toHand(page);
     await press(page, 'Make a Jira work item');
     await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+    // The item is drawn as the document that goes to Jira: four answers, three steps, and two parts that are closed.
+    await expect(page.locator('.item-numbers > div')).toHaveCount(4);
+    await expect(page.locator('.item-steps li')).toHaveCount(3);
+    await expect(page.locator('.item-fold')).toHaveCount(2);
+    await expect(page.locator('.item-fold[open]')).toHaveCount(0);
+    await expect(page.getByText('We did not run a type check.')).toBeHidden();
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      // The receipt stays one line at every size, and each answer is set large.
+      const receipt = await page.locator('.item p[data-ends="address"] .item-card bdi').evaluate((address) => address.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(address).lineHeight));
+      expect(Math.round(receipt), `lines of the receipt at ${size.name}`).toBe(1);
+      const sizes = await page.locator('.item-numbers .num').evaluateAll((all) => all.map((one) => Number.parseFloat(getComputedStyle(one).fontSize)));
+      expect(sizes.every((px) => px >= 32), `the answers at ${size.name}`).toBe(true);
+    }
+    await page.setViewportSize(SIZES[0]);
+  },
+  'hand-proposed-opened': async (page) => {
+    await toHand(page);
+    await press(page, 'Make a Jira work item');
+    // One press opens a folded part, by pointer or by keyboard, and then every word of it is there to read.
+    await page.getByText('What we did not check').click();
+    await expect(page.getByText('We did not run a type check.')).toBeVisible();
+    await page.locator('.item-fold summary').first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.item-fold[open]')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Atlassian changelog' }).click();
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://developer.atlassian.com/changelog/#CHANGE-3193']);
+    await page.locator('h1').focus();
+    await page.locator('.item-fold').last().evaluate((fold) => fold.scrollIntoView({ block: 'center' }));
+  },
+  'hand-proposed-odd-words': async (page) => {
+    await toHand(page, 'work-odd-words');
+    await press(page, 'Make a Jira work item');
+    await expect(page.locator('.item-title')).toContainText('<b>src</b>/[click|https://outside.invalid] <a href="javascript:alert(1)">x</a>.ts:21');
+    await expect(page.locator('.item b, .item a, .item script')).toHaveCount(0);
+  },
+  'hand-proposed-plain-text': async (page) => {
+    await toHand(page, 'work-no-form');
+    await press(page, 'Make a Jira work item');
+    await expect(page.locator('.preview[data-form="false"] .draft')).toContainText('Ship this to each version your customers still use.');
   },
   'hand-made': async (page) => {
     await toHand(page);

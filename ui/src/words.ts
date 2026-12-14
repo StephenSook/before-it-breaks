@@ -15,6 +15,13 @@ export function day(isoDay: string): string {
   return `${date} ${name} ${year}`;
 }
 
+/** The same day without its year, as long as it lies in the year of `now`: `13 December`. */
+export function dayNear(isoDay: string, now: number): string {
+  const whole = day(isoDay);
+  const year = ` ${new Date(now).getUTCFullYear()}`;
+  return whole.endsWith(year) ? whole.slice(0, -year.length) : whole;
+}
+
 /** `2026-12-14T15:00:09.000Z` becomes `15:00 UTC`. */
 export function clock(iso: string): string {
   const at = new Date(iso);
@@ -170,6 +177,16 @@ export function schedule(facts: { count: number; date: string; passed: boolean }
   return `${calls} ${plural(facts.count, 'stops', 'stop')} working on ${day(facts.date)}.`;
 }
 
+export const MOVED = {
+  title: 'Already moved, and the total is gone',
+  ask: 'Check the total on your Jira?',
+  waiting: 'Counting the items on your Jira.',
+  says: (app: number, counted: number) => `Your app says ${number(app)}. We counted ${number(counted)}.`,
+  repaired: (total: number) => `Repaired: ${number(total)}.`,
+  agrees: 'Your count agrees.',
+  differs: 'Your count differs.',
+} as const;
+
 export const FIND = {
   reading: 'Reading the app.',
   /** Under the picture of the files while they are read. Only a number that the page really holds. */
@@ -251,11 +268,22 @@ export const tooManyPoints = (estimate: number, limit: number): string =>
 const PROVE_OURS = 'Counted one by one';
 
 export const PRACTICE = {
-  making: (made: number): string => `Made ${number(made)} of 60 practice items.`,
-  noSpace: 'Open this page from a space to add practice items.',
+  making: (made: number): string => `Made ${number(made)} of 60.`,
+  noSpace: 'To try this here, create a Scrum space.',
+  permission: 'Ask your Jira admin for permission to add work items.',
+  deletion: 'Ask your Jira admin for permission to remove work items.',
+  slow: 'Waiting for Jira to confirm the next items.',
+  stalled: 'Jira has not confirmed any more items. Try again or remove the practice items.',
+  counting: 'Jira can need two minutes after many changes.',
+  removing: 'Removing unchanged practice items.',
+  cleanup: 'Practice items',
+  change: 'Change',
+  receipt: 'Sample receipt',
+  pull: 'Sample pull request',
+  earlier: 'Sample run on 14 December 2026',
   pick: 'Which space gets the 60 practice items?',
   /** Stands beside the button, before the press. */
-  notices: 'Jira may send notices to people in this space.',
+  notices: 'People in this space may get notices.',
   space: (board: string, items: number): string => `${board}: ${number(items)} ${plural(items, 'item', 'items')} now`,
   waiting: 'Waiting until Jira counts them all.',
   before: 'Before',
@@ -263,7 +291,8 @@ export const PRACTICE = {
   wait: 'Wait again',
   finish: 'Finish the practice items',
   remove: 'Remove the practice items',
-  removed: (removed: number, left: number): string =>
+  removed: (removed: number, left: number | null): string =>
+    left === null ? `Removed ${number(removed)}. Check the label for any other items.` :
     left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. We left ${number(left)}, and here is why.`,
 } as const;
 
@@ -402,6 +431,8 @@ export const DETAILS = {
   held: 'Tick a file to send it after all.',
   sendTicked: 'Send the ticked files',
   unreadable: 'Calls we could not read',
+  /** Addresses that the code makes while it runs. Only a check in which every request was seen says this. */
+  watched: (calls: number): string => `We can't read the address of ${number(calls)} ${plural(calls, 'call', 'calls')} in this code. We watched every request of this check, and none went to another call that stops.`,
   cost: 'Cost',
   points: 'Jira points, estimated',
   playback: 'Same answers, played back with 1 item hidden. Jira was not asked again.',
@@ -413,11 +444,19 @@ export const DETAILS = {
 } as const;
 
 /**
- * The daily read of Atlassian's own pages. It never says that nothing changed: it says what we read, and when.
+ * The daily read of Atlassian's own lists. It answers the question first, and never counts a list as read that was not.
  */
 export const WATCH = {
   go: 'What changed at Atlassian',
   ask: 'What changed at Atlassian?',
+  /** The answer when no change waits, before the day since which that is so. Without a day it stands alone. */
+  nothing: 'Nothing new since',
+  nothingPlain: 'Nothing new.',
+  /** How many of the lists were read on the newest day, before that day. `all` is said only when some were not. */
+  lists: (read: number, all: number): string => `${number(read)} of Atlassian's${read === all ? '' : ` ${number(all)}`} lists, read`,
+  today: 'today',
+  /** After the name of a list that was not read with the others, before the day of its last read. */
+  lastReadOn: ', last read',
   /** Read out before the day that is struck through, and before the day that stands now. */
   was: 'Was',
   now: 'Now',
@@ -425,12 +464,82 @@ export const WATCH = {
   noDate: 'No date',
   saw: 'We saw it',
   seen: 'Seen',
-  sources: 'Pages we read',
+  sources: 'Lists we read',
   lastRead: 'Last read',
   failed: 'Not read on',
-  old: 'This page was not read for two days.',
+  old: 'This list was not read for two days.',
   back: OPEN.back,
 } as const;
+
+/** Atlassian's lists by the names a person knows. A list that is not here keeps the name it came with. */
+export const LISTS: Record<string, string> = {
+  'jira-platform-v3': 'Jira',
+  'jira-software': 'Jira Software',
+  jsm: 'Service Management',
+  'jsm-ops': 'Service Management Operations',
+  'confluence-v1': 'Confluence (old)',
+  'confluence-v2': 'Confluence (new)',
+  bitbucket: 'Bitbucket',
+  feed: 'Changelog',
+};
+
+/** Atlassian's notice about searches over history. Every other notice that reaches a filter is about links and worklogs. */
+const HISTORY_NOTICE = 'CHANGE-3652';
+
+/** What a filter searches that a change reaches: history, or links and worklogs. One that does both counts as history. */
+export type Reach = 'history' | 'limits';
+export const reachOf = ({ changes }: { changes: string[] }): Reach => (changes.includes(HISTORY_NOTICE) ? 'history' : 'limits');
+
+/**
+ * A person's saved filters that a quiet change at Atlassian reaches. Nobody gets an error from such a change: the
+ * filter just finds less. So the page says how many filters, which ones, and from which day. It never says how much
+ * will be lost, and it never says that a lower count is because of the change.
+ */
+export const FILTERS = {
+  ask: 'Your saved filters',
+  count: 'Count now',
+  reading: 'Reading your filters.',
+  asking: PROVE.asking,
+  /** Read out with each filter in place of its mark. */
+  kinds: { history: 'History', limits: 'Links or worklogs' },
+  noFilters: 'You have no saved filters.',
+  unread: 'We could not read your filters.',
+  /** Before the day of a notice, while that day is still to come, and once it has come. */
+  from: 'From',
+  since: 'Since',
+  /** Said only when a count is lower than the one before and the new limit has started. Items can also be deleted. */
+  fewer: 'Fewer items.',
+  started: "Atlassian's new limit started on",
+  kept: 'We keep each count for 90 days.',
+  firstTen: 'We count the first 10 filters.',
+  more: 'More filters that are reached',
+  counted: (n: number): string => `Counted ${number(n)} ${plural(n, 'filter', 'filters')}.`,
+} as const;
+
+const filtersOf = (read: number, cut: boolean): string => `${cut ? 'the first' : 'your'} ${number(read)} ${plural(read, 'filter', 'filters')}`;
+const looks = (n: number): string => `${plural(n, 'looks', 'look')} at history.`;
+const searches = (n: number): string => `${plural(n, 'searches', 'search')} links or worklogs.`;
+
+/**
+ * The sentences with the numbers: how many of the filters we read are reached, by kind. `cut` is true when we did not
+ * read every filter, and then nothing is said about "your" filters as a whole.
+ */
+export function filtersSay({ history, limits, read, cut }: { history: number; limits: number; read: number; cut: boolean }): string[] {
+  if (read === 0) return [cut ? FILTERS.unread : FILTERS.noFilters];
+  if (history + limits === 0) return [read === 1 && !cut ? 'Your filter is not hit.' : `None of ${filtersOf(read, cut)} is hit.`];
+  if (history === 0) return [`${number(limits)} of ${filtersOf(read, cut)} ${searches(limits)}`];
+  return [`${number(history)} of ${filtersOf(read, cut)} ${looks(history)}`, ...(limits > 0 ? [`${number(limits)} ${searches(limits)}`] : [])];
+}
+
+/**
+ * The same in one short line, for a screen that is about something else: how many filters, before the day from which
+ * the change holds. Only for at least one filter that is reached.
+ */
+export const filtersLine = (reached: number, started: boolean): string => `${number(reached)} saved ${plural(reached, 'filter', 'filters')}, ${started ? 'since' : 'from'}`;
+
+/** How many filters we did not read. Without a number from Jira, only that there are more. */
+export const filtersLeft = (notRead: number | null): string =>
+  notRead === null ? 'More were not read.' : `${number(notRead)} more ${plural(notRead, 'was', 'were')} not read.`;
 
 /** Refusals come from the engine with their fixed sentence. The page adds only where to go next. */
 export const REFUSED_NEXT: Record<RefusalId, Next> = {

@@ -5,8 +5,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
 import { faultsOf } from '../src/flow.ts';
 import { Act, Screen } from '../src/parts.tsx';
+import { formOf, pairsOf } from '../src/form.ts';
 import { loadSquare } from '../src/square.ts';
-import { FIND, NEVER, TEST, WHY, countWords, number } from '../src/words.ts';
+import { Lists } from '../src/steps/Watch.tsx';
+import { FIND, NEVER, TEST, WHY, countWords, filtersLeft, filtersSay, number } from '../src/words.ts';
+import type { CaseName } from '../dev/cases.ts';
+import { catalogue } from '@bib/catalogue';
 import { everyState, reach, type Reached } from './states.ts';
 
 const src = join(import.meta.dirname, '..', 'src');
@@ -804,8 +808,8 @@ describe('while Jira catches up with new practice items', () => {
 
   it('shows what the list held before and what each way to count says now', async () => {
     const markup = html(await reach('practice-adding', 'practice', { pass: 0 }));
-    expect(markup).toContain('Made 20 of 60 practice items.');
-    expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 32 true', 'New call: 32 true', 'Jira&#x27;s count: 32 true', 'Counted one by one: - false']);
+    expect(markup).toContain('Made 30 of 60.');
+    expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 42 true', 'New call: 42 true', 'Jira&#x27;s count: 42 true', 'Counted one by one: - false']);
   });
 
   it('says that it waits once all 60 are made, with the count that lags behind', async () => {
@@ -836,29 +840,40 @@ describe('a stop', () => {
 
   it('says beside the button that Jira may send notices, before the press that makes the items', async () => {
     const markup = html(await reach('one-page', 'pick'));
-    expect(markup).toContain('>Add 60 practice items</button><p class="cost">Jira may send notices to people in this space.</p>');
+    expect(markup).toContain('>Add 60 practice items</button><p class="cost">People in this space may get notices.</p>');
   });
 
   it('lists the spaces first when the page was opened outside a space, and makes nothing by that', async () => {
     const run = await reach('pick-a-space', 'pick', { noSpace: true });
-    // Before the list is read, nothing can be made, so nothing is said about notices.
-    expect(html(run)).not.toContain('Jira may send notices');
-    await run.flow.findSpaces();
+    expect(html(run)).toContain('We add 60 labelled items to <bdi>Demo</bdi>. One press removes them.');
+    expect(html(run)).toContain('>Change</');
+    expect(html(run)).toContain('<canvas');
     expect(run.flow.state.practice).toBeNull();
     const markup = html(run);
     expect(markup).toContain('<legend class="sr">Which space gets the 60 practice items?</legend>');
     expect(markup).toMatch(/<input type="radio" name="space" checked=""\/><strong><bdi>Demo<\/bdi><\/strong><bdi>Demo board: 0 items now<\/bdi>/);
     expect(markup).toContain('<bdi>Team board: 12 items now</bdi>');
-    expect(markup).toContain('Jira may send notices to people in this space.');
+    expect(markup).toContain('People in this space may get notices.');
     await run.flow.addPractice('10002');
     expect(run.flow.state.practice).toMatchObject({ projectId: '10002', made: 60 });
   });
 
+  it('names the permission to ask for when Jira refuses creation', async () => {
+    const run = await reach('empty-site', 'pick');
+    const spaces = { list: [], why: 'You may not add work items to this space. Pick another one.' };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, spaces }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('Ask your Jira admin for permission to add work items.');
+    expect(markup).toContain('Sample receipt');
+    expect(markup).toContain('Sample pull request');
+    expect(markup).not.toContain('Add 60 practice items');
+  });
+
   it('says why when no space can take the items, and offers no button that would do nothing', async () => {
     const run = await reach('empty-site', 'pick', { noSpace: true });
-    await run.flow.findSpaces();
     const markup = html(run);
-    expect(markup).toContain('<bdi>You can add work items in no space of this Jira.</bdi>');
+    expect(markup).toContain('To try this here, create a Scrum space');
+    expect(markup).toContain('Sample receipt');
+    expect(markup).toContain('Sample pull request');
     expect(markup).not.toContain('Add 60 practice items');
     expect(markup).toContain('>Check another app</button>');
   });
@@ -1160,18 +1175,111 @@ describe('a pull request', () => {
 describe('the work item', () => {
   const text = (markup: string): string => markup.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");
 
-  it('shows the exact text before it is made, with the space by name and the warning about the count set apart', async () => {
+  const item = (markup: string): string => /<div class="item">(.*)<\/details><\/div>/s.exec(markup)?.[0] ?? '';
+
+  it('draws the item as the document that goes to Jira: where, the title, the first sentence, the four answers, the receipt, the steps and two closed folds', async () => {
     const run = await reach('film', 'proposed');
     const work = run.flow.state.work;
-    if (work?.at !== 'proposed') throw new Error('The film has a proposal.');
+    if (work?.at !== 'proposed' || work.form === null) throw new Error('The film has a proposal with a form.');
     const markup = html(run);
-    const preview = /<div class="frame preview" data-by="you">(.*?)<\/div>/s.exec(markup)?.[1] ?? '';
+    expect(markup).toContain('<div class="frame preview" data-by="you" data-form="true"><p class="warn"><bdi>You just counted this space. Its count may change.</bdi></p><div class="item">');
+    const drawn = item(markup);
+    expect(drawn).toContain('<p class="item-goes"><bdi>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</bdi></p><p class="item-title"><bdi>Replace a Jira call that stops on 30 Jan 2027 (src/backlog.ts:21)</bdi></p>');
+    expect(drawn).toContain('<p><bdi>Atlassian stops </bdi><code>GET /rest/agile/1.0/board/{boardId}/backlog</code><bdi> on 30 January 2027. The repaired code gives the same answer on this Jira.</bdi></p>');
+    // The four answers of the check, each under its name. A number is set as a number, and words are never set as one.
+    const total = number(run.flow.state.proof!.reads.old!.shown!);
+    expect([...drawn.matchAll(/<div><dt><bdi>([^<]+)<\/bdi><\/dt><dd class="(num|word)"><bdi>([^<]+)<\/bdi><\/dd><\/div>/g)].map(([, name, kind, value]) => `${name}: ${value} ${kind}`)).toEqual([
+      `App today: ${total} num`,
+      'New address without a repair: no total word',
+      `Repaired: ${total} num`,
+      `Counted one by one: ${total} num`,
+    ]);
+    // The receipt is one line that ends in its address, and the address is the link.
+    expect(drawn.replace(/<wbr\/>/g, '')).toMatch(/<p data-ends="address"><bdi>Receipt <\/bdi><button type="button" class="link item-card"><bdi>[\w./#-]+pretend-receipt-[\w-]+<\/bdi><\/button><\/p>/);
+    expect(drawn).toContain('<h2 class="item-head"><bdi>Do this</bdi></h2><ol class="item-steps"><li><p><bdi>Download the patch from Before It Breaks and apply it.</bdi></p></li><li><p><bdi>Ship it to every version your customers still use.</bdi></p></li><li><p><bdi>Run a new check, then close this item from the panel.</bdi></p></li></ol>');
+    // The two folded parts are closed. One press opens each, and all their words are on the page before the approval.
+    expect(drawn.match(/<details class="item-fold"><summary><bdi>([^<]+)<\/bdi><\/summary>/g)).toEqual(['<details class="item-fold"><summary><bdi>Where the date comes from</bdi></summary>', '<details class="item-fold"><summary><bdi>What we did not check</bdi></summary>']);
+    expect(drawn).not.toContain('<details class="item-fold" open');
+    expect(drawn).toContain('<button type="button" class="link"><bdi>Atlassian changelog</bdi></button><bdi> (read 13 Dec 2026). </bdi><bdi>No wording available.</bdi></p></details>');
+    expect(markup).toContain('>Approve</button><button type="button" class="act">Cancel</button>');
+    expect(markup).not.toContain('From your agent');
+  });
+
+  it('leaves out no word of the document, and adds none of its own', async () => {
+    for (const [play, upto] of [['film', 'proposed'], ['not-pinned', 'proposed'], ['work-odd-words', 'proposed']] as const) {
+      const run = await reach(play, upto);
+      const work = run.flow.state.work;
+      if (work?.at !== 'proposed' || work.form === null) throw new Error(`${play} has a proposal with a form.`);
+      // Every text of the form, in the order of the document. A link says its words, a card its address.
+      const said = (parts: { type: string; text?: string; attrs?: { url: string } }[]): string => parts.map((part) => part.text ?? part.attrs?.url ?? '').join('');
+      const words = [work.form.destination, work.form.title, ...work.form.description.content.flatMap((block) => {
+        if (block.type === 'paragraph' || block.type === 'heading') return [said(block.content)];
+        // The page sets each answer under its name, so it reads the table column by column.
+        if (block.type === 'table') return block.content[0]!.content.flatMap((name, n) => [said(name.content[0]!.content), said(block.content[1]!.content[n]!.content[0]!.content)]);
+        if (block.type === 'orderedList') return block.content.map((step) => said(step.content[0]!.content));
+        return [block.attrs.title, ...block.content.map((line) => said(line.content))];
+      })];
+      const onPage = text(item(html(run)).replace(/<wbr\/>/g, '').replace(/<\/(p|dt|dd|h2|summary)>/g, '\n')).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/https:\/\//g, '');
+      expect([play, onPage.split('\n').map((one) => one.trim()).filter(Boolean)]).toEqual([play, words.map((one) => one.replace(/https:\/\//g, '').trim())]);
+      expect(ourText(item(html(run))).trim()).toBe('');
+    }
+  });
+
+  it('makes a link only of a link field, and of nothing that the text itself holds', async () => {
+    const run = await reach('work-odd-words', 'proposed');
+    const markup = item(html(run));
+    // A file name written like page code and like a link is letters and nothing else.
+    expect(markup).toContain('(&lt;b&gt;src&lt;/b&gt;/[click|https://outside.invalid] &lt;a href=&quot;javascript:alert(1)&quot;&gt;x&lt;/a&gt;.ts:21)</bdi></p>');
+    expect(markup).not.toMatch(/<b>|<a |<script/);
+    // The only links are the two link fields of the form: the receipt and the source of the date.
+    expect([...markup.matchAll(/<button type="button" class="link[^"]*"><bdi>(.*?)<\/bdi>/g)].map((found) => found[1]!.replace(/<wbr\/>/g, '').slice(0, 19))).toEqual(['beforeitbreaks.verc', 'Atlassian changelog']);
+    // A link field that is no plain https address is shown whole and can not be pressed.
+    const work = run.flow.state.work;
+    if (work?.at !== 'proposed' || work.form === null) throw new Error('It has a form.');
+    const bad = { ...work.form, description: { ...work.form.description, content: [
+      { type: 'paragraph' as const, content: [
+        { type: 'text' as const, text: 'Open', marks: [{ type: 'link' as const, attrs: { href: 'javascript:alert(1)' } }] as [{ type: 'link'; attrs: { href: string } }] },
+        { type: 'inlineCard' as const, attrs: { url: 'http://plain.invalid/x' } },
+        { type: 'inlineCard' as const, attrs: { url: 'https://ok.invalid/a b' } },
+      ] },
+    ] } };
+    const odd = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { ...work, form: bad } }} flow={run.flow} site={run.site} />);
+    expect(odd).toContain('<p><bdi>Open (javascript:alert(1))</bdi><bdi>http://plain.invalid/x</bdi><bdi>https://ok.invalid/a b</bdi></p>');
+    expect(/<div class="item">.*?<\/div>/s.exec(odd)?.[0]).not.toContain('<button');
+  });
+
+  it('draws only a form that it knows, and shows the plain text when it does not', async () => {
+    const run = await reach('film', 'proposed');
+    const work = run.flow.state.work;
+    if (work?.at !== 'proposed' || work.form === null) throw new Error('The film has a proposal with a form.');
+    const good = work.form;
+    expect(formOf(good)).toBe(good);
+    const content = good.description.content;
+    const withBlock = (block: unknown): unknown => ({ ...good, description: { ...good.description, content: [...content, block] } });
+    const unknown = [
+      null, 'text', [], {}, { ...good, title: 5 }, { ...good, warning: undefined }, { ...good, destination: null }, { ...good, description: null }, { ...good, description: { type: 'doc', content: 'x' } },
+      withBlock({ type: 'panel', content: [] }), withBlock({ type: 'paragraph', content: [{ type: 'mention', attrs: { id: '1' } }] }),
+      withBlock({ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'strong' }] }] }), withBlock({ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'code' }, { type: 'code' }] }] }),
+      withBlock({ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: {} }] }] }), withBlock({ type: 'paragraph', content: [{ type: 'text', text: 5 }] }),
+      withBlock({ type: 'paragraph', content: [{ type: 'text', text: 'x', html: '<b>' }] }), withBlock({ type: 'expand', attrs: {}, content: [] }), withBlock({ type: 'expand', attrs: { title: 'x' }, content: [{ type: 'table' }] }),
+      withBlock({ type: 'orderedList', content: [{ type: 'bullet' }] }), withBlock({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'cell', content: [] }] }] }), withBlock({ type: 'media' }),
+    ];
+    for (const one of unknown) expect([JSON.stringify(one)?.slice(0, 60), formOf(one)]).toEqual([JSON.stringify(one)?.slice(0, 60), null]);
+    // A table that is not names over one row of values is drawn as a plain table, with every cell.
+    const wide = { type: 'table' as const, attrs: { isNumberColumnEnabled: false as const, layout: 'default' as const }, content: [0, 1, 2].map((n) => ({ type: 'tableRow' as const, content: [{ type: 'tableCell' as const, content: [{ type: 'paragraph' as const, content: [{ type: 'text' as const, text: `cell ${n}` }] }] }] })) };
+    expect(pairsOf(wide)).toBeNull();
+    const table = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { ...work, form: withBlock(wide) as typeof good } }} flow={run.flow} site={run.site} />);
+    expect(table).toContain('<table class="item-table"><tbody><tr><td><bdi>cell 0</bdi> </td></tr><tr><td><bdi>cell 1</bdi> </td></tr><tr><td><bdi>cell 2</bdi> </td></tr></tbody></table>');
+
+    // A backend that sends no form, or one that the page does not know: the plain text, word for word, in its own order.
+    const plain = await reach('work-no-form', 'proposed');
+    const old = plain.flow.state.work;
+    if (old?.at !== 'proposed') throw new Error('It has a proposal.');
+    expect(old.form).toBeNull();
+    const preview = /<div class="frame preview" data-by="you" data-form="false">(.*?)<\/div>/s.exec(html(plain))?.[1] ?? '';
     expect(preview).toContain('<p class="warn"><bdi>You just counted this space. Its count may change.</bdi></p>');
     expect(preview).toContain('<strong>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</strong>');
-    // Word for word, in its own order: the lines of the preview are the lines on the screen.
-    expect(text(preview.replace(/<\/p>/g, '\n')).trim()).toBe(work.preview);
-    expect(markup).toContain('>Approve</button><button type="button" class="act">Cancel</button>');
-    expect(preview).not.toContain('From your agent');
+    expect(text(preview.replace(/<\/p>/g, '\n')).trim()).toBe(old.preview);
   });
 
   it('ends on the key of the new item, large and as the link to it, with what is in it and what happens next', async () => {
@@ -1180,13 +1288,16 @@ describe('the work item', () => {
     expect(made).toMatch(/<h1[^>]*>Made<\/h1>/);
     expect(made).toContain('<button type="button" class="link made-key"><bdi>DEMO-4642</bdi></button>');
     expect(made).toContain('<p class="outcome lead" data-tone="ok"><bdi>Saved as approved.</bdi></p><p class="lead">Close it after a new check.</p>');
-    // What is in it: the text that the person approved, without the warning that was only for the moment before.
-    const holds = /<div class="frame preview made-holds">(.*?)<\/div>/s.exec(made)?.[1] ?? '';
-    expect(text(holds)).toBe('Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.\nReplace GET /rest/agile/1.0/board/{boardId}/backlog\nsrc/backlog.ts:21\nGET /rest/agile/1.0/board/{boardId}/backlog\nPlan for 2027-01-30 UTC.\nSAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.\nShip this to each version your customers still use.');
+    // What is in it: the item that the person approved, without the warning that was only for the moment before.
+    expect(made).toContain('<div class="frame preview made-holds" data-form="true"><div class="item"><p class="item-goes"><bdi>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</bdi></p>');
+    expect(item(made)).toBe(item(html(await reach('film', 'proposed'))));
     expect(made).not.toContain('You just counted this space');
     expect(made).toContain('<button type="button" class="act act-main">Start again</button>');
     expect(made).not.toContain('class="picks"');
     expect(run.flow.state.said.text).toBe('Made DEMO-4642. Saved as approved.');
+    // Without a form the same place holds the plain text.
+    const holds = /<div class="frame preview made-holds" data-form="false">(.*?)<\/div>/s.exec(html(await reach('work-no-form', 'made')))?.[1] ?? '';
+    expect(text(holds)).toBe('Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.\nReplace GET /rest/agile/1.0/board/{boardId}/backlog\nsrc/backlog.ts:21\nGET /rest/agile/1.0/board/{boardId}/backlog\nPlan for 2027-01-30 UTC.\nSAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.\nShip this to each version your customers still use.');
   });
 
   it('shows what Jira confirmed word for word, and calls only one line a plain success', async () => {
@@ -1201,7 +1312,7 @@ describe('the work item', () => {
 
   it('never makes a link of a key that is not a key of Jira', async () => {
     const run = await reach('film', 'made');
-    const odd = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { at: 'made', key: 'javascript:alert(1)', say: 'Saved as approved.', preview: 'x' } }} flow={run.flow} site={run.site} />);
+    const odd = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { at: 'made', key: 'javascript:alert(1)', say: 'Saved as approved.', preview: 'x', form: null } }} flow={run.flow} site={run.site} />);
     expect(odd).toContain('<p class="made-key"><bdi>javascript:alert(1)</bdi></p>');
     expect(odd).not.toContain('class="link made-key"');
   });
@@ -1214,8 +1325,9 @@ describe('the work item', () => {
     await run.flow.reviewWork(run.flow.state.pending[0]!);
     expect(run.flow.state.work).toMatchObject({ at: 'proposed', by: 'agent' });
     const preview = html(run);
-    expect(preview).toContain('<div class="frame preview" data-by="agent"><p class="by">From your agent. Not approved.</p>');
-    expect(preview).toContain('Proposed through Before It Breaks MCP (client name unknown) for the assignee.');
+    expect(preview).toContain('<div class="frame preview" data-by="agent" data-form="true"><p class="by">From your agent. Not approved.</p><div class="item">');
+    // What the agent said about itself is in a folded part. It is on the page, word for word, before the yes.
+    expect(preview).toContain('<details class="item-fold"><summary><bdi>What we did not check</bdi></summary><p><bdi>Proposed through Before It Breaks MCP (client name unknown) for the assignee.</bdi></p>');
     expect(preview).not.toMatch(/data-tone|Saved as approved|data-by="you"/);
     expect(html(await reach('film', 'hand'))).not.toContain('From your agent');
   });
@@ -1312,7 +1424,7 @@ describe('the space a work item goes to', () => {
 });
 
 describe('what changed at Atlassian', () => {
-  const read = async (play: 'watch' | 'watch-nothing-new' | 'watch-many' | 'film'): Promise<Reached> => {
+  const read = async (play: 'watch' | 'watch-nothing-new' | 'watch-all-read' | 'watch-many' | 'film'): Promise<Reached> => {
     const run = await reach(play, 'open');
     await run.flow.peekWatch();
     return run;
@@ -1381,27 +1493,233 @@ describe('what changed at Atlassian', () => {
     expect(after).toContain('<bdi>+4</bdi>');
   });
 
-  it('shows each page with the time it was last read, and marks one that was not read lately', async () => {
-    const run = await read('watch');
-    run.flow.go('watch');
-    const markup = html(run);
-    expect(markup).toContain('<table class="frame pages" data-alone="false"><thead><tr><th scope="col">Pages we read</th><th scope="col">Last read</th><th scope="col">Not read on</th></tr></thead>');
-    expect(markup).toContain('<tr data-stale="false"><th scope="row"><bdi>jira-software</bdi></th><td data-label="Last read"><bdi>14 December 2026, 04:10 UTC</bdi></td><td><bdi></bdi></td></tr>');
-    expect(markup).toContain('<tr data-stale="true" title="This page was not read for two days."><th scope="row"><bdi>jsm</bdi></th><td data-label="Last read"><bdi>11 December 2026, 04:10 UTC</bdi></td><td data-label="Not read on"><bdi>14 December 2026</bdi></td></tr>');
-  });
-
-  it('never says that nothing changed: with no change to show, the pages and their times are the whole answer', async () => {
-    const run = await read('watch-nothing-new');
+  it('answers first: since when nothing is new, then how many lists we read and when', async () => {
+    const run = await read('watch-all-read');
     run.flow.go('watch');
     const markup = html(run);
     expect(markup).not.toContain('class="shifts"');
-    expect(markup.replace(/<[^>]+>/g, ' ')).not.toMatch(/no change|nothing|not changed|up to date/i);
-    expect(markup).toContain('<table class="frame pages" data-alone="true">');
-    expect(markup.match(/<tr data-stale=/g)).toHaveLength(4);
-    expect(markup.match(/<td data-label="Last read"><bdi>1[14] December 2026, 04:1[01] UTC<\/bdi><\/td>/g)).toHaveLength(4);
-    // The same screen with changes on it does draw them, so the check above looks at the right place.
+    expect(markup).toContain('<p class="none-new">Nothing new since <bdi>13 December</bdi>.</p>');
+    // One square for each list, and the line that counts them.
+    expect(markup).toContain(`<p class="quiet lists-read"><span class="lists" aria-hidden="true">${'<i data-read="true"></i>'.repeat(8)}</span>8 of Atlassian&#x27;s lists, read today.</p>`);
+    // The table of the lists is in Details, which is closed.
+    expect(markup).not.toContain('<table');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).not.toContain('class="unread"');
+    // In another year the day says its year.
+    const later = await reach('watch-all-read', 'open', { now: '2027-01-05T09:00:00Z' });
+    await later.flow.peekWatch();
+    later.flow.go('watch');
+    expect(html(later)).toContain('<p class="none-new">Nothing new since <bdi>13 December 2026</bdi>.</p>');
+    expect(html(later)).toContain('8 of Atlassian&#x27;s lists, read <bdi>14 December 2026</bdi>.</p>');
+  });
+
+  it('names a list that could not be read on the main view, and never counts it as read', async () => {
+    const run = await read('watch-nothing-new');
+    run.flow.go('watch');
+    const markup = html(run);
+    expect(markup).toContain('<p class="none-new">Nothing new since <bdi>13 December</bdi>.</p>');
+    expect(markup).toContain('<i data-read="true"></i><i data-read="true"></i><i data-read="false"></i><i data-read="true"></i></span>3 of Atlassian&#x27;s 4 lists, read today.</p>');
+    expect(markup).toContain('<p class="unread"><bdi>Service Management</bdi>, last read <bdi>11 December</bdi>.</p>');
+    // The same line stands under changes that wait.
     const full = await read('watch');
     full.flow.go('watch');
     expect(html(full)).toContain('class="shifts"');
+    expect(html(full)).not.toContain('class="none-new"');
+    expect(html(full)).toContain('<p class="unread"><bdi>Service Management</bdi>, last read <bdi>11 December</bdi>.</p>');
+  });
+
+  it('says nothing is new only while no change waits, and then since the newest change', async () => {
+    const run = await read('watch');
+    run.flow.go('watch');
+    expect(html(run)).not.toContain('Nothing new');
+    await run.flow.markSeen('c1');
+    expect(html(run)).not.toContain('Nothing new');
+    await run.flow.markSeen('c2');
+    const markup = html(run);
+    expect(markup).toContain('<p class="none-new">Nothing new since <bdi>13 December</bdi>.</p>');
+    expect(markup.match(/<li class="frame shift" data-status="seen">/g)).toHaveLength(3);
+    // A backend that sends no day gets no day made up.
+    const bare = renderToStaticMarkup(<View state={{ ...run.flow.state, watch: { sources: run.flow.state.watch!.sources, changes: [] } }} flow={run.flow} site={run.site} />);
+    expect(bare).toContain('<p class="none-new">Nothing new.</p>');
+  });
+
+  it('keeps the table of the lists in Details, with names a person knows', async () => {
+    const run = await read('watch-many');
+    const all = renderToStaticMarkup(<Lists sources={run.flow.state.watch!.sources} />);
+    expect([...all.matchAll(/<th scope="row"><bdi>(.*?)<\/bdi><\/th>/g)].map((found) => found[1])).toEqual(['Jira', 'Jira Software', 'Service Management', 'Service Management Operations', 'Confluence (old)', 'Confluence (new)', 'Bitbucket', 'Changelog']);
+    const some = renderToStaticMarkup(<Lists sources={[...(await read('watch')).flow.state.watch!.sources, { name: 'a-new-list', lastRead: '2026-12-14T04:10:00Z', failedAt: null, stale: false }]} />);
+    expect(some).toContain('<table class="pages"><thead><tr><th scope="col">Lists we read</th><th scope="col">Last read</th><th scope="col">Not read on</th></tr></thead>');
+    expect(some).toContain('<tr data-stale="false"><th scope="row"><bdi>Jira Software</bdi></th><td data-label="Last read"><bdi>14 December 2026, 04:10 UTC</bdi></td><td><bdi></bdi></td></tr>');
+    expect(some).toContain('<tr data-stale="true" title="This list was not read for two days."><th scope="row"><bdi>Service Management</bdi></th><td data-label="Last read"><bdi>11 December 2026, 04:10 UTC</bdi></td><td data-label="Not read on"><bdi>14 December 2026</bdi></td></tr>');
+    // A list that we have no name for keeps the one it came with.
+    expect(some).toContain('<th scope="row"><bdi>a-new-list</bdi></th>');
+  });
+});
+
+describe('your saved filters', () => {
+  const JANUARY = '2027-01-12T10:00:00Z';
+  /** The first screen once the filters were read, the daily read with them, their own screen, and that screen after a count. */
+  const at = async (play: CaseName, where: 'first' | 'daily' | 'own' | 'counted', now?: string): Promise<Reached> => {
+    const run = await reach(play, 'open', now === undefined ? {} : { now });
+    if (where === 'first') await run.flow.peekFilters();
+    if (where === 'daily') {
+      await run.flow.peekWatch();
+      await run.flow.peekFilters();
+      run.flow.go('watch');
+    }
+    if (where === 'own' || where === 'counted') await run.flow.toFilters('open');
+    if (where === 'counted') await run.flow.countFilters();
+    return run;
+  };
+  const line = (words: string): string => `<button type="button" class="link filters-line"><span>${words}</span></button>`;
+  const rows = (markup: string): string[] => markup.match(/<li class="call filter".*?<\/li>/gs) ?? [];
+  const tallies = (markup: string): string[][] => rows(markup).map((row) => [...row.matchAll(/<span class="tally" data-lower="(true|false)"><b><bdi>([^<]+)<\/bdi><\/b><bdi>([^<]+)<\/bdi><\/span>/g)].map(([, lower, count, day]) => `${count} on ${day}${lower === 'true' ? ', lower' : ''}`));
+
+  it('get one small line on the first screen, only when a change reaches at least one', async () => {
+    expect(html(await at('filters-some', 'first'))).toContain(line('4 saved filters, from <bdi>11 January 2027</bdi>.'));
+    expect(html(await at('filters-one', 'first'))).toContain(line('1 saved filter, from <bdi>11 January 2027</bdi>.'));
+    // From the day the change holds, the line says since.
+    expect(html(await at('filters-some', 'first', JANUARY))).toContain(line('4 saved filters, since <bdi>11 January 2027</bdi>.'));
+    for (const play of ['filters-none', 'filters-allow', 'film'] as const) expect([play, html(await at(play, 'first')).includes('filters-line')]).toEqual([play, false]);
+  });
+
+  it('get one line on the daily read: the way to them, that none is hit, or the way to read them', async () => {
+    expect(html(await at('filters-some', 'daily'))).toContain(line('4 saved filters, from <bdi>11 January 2027</bdi>.'));
+    expect(html(await at('filters-watch', 'daily'))).toContain(line('4 saved filters, from <bdi>11 January 2027</bdi>.'));
+    const none = html(await at('filters-none', 'daily'));
+    expect(none).toContain('<p class="quiet">None of your 12 filters is hit.</p>');
+    expect(none).not.toContain('filters-line');
+    // They could not be read yet, so the line is the way to read them. It claims nothing.
+    expect(html(await at('filters-allow', 'daily'))).toContain('<button type="button" class="link filters-line">Your saved filters</button>');
+    // A backend that can not read filters leaves no line that would lead nowhere.
+    const without = await reach('watch-all-read', 'open');
+    await without.flow.peekWatch();
+    without.flow.go('watch');
+    expect(html(without)).not.toMatch(/filters/i);
+  });
+
+  it('say the numbers first, in one or two sentences, and say what was not read', async () => {
+    const said = async (play: CaseName): Promise<string> => /<p class="none-new filters-say"[^>]*>(.*?)<\/p>/.exec(html(await at(play, 'own')))?.[1] ?? '';
+    expect(await said('filters-one')).toBe('1 of your 12 filters looks at history.');
+    expect(await said('filters-some')).toBe('3 of your 12 filters look at history. 1 searches links or worklogs.');
+    expect(await said('filters-none')).toBe('None of your 12 filters is hit.');
+    expect(await said('filters-limit')).toBe('3 of the first 1,000 filters look at history. 1 searches links or worklogs.');
+    expect(html(await at('filters-limit', 'own'))).toContain('<p class="unread">204 more were not read.</p>');
+    expect(html(await at('filters-some', 'own'))).not.toContain('class="unread"');
+    // Every way the sentence can go, from the numbers alone.
+    expect(filtersSay({ history: 0, limits: 2, read: 12, cut: false })).toEqual(['2 of your 12 filters search links or worklogs.']);
+    expect(filtersSay({ history: 0, limits: 1, read: 1, cut: false })).toEqual(['1 of your 1 filter searches links or worklogs.']);
+    expect(filtersSay({ history: 0, limits: 0, read: 1, cut: false })).toEqual(['Your filter is not hit.']);
+    expect(filtersSay({ history: 0, limits: 0, read: 1000, cut: true })).toEqual(['None of the first 1,000 filters is hit.']);
+    expect(filtersSay({ history: 0, limits: 0, read: 0, cut: false })).toEqual(['You have no saved filters.']);
+    // With nothing read and something left, nobody may say that there are no filters.
+    expect(filtersSay({ history: 0, limits: 0, read: 0, cut: true })).toEqual(['We could not read your filters.']);
+    expect([filtersLeft(1), filtersLeft(204), filtersLeft(null)]).toEqual(['1 more was not read.', '204 more were not read.', 'More were not read.']);
+  });
+
+  it('draw each filter as one row: a mark for what it searches, its name as the link, and room for its counts', async () => {
+    const markup = html(await at('filters-some', 'own'));
+    expect(rows(markup)).toHaveLength(4);
+    expect(rows(markup)[0]).toBe('<li class="call filter" data-kind="history" data-own="true"><i class="kind" aria-hidden="true"></i><span class="sr">History</span><button type="button" class="link"><bdi>Sprint history: what was In Progress</bdi></button><span class="tallies" data-state="none"></span></li>');
+    expect(rows(markup)[3]).toContain('data-kind="limits" data-own="false"><i class="kind" aria-hidden="true"></i><span class="sr">Links or worklogs</span>');
+    // Before a count the one thing to do is to count. No number stands there that nobody asked Jira for.
+    expect(markup).toContain('<button type="button" class="act act-main">Count now</button><button type="button" class="act">Back</button>');
+    expect(tallies(markup).flat()).toEqual([]);
+    // With no filter that is reached there is nothing to count, and the way back is the one action.
+    const none = html(await at('filters-none', 'own'));
+    expect([rows(none).length, none.includes('Count now')]).toEqual([0, false]);
+    expect(none).toContain('<button type="button" class="act act-main">Back</button>');
+  });
+
+  it('show ten filters and count the rest', async () => {
+    const markup = html(await at('filters-many', 'own'));
+    expect(rows(markup)).toHaveLength(10);
+    expect(markup).toContain('<p class="quiet"><bdi>+4</bdi></p>');
+    expect(html(await at('filters-some', 'own'))).not.toContain('<bdi>+');
+  });
+
+  it('keep a name as text, whatever it holds, and never put it into an address', async () => {
+    const run = await at('filters-odd-names', 'own');
+    const markup = html(run);
+    expect(markup).toContain('<bdi>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot; &lt;b&gt;bold&lt;/b&gt;</bdi>');
+    expect(markup).not.toContain('<script>');
+    // A name of nothing but spaces could not be pressed, so Jira's own number stands for it.
+    expect(rows(markup)[4]).toContain('<button type="button" class="link"><bdi>10005</bdi></button>');
+    expect(rows(markup)[0]).toContain('used by the monthly report)</bdi>');
+  });
+
+  it('show each count as a number with its day, and make the way back the one action once all are counted today', async () => {
+    const markup = html(await at('filters-some', 'counted'));
+    expect(tallies(markup)).toEqual([['2,104 on 14 December'], ['318 on 14 December'], ['12,640 on 14 December'], ['57 on 14 December']]);
+    expect(rows(markup)[0]).toContain('<span class="tallies" data-state="counted"><span class="tally" data-lower="false"><b><bdi>2,104</bdi></b><bdi>14 December</bdi></span></span>');
+    expect(markup).toContain('<button type="button" class="act act-main">Back</button><button type="button" class="act">Count now</button>');
+    // Before the day of the change nothing is said about fewer items or about what will be lost.
+    expect(markup).not.toContain('class="fewer"');
+    expect(ourText(markup)).not.toMatch(/fewer|lose|lost|less|missing/i);
+    expect(markup).toContain('<p class="notice-day">From <bdi>11 January 2027</bdi></p>');
+  });
+
+  it('show the first count beside the new one, and say fewer items only for a lower count after the limit started', async () => {
+    const before = html(await at('filters-lower', 'own', JANUARY));
+    expect(tallies(before)[0]).toEqual(['2,104 on 14 December 2026']);
+    expect(before).not.toContain('class="fewer"');
+    expect(before).toContain('<button type="button" class="act act-main">Count now</button>');
+    const run = await at('filters-lower', 'counted', JANUARY);
+    const markup = html(run);
+    expect(tallies(markup)).toEqual([
+      ['2,104 on 14 December 2026', '1,377 on 12 January, lower'],
+      ['318 on 14 December 2026', '318 on 12 January'],
+      ['12,640 on 14 December 2026', '9,815 on 12 January, lower'],
+      ['57 on 14 December 2026', '61 on 12 January'],
+    ]);
+    expect(markup).toContain('<p class="fewer">Fewer items. Atlassian&#x27;s new limit started on <bdi>11 January</bdi>.</p>');
+    expect(markup).toContain('<p class="notice-day">Since <bdi>11 January 2027</bdi></p>');
+    // It never says that the limit is why: items can also be deleted.
+    expect(ourText(markup)).not.toMatch(/because|due to|caused|so your|removed by/i);
+
+    // The same lower count before the day the limit starts is only a number.
+    const saved = run.flow.state.saved;
+    const early = { ...saved, list: { ...saved.list!, hits: saved.list!.hits.map((hit) => ({ ...hit, counts: hit.counts.map((count, n) => (n === 1 ? { ...count, at: '2027-01-10T10:00:00.000Z' } : count)) })) } };
+    const then = renderToStaticMarkup(<View state={{ ...run.flow.state, saved: early }} flow={run.flow} site={{ ...run.site, now: () => Date.parse('2027-01-10T12:00:00Z') }} />);
+    expect(tallies(then)[0]).toEqual(['2,104 on 14 December 2026', '1,377 on 10 January']);
+    expect(then).not.toContain('class="fewer"');
+    expect(then).toContain('<p class="notice-day">From <bdi>11 January 2027</bdi></p>');
+    // Two counts of one day say nothing about time, so only the newer one stands.
+    const sameDay = { ...saved, list: { ...saved.list!, hits: saved.list!.hits.map((hit) => ({ ...hit, counts: [{ count: 9, at: '2027-01-12T08:00:00.000Z' }, { count: 5, at: '2027-01-12T10:00:00.000Z' }] })) } };
+    const once = renderToStaticMarkup(<View state={{ ...run.flow.state, saved: sameDay }} flow={run.flow} site={run.site} />);
+    expect(tallies(once)[0]).toEqual(['5 on 12 January']);
+    expect(once).not.toContain('class="fewer"');
+  });
+
+  it("says what to do in Atlassian's own words, with the link to them", async () => {
+    const history = catalogue.quiet.find(({ id }) => id === 'CHANGE-3652')!;
+    const links = catalogue.quiet.find(({ id }) => id === 'CHANGE-3657')!;
+    const markup = html(await at('filters-some', 'own')).replace(/<wbr\/>/g, '');
+    const notices = markup.match(/<div class="frame notice">.*?<\/div><\/div>/gs) ?? [];
+    expect(notices).toHaveLength(2);
+    expect(notices[0]).toContain('<p><bdi>Default limit: The search window is one year by default.</bdi></p><p><bdi>Configuration: Administrators can configure a window between one and three years per site in General Configuration.</bdi></p>');
+    expect(notices[0]).toContain('<button type="button" class="link"><bdi>developer.atlassian.com/changelog/#CHANGE-3652</bdi></button>');
+    expect(notices[1]).toContain('<button type="button" class="link"><bdi>developer.atlassian.com/changelog/#CHANGE-3657</bdi></button>');
+    // Every line of them is a line of the notice as we read it, word for word.
+    const shown = [...notices.join('').matchAll(/<p><bdi>(.*?)<\/bdi><\/p>/g)].map((found) => found[1]);
+    expect(shown).toHaveLength(4);
+    for (const one of shown) expect([one, `${history.words}\n${links.words}`.split('\n').includes(one!)]).toEqual([one, true]);
+    // A person whose filters only look at history gets that notice alone.
+    const one = html(await at('filters-one', 'own'));
+    expect([one.includes('CHANGE-3652'), one.includes('CHANGE-3657')]).toEqual([true, false]);
+    expect(html(await at('filters-none', 'own'))).not.toContain('class="frame notice"');
+  });
+
+  it('show the sentence of our backend when a count could not be made, beside the numbers that came', async () => {
+    const markup = html(await at('filters-hour-full', 'counted'));
+    expect(markup).toContain('<p class="unread"><bdi>You have asked Jira enough for this hour, so try again in 12 minutes.</bdi></p>');
+    expect(tallies(markup).map((row) => row.length)).toEqual([1, 1, 0, 0]);
+    expect(markup).toContain('<button type="button" class="act act-main">Count now</button>');
+  });
+
+  it('give a person a way back when the filters can not be read', async () => {
+    const markup = html(await at('filters-allow', 'own'));
+    expect(markup).toContain('Jira is asking for your yes. Press Allow access.');
+    expect(markup).toContain('<button type="button" class="act act-main">Try again</button><button type="button" class="act">Back</button>');
   });
 });
