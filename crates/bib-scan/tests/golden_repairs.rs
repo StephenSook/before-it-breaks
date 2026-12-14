@@ -125,3 +125,27 @@ fn swaps() {
         assert_eq!(bib_scan::swap_only(&files, "stale"), files);
     }
 }
+
+#[test]
+fn avoid_shadowing_existing_names() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("S03");
+    let id = |files: &[_]| scan(files, &cat).calls[0].id.clone();
+    for level in [Level::Cheap, Level::Fallback] {
+        assert!(matches!(
+            repair(&files, &id(&files), level, &cat),
+            bib_scan::RepairOutcome::Patched { .. }
+        ));
+    }
+    files[1].text = String::from("const total = 7\n")
+        + &files[1]
+            .text
+            .replace("first: body.issues", "prior: total, first: body.issues");
+    assert!(files[1].text.contains("prior: total,"));
+    for level in [Level::Cheap, Level::Fallback] {
+        assert!(matches!(
+            repair(&files, &id(&files), level, &cat),
+            bib_scan::RepairOutcome::Refused { .. }
+        ));
+    }
+}

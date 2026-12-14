@@ -72,6 +72,39 @@ fn plan(
         }
         _ => return None,
     };
+    // A second parse catches duplicate declarations, but not a new local
+    // hiding a value the original function used from an outer scope.
+    let function = p
+        .sem
+        .nodes()
+        .ancestor_kinds(call.node_id.get())
+        .find(|n| {
+            matches!(
+                n,
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+            )
+        })
+        .map(|n| n.span());
+    let conflicts = |name: &str| match name {
+        "count" | "total" => matches!(recipe, "A2" | "A3"),
+        "page" | "countToken" => recipe == "A3",
+        "nextPageToken" | "more" | "next" => matches!(recipe, "A10" | "A3"),
+        _ => false,
+    };
+    if recipe != "A1"
+        && p.sem.nodes().iter().any(|node| {
+            if function.is_some_and(|s| !s.contains_inclusive(node.kind().span())) {
+                return false;
+            }
+            match node.kind() {
+                AstKind::IdentifierReference(i) => conflicts(i.name.as_str()),
+                AstKind::BindingIdentifier(i) => conflicts(i.name.as_str()),
+                _ => false,
+            }
+        })
+    {
+        return None;
+    }
     edits.push(address);
     Some((edit::apply(&p.file.text, edits)?, recipe))
 }
