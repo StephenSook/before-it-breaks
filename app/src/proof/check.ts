@@ -5,7 +5,7 @@ import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import { withoutPaths } from '../store/hide.ts';
-import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
+import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, type ReadName, type Reads, type Scan, type Store } from '../store/index.ts';
 import { costOf, HARD_LIMIT, PERSON_HOUR, SITE_HOUR, START_LIMIT, walkCost } from './budget.ts';
 import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
@@ -18,7 +18,7 @@ import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall,
 import { hideAndRead, readOnce, type ReadInput } from './run.ts';
 import { shownOf, totalAt } from './shown.ts';
 import { countRequest, sizeOf } from './size.ts';
-import { unreadFor } from './unread.ts';
+import { showedAll, unreadFor } from './unread.ts';
 import { countOn, startCounting, walkOf } from './walk.ts';
 
 // One check from start to end: what is written down first, each read, our own count, and the two verdicts.
@@ -233,14 +233,15 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
 
   const id = randomUUID();
   const now = clock();
+  // Our own function has no part that we could not read. The maker's code is not in this check, and the result says so.
+  const unread = one ? { always: 0, untilRun: 0 } : unreadFor(entry, facts, report, files);
   const pins: Proof['pins'] = {
     attemptId: id,
     who: whoOf(salt, person),
     argsSha256: argsSha256(args),
     now,
     seed: randomInt(1, 2 ** 31),
-    // Our own function has no part that we could not read. The maker's code is not in this check, and the result says so.
-    unread: one ? 0 : unreadFor(entry, facts, report, files),
+    unread: unread.always + unread.untilRun,
     scope: one ? 'call' : 'code',
     oldExecutedSha256: filesSha256(versions.old),
     swapExecutedSha256: filesSha256(versions.swap),
@@ -254,7 +255,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   const { read, newRead, walk } = cost;
   const list = counted && { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items: items as number };
   if (origin === 'live') await bookHour(tools, owner, id, cost.points, cost.points);
-  await store.saveProof({ id, origin, ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
+  await store.saveProof({ id, origin, ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, untilRun: unread.untilRun, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
   tools.log({ step: 'start', proof: id.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), points: cost.points, items: items ?? -1 });
   return { proofId: id, pointsEstimate: cost.points, origin };
 }
@@ -442,6 +443,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
       ...seen(read.run, place),
       ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}),
       ...(sunset === undefined ? {} : { sunset }),
+      clear: showedAll(read.run.state, read.tape),
     });
     tools.log({ step: which, proof: proofId.slice(0, 8), state: read.run.state, requests: read.run.requests, ms: read.run.ms, statuses: statusesOf(read.tape.map(({ status }) => status)), hidden: controls?.length ?? 0 });
     // The place of the total can hold a name from the maker's answer, so it goes when the check ends. A demonstration
@@ -554,6 +556,18 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
 /** The address-only reads, judged as if they were the new code. */
 const asNew = (run: RunRecord | undefined, which: 'new' | 'new2'): RunRecord[] => (run ? [{ ...run, which }] : []);
 
+/**
+ * The pins for the verdict. Some addresses are made while the code runs, so nobody can read them before. When every read
+ * of the old and the repaired code showed all of its addresses, and none is another call that stops, nothing of what ran
+ * is unread. Another board or another day can run another part of the code. A result is never about those.
+ */
+export function pinsAfter({ pins, untilRun = 0 }: Pick<Proof, 'pins' | 'untilRun'>, kept: Partial<Record<ReadName, Kept>>): Proof['pins'] {
+  // The copy with only the address changed may run for ever, and no verdict on the repair reads it.
+  const reads = [kept.old, kept.new, kept.old2, kept.old3, ...(kept.new2 ? [kept.new2] : [])];
+  const clear = reads.every((read) => read?.clear === true);
+  return clear ? { ...pins, unread: pins.unread - untilRun } : pins;
+}
+
 export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' | 'swapPatchSha256'>, targetSha256: string, reads: Reads, controls: RunRecord[], walk: Parameters<ProofEngine['verdict']>[3]) {
   const pins: Pins = { ...proof.pins, targetSha256 };
   const present = (...names: (keyof Reads)[]): RunRecord[] => names.flatMap((name) => reads[name] ?? []);
@@ -626,7 +640,8 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const there = await saved();
   if (there) return there;
   return onlyOnce(tools, tools.clock(), { proofId, step: 'finish' }, saved, async () => {
-    const judgeThese = (reads: Reads) => judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
+    const settled = pinsAfter(proof, kept);
+    const judgeThese = (reads: Reads) => judge(engine, { ...proof, pins: settled }, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
     const judged = judgeThese(runsOf(kept));
     // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.
     if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');

@@ -1,4 +1,5 @@
-import type { CallFacts, EntryPoint, ScanReport, SourceFile } from '@bib/contracts';
+import { lookup } from '@bib/catalogue';
+import type { CallFacts, EntryPoint, ScanReport, SourceFile, TapeEntry } from '@bib/contracts';
 
 // How much of the code behind this function nobody could read. One thing is enough to say NOT PROVEN.
 
@@ -32,7 +33,29 @@ export function filesBehind(entry: EntryPoint, files: readonly Pick<SourceFile, 
   return found;
 }
 
-export function unreadFor(entry: EntryPoint, facts: Pick<CallFacts, 'unread'>, report: Pick<ScanReport, 'unreadable' | 'skipped'>, files: readonly SourceFile[]): number {
+export interface Unread {
+  /** Parts that stay unread, whatever a run shows. */
+  always: number;
+  /** Calls whose address the code makes while it runs. A run shows where they went, or that they never ran. */
+  untilRun: number;
+}
+
+export function unreadFor(entry: EntryPoint, facts: Pick<CallFacts, 'unread'>, report: Pick<ScanReport, 'unreadable' | 'skipped'>, files: readonly SourceFile[]): Unread {
   const behind = filesBehind(entry, files, report.skipped.map(({ path }) => path));
-  return facts.unread.length + report.unreadable.filter(({ file }) => behind.has(file)).length + report.skipped.filter(({ path }) => behind.has(path)).length;
+  return {
+    always: facts.unread.length + report.skipped.filter(({ path }) => behind.has(path)).length,
+    untilRun: report.unreadable.filter(({ file }) => behind.has(file)).length,
+  };
+}
+
+/**
+ * True when a run showed every address that it used, and none of them is another call that Atlassian retires. Then no
+ * call of this run is unread any more. A run that was cut may have more to show, so it never counts.
+ */
+export function showedAll(state: string, tape: readonly Pick<TapeEntry, 'role' | 'method' | 'path'>[]): boolean {
+  return state === 'ok' && tape.length > 0 && tape.every(({ role, method, path }) => {
+    if (role !== 'other') return true;
+    const entry = lookup(method, path);
+    return entry === null || entry.status === 'withdrawn';
+  });
 }
