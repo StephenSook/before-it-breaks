@@ -369,6 +369,23 @@ impl<'a> Flow<'_, 'a> {
             | AstKind::TSTypeAssertion(_)
             | AstKind::TSNonNullExpression(_) => pass(v),
             AstKind::VariableDeclarator(d) => self.bind(&d.id, v, helper),
+            AstKind::AssignmentExpression(a)
+                if v == Value::Body && self.f.r#loop.kind != LoopKind::None =>
+            {
+                if let AssignmentTarget::AssignmentTargetIdentifier(i) = &a.left
+                    && a.operator.as_str() == "="
+                    && let Some(s) = self.p.symbol(i)
+                    && self.seen.insert(s)
+                {
+                    for reference in self.p.sem.scoping().get_resolved_references(s) {
+                        if reference.node_id() != i.node_id.get() {
+                            self.work.push((reference.node_id(), Value::Body, helper));
+                        }
+                    }
+                } else {
+                    self.unknown(id);
+                }
+            }
             _ if v == Value::Total => {
                 let how = match kind {
                     AstKind::LogicalExpression(_) | AstKind::UnaryExpression(_) => {
@@ -389,6 +406,23 @@ impl<'a> Flow<'_, 'a> {
                                 || self.p.src(b.left.span()) == "0") =>
                     {
                         Total::ZeroCheckOnly
+                    }
+                    AstKind::AssignmentExpression(a)
+                        if let AssignmentTarget::AssignmentTargetIdentifier(i) = &a.left
+                            && let Some(s) = self.p.symbol(i)
+                            && let Some(enclosing) = nodes.ancestor_kinds(parent).find(|k| {
+                                matches!(
+                                    k,
+                                    AstKind::WhileStatement(_)
+                                        | AstKind::DoWhileStatement(_)
+                                        | AstKind::ForStatement(_)
+                                )
+                            })
+                            && self.p.sem.scoping().get_resolved_references(s).any(|r| {
+                                nodes.kind(r.node_id()).span().start >= enclosing.span().end
+                            }) =>
+                    {
+                        Total::Number
                     }
                     AstKind::BinaryExpression(_) | AstKind::AssignmentExpression(_)
                         if self.f.r#loop.kind != LoopKind::None =>
@@ -476,6 +510,9 @@ impl<'a> Flow<'_, 'a> {
                 if let Some(value) = self.property(key, v, id) {
                     self.work.push((parent, value, helper));
                 }
+            }
+            AstKind::CallExpression(c) if v == Value::Issues && name(&c.callee) == "concat" => {
+                self.item()
             }
             AstKind::ForOfStatement(s) if v == Value::Issues => {
                 self.item();

@@ -224,5 +224,70 @@
     "args": [
       7
     ]
+  },
+  {
+    "id": "outer-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const all = []; let startAt = 0; let page;\n  do {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    page = await res.json();\n    all.push(...page.issues); startAt += page.issues.length;\n  } while (startAt < page.total);\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "shown-total",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  let all = [];\n  let startAt = 0;\n  let total = 1;\n  while (startAt < total) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    total = page.total;\n    all = all.concat(page.issues);\n    startAt += page.maxResults;\n  }\n  return { all, total };\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "short-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  let all = [];\n  let startAt = 0;\n  for (;;) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    all = [...all, ...page.issues];\n    if (page.issues.length < 50) break;\n    startAt += 50;\n  }\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "empty-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const all = [];\n  let startAt = 0;\n  while (true) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    for (const row of page.issues) all.push(row.key);\n    if (!page.issues.length) break;\n    startAt = startAt + 50;\n  }\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
+  },
+  {
+    "id": "last-page",
+    "recipe": "A4",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nexport async function read(id) {\n  const all = [];\n  let startAt = 0;\n  while (true) {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`);\n    const page = await res.json();\n    all.push(...page.issues);\n    if (page.isLast || page.issues.length === 0) break;\n    startAt += 50;\n  }\n  return all;\n}\n"
+      }
+    ],
+    "args": [
+      7
+    ]
   }
 ]

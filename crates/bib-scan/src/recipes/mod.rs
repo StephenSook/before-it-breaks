@@ -7,6 +7,7 @@ mod a4;
 mod a5;
 mod a7;
 mod a9;
+mod paging;
 
 use crate::{edit::Edit, parse::Parsed, *};
 use oxc::{
@@ -77,7 +78,7 @@ fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(S
         return a5::rewrite(p, call, f, level, entry, address);
     }
     if f.call.method != Method::Get
-        || f.reads.is_last
+        || (f.reads.is_last && f.r#loop.kind == LoopKind::None)
         || f.params.max_results.kind == MaxKind::FromCaller
     {
         return None;
@@ -86,8 +87,11 @@ fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(S
         if level != Level::Cheap || f.params.start_at.kind != StartKind::MovesInLoop {
             return None;
         }
+        let replacement = &entry.replacement.as_ref()?.path;
+        let path = address.text.clone();
         return Some((
-            a4::rewrite(p, call, f, address, &entry.replacement.as_ref()?.path)?,
+            a4::rewrite(p, call, f, address, replacement)
+                .or_else(|| paging::rewrite(p, call, f, &path))?,
             RecipeId::A4,
         ));
     }

@@ -12,7 +12,7 @@ struct Loop<'a> {
     edits: Vec<Edit>,
 }
 
-fn binding<'a>(stmt: &'a Statement<'a>) -> Option<&'a str> {
+pub(super) fn binding<'a>(stmt: &'a Statement<'a>) -> Option<&'a str> {
     let Statement::VariableDeclaration(d) = stmt else {
         return None;
     };
@@ -30,7 +30,7 @@ fn pad<'a>(p: &Parsed<'a>, at: u32) -> Option<&'a str> {
     spaces.trim().is_empty().then_some(spaces)
 }
 
-fn route<'a>(
+pub(super) fn route<'a>(
     p: &Parsed<'a>,
     call: &CallExpression<'_>,
     path: &str,
