@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { Tools } from '../proof/check.ts';
 import { Plain } from '../plain.ts';
 import { wantsAccess } from '../jira/ask.ts';
@@ -64,6 +63,20 @@ export interface Fields {
   duedate?: string;
 }
 
+// We send one link or plain text per paragraph. Jira may split the text or add local ids.
+function sameDescription(actual: Fields['description'], expected: Fields['description']) {
+  return actual?.content?.length === expected.content.length && expected.content.every((p, index) => {
+    const wanted = p.content[0]!;
+    const href = wanted.marks?.[0]?.attrs.href;
+    const parts = actual.content[index]?.content;
+    return Array.isArray(parts) && parts.map(part => part.text).join('') === wanted.text &&
+      parts.every(part => {
+        const links = part.marks?.filter(mark => mark.type === 'link') ?? [];
+        return href ? links.length === 1 && links[0]?.attrs?.href === href : !links.length;
+      });
+  });
+}
+
 export async function verify(tools: Tools, key: string, expected: Fields) {
   try {
     const saved = await read<{ key: string; fields: Fields & { assignee: { accountId?: string } | null } }>(
@@ -72,7 +85,7 @@ export async function verify(tools: Tools, key: string, expected: Fields) {
     const actual = saved.fields;
     const differences = [
       actual.summary !== expected.summary && 'title',
-      !isDeepStrictEqual(actual.description, expected.description) && 'description',
+      !sameDescription(actual.description, expected.description) && 'description',
       (actual.assignee?.accountId ?? actual.assignee?.id) !== expected.assignee.id && 'assignee',
       actual.project?.id !== expected.project.id && 'space',
       actual.issuetype?.id !== expected.issuetype.id && 'type',
