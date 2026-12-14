@@ -65,17 +65,9 @@ function appName(receipt: string) {
 function plot(parent: HTMLElement, value: number | null, top: number) {
   const frame = add(parent, 'div', '', 'frame field');
   frame.setAttribute('aria-hidden', 'true');
-  const canvas = add(frame, 'canvas');
-  // A bar made of squares. The three bars always share a scale.
-  const width = canvas.width = 320;
-  const height = canvas.height = 160;
-  const ctx = canvas.getContext('2d')!;
-  const style = getComputedStyle(frame);
-  const end = value ? Math.max(1, Math.round(width / 4 * value / top)) : 0;
-  for (let x = 0; x < width / 4; x++) {
-    ctx.fillStyle = x < end ? style.color : style.getPropertyValue('--dim');
-    for (let y = 0; y < height; y += 4) ctx.fillRect(4 * x, y, 2, 2);
-  }
+  // One scale across the three bars. Keep one square visible for any positive count.
+  const bar = add(frame, 'div', '', 'squares');
+  bar.style.setProperty('--filled', value ? 'max(2px, ' + (value / top * 100) + '%)' : '0%');
 }
 
 function show(record: Report, receipt: string, edit?: Field) {

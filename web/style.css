@@ -68,7 +68,11 @@ time { color: var(--ink-quiet); }
   --dim: var(--square-dim);
   padding: var(--plot-mat);
 }
-.field canvas { display: block; width: 100%; height: clamp(6rem, 50cqw, 24vh); }
+.squares {
+  height: clamp(6rem, 50cqw, 24vh);
+  background: linear-gradient(to right, currentColor var(--filled), var(--dim) var(--filled));
+  mask: conic-gradient(from 270deg, black 90deg, transparent 90deg) 0 0 / 4px 4px;
+}
 .counts .num { font-size: min(24cqw, 6rem); }
 .counts .long { font-size: min(16cqw, 4rem); }
 .counts span { font-size: var(--size-label); }
@@ -102,7 +106,7 @@ footer {
   .counts .long { font-size: min(10cqw, 6vh); }
   .counts span { position: absolute; bottom: 0; right: 1rem; background: var(--page); padding-inline: var(--space-2); }
   .field { grid-column: 2; grid-row: 1 / 4; align-self: stretch; }
-  .field canvas { height: 100%; position: absolute; inset: 0; padding: var(--plot-mat); }
+  .squares { height: auto; position: absolute; inset: var(--plot-mat); }
   .paper button { width: 100%; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: no-preference) {

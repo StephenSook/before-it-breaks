@@ -128,6 +128,10 @@ test('missing counts, zero and the largest count', async ({ page, site }) => {
   await page.goto(site.prefix + site.signed({ shown: { old: 16777214, new: 16777214, counted: null } }));
   await expect(page.locator('figure strong').first()).toHaveText('16,777,214');
   await fit(page);
+  const squares = page.locator('.field > *').first();
+  await expect(squares).toHaveCSS('mask-size', '4px 4px', { timeout: 1000 });
+  await expect(squares).toHaveCSS('background-image', /100%/);
+  await expect(page.locator('.field > *').last()).toHaveCSS('background-image', / 0%/);
   await capture(page, 'largest');
 });
 
