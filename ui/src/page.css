@@ -14,6 +14,7 @@ body {
   overflow-x: hidden;
   overflow-y: auto;
   container-type: inline-size;
+  container-name: page;
   background: var(--page);
   color: var(--ink);
   font-family: var(--font-text);
@@ -489,61 +490,157 @@ label.call {
 }
 
 /* The proof: the answers side by side. */
+[data-place='prove'] .ask {
+  font-size: var(--size-question);
+}
+
+[data-place='prove'] .answer {
+  gap: var(--space-4);
+  flex: 1;
+}
+
+.status bdi:nth-child(2) {
+  color: var(--ink-quiet);
+}
+
 .answers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--answer-min), 1fr));
-  gap: var(--space-3);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--plot-gap);
 }
 
 .answer-box {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  min-height: calc(var(--size-number) * var(--line-tight) + var(--space-7) + var(--space-5));
+  min-width: 0;
 }
 
 .answer-box figcaption {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-1) var(--space-2);
-  color: var(--ink-quiet);
+  align-items: flex-end;
+  align-content: flex-end;
+  min-height: var(--space-6);
+  margin-bottom: var(--space-3);
   font-size: var(--size-label);
+  line-height: var(--line-text);
 }
 
-.ours {
-  border-style: dashed;
+.plot {
+  display: grid;
+  place-items: center;
+  padding: var(--mat);
+  height: var(--plot-height);
+  margin-bottom: var(--space-3);
+  background: var(--field);
+  background-clip: content-box;
+  color: var(--go);
 }
 
-.tag {
-  font-style: italic;
+.plot canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ours .plot {
+  --rail: var(--ink);
+  color: var(--ink);
+}
+
+.answer-box[data-loss='true'] :is(.num, .word) {
+  color: var(--go);
+}
+
+.answer-box[data-loss='true'] :is(.sub, figcaption) {
+  color: var(--stop);
+}
+
+.num,
+.none,
+.word {
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
 }
 
 .num,
 .none {
   font-size: var(--size-number);
-  font-weight: var(--weight-strong);
-  line-height: var(--line-tight);
-  font-variant-numeric: tabular-nums;
+}
+
+.answer-box[data-long='true'] .num {
+  font-size: var(--size-number-long);
 }
 
 .none {
-  color: var(--line-quiet);
+  color: var(--ink-quiet);
 }
 
 /* A word where a number would go. It is drawn in another size on purpose, so it is never read as a number. */
 .word {
   font-size: var(--size-word);
-  font-weight: var(--weight-strong);
-  line-height: var(--line-tight);
-  letter-spacing: var(--track-caps);
   text-transform: uppercase;
+  word-spacing: var(--word-gap);
 }
 
+.tag,
 .sub,
 .wait {
   color: var(--ink-quiet);
   font-size: var(--size-label);
+}
+
+.wait {
+  color: var(--stop);
+  text-align: center;
+}
+
+.seconds {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.plot .seconds {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--size-lead);
+}
+
+@container page (max-width: 48rem) {
+  [data-place='prove'] .status {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+
+  [data-place='prove'] .status bdi:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  [data-place='prove'] .mast {
+    align-items: flex-start;
+  }
+
+  .plot {
+    height: var(--plot-narrow);
+    margin-bottom: var(--space-2);
+  }
+
+  .answer-box figcaption {
+    min-height: var(--target);
+    margin-bottom: var(--space-2);
+  }
+
+  .answers {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* The verdict: a word and a shape, never colour alone. */
