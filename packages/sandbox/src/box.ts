@@ -5,7 +5,7 @@ import type { AnswerMessage, AskMessage, Ending, Job } from './engine.ts';
 import { readMessage } from './messages.ts';
 import { tighten } from './limits.ts';
 import { loadParts } from './parts.ts';
-import { MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, questionBytes } from './sizes.ts';
+import { MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, MAX_CALLS_AT_ONCE, questionBytes } from './sizes.ts';
 
 // Our side of the box. It starts the thread, decides what may go out, keeps the tape and ends the run.
 
@@ -159,6 +159,17 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
     const flush = (): void => {
       while (!over && queue[0]?.send) queue.shift()?.send?.();
     };
+    // At most a few calls at once, in the order of the questions.
+    let atOnce = 0;
+    const line: (() => void)[] = [];
+    const turn = (): Promise<void> => {
+      if (atOnce++ < MAX_CALLS_AT_ONCE) return Promise.resolve();
+      return new Promise((go) => line.push(go));
+    };
+    const done = (): void => {
+      atOnce--;
+      line.shift()?.();
+    };
     const reply = (id: number, kind: AnswerMessage['kind'], answer: DoorAnswer): void => {
       lastSign = performance.now();
       worker.postMessage({ id, kind, status: answer.status, headers: JSON.stringify(answer.headers), body: answer.body } satisfies AnswerMessage);
@@ -187,6 +198,8 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       const checked = checkRequest({ method, path, as, ...(body === null ? {} : { body }) });
       if (!checked.ok) return deny(checked.refusal);
       const { request } = checked;
+      await turn();
+      if (over) return;
       const started = performance.now();
       let answer: DoorAnswer = { status: 0, headers: {}, body: '' };
       let came = false;
@@ -201,38 +214,46 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
         if (error instanceof StopRun) return stop(error.limit);
         // Forge shows its "Allow access" button only when this error reaches it, so it leaves here as it came.
         if (error instanceof Error && error.name === 'NEEDS_AUTHENTICATION_ERR') return fail(error);
-        log(`FAILED ${request.method} ${request.path}`);
+        log(`FAILED ${request.method} ${plainText(request.path, 300)}`);
+      } finally {
+        done();
       }
+      if (over) return;
       const ms = Math.round(performance.now() - started);
       const bytes = Buffer.byteLength(answer.body);
-
-      hold(() => {
-        received += bytes;
-        if (bytes > MAX_ANSWER_BYTES || received > MAX_ANSWERS_BYTES) {
-          const refusal: Refusal = { method: request.method, path: plainText(request.path, 300), reason: 'limit', detail: `An answer of ${bytes} bytes is too large.` };
-          refuse(refusal);
-          return reply(id, 'refused', { status: 0, headers: {}, body: refusal.detail });
-        }
-        let notes: CallNotes;
-        try {
-          notes = describe(request, answer);
-        } catch (error) {
-          return fail(new Error(`describe() failed: ${String(error)}`));
-        }
+      const hash = sha256(answer.body);
+      const write = (bodyValid: boolean): void => {
         tape.push({
           n: tape.length + 1,
           method: request.method as 'GET' | 'POST',
           path: request.path,
-          ...notes,
+          ...describe(request, answer),
           asked: 'user',
           codeAskedAs: request.as,
           status: answer.status,
-          bodyValid: came && canRead(answer.body),
+          bodyValid,
           bytes,
-          sha256: sha256(answer.body),
+          sha256: hash,
           ms,
         });
         log(`SENT ${request.method} ${plainText(request.path, 300)} ${answer.status}`);
+      };
+
+      // Counted the moment it comes, also when it still has to wait for its turn.
+      received += bytes;
+      if (bytes > MAX_ANSWER_BYTES || received > MAX_ANSWERS_BYTES) {
+        answer = { ...answer, body: '' };
+        write(false);
+        refuse({ method: request.method, path: request.path, reason: 'limit', detail: `An answer of ${bytes} bytes is too large, or all answers together are.` });
+        return stop('memBytes');
+      }
+
+      hold(() => {
+        try {
+          write(came && canRead(answer.body));
+        } catch (error) {
+          return fail(new Error(`describe() failed: ${String(error)}`));
+        }
         // The code learns that the call failed, not why. The reason could hold something of ours.
         reply(id, came ? 'ok' : 'failed', came ? answer : { status: 0, headers: {}, body: 'The call to Jira failed.' });
       });

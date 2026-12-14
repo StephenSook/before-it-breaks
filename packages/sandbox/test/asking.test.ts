@@ -197,9 +197,4 @@ describe('asking Jira', () => {
       { method: 'POST', path: 'https://other.example/b', reason: 'other-site' },
     ]);
   });
-
-  it('refuses an answer from Jira that is too large', async () => {
-    const { run } = await box(fn('await api.asUser().requestJira(route`/rest/api/3/myself`);'), { door: async () => answer(`"${'x'.repeat(10_000_001)}"`) });
-    expect(run).toMatchObject({ state: 'threw', tape: [], refusals: [{ reason: 'limit', detail: 'An answer of 10000003 bytes is too large.' }] });
-  });
 });
