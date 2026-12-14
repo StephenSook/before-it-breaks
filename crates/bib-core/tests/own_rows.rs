@@ -663,6 +663,9 @@ fn last_item_can_be_caught_but_unchanged_boolean_cannot() {
     h.position = 50;
     h.tried = 2;
     c.check(Why::Same);
+    c.run(Which::Control).hid.as_mut().expect("item").tried = 101;
+    c.check(Why::ControlNotCaught);
+    c.run(Which::Control).hid.as_mut().expect("item").tried = 2;
     for r in &mut c.runs {
         answer(r, r#"["b",true]"#);
     }
@@ -863,18 +866,37 @@ fn each_control_field_and_walk_field_is_checked() {
 // fields must have the right wire type before a control can be checked.
 #[test]
 fn malformed_control_fields_cannot_enter_the_checker() {
-    for r in &Case::both().runs[4..] {
-        let mut raw = serde_json::to_value(r).expect("serialize control");
-        raw["error"] = "error".into();
-        raw["cutWhy"] = "size".into();
-        raw["notComparable"] = "Map".into();
-        assert!(serde_json::from_value::<RunRecord>(raw.clone()).is_ok());
-        for field in raw.as_object().expect("control object").keys() {
-            let mut bad = raw.clone();
-            bad[field] = serde_json::json!({});
-            assert!(serde_json::from_value::<RunRecord>(bad).is_err(), "{field}");
+    TestRunner::new(Config {
+        cases: 64,
+        rng_seed: RngSeed::Fixed(0x5110_5eed),
+        failure_persistence: None,
+        ..Config::default()
+    })
+    .run(&(any::<u32>(), 1u32..3000), |(seed, ms)| {
+        let mut c = Case::both();
+        c.pins.seed = seed.into();
+        for r in &mut c.runs {
+            r.seed = c.pins.seed;
+            r.ms = ms.into();
         }
-    }
+        for slot in [4, 5] {
+            let raw = serde_json::to_value(&c.runs[slot]).expect("serialize control");
+            c.runs[slot] = serde_json::from_value(raw.clone()).expect("control");
+            c.check(Why::Same);
+            let fields = raw.as_object().expect("control").keys().map(String::as_str);
+            for field in fields.chain(["error", "cutWhy", "notComparable"]) {
+                let mut bad = raw.clone();
+                bad[field] = serde_json::json!({});
+                prop_assert!(
+                    serde_json::from_value::<RunRecord>(bad).is_err(),
+                    "{}",
+                    field
+                );
+            }
+        }
+        Ok(())
+    })
+    .expect("accepted a malformed control field");
 }
 
 #[derive(Debug, Clone, Copy)]
