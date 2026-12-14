@@ -8,6 +8,7 @@ import { engine } from '../engine.ts';
 import { askAsUser } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import type { Person, Tools } from '../proof/check.ts';
+import { receiptWriter } from '../receipt.ts';
 import { forgeKv } from '../store/forge.ts';
 import { makeStore } from '../store/index.ts';
 
@@ -26,6 +27,7 @@ export function liveTools(): Tools {
   if (!boxIsSet) useBoxFolder(ASSETS);
   boxIsSet = true;
   const clock = () => Date.now();
+  const receipt = receiptWriter(engine(), process.env.RECEIPT_KEY);
   return {
     store: makeStore(forgeKv, clock),
     engine: engine(),
@@ -34,6 +36,7 @@ export function liveTools(): Tools {
     clock,
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),
     log: (line) => console.log(JSON.stringify(line)),
+    ...(receipt ? { receipt } : {}),
   };
 }
 
