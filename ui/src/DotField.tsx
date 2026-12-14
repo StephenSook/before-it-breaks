@@ -130,7 +130,7 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
     const step = (): void => {
       // By the clock and not by the number of drawings, so a slow screen is done just as soon.
       const part = ms > 0 ? Math.min(1, (performance.now() - start) / ms) : 1;
-      shown.current = from + (lit - from) * (1 - (1 - part) ** 3);
+      shown.current = from + (lit - from) * (1 - (1 - part) ** 2);
       draw();
       if (part < 1) next = requestAnimationFrame(step);
     };
