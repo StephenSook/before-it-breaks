@@ -210,8 +210,7 @@ export const PROVE = {
   ours: 'Counted one by one',
   hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
-  caught: (short: number | null): string =>
-    short === null ? "We made Jira's answers one item short. Caught." : `We made Jira's answers one item short. ${number(short)}. Caught.`,
+  caught: 'We hid one item from the repaired code. Caught.',
   notCaught: "We made Jira's answers one item short. The answer did not change. Not caught.",
   putBack: 'Put it back',
   firstDifference: 'First difference',

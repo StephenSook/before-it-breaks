@@ -94,7 +94,7 @@ describe('the whole journey on the sample app', () => {
     const { flow, said } = await toVerdict('film');
     await flow.hideOne();
     expect(flow.state.proof?.hidden).toEqual({ short: 4640, caught: true });
-    expect(said.at(-1)).toBe("We made Jira's answers one item short. 4,640. Caught.");
+    expect(said.at(-1)).toBe('We hid one item from the repaired code. Caught.');
     flow.putBack();
     expect(flow.state.proof?.hidden).toBeNull();
   });

@@ -428,7 +428,7 @@ export class Flow {
     const { controls = [], ...fresh } = answer.value;
     const hidden = hiddenOf(fresh, controls);
     this.setProof({ hidden });
-    this.say(hidden.caught ? PROVE.caught(hidden.short) : PROVE.notCaught);
+    this.say(hidden.caught ? PROVE.caught : PROVE.notCaught);
   };
 
   putBack = (): void => this.setProof({ hidden: null });

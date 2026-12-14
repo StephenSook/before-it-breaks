@@ -34,7 +34,7 @@ test('the whole path with the keyboard only', async ({ page }) => {
   await tabTo(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
   await tabTo(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toHaveText("We made Jira's answers one item short. 4,640. Caught.");
+  await expect(page.locator('.verdict')).toHaveText('We hid one item from the repaired code. Caught.');
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,640');
   await page.keyboard.press('Shift+Tab');
   await tabTo(page, 'Put it back');
@@ -74,7 +74,7 @@ test('each result is read out once, in order', async ({ page }) => {
     'Repaired: 4,641.',
     'Counted one by one: 4,641.',
     'Same answer.',
-    "We made Jira's answers one item short. 4,640. Caught.",
+    'We hid one item from the repaired code. Caught.',
   ]);
   await expect(page.locator('[aria-live]')).toHaveCount(1);
 });

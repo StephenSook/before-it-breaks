@@ -67,7 +67,7 @@ describe('the words', () => {
   it('count words the way the screen rule does: a number alone is not a word', () => {
     expect(countWords('Counted one by one: 4,641.')).toBe(4);
     expect(countWords('  ')).toBe(0);
-    expect(countWords("We made Jira's answers one item short. 4,640. Caught.")).toBe(8);
+    expect(countWords('We hid one item from the repaired code. 4,640. Caught.')).toBe(9);
   });
 });
 

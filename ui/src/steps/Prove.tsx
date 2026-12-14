@@ -106,7 +106,7 @@ export function Prove({ state, flow, site }: StepProps) {
   let next = null;
   if (hidden) {
     if (hidden.caught) {
-      const message = PROVE.caught(hidden.short);
+      const message = PROVE.caught;
       const boundary = message.lastIndexOf(' ') + 1;
       result = (
         <p className="say">
