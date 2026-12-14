@@ -45,6 +45,17 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
   const counts = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: kept.old?.shown == null ? null : walk?.uniqueIds ?? null };
   if (!Number.isSafeInteger(end.at) || Object.values(counts).some(n => n !== null && (!Number.isSafeInteger(n) || n < 0))) throw changed();
   const held = end.held === true;
+  // The work item also needs the address-only read. Never send a failed read as a missing total.
+  const cell = (name: 'old' | 'swap' | 'new') => {
+    const read = kept[name];
+    if (!read) return 'not checked';
+    if (read.run.state !== 'ok' || read.run.failures.length) return 'read failed';
+    if (read.shown == null) return 'no total';
+    if (!Number.isSafeInteger(read.shown) || read.shown < 0) throw changed();
+    return read.shown.toLocaleString('en-US');
+  };
+  const counted = !walk ? 'not counted' : walk.failures || walk.uniqueIds !== walk.items ||
+    !['isLast', 'empty-page'].includes(walk.ended) ? 'incomplete' : walk.uniqueIds.toLocaleString('en-US');
   const notesOf = (numbers: typeof counts) => [
     flags.includes('asked-as-you-not-as-the-app') && 'Asked as you: ' + word + '\nAsked as the app: NOT PROVEN',
     scope === 'call' && 'Only the call was checked. Your code was not run.',
@@ -57,6 +68,7 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
   // Project into a small public record. In particular, never spread a verdict or a read into a reply.
   return {
     proof, running: false as const, approximate, target: asked?.targetSha256, board: asked?.board ?? undefined,
+    row: [cell('old'), cell('swap'), cell('new'), counted],
     forAll: { shown: open, notes: notesOf(open) },
     summary: { proofId: id, result, word, reason, control, scope, cautions: flags, counts, notes: notesOf(counts), at: end.at, receipt: receipt ? CHECKER_URL + receipt : null },
   };

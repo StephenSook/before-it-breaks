@@ -20,6 +20,7 @@ import { panelOf, placeOf, type PanelCalls } from './panel.ts';
 import { patchFile } from './patch.ts';
 import { openPull, previewPull, pullState } from './pull.ts';
 import type { PullCalls } from './pull-calls.ts';
+import type { WorkCalls } from './work-calls.ts';
 import { approveWork, just, proposeWork, rejectWork, reviewWork, revisionOf, saveRevision, type Delivery, type Source } from './work-item.ts';
 
 /** Keep the resolved commit alongside the scan. Never resolve a moving branch twice. */
@@ -99,7 +100,7 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
   };
 }
 
-type Backend = PageCalls & PanelCalls & PullCalls;
+type Backend = Omit<PageCalls, keyof WorkCalls> & WorkCalls & PanelCalls & PullCalls;
 const calls = {
   startScan: pageCall(startScan), finishProof: pageCall(finishProof), getPatch: pageCall(getPatch),
   previewPull: pageCall(previewPull), openPull: pageCall(openPull), pullState: pageCall(pullState),

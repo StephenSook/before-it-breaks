@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import samplePackage from '../../../sample/package.json' with { type: 'json' };
 import { isCode } from '../../../ui/src/sendable.ts';
 import { loadRepo } from '../input/index.ts';
 import { wantsAccess } from '../jira/ask.ts';
@@ -9,6 +11,7 @@ import { ANSWER_MS, PROOF_MS } from '../store/index.ts';
 import { lock, put, take } from '../store/pack.ts';
 import { historyOf, who } from './history.ts';
 import { issue, issueKey, read, uncertain } from './jira.ts';
+import { sampleRepo } from './pull-check.ts';
 import { invalid, just, PREVIEW_MS, type Delivery, type Saved } from './work-item.ts';
 
 type Status = { id: string; statusCategory: { key: string } };
@@ -35,15 +38,24 @@ async function item(env: Delivery, key: unknown) {
   return { saved, actor: who(salt, person), current, done: current.fields.status.statusCategory.key === 'done' };
 }
 
+// Older sample items also carry the sample flag, even though they have no saved URL.
+export function sourceOf({ revision }: Saved['binding']) {
+  return revision.sample ? 'https://github.com/' + sampleRepo : revision.url;
+}
+
+export function closeGuidance(binding: Saved['binding']) {
+  return 'agent' in binding || !sourceOf(binding) || !binding.after
+    ? "Close it in Jira yourself. We can't check this one."
+    : !binding.target || !binding.args ? 'Run a check of this call on the page first' : undefined;
+}
+
 export async function openWork(env: Delivery, raw: unknown) {
   const { saved, actor, current, done } = await item(env, just(raw, ['key']).key);
   const { key, approvedAt, binding } = saved;
   const now = env.tools.clock();
   const closed = await take(env.kv, 'work:closed:' + key, now) as { proofId: string; commit: string; updated?: string } | undefined;
   const checked = done && !!closed?.updated && closed.updated === current.fields.updated;
-  const guidance = 'agent' in binding || !binding.revision.url || !binding.after
-    ? "Close it in Jira yourself. We can't check this one."
-    : !binding.target || !binding.args ? 'Run a check of this call on the page first' : undefined;
+  const guidance = closeGuidance(binding);
   const openId = !done && !guidance ? randomUUID() : undefined;
   if (openId) {
     const record: Opened = { key, actor, at: now, version: env.version };
@@ -74,7 +86,8 @@ async function check(env: Delivery, asked: Asked, fetchCommit: boolean) {
   const { saved, current, actor, done } = await item(env, opened.key);
   const { key, binding } = saved;
   const input: Check = { ...asked, proofId: asked.proofId ?? await newest(env, saved) };
-  if (actor !== opened.actor || done || 'agent' in binding || !binding.after || !binding.revision.url || binding.proofId === input.proofId) throw again();
+  const url = sourceOf(binding);
+  if (actor !== opened.actor || done || 'agent' in binding || !binding.after || !url || binding.proofId === input.proofId) throw again();
   const history = await historyOf(env, input.proofId);
   if (!history || history.running || history.proof.origin !== 'live' || history.proof.planted || history.proof.madeAt < opened.at || history.summary.at < history.proof.madeAt ||
       history.summary.result !== 'SAME' || history.summary.scope !== 'code' || history.summary.cautions.includes('asked-as-you-not-as-the-app')) throw again();
@@ -84,11 +97,17 @@ async function check(env: Delivery, asked: Asked, fetchCommit: boolean) {
       proof.level !== binding.level || proof.facts.call.entryId !== binding.entryId) throw again();
   // The person names the deployed commit. The check proves only the exact files at that immutable commit.
   if (fetchCommit) {
-    const shipped = await (env.repo ?? loadRepo)(binding.revision.url, input.commit);
-    if (shipped.commit !== input.commit || shipped.skipped.some(file => isCode(file.path)) ||
-        filesSha256(shipped.files) !== binding.after ||
-        filesSha256(tools.engine.toJs(shipped.files)) !== proof.pins.newExecutedSha256) throw again();
-    const report = tools.engine.scan(shipped.files);
+    const shipped = await (env.repo ?? loadRepo)(url, input.commit);
+    if (shipped.commit !== input.commit || shipped.skipped.some(file => isCode(file.path))) throw again();
+    let files = shipped.files;
+    if (binding.revision.sample) {
+      // The built-in scan has the manifest and source only. Check the public package separately.
+      const settings = files.filter(file => file.path === 'package.json');
+      if (settings.length !== 1 || !isDeepStrictEqual(JSON.parse(settings[0]!.text), samplePackage)) throw again();
+      files = files.filter(file => file.path !== 'package.json');
+    }
+    if (filesSha256(files) !== binding.after || filesSha256(tools.engine.toJs(files)) !== proof.pins.newExecutedSha256) throw again();
+    const report = tools.engine.scan(files);
     if (report.skipped.length || report.unreadable.length || report.calls.some(c => c.call.entryId === binding.entryId)) throw again();
   }
   const path = issue + '/' + key + '/transitions';

@@ -1,7 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { CHECKER_URL } from '@bib/contracts';
-import { contentOf, verify, type Fields } from '../src/deliver/jira.ts';
+import { verify, type Fields } from '../src/deliver/jira.ts';
+import { receiptLink } from '../src/deliver/document.ts';
 import { approveWork, proposeWork, rejectWork, saveRevision } from '../src/deliver/work-item.ts';
 import { ownerOf, startProof } from '../src/proof/check.ts';
 import { receiptWriter } from '../src/receipt.ts';
@@ -34,7 +35,21 @@ it('shows the exact target and history first, stores the key before reading back
   await saveRevision(env, input.scanId, { kind: 'commit', name: 'abc1234' });
   const draft = await proposeWork(env, { ...input, proofId });
   expect(draft.preview).toMatch(/SAME ANSWER on \d+ \w+ \d+ UTC for commit abc1234/);
-  for (const part of ['Space Demo (DEMO)', 'src/backlog.js:5', '/backlog', '2027-01-30', 'header', '2027-01-23', CHECKER_URL, 'approximate', '101', 'Type check: not run by us. Your CI will run it.', 'Ship this to each version your customers still use.', 'count may change']) expect(draft.preview).toContain(part);
+  for (const part of ['Space Demo (DEMO)', 'src/backlog.js:5', '/backlog', '30 January 2027', 'header', '2027-01-23', CHECKER_URL, 'approximate', '101', 'We did not run a type check.', 'Ship it to every version your customers still use.', 'count may change']) expect(draft.preview).toContain(part);
+  expect(draft.form.title).toBe('Replace a Jira call that stops on 30 Jan 2027 (src/backlog.js:5)');
+  expect(draft.form.warning).toContain('count may change');
+  expect(draft.form.destination).toContain('Space Demo (DEMO)');
+  const blocks = draft.form.description.content;
+  expect(blocks.map(b => b.type)).toEqual(['paragraph', 'table', 'paragraph', 'heading', 'orderedList', 'expand', 'expand']);
+  expect(blocks[0]).toMatchObject({ content: [
+    { text: 'Atlassian stops ' }, { text: 'GET /rest/agile/1.0/board/{boardId}/backlog', marks: [{ type: 'code' }] },
+    { text: ' on 30 January 2027. The repaired code gives the same answer on this Jira.' },
+  ] });
+  expect(draft.preview).toContain('App today | New address without a repair | Repaired | Counted one by one\n101 | no total | 101 | 101');
+  expect(blocks[4]?.content).toHaveLength(3);
+  expect(blocks.slice(-2)).toMatchObject([{ attrs: { title: 'Where the date comes from' } }, { attrs: { title: 'What we did not check' } }]);
+  expect(draft.preview).toContain('We asked Jira as you. We did not ask as the app.');
+  expect(draft.preview).not.toMatch(/Line endings|This fixes snapshot/);
   expect(posts).toHaveLength(0);
   const set = tools.kv.set.bind(tools.kv);
   vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
@@ -43,6 +58,11 @@ it('shows the exact target and history first, stores the key before reading back
   });
   const press = { proposalId: draft.proposalId };
   expect(await approveWork({ ...env, person: { ...ANNA, scopes: [] } }, press)).toHaveProperty('refused');
+  const altered = await tools.store.openReads(proofId);
+  altered.swap!.shown = 4641;
+  vi.spyOn(tools.store, 'openReads').mockResolvedValueOnce(altered);
+  expect(await approveWork(env, press)).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
   const results = await Promise.all([approveWork(env, press), approveWork(env, press)]);
   expect(results.filter(r => 'key' in r)).toHaveLength(1);
   expect(results).toContainEqual(expect.objectContaining({ key, say: 'Saved as approved.' }));
@@ -51,8 +71,10 @@ it('shows the exact target and history first, stores the key before reading back
   expect(draft.preview).toContain(String(fields.summary));
   const url = CHECKER_URL + proof.ended.receipt;
   expect(draft.preview.includes(url)).toBe(true);
-  const card = (fields.description as Fields['description']).content.flatMap(p => p.content).find(node => node.type === 'inlineCard');
-  expect(card?.attrs.url === url).toBe(true);
+  expect(fields.summary).toBe(draft.form.title);
+  expect(JSON.stringify(fields.description)).toBe(JSON.stringify(draft.form.description));
+  expect(posts[0]).toBe(JSON.stringify({ fields }));
+  expect(blocks[2]).toMatchObject({ content: [{ type: 'text' }, { type: 'inlineCard', attrs: { url } }] });
   expect(JSON.stringify(fields.description)).toContain('"href":"https://developer.atlassian.com/');
   const retry = await proposeWork(env, { ...input, proofId });
   expect(await approveWork(env, { proposalId: retry.proposalId })).toMatchObject({ key });
@@ -64,8 +86,13 @@ it('shows the exact target and history first, stores the key before reading back
 it('keeps incomplete links plain and catches a card that lost its fragment after saving', async () => {
   const { tools, fields } = await desk();
   const url = CHECKER_URL + 'A'.repeat(410);
-  const description = contentOf([{ href: url }, { href: CHECKER_URL }, url]);
+  const description: Fields['description'] = { type: 'doc', version: 1, content: [
+    { type: 'paragraph', content: [receiptLink(url)] },
+    { type: 'paragraph', content: [receiptLink(CHECKER_URL)] },
+    { type: 'paragraph', content: [{ type: 'text', text: url }] },
+  ] };
   expect(description.content.map(p => p.content[0]!.type)).toEqual(['inlineCard', 'text', 'text']);
+  expect(receiptLink(CHECKER_URL + 'A'.repeat(535))).toMatchObject({ type: 'text', marks: [{ type: 'link' }] });
   const expected = { summary: 'Check', project: { id: projectId }, assignee: { id: ANNA.account },
     issuetype: { id: '9' }, description };
   Object.assign(fields, structuredClone(expected));
@@ -376,23 +403,27 @@ it('previews the space name and key and stops on a missing or changed space', as
   expect(posts).toHaveLength(0);
 });
 
-it.each(['attributes', 'word', 'link'])('checks paragraph text and links after Jira changes %s', async change => {
+it.each(['attributes', 'word', 'link', 'mention', 'mark', 'block'])('checks paragraph text and links after Jira changes %s', async change => {
   const { env, tools, input } = await desk();
   const before = tools.jira.before;
   tools.jira.before = (req, n) => {
     const answer = before?.(req, n);
     if (!answer || !('body' in answer) || !req.path.includes('?fields=summary')) return answer;
-    const saved = JSON.parse(answer.body) as { fields: { description: {
-      content: { attrs?: object; content: { text: string; marks?: { attrs: { href: string } }[] }[] }[];
-    } } };
+    const saved = JSON.parse(answer.body) as { fields: Fields };
     const paragraphs = saved.fields.description.content;
     const first = paragraphs[0]!;
-    first.attrs = { localId: '123' };
+    if (first.type !== 'paragraph' || first.content[0]?.type !== 'text') throw new Error('Missing introduction');
+    Object.assign(first, { attrs: { localId: '123' } });
     const text = first.content[0]!.text;
-    first.content = [{ text: text.slice(0, 3) }, { text: text.slice(3) + (change === 'word' ? ' edited' : '') }];
-    const link = paragraphs.flatMap(p => p.content).find(t => t.marks)?.marks?.[0];
+    if (change === 'block') Object.assign(first, { type: 'blockquote' });
+    first.content.splice(0, 1, { type: 'text', text: text.slice(0, 3) },
+      { type: 'text', text: text.slice(3) + (change === 'word' ? ' edited' : '') });
+    if (change === 'mention') Object.assign(first.content[0]!, { type: 'mention' });
+    const link = paragraphs.find(p => p.type === 'expand')?.content.flatMap(p => p.content)
+      .flatMap(t => t.type === 'text' ? t.marks ?? [] : []).find(mark => mark.type === 'link');
     if (!link) throw new Error('No notice');
     if (change === 'link') link.attrs.href += '#other';
+    if (change === 'mark') Object.assign(first.content[0]!, { marks: [{ type: 'strong' }] });
     return reply(200, saved);
   };
   const { proposalId } = await proposeWork(env, input);
