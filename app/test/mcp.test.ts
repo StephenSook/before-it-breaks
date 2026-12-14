@@ -188,3 +188,12 @@ it('takes the guide examples through the five raw handlers using the manifest ap
   expect(refusal).toMatchObject({ known: false, say: expect.stringContaining('approved') });
   expect(tools.ask).not.toHaveBeenCalled();
 });
+
+it('needs reported reads before a replacement check can be complete', async () => {
+  const tools = bench(rust);
+  install(tools);
+  const check = (reads: string[]) => checkRepair({ facts_json: JSON.stringify({ ...after, reads }) }, context);
+  expect(await check([])).toMatchObject({ known: true, complete: false, say: expect.stringContaining('reads') });
+  expect(await check(['issues'])).toMatchObject({ known: true, complete: true });
+  expect(tools.ask).not.toHaveBeenCalled();
+});

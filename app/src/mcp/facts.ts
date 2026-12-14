@@ -123,6 +123,8 @@ export function advice(call: Facts, check: boolean) {
   const { replacement: next, family, countCall } = entry;
   const lost = call.reads.filter(r => entry.lost.some(l => l === r));
   if (check) {
+    if (!call.reads.length) return { known: true, complete: false, kept: [], lost,
+      say: 'facts_json.reads. List the fields the code reads before checking a repair.' };
     const kept = call.reads.filter(r => !lost.includes(r));
     return {
       known: true, complete: !original && lost.length === 0, kept, lost,
