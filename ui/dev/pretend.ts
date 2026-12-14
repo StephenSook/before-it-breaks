@@ -5,7 +5,8 @@ import type { Backend, Plant, Space, Watch } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
-export type Fault = { on: keyof PageCalls; which?: Which | undefined; kind: 'allow' | 'throw' | 'hang' | 'slow'; times?: number; skip?: number };
+/** `says` is the plain sentence that the backend sends with the failure, for example when a limit is reached. Without it the failure is a bare code. */
+export type Fault = { on: keyof PageCalls; which?: Which | undefined; kind: 'allow' | 'throw' | 'hang' | 'slow'; times?: number; skip?: number; says?: string };
 
 export interface Case {
   /** In plain words, what this case shows. */
@@ -138,7 +139,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       if (fault.kind === 'hang') return never();
       if (fault.kind === 'slow') await wait(20_000);
       if (fault.kind === 'allow') throw allow();
-      if (fault.kind === 'throw') throw new Error('The pretend backend was told to fail here.');
+      if (fault.kind === 'throw') throw new Error(fault.says ?? 'PRETEND_FAULT');
     }
     if (speed > 0) await wait(speed);
     return value();

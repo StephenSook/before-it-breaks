@@ -272,6 +272,21 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Test it: hide one item');
     await expect(page.locator('.verdict')).toContainText('Caught.');
   },
+  'verdict-tests-used-up': async (page) => {
+    await toVerdict(page, 'tests-used-up');
+    await press(page, 'Test it: hide one item');
+    // The backend's own sentence stands where the button was, and the result with its main action is as it was.
+    await expect(page.locator('.acts .cost')).toHaveText('This check has shown its test 3 times. Run a new check to see it again.');
+    await expect(page.getByRole('button', { name: 'Test it: hide one item' })).toHaveCount(0);
+    await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
+    await expect(page.locator('.act-main')).toHaveText('See the change');
+  },
+  'pick-limit-reached': async (page) => {
+    await toPick(page, 'limit-reached');
+    await press(page, 'Ask my Jira');
+    await expect(page.locator('h1')).toHaveText("You have used this hour's checks. Try again in 12 minutes.");
+    await expect(page.locator('.act-main')).toHaveText('Try again');
+  },
   'verdict-lower-count': async (page) => {
     await toVerdict(page, 'film');
     await press(page, 'Test it: hide one item');

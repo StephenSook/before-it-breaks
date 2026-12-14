@@ -69,6 +69,44 @@ describe('every screen', () => {
   });
 });
 
+describe('a sentence that our backend sends with a failure', () => {
+  const SAYS = "You have used this hour's checks. Try again in 12 minutes.";
+  const USED = 'This check has shown its test 3 times. Run a new check to see it again.';
+
+  it('is what the stop says, word for word, and the general line stands only where none came', async () => {
+    const run = await reach('limit-reached', 'verdict');
+    expect(run.flow.state.stop).toEqual({ kind: 'failed', say: SAYS });
+    expect(html(run)).toContain(`>You have used this hour&#x27;s checks. Try again in 12 minutes.</h1>`);
+    expect(run.flow.state.said.text).toBe(SAYS);
+    expect(html(run)).toContain('<button type="button" class="act act-main">Try again</button>');
+    // A failure with no sentence for a person keeps our own line.
+    const bare = await reach('backend-failed', 'pick');
+    expect(bare.flow.state.stop).toEqual({ kind: 'failed' });
+    expect(html(bare)).toMatch(/<h1[^>]*>Our app did not answer\.<\/h1>/);
+    expect(html(bare)).not.toContain('PRETEND_FAULT');
+  });
+
+  it('is drawn calmly where the test of a hidden item can not be shown again, with the main action still there', async () => {
+    const run = await reach('tests-used-up', 'verdict');
+    expect(html(run)).toContain('>Test it: hide one item</button>');
+    await run.flow.hideOne();
+    expect(run.flow.state.stop).toBeNull();
+    expect(run.flow.state.proof).toMatchObject({ hidden: null, testSays: USED });
+    const markup = html(run);
+    expect(markup).toContain(`<p class="cost"><bdi>${USED}</bdi></p>`);
+    expect(markup).not.toMatch(/Test it|Hiding one item/);
+    // The result stands as it was, and the way on is the same main action.
+    expect(markup).toContain('<strong class="mark mark-solid">Same answer</strong>');
+    expect(markup).toContain('<button type="button" class="act act-main">See the change</button>');
+    expect(run.flow.state.said.text).toBe(USED);
+    // A test that can be shown is still shown: the same press on a check that has shows left.
+    const open = await reach('film', 'verdict');
+    await open.flow.hideOne();
+    expect(open.flow.state.proof).toMatchObject({ testSays: null });
+    expect(open.flow.state.proof?.hidden).not.toBeNull();
+  });
+});
+
 describe('the place under Details', () => {
   it('is empty on every screen today, so nothing new is drawn', () => {
     expect(states.length).toBeGreaterThan(70);

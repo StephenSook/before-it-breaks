@@ -82,6 +82,11 @@ export interface Proof {
   /** A step gave no reply. The page then says NOT PROVEN itself, at once. */
   notFinished: boolean;
   hidden: Hidden | 'asking' | null;
+  /**
+   * Why the test of a hidden item can't be shown again, in the sentence of our backend: one check shows it a few
+   * times, and not for ever. Null while it can be shown.
+   */
+  testSays: string | null;
 }
 
 /** One call that the person's agent found and that waits for the person's own yes or no. */
@@ -384,9 +389,10 @@ export class Flow {
 
   private stopWith(answer: Extract<Asked<unknown>, { ok: false }>, retry: () => Promise<void>): void {
     this.again = retry;
-    const stop: Stop = answer.why === 'allow' ? { kind: 'allow' } : answer.why === 'no-reply' ? { kind: 'no-reply' } : { kind: 'failed' };
+    // A sentence that our backend sent, such as a limit that is reached, says more than our general line.
+    const stop: Stop = answer.why === 'allow' ? { kind: 'allow' } : answer.why === 'no-reply' ? { kind: 'no-reply' } : answer.says === undefined ? { kind: 'failed' } : { kind: 'failed', say: answer.says };
     this.set({ stop });
-    this.say(stop.kind === 'allow' ? STOP.allow : stop.kind === 'no-reply' ? STOP.noReply : STOP.failed);
+    this.say(stop.kind === 'allow' ? STOP.allow : stop.kind === 'no-reply' ? STOP.noReply : (answer.says ?? STOP.failed));
   }
 
   /** Does the last thing again, after a stop. */
@@ -562,7 +568,7 @@ export class Flow {
       patchSaved: false,
       work: null,
       pull: null,
-      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
+      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null },
     });
     if (planted !== undefined) this.say(PLANT.label);
     if (origin !== 'live') this.say(ORIGIN[origin]);
@@ -573,6 +579,8 @@ export class Flow {
      * One step of the proof. `stop` ends the proof here: no reply in 30 seconds, Jira asking for access, or the person
      * moved on. A step that fails is left out and the proof goes on, so the verdict can say what was missing.
      */
+    /** The sentence that came with the last step that failed, when one came. */
+    let said: string | undefined;
     const step = async <T>(asking: Proof['asking'], start: () => Promise<T>): Promise<{ value: T } | 'failed' | 'stop'> => {
       this.setProof({ asking, since: this.timers.now(), slow: false });
       const slow = this.timers.set(() => live() && this.state.proof?.asking === asking && this.setProof({ slow: true }), SLOW_MS);
@@ -581,7 +589,10 @@ export class Flow {
       if (!live()) return 'stop';
       this.setProof({ asking: null, slow: false });
       if (answer.ok) return { value: answer.value };
-      if (answer.why === 'failed') return 'failed';
+      if (answer.why === 'failed') {
+        said = answer.says;
+        return 'failed';
+      }
       if (answer.why === 'allow') this.stopWith(answer, again);
       else this.notFinished();
       return 'stop';
@@ -637,6 +648,8 @@ export class Flow {
 
     const finished = await step('finish', () => this.calls.finishProof({ proofId }));
     if (finished === 'stop') return;
+    // A check that our backend ends with a sentence of its own did get a reply, so the page says that sentence.
+    if (finished === 'failed' && said !== undefined) return this.stopWith({ ok: false, why: 'failed', says: said }, again);
     if (finished === 'failed') return this.notFinished();
     const { verdict } = finished.value;
     const broken = (finished.value as More['planted']).planted;
@@ -675,9 +688,10 @@ export class Flow {
     if (round !== this.round || this.state.proof?.proofId !== proof.proofId) return;
     if (!answer.ok) {
       this.setProof({ hidden: null });
-      if (answer.why === 'allow') this.stopWith(answer, this.hideOne);
-      else this.say(STOP.failed);
-      return;
+      if (answer.why === 'allow') return this.stopWith(answer, this.hideOne);
+      // The backend shows this test a few times for one check. Its sentence stands beside the result, which stays as it is.
+      if (answer.says !== undefined) this.setProof({ testSays: answer.says });
+      return this.say(answer.says ?? STOP.failed);
     }
     const { controls = [], ...fresh } = answer.value;
     const tests = testsOf(fresh, controls);

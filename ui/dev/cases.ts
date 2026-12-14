@@ -128,6 +128,8 @@ export const CASES = {
   'allow-access': { shows: 'A person who has not allowed the app yet', row: film, fault: { on: 'startScan', kind: 'allow' } },
   'allow-access-in-proof': { shows: 'Jira asks for access in the middle of the proof', row: film, fault: { on: 'runStep', which: 'old', kind: 'allow' } },
   'backend-failed': { shows: 'The backend fails', row: film, fault: { on: 'getRepair', kind: 'throw', times: 1 } },
+  'limit-reached': { shows: 'A limit is reached, and the backend says so in its own sentence', row: film, fault: { on: 'startProof', kind: 'throw', times: 1, says: "You have used this hour's checks. Try again in 12 minutes." } },
+  'tests-used-up': { shows: 'The hidden item test was shown as often as one check allows', row: film, fault: { on: 'runStep', which: 'control', kind: 'throw', says: 'This check has shown its test 3 times. Run a new check to see it again.' } },
   'empty-site': { shows: 'An empty site, or no board', row: film, input: { none: 'empty-site' } },
   'one-page': { shows: 'Every backlog fits on one page', row: film, input: { none: 'one-page' } },
   'too-big': { shows: 'Every backlog is too big', row: film, input: { none: 'too-big' } },
