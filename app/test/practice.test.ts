@@ -351,6 +351,14 @@ describe('taking them away', () => {
     expect([...tools.spaces.made.values()].map(({ fields }) => (fields.labels as string[])[1])).toEqual(Array.from({ length: 60 }, () => label));
   });
 
+  it('a page that opens later finds the setup again without one question to Jira', async () => {
+    const { tools, batchId } = await ready();
+    const asked = tools.spaces.log.length;
+    expect(await practiceSpaces(tools, ANNA, { mineOnly: true })).toEqual({ spaces: [], mine: { batchId, projectId: SHOP.id, name: 'Shop', made: 60, ready: true, closing: false } });
+    expect(await practiceSpaces(tools, BEN, { mineOnly: true })).toEqual({ spaces: [] });
+    expect(tools.spaces.log).toHaveLength(asked);
+  });
+
   it('a second space has to wait until the first one is clean', async () => {
     const { tools, batchId } = await ready();
     expect(await makePractice(tools, ANNA, { projectId: TEAM.id })).toMatchObject({ batchId, made: 60, ready: false, stop: 'You have practice items in Shop already. Remove those first.' });

@@ -182,13 +182,15 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<Fo
 
 /**
  * The spaces that can take practice items, with the emptiest first. It only reads, so a person sees the space, the board
- * and the number before the press. It starts from the boards, because many spaces have none.
+ * and the number before the press. It starts from the boards, because many spaces have none. With `mineOnly` it asks Jira
+ * nothing and only says whether this person has a setup to finish or remove.
  */
-export async function practiceSpaces(tools: Tools, person: Person, { projectId }: { projectId?: string }): Promise<{ spaces: Space[]; why?: string; mine?: Mine }> {
+export async function practiceSpaces(tools: Tools, person: Person, { projectId, mineOnly = false }: { projectId?: string; mineOnly?: boolean }): Promise<{ spaces: Space[]; why?: string; mine?: Mine }> {
   const owner = ownerOf(await tools.store.salt(), person);
   const endsAt = tools.clock() + STEP_MS;
   const batch = await openBatch(tools, owner);
   const mine = batch ? { mine: { batchId: batch.id, projectId: batch.projectId, name: batch.name, made: (await itemsOf(tools, owner)).length, ready: batch.ready, closing: batch.closing } } : {};
+  if (mineOnly) return { spaces: [], ...mine };
   let ids = projectId === undefined ? [] : [projectId];
   if (projectId === undefined) {
     const { status, body } = await ask(tools, 'GET', '/rest/agile/1.0/board?maxResults=50', endsAt);

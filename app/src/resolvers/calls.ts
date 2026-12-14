@@ -5,7 +5,7 @@ import { makePractice, practiceSpaces, removePractice } from '../jira/practice.t
 import { Plain } from '../plain.ts';
 import { oneCallOf } from '../proof/call-only.ts';
 import { finishProof, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
-import { appIn, argsIn, asInput, atTheEdge, batchIdIn, callIdIn, levelIn, play410In, projectIdIn, proofIdIn, scanIdIn, scopeIn, sourceIn, whichIn } from './edge.ts';
+import { appIn, argsIn, asInput, atTheEdge, batchIdIn, callIdIn, levelIn, mineOnlyIn, play410In, projectIdIn, proofIdIn, scanIdIn, scopeIn, sourceIn, whichIn } from './edge.ts';
 
 // The page calls that find, repair and check. Each one checks its input, opens only what belongs to this person, and
 // answers with a result or with one plain sentence.
@@ -100,7 +100,7 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
       const tools = make();
       return atTheEdge(async () => {
         const given = asInput(input);
-        return practiceSpaces(tools, person(), given.projectId === undefined ? {} : { projectId: projectIdIn(given) });
+        return practiceSpaces(tools, person(), { mineOnly: mineOnlyIn(given), ...(given.projectId === undefined ? {} : { projectId: projectIdIn(given) }) });
       }, tools.log);
     },
     makePractice: answer<'makePractice'>((tools, person, input) => makePractice(tools, person, { projectId: projectIdIn(input), ...(input.batchId === undefined ? {} : { batchId: batchIdIn(input) }) }), MAYBE_MADE),

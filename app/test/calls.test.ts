@@ -38,7 +38,7 @@ describe('what the page sends', () => {
     ['runStep', [{}, { proofId: ID }, { proofId: ID, which: 'OLD' }, { proofId: ID, which: ['old'] }, { proofId: ID.toUpperCase() + 'A', which: 'old' }, { proofId: { toString: () => ID }, which: 'old' }]],
     ['walkStep', [{}, { proofId: 5 }, { proofId: 'answer:x' }]],
     ['finishProof', [{}, { proofId: null }, { proofId: '' }]],
-    ['practiceSpaces', [null, 5, { projectId: 10001 }, { projectId: '1/../myself' }, { projectId: '' }]],
+    ['practiceSpaces', [null, 5, { projectId: 10001 }, { projectId: '1/../myself' }, { projectId: '' }, { mineOnly: 'yes' }]],
     ['makePractice', [{}, { projectId: 10001 }, { projectId: '10001?x=1' }, { projectId: '1'.repeat(20) }, { projectId: '10001', batchId: 'batch' }, { projectId: '10001', batchId: null }]],
     ['removePractice', [{}, { batchId: 5 }, { batchId: 'practice' }, { batchId: [ID] }]],
   ];
