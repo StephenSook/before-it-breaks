@@ -67,9 +67,9 @@ jobs:
         if: env.MODE == 'light'
         run: node scripts/check-ourselves.mjs
 
-      - name: Install a browser
+      - name: Install the browsers
         if: env.MODE == 'heavy'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run the checks
         run: node scripts/gate.mjs "$MODE"
@@ -91,11 +91,24 @@ jobs:
           node-version: 24
           cache: npm
 
+      # The public pages run our Rust engine in the browser, so this job builds it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-${{ runner.os }}-browser-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-browser-
+
+      - name: Install Rust from rust-toolchain.toml
+        run: rustup toolchain install
+
       - name: Install packages
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Install a browser
-        run: npx playwright install --with-deps chromium
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run the browser tests
         run: node scripts/gate.mjs heavy --only browser

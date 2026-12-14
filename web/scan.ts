@@ -1,0 +1,66 @@
+import { catalogue } from '@bib/catalogue';
+import type { SourceFile, RepairOutcome } from '@bib/contracts';
+import { openEngine } from '../packages/engine/src/open.ts';
+
+declare const SAMPLE: SourceFile[];
+
+export interface Finding {
+  location: string;
+  address: string;
+  day: string | null;
+  notices: string[];
+  id: string | null;
+}
+
+export type Reply =
+  | { kind: 'list'; findings: Finding[]; issues: string[]; builtAt: string }
+  | { kind: 'repair'; id: string; result: RepairOutcome }
+  | { kind: 'failed' };
+
+async function load() {
+  const response = await fetch('/engine.bin', { mode: 'same-origin', credentials: 'omit', redirect: 'error' });
+  if (!response.ok || !response.body) throw Error();
+  const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+  return openEngine(new Uint8Array(await new Response(stream).arrayBuffer()));
+}
+
+let engine: ReturnType<typeof load> | undefined;
+let files: SourceFile[];
+const send = (reply: Reply) => self.postMessage(reply);
+
+// No evaluation of pasted code. Keep one scan in the worker and repair only the selected call.
+self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string } | { clear: true }>) => {
+  try {
+    if ('clear' in data) {
+      files = [];
+      return;
+    }
+    engine ??= load();
+    const rust = await engine;
+    if ('id' in data) {
+      send({ kind: 'repair', id: data.id, result: rust.repair(files, data.id) });
+      return;
+    }
+    files = data.source ? [{ path: 'pasted.ts', text: data.source }] : SAMPLE;
+    const report = rust.scan(files);
+    const matched = [...report.calls, ...report.reportOnly].sort((a, b) => a.line - b.line);
+    const findings = matched.map(item => {
+      const call = 'call' in item ? item.call : item;
+      const entry = catalogue.entries.find(entry => entry.id === call.entryId);
+      return {
+        location: item.file + ':' + item.line,
+        address: call.method + ' ' + call.path,
+        day: entry?.planFor ?? null,
+        notices: entry?.datesDisagree ? entry.dates.map(d => d.source + ' ' + d.date) : [],
+        id: 'call' in item ? item.id : null,
+      };
+    });
+    const issues = [
+      ...report.skipped.map(item => item.path + ': ' + item.why),
+      ...report.unreadable.map(item => item.file + ':' + item.line + ' ' + item.why),
+    ];
+    send({ kind: 'list', findings, issues, builtAt: catalogue.builtAt });
+  } catch {
+    send({ kind: 'failed' });
+  }
+};
