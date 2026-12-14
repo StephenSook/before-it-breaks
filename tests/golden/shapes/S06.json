@@ -91,7 +91,7 @@
   "cheap": [
     {
       "path": "src/export.js",
-      "text": "import { asUser, route } from '@forge/api'\n\nexport async function exportKeys(jql) {\n  const out = []\n  for (let nextPageToken; ; ) {\n    const res = await asUser().requestJira(nextPageToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100&nextPageToken=${nextPageToken}`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100`)\n    const { issues, isLast, nextPageToken: next } = await res.json()\n    for (const issue of issues) out.push(issue.key)\n    if (isLast || !next) return out\n    nextPageToken = next\n  }\n}\n"
+      "text": "import { asUser, route } from '@forge/api'\n\nexport async function exportKeys(jql) {\n  const out = []\n  for (let nextPageToken; ; ) {\n    const res = await asUser().requestJira(nextPageToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100&nextPageToken=${nextPageToken}`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100`)\n    const { issues, isLast, nextPageToken: next } = await res.json()\n    for (const issue of issues) out.push(issue.key)\n    if (isLast === false && !next) throw new Error('Jira stopped before the last page')\n    if (isLast || !next) return out\n    nextPageToken = next\n  }\n}\n"
     }
   ],
   "fallback": null,

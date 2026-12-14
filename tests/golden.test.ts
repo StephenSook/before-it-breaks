@@ -145,6 +145,52 @@ describe('shapes on the mock Jira', () => {
     for (const mode of ['normal', 'short-page', 'late-count'] as const) expect([mode, await right(one, files, { mode })]).toEqual([mode, SIZES]);
   });
 
+  // Jira can say that there is more and give no token for it. Each loop of ours has one line that throws then. Without
+  // that line it would stop with part of the items, the status 200 and no error.
+  const LOOPS = {
+    S01: { fallback: 1 },
+    S02: { fallback: 2 },
+    S03: { fallback: 2 },
+    S04: { cheap: 1 },
+    S05: { cheap: 1 },
+    S06: { cheap: 1 },
+    S07: { cheap: 1 },
+    S08: { fallback: 1 },
+    S09: { fallback: 2 },
+    S12: { fallback: 1 },
+    S13: { cheap: 1 },
+    S14: { cheap: 1 },
+  };
+
+  test('every repair that follows tokens has that line once for each loop', () => {
+    const textOf = (files: SourceFile[] | null) => (files ?? []).map((file) => file.text).join('\n');
+    const found = shapes.map((one) => {
+      const levels = (['cheap', 'fallback'] as const).filter((level) => textOf(one[level]).includes('nextPageToken'));
+      return [one.id, Object.fromEntries(levels.map((level) => [level, textOf(one[level]).split(LOST).length - 1]))] as const;
+    });
+    expect(Object.fromEntries(found.filter(([, levels]) => Object.keys(levels).length > 0))).toEqual(LOOPS);
+  });
+
+  test.each(Object.entries(LOOPS))('%s: a lost token is an error, not a shorter answer', async (id, levels) => {
+    const one = shapes.find((other) => other.id === id) as GoldenShape;
+    const truth = await oldAnswer(one, 400);
+    for (const [level, lines] of Object.entries(levels) as ['cheap' | 'fallback', number][]) {
+      const files = one[level] ?? [];
+      for (let n = 0; n < lines; n++) {
+        const weaker = files.map((file) => ({ ...file, text: dropLine(file.text, n) }));
+        const silent = [];
+        for (const afterCalls of [0, 1]) {
+          const jira = { items: 400, mode: 'lost-token', afterCalls } as const;
+          const [ours, theirs] = [await run(one, files, jira), await run(one, weaker, jira)];
+          if (theirs.state !== 'ok' || exact(theirs.tagged) === truth) continue;
+          expect(ours).toMatchObject({ state: 'threw', error: `Error: ${LOST}` });
+          silent.push(afterCalls);
+        }
+        expect([level, n, silent.length > 0]).toEqual([level, n, true]);
+      }
+    }
+  });
+
   test.each(shapes)('$id: changing only the address is wrong once there is more than one page, except for S01', async (one) => {
     const sizes = await right(one, one.swap, {});
     if (one.id === 'S01') expect(sizes).toEqual(SIZES);
@@ -319,6 +365,14 @@ describe('verdicts', () => {
     }
   });
 });
+
+const LOST = 'Jira stopped before the last page';
+
+/** The text without its line number `n` that throws when a token is lost. */
+function dropLine(text: string, n: number): string {
+  let seen = -1;
+  return text.split('\n').filter((line) => !line.includes(LOST) || ++seen !== n).join('\n');
+}
 
 type Row = (typeof verdicts)[number];
 

@@ -214,6 +214,26 @@ it('short-page leaves a working token and loses no rows', async () => {
   expect((await walk(door)).ids).toEqual((await walk(normal)).ids);
 });
 
+it('lost-token says there is more but gives no token, and loses the rest with status 200', async () => {
+  const read = async (door: ReturnType<typeof mockDoor>, token = '') => {
+    const path = '/rest/software/1.0/board/12/backlog?maxResults=50' + (token && '&nextPageToken=' + token);
+    const { status, body } = await door({ method: 'GET', path, as: 'user' });
+    const { issues, ...rest } = JSON.parse(body);
+    return { status, items: issues.length, ...rest };
+  };
+  const lost = { status: 200, items: 25, expand: 'names,schema', isLast: false };
+  expect(await read(mockDoor({ items: 101, mode: 'lost-token' }))).toEqual(lost);
+  expect(await read(mockDoor({ items: 101 }))).toEqual({ ...lost, items: 50, nextPageToken: 't50' });
+  const second = mockDoor({ items: 101, mode: 'lost-token', afterCalls: 1 });
+  expect((await read(second)).nextPageToken).toBe('t50');
+  expect(await read(second, 't50')).toEqual(lost);
+  // The old call and the count call have no token to lose.
+  for (const path of ['/rest/agile/1.0/board/12/backlog', '/rest/software/1.0/board/12/backlog/approximate-count']) {
+    const ask = { method: 'GET', path, as: 'user' as const };
+    expect(await mockDoor({ items: 101, mode: 'lost-token' })(ask)).toEqual(await mockDoor({ items: 101 })(ask));
+  }
+});
+
 it('stuck-token repeats a token that normally advances', async () => {
   for (const mode of ['normal', 'stuck-token'] as const) {
     const door = mockDoor({ items: 101, mode });

@@ -90,7 +90,7 @@
   "cheap": [
     {
       "path": "src/sprint-ids.js",
-      "text": "import api, { route } from '@forge/api';\n\nexport async function sprintIds(sprintId) {\n  const load = async (nextPageToken) => {\n    const res = await api.asApp().requestJira(nextPageToken\n      ? route`/rest/software/1.0/sprint/${sprintId}/issue?nextPageToken=${nextPageToken}&maxResults=100&fields=summary`\n      : route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=100&fields=summary`);\n    const page = await res.json();\n    const ids = page.issues.map((issue) => issue.id);\n    return !page.isLast && page.nextPageToken ? ids.concat(await load(page.nextPageToken)) : ids;\n  };\n  return load();\n}\n"
+      "text": "import api, { route } from '@forge/api';\n\nexport async function sprintIds(sprintId) {\n  const load = async (nextPageToken) => {\n    const res = await api.asApp().requestJira(nextPageToken\n      ? route`/rest/software/1.0/sprint/${sprintId}/issue?nextPageToken=${nextPageToken}&maxResults=100&fields=summary`\n      : route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=100&fields=summary`);\n    const page = await res.json();\n    const ids = page.issues.map((issue) => issue.id);\n    if (page.isLast === false && !page.nextPageToken) throw new Error('Jira stopped before the last page');\n    return !page.isLast && page.nextPageToken ? ids.concat(await load(page.nextPageToken)) : ids;\n  };\n  return load();\n}\n"
     }
   ],
   "fallback": null,
