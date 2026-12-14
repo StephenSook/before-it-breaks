@@ -113,6 +113,8 @@ interface Labelled extends Item {
 const BATCH = 'practice';
 const WAIT = 'practice-wait';
 const partName = (n: number): string => `practice-part-${n}`;
+/** With these answers Jira has made nothing. After any other one without ids, nobody can say. */
+const REFUSED = [400, 401, 403, 404, 413, 429];
 
 const NOT_THERE = 'We could not find these practice items. They may be gone already, or somebody else made them.';
 const BUSY = 'Jira is busy. Try again in a minute.';
@@ -303,12 +305,14 @@ async function addPart(tools: Tools, person: Person, owner: string, batch: Batch
     throw error;
   }
   const items = itemsIn(given.body.issues);
-  if (items.length === 0 && given.status >= 500) return { no: 'Jira broke while it made the practice items. Wait half a minute, then go on or remove them.' };
+  if (items.length === 0 && !REFUSED.includes(given.status)) return { no: 'Jira gave no clear answer while it made the practice items. Wait half a minute, then go on or remove them.' };
   if (items.length === 0) {
     await store.dropOwn(owner, name);
     return given.status === 429 ? { no: BUSY } : { no: 'Jira did not take these practice items.', refused: true };
   }
-  await store.saveOwn(owner, name, { n, askedAt, items } satisfies Part);
+  // Jira names each item that it made and each one that it refused. If some are in neither list, they may be there.
+  const lost = items.length + rowsIn(given.body.errors).length < issueUpdates.length;
+  await store.saveOwn(owner, name, { n, askedAt, items, ...(lost ? { lost } : {}) } satisfies Part);
   tools.log({ step: 'practice', part: n, made: items.length, status: given.status });
   return items;
 }

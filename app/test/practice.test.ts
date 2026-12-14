@@ -287,7 +287,7 @@ describe('a setup that stopped in the middle', () => {
   it.each([
     [429, 'Jira is busy', 50],
     // After this one nobody can say what Jira did, so the next press does not add them again at once.
-    [503, 'Wait half a minute', 0],
+    [503, 'gave no clear answer', 0],
   ])('says so when Jira answers %i, and the next press goes on', async (status, words, next) => {
     const tools = world();
     tools.spaces.before = ({ method }) => (method === 'POST' ? { status, headers: {}, body: '{"issues":[],"errors":[]}' } : undefined);
@@ -394,6 +394,47 @@ describe('taking them away', () => {
 });
 
 const NOT_OURS = 'We can not be sure that we made this one. Look at it, and delete it yourself if nobody needs it.';
+
+describe('an answer that says less than it should', () => {
+  const bulk = (tools: World, change: (answer: { status: number; headers: Record<string, string>; body: string }) => { status: number; headers: Record<string, string>; body: string }): void => {
+    const { ask } = tools;
+    tools.ask = async (request) => {
+      const answer = await ask(request);
+      return request.method === 'POST' ? change(answer) : answer;
+    };
+  };
+
+  it.each([
+    ['201 with a text that nobody can read', 201, '<html>'],
+    ['408, where Jira may still have done the work', 408, ''],
+    ['200 with nothing in it', 200, '{}'],
+  ])('%s is a lost answer, so the items are never made twice', async (_, status, body) => {
+    const tools = world();
+    let once = true;
+    bulk(tools, (answer) => {
+      if (!once) return answer;
+      once = false;
+      return { status, headers: {}, body };
+    });
+    expect(await makePractice(tools, ANNA, { projectId: SHOP.id })).toMatchObject({ made: 0, stop: expect.stringContaining('Wait half a minute') });
+    expect((await makePractice(tools, ANNA, { projectId: SHOP.id })).made).toBe(0);
+    expect(tools.spaces.made.size).toBe(50);
+    tools.later(DIED_MS);
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('fewer ids than items: the missing ones are found by the press that removes', async () => {
+    const tools = world();
+    bulk(tools, (answer) => {
+      const { issues, errors } = JSON.parse(answer.body) as { issues: unknown[]; errors: unknown[] };
+      return { ...answer, body: JSON.stringify({ issues: issues.slice(0, issues.length - 3), errors }) };
+    });
+    const { batchId, made } = last(await setUp(tools));
+    expect([made, tools.spaces.made.size]).toEqual([54, 60]);
+    expect(await removePractice(tools, ANNA, { batchId })).toEqual({ batchId, removed: 60, left: [], again: false });
+  });
+});
 
 describe('an item that we did not make', () => {
   it.each([
