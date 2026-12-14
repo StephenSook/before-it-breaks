@@ -39,6 +39,8 @@ export const play410In = ({ play410 = false }: Input): boolean => (typeof play41
 /** Which fault to put into our own sample. Nothing is the normal case. */
 export const plantedIn = ({ planted }: Input): PlantId | undefined => (planted === undefined ? undefined : oneOf(planted, PLANTS));
 export const mineOnlyIn = ({ mineOnly = false }: Input): boolean => (typeof mineOnly === 'boolean' ? mineOnly : no());
+/** A question that takes no input. Anything in it is a page we do not know. */
+export const nothingIn = (input: Input): void => void (Object.keys(input).length === 0 || no());
 
 /** Inputs for the maker's function. They come from a person, and only JSON can carry them into the box. */
 export function argsIn({ args }: Input): unknown[] {
