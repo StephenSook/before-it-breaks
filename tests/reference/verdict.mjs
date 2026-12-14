@@ -217,7 +217,13 @@ function hiddenRead({ controls, first }, kind) {
   const clean = run.state === 'ok' && !run.notComparable && answerStands(run) && run.failures.length === 0 && run.refusals.length === 0 && run.wantedWrites.length === 0 && !run.readStorage;
   const { inCall, role, position, tried } = run.hid;
   const hidSomething = inCall !== '' && tried >= 1 && position >= 1 && (role === 'new-call' || role === 'count-call');
-  return sameRun && clean && hidSomething ? run : undefined;
+  return sameRun && clean && hidSomething && tookAway(kind, run, changed) ? run : undefined;
+}
+
+/** Another answer is not enough. The read itself must have got one item less, or a lower count from Jira. */
+function tookAway(kind, run, changed) {
+  if (kind === 'item') return run.items < changed.items;
+  return changed.jiraTotal > 0 && run.jiraTotal < changed.jiraTotal;
 }
 
 function caught(facts, kind) {

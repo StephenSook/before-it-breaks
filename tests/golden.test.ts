@@ -39,12 +39,12 @@ const syntaxErrors = (file: SourceFile) =>
   /\.(ts|js)$/.test(file.path) ? (ts.transpileModule(file.text, { fileName: file.path, reportDiagnostics: true, compilerOptions: { allowJs: true, target: ts.ScriptTarget.ES2023 } }).diagnostics ?? []) : [];
 
 describe('the golden files', () => {
-  test('there are 17 shapes, 12 refusals and 112 verdict rows, in order', () => {
+  test('there are 17 shapes, 12 refusals and 116 verdict rows, in order', () => {
     expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 17, 2));
     expect(shapeFiles).toEqual(shapes.map((one) => `${one.id}.json`));
     expect(refusals.map((one) => one.id)).toEqual(inOrder('X', 12, 1));
     expect(refusalFiles).toEqual(refusals.map((one) => `${one.id}.json`));
-    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 112, 3));
+    expect(verdicts.map((one) => one.id)).toEqual(inOrder('V', 116, 3));
     expect(new Set(verdicts.map((one) => one.name)).size).toBe(verdicts.length);
   });
 
@@ -307,13 +307,16 @@ describe('a whole proof of a shape', () => {
       const jira = mockDoor(one.mock);
       const failures: RunRecord['failures'] = [];
       const roles = new Set<CallRole>();
+      let items = 0;
       let jiraTotal: number | undefined;
       const watched: Door = async (request) => {
         const answer = broken(request.path) ? { status: 403, headers: {}, body: '{}' } : await (what ? hiding(what, jira) : jira)(request);
         const role = /count/.test(request.path) ? 'count-call' : /\/agile\/|\/search\?/.test(request.path) ? 'old-call' : 'new-call';
         roles.add(role);
+        const body = JSON.parse(answer.body);
         if (answer.status !== 200) failures.push({ role, path: request.path, status: answer.status, kind: 'status' });
-        else if (role !== 'new-call') jiraTotal = JSON.parse(answer.body).total ?? JSON.parse(answer.body).count;
+        else if (role !== 'new-call') jiraTotal = body.total ?? body.count;
+        items += body.issues?.length ?? 0;
         return answer;
       };
       const ran = await runFiles({ files, entry: one.entry, args: one.args, door: watched });
@@ -341,7 +344,7 @@ describe('a whole proof of a shape', () => {
         codeAskedAs: 'user',
         covers: one.needs,
         requests: jira.log.length,
-        items: 0,
+        items,
         pointsEstimate: 0,
         ms: 0,
         startedAt: '2026-12-14T15:00:00.000Z',
@@ -352,8 +355,8 @@ describe('a whole proof of a shape', () => {
     for (const what of one.mustCatch.cheap) await read('control', one.cheap, what);
     await read('old2', one.files);
     await read('old3', one.files);
-    const items = runs[0]?.jiraTotal ?? 0;
-    const walk: Walk = { attemptId: pins.attemptId, who: pins.who, targetSha256: pins.targetSha256, failures: 0, items, uniqueIds: items, idsSha256: pins.who, pages: 1, ended: 'isLast', startedAt: '2026-12-14T15:00:09.000Z' };
+    const counted = runs[0]?.jiraTotal ?? 0;
+    const walk: Walk = { attemptId: pins.attemptId, who: pins.who, targetSha256: pins.targetSha256, failures: 0, items: counted, uniqueIds: counted, idsSha256: pins.who, pages: 1, ended: 'isLast', startedAt: '2026-12-14T15:00:09.000Z' };
     const { result, reason } = verdict(pins, one.needs, runs, walk);
     return [result, reason, runs[0]?.answerText, runs[1]?.answerText];
   };
@@ -566,6 +569,8 @@ function breakEach(good: Row): [string, Row][] {
       change('tried', (one) => void (one.hid && (one.hid.tried = 0)));
       change('role', (one) => void (one.hid && (one.hid.role = 'old-call')));
       change('nothing hidden', (one) => void delete one.hid);
+      if (run.hid?.what === 'item') change('nothing taken away', (one) => void (one.items += 1));
+      else change('nothing taken away', (one) => void ((one.jiraTotal ?? 0) && (one.jiraTotal = Number(one.jiraTotal) + 1)));
       change('same answer as new', (one) => void Object.assign(one, { answerText: good.runs[1]?.answerText, answerSha256: good.runs[1]?.answerSha256 }));
       return;
     }
