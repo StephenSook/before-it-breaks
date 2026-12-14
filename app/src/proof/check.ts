@@ -1,10 +1,11 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import type { Catalogue, Level, Limits, Patched, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Which } from '@bib/contracts';
+import type { Catalogue, Entry, Level, Limits, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Which } from '@bib/contracts';
 import { askPatiently } from '../jira/door.ts';
 import { WHO_AM_I, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import { ANSWER_MS, runsOf, withoutTexts, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
 import { costOf, HARD_LIMIT, START_LIMIT, walkCost } from './budget.ts';
+import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
 import type { ProofEngine } from './engine.ts';
@@ -68,14 +69,11 @@ const CHANGED = 'Something changed since this check started: the code, the repai
 export const ownerOf = (salt: string, { account, site }: Person): string => hashParts(['owner', salt, site, account]);
 const whoOf = (salt: string, { account, site, scopes }: Person): string => hashParts(['who', salt, site, account, ...[...scopes].sort()]);
 
-/** The three versions of the maker's code, ready for the box, each from the same clean copy. */
-interface Versions {
-  old: SourceFile[];
-  swap: SourceFile[];
-  new: SourceFile[];
-  repair: Patched;
-  swapPatchSha256: string;
-}
+/**
+ * The three versions for the box: the maker's own code, each from the same clean copy, or our own function that only
+ * makes the call. `source` is what they are made from.
+ */
+type Versions = CallVersions;
 
 function versionsOf(engine: ProofEngine, files: SourceFile[], callId: string, level: Level): Versions | { refused: string } {
   const repair = engine.repair(files, callId, level);
@@ -84,7 +82,7 @@ function versionsOf(engine: ProofEngine, files: SourceFile[], callId: string, le
   const patched = applyPatch(files, repair.diff);
   if (filesSha256(patched) !== filesSha256(repair.files)) throw new Error('The patch does not give the files that the engine showed.');
   const swapped = engine.swapOnly(files, callId);
-  return { old: engine.toJs(files), swap: engine.toJs(swapped), new: engine.toJs(patched), repair, swapPatchSha256: hashParts(['address only', filesSha256(swapped)]) };
+  return { old: engine.toJs(files), swap: engine.toJs(swapped), new: engine.toJs(patched), repair, swapPatchSha256: hashParts(['address only', filesSha256(swapped)]), source: files };
 }
 
 const entryOf = (catalogue: Catalogue, report: ScanReport, callId: string) => {
@@ -95,11 +93,13 @@ const entryOf = (catalogue: Catalogue, report: ScanReport, callId: string) => {
   return { facts, known, entry };
 };
 
-const describerOf = ({ catalogue }: Tools, { facts }: Pick<Proof, 'facts'>): Describer => {
+const knownOf = ({ catalogue }: Tools, { facts }: Pick<Proof, 'facts'>): Entry => {
   const known = catalogue.entries.find(({ id }) => id === facts.call.entryId);
   if (!known) throw new Plain(CHANGED);
-  return makeDescriber(known, facts.reads.fieldPaths);
+  return known;
 };
+
+const describerOf = (tools: Tools, proof: Pick<Proof, 'facts'>): Describer => makeDescriber(knownOf(tools, proof), proof.facts.reads.fieldPaths);
 
 /** Every point of this check so far: the reads, our own count and the demonstrations. */
 const spentOn = (reads: Reads, counted: number, shows: number): number => Object.values(reads).reduce((sum, run) => sum + run.pointsEstimate, counted + shows);
@@ -124,6 +124,8 @@ export interface StartInput {
   args: unknown[];
   level: Level;
   app: string;
+  /** `call` compares the calls alone, with our own function, for code that we can't run. */
+  scope?: Pins['scope'];
   /** Plays the day when the old call is gone. Nothing is asked of Jira, nothing is signed, and it is no proof. */
   play410?: boolean;
 }
@@ -137,11 +139,14 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   const { store, engine, catalogue, clock } = live;
   const salt = await store.salt();
   const { files, report } = await openScan(live, salt, person, input.scanId);
-  const { facts, known, entry } = entryOf(catalogue, report, input.callId);
+  const found = entryOf(catalogue, report, input.callId);
+  const { known } = found;
+  const one = input.scope === 'call' ? oneCallOf(found.facts, known) : null;
+  const { facts, entry } = one ?? found;
   const origin: Origin = input.play410 ? 'simulated' : 'live';
   const tools: Tools = { ...live, ask: askerOf(live, { origin, facts }) };
   const args = origin === 'simulated' && input.args.length === 0 ? playedArgs(entry) : input.args;
-  const versions = versionsOf(engine, files, input.callId, input.level);
+  const versions = one ? callVersions(one, known, args, input.level) : versionsOf(engine, files, input.callId, input.level);
   if ('refused' in versions) throw new Plain(versions.refused);
   const { repair } = versions;
 
@@ -165,12 +170,13 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
     argsSha256: argsSha256(args),
     now,
     seed: randomInt(1, 2 ** 31),
-    unread: unreadFor(entry, facts, report, files),
-    scope: 'code',
+    // Our own function has no part that we could not read. The maker's code is not in this check, and the result says so.
+    unread: one ? 0 : unreadFor(entry, facts, report, files),
+    scope: one ? 'call' : 'code',
     oldExecutedSha256: filesSha256(versions.old),
     swapExecutedSha256: filesSha256(versions.swap),
     newExecutedSha256: filesSha256(versions.new),
-    sourceSha256: filesSha256(files),
+    sourceSha256: filesSha256(versions.source),
     patchSha256: repair.patchSha256,
     // A repair that asks a count call is always held against our own count and against a lower one.
     holdsTotal: repair.holdsTotal || repair.usesApproximate,
@@ -269,9 +275,9 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
   if (!mayStart(which, reads)) throw new Plain('This read comes later in the check.');
 
   const scan = await openScan(tools, salt, person, proof.scanId);
-  const versions = versionsOf(engine, scan.files, proof.callId, proof.level);
+  const versions = proof.pins.scope === 'call' ? callVersions(proof, knownOf(tools, proof), proof.args, proof.level) : versionsOf(engine, scan.files, proof.callId, proof.level);
   if ('refused' in versions) throw new Plain(CHANGED);
-  const now = { files: scan.files, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
+  const now = { files: versions.source, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
   if (outOfDate(proof, now) !== null) throw new Plain(CHANGED);
   const describer = describerOf(tools, proof);
   const left = HARD_LIMIT - spentOn(reads, walk ? walkCost(walk.items) : 0, shows);
@@ -405,9 +411,9 @@ async function beforeThis(store: Store, proof: Proof, verdict: Verdict): Promise
 
 /** The same verdict with the sentence that the answers behind it allow. Nothing but the sentence changes. */
 export function tell(verdict: Verdict, { oldCall, origin }: { oldCall: OldCall; origin: Origin }): Verdict {
-  if (origin !== 'live') return { ...verdict, say: `${SIMULATED} On that day the old call answers 410, and then nothing can be proven against it.` };
-  const say = verdict.result === 'NOT PROVEN' ? sayOldCall(oldCall) : null;
-  return say === null ? verdict : { ...verdict, say };
+  const played = origin === 'live' ? null : `${SIMULATED} On that day the old call answers 410, and then nothing can be proven against it.`;
+  const say = played ?? (verdict.result === 'NOT PROVEN' ? sayOldCall(oldCall) : null) ?? verdict.say;
+  return { ...verdict, say: verdict.scope === 'call' ? sayCalls({ ...verdict, say }) : say };
 }
 
 export async function finishProof(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<Finished> {
