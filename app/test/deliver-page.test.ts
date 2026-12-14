@@ -5,11 +5,25 @@ import { approveWork, proposeWork, rejectWork, reviewWork } from '../src/deliver
 import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
 import * as other from '../src/resolvers/index.ts';
 import { requestReview } from '../src/mcp/pending.ts';
-import { SCAN_MS } from '../src/store/index.ts';
+import { PROOF_MS, SCAN_MS } from '../src/store/index.ts';
 import { BEN, sample } from './help/app.ts';
 import { desk, projectId, reply } from './deliver-help.ts';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('keeps only the latest scan locations for the owner after the files expire', async () => {
+  const { env, tools, owner } = await desk();
+  const { scanId } = await startScan(env, { source: { kind: 'sample' } });
+  tools.later(SCAN_MS + 1);
+  expect(await tools.store.openScan(owner, scanId)).toBeUndefined();
+  const saved = await tools.store.openOwn(owner, 'last-scan');
+  expect(saved).toMatchObject({ owner, scanId, calls: expect.arrayContaining([
+    expect.objectContaining({ file: 'src/backlog.js', line: 5, date: '2027-01-30' }),
+  ]) });
+  expect(JSON.stringify(saved)).not.toMatch(/requestJira|return |answerText|function |fieldPaths|appName|sourceSha256/);
+  tools.later(PROOF_MS - SCAN_MS);
+  expect(await tools.store.openOwn(owner, 'last-scan')).toBeUndefined();
+});
 
 it('carries the resolved commit from the real scan call to the patch and item', async () => {
   const { env, as, input } = await desk();

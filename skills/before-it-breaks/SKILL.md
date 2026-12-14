@@ -5,14 +5,14 @@ description: Check retiring Jira Cloud calls, plan a repair, read your saved Bef
 
 # Before It Breaks
 
-Use the four read tools to check a Jira call. Use propose-work only when the person asks to save a proposal.
+Use the five read tools to check a Jira call. Use propose-work only when the person asks to save a proposal.
 
 ## Connect Claude Code
 
 1. Ask the site admin to open [Atlassian Administration](https://admin.atlassian.com) and select the organization.
 2. Select **Apps**, then **Sites**, then the Jira site.
-3. Select **Connected apps**, then **Before It Breaks**, then **Tools**.
-4. Turn on the five tools for this site.
+3. Select **Connected apps**, then **Before It Breaks**. Open **Details** and scroll down to **Tools**.
+4. Select **Expose tools to MCP-compatible apps**, then **Enable tools**.
 5. Run this command in the project terminal. For another installation of the app with a different app ID, substitute its ID.
 
 ```sh
@@ -21,11 +21,16 @@ claude mcp add --transport http before-it-breaks https://mcp.atlassian.com/forge
 
 6. Start `claude`. Enter `/mcp`, select **before-it-breaks**, then **Authenticate**.
 7. Use the browser to sign in. Check the Jira account, site and requested access. Select **Allow** if you agree.
-8. Return to `/mcp`. Check that all five tools appear. If they do not, stop and ask the admin to check the site and client settings.
+8. Return to `/mcp`. Check that all six tools appear. If they do not, stop and ask the admin to check the site and client settings.
+
+## What breaks next in my app?
+
+Run `next-breaks` with no inputs. Repeat its `say` text word for word, including any warning and receipt link.
+It uses your latest scan and checks whether your last result belongs to that call. Never supply a date or a result yourself.
 
 ## Send facts only
 
-Use one text field per question. Use at most 65,536 UTF-8 bytes. Send 1 to 32 calls per list.
+For the other tools, use one text field per question. Use at most 65,536 UTF-8 bytes. Send 1 to 32 calls per list.
 For check-calls use GET, POST, PUT or DELETE. Use the catalogue path, including any braces.
 This lookup also accepts the listed Confluence and Bitbucket paths. It never sends these requests.
 For repairs and proposals use Jira GET or POST paths starting with `/rest/`.

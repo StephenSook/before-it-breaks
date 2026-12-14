@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import { CHECKER_URL } from '@bib/contracts';
+import { expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
+import { samples } from '../../web/tests/samples.ts';
+import { makeResolver } from '../src/deliver/receipt-card.ts';
+
+const wasm = readFileSync(new URL('../assets/bib.wasm', import.meta.url));
+const { signed, cases, keys } = samples();
+const resolve = makeResolver(wasm, keys);
+const madeAt = Date.UTC(2026, 11, 14);
+const original = signed({ madeAt });
+const base = CHECKER_URL.slice(0, -1);
+const changed = original.slice(0, 100) + (original[100] === 'A' ? 'B' : 'A') + original.slice(101);
+const request = (urls: string[]) => ({ type: 'resolve', payload: { urls } });
+
+it('checks six links in order, putting only the result and counts in the title', () => {
+  const forgedName = signed({ madeAt, app: '\u202eNOT\u200b PROVEN\u2028' });
+  const urls = [original, changed, signed({ keyName: 'test-2' }), 'garbage', forgedName].map(s => CHECKER_URL + s);
+  urls.push(base);
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    const cards = resolve(request(urls)).entities;
+    expect(cards.map(c => c.identifier.url)).toEqual(urls);
+    const titles = cards.map(c => c.entity?.displayName);
+    expect(titles).toEqual([
+      'SAME ANSWER: 4,641 before, 4,641 after.', 'CHANGED AFTER SIGNING', 'NOT SIGNED BY US',
+      'NOT PROVEN', 'SAME ANSWER: 4,641 before, 4,641 after.', 'Open the receipt to check it',
+    ]);
+    for (const [i, card] of cards.entries()) {
+      expect(card.meta).toEqual({ access: 'granted', visibility: 'public' });
+      expect(card.entity).toMatchObject({ url: urls[i], 'atlassian:remote-link': { type: 'test' } });
+      expect(card.entity!.description).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+      expect(card.entity!.displayName.length).toBeLessThan(50);
+    }
+    expect(cards[0]!.entity!.description).toBe('Checked 14 Dec 2026. App name: "Backlog Brief".');
+    expect(cards[4]!.entity!.description).toBe('Checked 14 Dec 2026.');
+    expect(cards[3]!.entity!.description).toMatch(/broken/);
+    expect(new Set(cards.map(c => c.entity!.id)).size).toBe(6);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(original.slice(0, 20));
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it('uses every Rust word, preserves limits and never cuts a number in half', () => {
+  const urls = cases.map(([, text]) => CHECKER_URL + text);
+  const cards = resolve(request(urls)).entities;
+  for (const [i, [, , word]] of cases.entries()) expect(cards[i]!.entity!.displayName.startsWith(word)).toBe(true);
+  const caution = cards.at(-1)!.entity!;
+  expect(caution.description).toMatch(/Asked as the app: NOT PROVEN/);
+  expect(caution.description).toMatch(/call only/i);
+  expect(caution.description).toMatch(/approximate/);
+  const count = 12_345_678;
+  const huge = signed({ madeAt, result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12),
+    shown: { old: count, new: count, counted: count } });
+  const card = resolve(request([CHECKER_URL + huge])).entities[0]!.entity!;
+  expect(card.displayName.length).toBeLessThan(50);
+  expect(card.description).toContain('12,345,678 before, 12,345,678 after.');
+});
+
+it('matches only the public receipt route, including a missing fragment', () => {
+  const { modules } = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
+  const [module] = modules['graph:smartLink'];
+  expect(module).toMatchObject({ key: 'receipt-card', domains: [new URL(base).hostname], icon: new URL('/icon.svg', base).href });
+  const pattern = new RegExp(module.patterns[0]);
+  const url = CHECKER_URL + original;
+  for (const own of [url, base, CHECKER_URL]) expect(pattern.test(own)).toBe(true);
+  const others = [url.replace('https:', 'http:'), url.replace('.app/', '.app.invalid/'), base + 'ogus', base + '?url=' + url];
+  for (const other of others) expect(pattern.test(other)).toBe(false);
+  expect(resolve(request(others)).entities.every(c => !c.entity && c.meta.access === 'not_found')).toBe(true);
+  expect(resolve({ type: 'wrong', payload: { urls: [url] } }).entities).toEqual([]);
+});

@@ -56,7 +56,7 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
   const open = held ? counts : { old: null, new: null, counted: null };
   // Project into a small public record. In particular, never spread a verdict or a read into a reply.
   return {
-    proof, running: false as const, target: asked?.targetSha256, board: asked?.board ?? undefined,
+    proof, running: false as const, approximate, target: asked?.targetSha256, board: asked?.board ?? undefined,
     forAll: { shown: open, notes: notesOf(open) },
     summary: { proofId: id, result, word, reason, control, scope, cautions: flags, counts, notes: notesOf(counts), at: end.at, receipt: receipt ? CHECKER_URL + receipt : null },
   };

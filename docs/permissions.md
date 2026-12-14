@@ -19,9 +19,18 @@ Every Jira read and write is made as the signed-in person. The app can never see
 | `read:jira-work` | Searches and counts work items, reads one work item, and lists projects |
 | `read:jira-user` | Reads who is signed in, so that a result belongs to one person |
 | `write:jira-work` | Makes or updates a work item, and only after you press the button. Also adds and removes practice items, when you ask for them |
-| `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. A scan can be used for 24 hours and is gone within 3 days. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares |
+| `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. The files of a scan can be used for 24 hours and are gone within 3 days. A short summary of your latest scan, without any code, stays for 90 days, like your results. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares |
 
 We tried these on a real Jira site on 14 December 2026. Every call the app plans to make was let in.
+
+## Your last scan
+
+Only your account on this Jira site can read your summary. It lists calls, file names, line numbers and dates.
+We also keep a reference to your last check. Neither record contains source code.
+The `next-breaks` tool reads only the app's storage and catalogue. It reads no Jira work items.
+Each basic question in Rovo uses [10 Rovo credits](https://support.atlassian.com/rovo/docs/rovo-usage-limits/) from your site's allowance.
+
+Jira sends the full receipt link to the app to make a card. The app checks the signature locally and does not log the link.
 
 ## Outside addresses
 
@@ -39,4 +48,4 @@ We tried these on a real Jira site on 14 December 2026. Every call the app plans
 - No permission for Confluence, Bitbucket or any other product. From Bitbucket we only download public code, with no account.
 - No permission to manage Jira, its projects, its workflows or its settings.
 - No unsafe permission for scripts or styles on our pages.
-- The five tools for coding agents need no permission of their own. They take facts about code, never the code.
+- The six tools for coding agents need no permission of their own. They take facts about code, never the code.
