@@ -38,13 +38,11 @@ function handler(tool: keyof typeof fields) {
     };
     const answer = (data: Answer) => ({ ...meta, ...data });
     try {
-      // Rovo can attach page details to these two actions. They never identify the person or the site.
-      if ((tool === 'next-breaks' || tool === 'get-proof') && raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        raw = Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'context'));
-      }
-      if (!field && raw !== undefined && (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length)) {
-        throw new Refusal('Send next-breaks with no inputs.');
-      }
+      // Rovo adds the page it was opened on, and fields of its own. Nothing in here ever names the person or the site.
+      const sent = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+      const extra = Object.keys(sent).filter(key => key !== field);
+      if (extra.length) liveTools().log({ step: 'extra-fields', tool, names: extra.slice(0, 10).map(key => /^[\w.-]{1,40}$/.test(key) ? key : '?').join(' ') });
+      if ('context' in sent) raw = Object.fromEntries(Object.entries(sent).filter(([key]) => key !== 'context'));
       const text = field ? fieldText(raw, field) : '';
       const fromCloud = typeof context?.cloudId === 'string' && context.cloudId ? 'ari:cloud:jira::site/' + context.cloudId : undefined;
       const installContext = context?.installContext ?? fromCloud;

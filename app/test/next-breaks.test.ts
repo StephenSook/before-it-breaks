@@ -75,8 +75,10 @@ it('reads the last scan and matching check after the files expire, without Jira 
   for (const bad of [{}, { accountId: BEN.account, ...context }, { ...context, cloudId: 'other' }]) {
     expect((await nextBreaks({ context }, bad)).known).toBe(false);
   }
-  for (const bad of [{ accountId: ANNA.account }, { proof_id: proofId }, { payload: {} }, { approved: true }]) {
-    expect((await nextBreaks(bad, context)).known).toBe(false);
+  // Live Rovo sends fields that we did not ask for. They change nothing: not the person, not the site, not the answer.
+  for (const more of [{ accountId: BEN.account }, { proof_id: proofId }, { payload: {}, ...rovo }, { approved: true }, [], 'text', null]) {
+    expect(await nextBreaks(more, context)).toEqual(answer);
+    expect(await nextBreaks(more, { ...context, principal: { accountId: BEN.account } })).toMatchObject({ known: false, say: first });
   }
   expect(ask).not.toHaveBeenCalled();
   expect(tools.kv.dump() === before).toBe(true);
