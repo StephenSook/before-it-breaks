@@ -1,0 +1,35 @@
+[workspace]
+resolver = "3"
+members = ["crates/bib-core", "crates/bib-scan", "crates/bib-wasm", "crates/bib-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "warn"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace.dependencies]
+bib-core = { path = "crates/bib-core" }
+bib-scan = { path = "crates/bib-scan" }
+oxc = { version = "=0.162.0", default-features = false, features = ["semantic", "transformer", "codegen", "ast_visit"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = { version = "0.10", default-features = false }
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc", "fast"] }
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+thiserror = "2"
+proptest = "1"

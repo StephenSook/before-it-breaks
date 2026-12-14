@@ -1,0 +1,46 @@
+# dependencies and builds
+node_modules/
+target/
+dist/
+build/
+*.tsbuildinfo
+app/assets/
+app/static/
+ui/dist/
+web/dist/
+coverage/
+playwright-report/
+test-results/
+.vite/
+.vercel/
+.forge/
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+
+# only on the builder's computer
+.private/
+.gate/
+CLAUDE.local.md
+AGENTS.override.md
+.claude/
+.codex/
+.superpowers/
+
+# system and editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.log
+__pycache__/
+*.py[cod]
+.venv/

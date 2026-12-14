@@ -1,0 +1,420 @@
+// Shared types. Every part of the product imports them from here.
+// `scripts/make-rust-types.mjs` writes `crates/bib-core/src/types.rs` from this file, and a test fails if the two drift.
+
+// ---------------------------------------------------------------------------
+// 1. Finding and repairing
+// ---------------------------------------------------------------------------
+
+/** At most 400 files, 200 KB each and 1 MB in all. */
+export interface SourceFile {
+  path: string;
+  text: string;
+}
+
+export type Family = 'board-issues' | 'search' | 'workflow-search';
+
+/** What the code does with the old call and what it reads from the answer. One entry in `unread` means we refuse. */
+export interface CallFacts {
+  /** File, start byte, end byte and a hash of the text. */
+  id: string;
+  file: string;
+  line: number;
+  call: {
+    method: 'GET' | 'POST';
+    family: Family;
+    path: string;
+    /** The catalogue entry this call matches. */
+    entryId: string;
+    which: '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | 'search' | 'workflow-search';
+  };
+  caller: 'requestJira' | 'bridge.requestJira' | 'fetch' | 'wrapper';
+  as: 'user' | 'app' | 'unknown';
+  route: 'route-tag' | 'trusted-route' | 'string' | 'url-params' | 'not-readable';
+  params: {
+    startAt: { kind: 'none' | 'zero' | 'fixed' | 'moves-in-loop' | 'from-caller'; value?: number };
+    maxResults: { kind: 'none' | 'fixed' | 'from-caller'; value?: number };
+    jql: { kind: 'none' | 'fixed' | 'built' | 'from-caller'; bounded: 'yes' | 'no' | 'unknown' };
+    fields: { kind: 'none' | 'fixed' | 'built'; names?: string[] };
+    expand: string[];
+    validateQuery?: string;
+    properties?: string[];
+  };
+  reads: {
+    total: 'no' | 'number' | 'loop-end-only' | 'zero-check-only' | 'guarded-fallback';
+    startAt: boolean;
+    maxResults: boolean;
+    isLast: boolean;
+    issues: 'no' | 'items' | 'length';
+    fieldPaths: string[];
+    bodyEscapes: 'no' | 'returned' | 'spread' | 'stringified' | 'sent-to-page';
+  };
+  loop: {
+    kind: 'none' | 'while' | 'do' | 'for' | 'recursion' | 'parallel';
+    stops: ('total' | 'short-page' | 'empty-page' | 'isLast' | 'cap')[];
+    cap?: number;
+  };
+  /** Set when a failed answer is turned into a value, for example "400 and 404 return an empty list". */
+  fallbackValue?: string;
+  /** From the app's manifest. */
+  scopes: string[];
+  refusalFacts: { writesThenSearches: boolean; alsoDataCenter: boolean; connectSignIn: boolean };
+  unread: string[];
+}
+
+export interface EntryPoint {
+  file: string;
+  fn: string;
+  exported: boolean;
+  params: { name: string; kind: 'board' | 'sprint' | 'epic' | 'jql' | 'text' | 'number' | 'unknown' }[];
+}
+
+/** Shown before a proof starts, because the box cannot follow these. */
+export type OtherUse = 'storage' | 'writes' | 'other-sites' | 'sql' | 'llm' | 'unknown-package';
+
+export interface ScanReport {
+  /** Always equal to `filesRead` plus the length of `skipped`. */
+  filesFound: number;
+  filesRead: number;
+  skipped: { path: string; why: string }[];
+  calls: CallFacts[];
+  /** By call id. */
+  entries: Record<string, EntryPoint>;
+  otherAtlassianCalls: number;
+  otherUses: OtherUse[];
+}
+
+/** What the data must test before equal answers mean anything. A closed list. */
+export type Need = 'not-empty' | 'total-over-one-page' | 'two-pages' | 'zero-and-some' | 'fields-present' | 'scope-seen';
+
+export type Level = 'cheap' | 'fallback';
+export type RecipeId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'W1';
+export type RefusalId = 'X1' | 'X2' | 'X3' | 'X4' | 'X5' | 'X6' | 'X7' | 'X8' | 'X9' | 'X10' | 'X11' | 'X12';
+
+export interface Patched {
+  kind: 'patched';
+  recipe: RecipeId;
+  level: Level;
+  files: SourceFile[];
+  diff: string;
+  patchSha256: string;
+  needs: Need[];
+  /** True when the repair asks Jira's count call, which Atlassian names "approximate". */
+  usesApproximate: boolean;
+}
+
+export interface Refused {
+  kind: 'refused';
+  code: RefusalId;
+  message: string;
+}
+
+export type RepairOutcome = Patched | Refused;
+
+// ---------------------------------------------------------------------------
+// 2. One run in the sealed box
+// ---------------------------------------------------------------------------
+
+/**
+ * Which read this is. `control` runs the repaired code on played-back answers with one item hidden on purpose.
+ * It must come out different, or the checker cannot see a lost item.
+ */
+export type Which = 'old' | 'swap' | 'new' | 'old2' | 'old3' | 'swap2' | 'new2' | 'control';
+
+/** Our own one-by-one count. Our code, never the maker's. */
+export interface Walk {
+  items: number;
+  uniqueIds: number;
+  idsSha256: string;
+  pages: number;
+  ended: 'isLast' | 'no-token' | 'cut';
+  startedAt: string;
+}
+
+export interface TapeEntry {
+  n: number;
+  method: 'GET' | 'POST';
+  path: string;
+  role: 'old-call' | 'new-call' | 'count-call' | 'other';
+  /** Hash of the board, sprint or epic id, the query and the filters. */
+  targetSha256: string;
+  asked: 'user';
+  codeAskedAs: 'user' | 'app';
+  status: number;
+  items: number;
+  fieldsSeen: string[];
+  idsSha256: string;
+  /** True when this page said it was the last one. */
+  ended: boolean;
+  bytes: number;
+  sha256: string;
+  ms: number;
+}
+
+export interface Refusal {
+  method: string;
+  path: string;
+  reason: 'write' | 'other-site' | 'bad-path' | 'limit' | 'storage' | 'missing-part';
+  detail: string;
+}
+
+export interface Limits {
+  cpuMs: number;
+  wallMs: number;
+  memBytes: number;
+  maxCalls: number;
+  maxLog: number;
+  maxTimers: number;
+  maxRequestBytes: number;
+  maxResultBytes: number;
+}
+
+export const LIMITS: Limits = {
+  cpuMs: 8_000,
+  wallMs: 20_000,
+  memBytes: 100_663_296,
+  maxCalls: 200,
+  maxLog: 40,
+  maxTimers: 1_000,
+  maxRequestBytes: 65_536,
+  maxResultBytes: 2_000_000,
+};
+
+export interface BoxRun {
+  state: 'ok' | 'threw' | 'stopped';
+  /** The answer as tagged JSON. See `Tagged`. */
+  tagged?: string;
+  errorName?: string;
+  errorMessage?: string;
+  stoppedBy?: keyof Limits;
+  tape: TapeEntry[];
+  refusals: Refusal[];
+  cpuMs: number;
+  peakBytes: number;
+}
+
+/**
+ * Every value that leaves the box is a short list that starts with its kind, so a missing value, null, empty text
+ * and 0 can never be mixed up: `["s","text"]`, `["n","4641"]`, `["n","-0"]`, `["n","NaN"]`, `["b",true]`, `["z"]` for
+ * null, `["u"]` for missing, `["d","2026-12-13T00:00:00.000Z"]`, `["a",[...]]` and `["o",[["key",value],...]]`.
+ * Anything else is `["x","what it was"]`, and that can never be called the same.
+ */
+export type Tagged =
+  | ['s', string]
+  | ['n', string]
+  | ['b', boolean]
+  | ['z']
+  | ['u']
+  | ['d', string]
+  | ['a', Tagged[]]
+  | ['o', [string, Tagged][]]
+  | ['x', string];
+
+export interface RunRecord {
+  which: Which;
+  attemptId: string;
+  /** Hash of the exact files the box ran. */
+  executedSha256: string;
+  patchSha256?: string;
+  argsSha256: string;
+  state: 'ok' | 'error' | 'cut';
+  /** The tagged answer, exactly as it left the box. Never sent to the page. */
+  answerText?: string;
+  answerSha256?: string;
+  error?: string;
+  cutWhy?: 'time' | 'calls' | 'rate' | 'points' | 'memory';
+  /** Salted hash of site, account and scopes. */
+  who: string;
+  usedOld: boolean;
+  usedNew: boolean;
+  /** Every status outside 200 to 299 and every unreadable body, even when the code hid it. */
+  failures: { path: string; status: number }[];
+  wantedWrites: { method: string; path: string; bodySha256: string }[];
+  /** Every other refusal by the box. */
+  refusals: Refusal[];
+  /** Every board, sprint, epic, query and filter the old, new and count calls asked about. */
+  targetsSha256: string[];
+  /** Only on `control`: what our own door hid. */
+  hid?: { what: 'first-item'; inCall: string; itemSha256: string };
+  readStorage: boolean;
+  codeAskedAs: 'user' | 'app' | 'both';
+  covers: Need[];
+  requests: number;
+  items: number;
+  pointsEstimate: number;
+  ms: number;
+  startedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// 3. The verdict
+// ---------------------------------------------------------------------------
+
+export interface Pins {
+  attemptId: string;
+  who: string;
+  argsSha256: string;
+  /** How many calls in the code we could not read. */
+  unread: number;
+  scope: 'code' | 'call';
+  oldExecutedSha256: string;
+  swapExecutedSha256: string;
+  newExecutedSha256: string;
+  sourceSha256: string;
+  patchSha256: string;
+  targetSha256: string;
+  /** True when the answer holds a total. Then our own count must be there and must agree. */
+  holdsTotal: boolean;
+}
+
+export interface FirstDifference {
+  path: string;
+  old: string;
+  new: string;
+}
+
+export interface NotComparable {
+  why: string;
+}
+
+export type Result = 'SAME' | 'DIFFERENT' | 'NOT PROVEN';
+
+export type ReasonId =
+  | 'not-pinned'
+  | 'read-missing'
+  | 'read-failed'
+  | 'tried-to-change-jira'
+  | 'reads-saved-settings'
+  | 'old-call-gone'
+  | 'wrong-question'
+  | 'not-comparable'
+  | 'data-moved'
+  | 'our-count-failed'
+  | 'our-count-disagrees'
+  | 'need-not-tested'
+  | 'control-not-caught'
+  | 'same'
+  | 'different-twice'
+  | 'difference-not-repeated';
+
+export type CautionId = 'asked-as-you-not-as-the-app' | 'count-is-approximate' | 'call-only';
+
+/** Did the checker notice the item we hid on purpose? */
+export type ControlState = 'caught' | 'not-caught' | 'not-run';
+
+export interface Verdict {
+  result: Result;
+  reason: ReasonId;
+  /** One plain sentence for the person. */
+  say: string;
+  cautions: CautionId[];
+  scope: 'code' | 'call';
+  control: ControlState;
+  firstDifference?: FirstDifference;
+}
+
+// ---------------------------------------------------------------------------
+// 4. The receipt
+// ---------------------------------------------------------------------------
+
+export interface Receipt {
+  v: 1;
+  keyName: string;
+  scope: 'code' | 'call';
+  control: ControlState;
+  result: Result;
+  reason: ReasonId;
+  cautions: CautionId[];
+  /** The name the maker typed, at most 24 characters. */
+  app: string;
+  sourceSha256: string;
+  patchSha256: string;
+  inputsSha256: string;
+  siteHash: string;
+  accountHash: string;
+  /** Answer hashes, first 12 bytes. */
+  old: string;
+  new: string;
+  old2: string;
+  /** The numbers on screen, if there are any. */
+  shown: { old: number | null; new: number | null; counted: number | null };
+  /** First 8 bytes of `executedSha256`. */
+  executed: { old: string; new: string };
+  madeAt: number;
+  callEnds: string;
+  /** Ed25519, 64 bytes. */
+  signature: string;
+}
+
+export type CheckWord = 'SAME ANSWER' | 'DIFFERENT ANSWER' | 'NOT PROVEN' | 'CHANGED AFTER SIGNING' | 'NOT SIGNED BY US';
+
+export interface Check {
+  word: CheckWord;
+  madeAt?: number;
+  agedDays?: number;
+  shown?: Receipt['shown'];
+  scope?: 'code' | 'call';
+  cautions: CautionId[];
+}
+
+// ---------------------------------------------------------------------------
+// 5. The catalogue of retiring calls
+// ---------------------------------------------------------------------------
+
+export interface Entry {
+  id: string;
+  family?: Family;
+  method: string;
+  path: string;
+  replacement?: { method: string; path: string };
+  dates: { source: 'spec' | 'changelog' | 'header'; date: string; words: string; url: string; readAt: string }[];
+  /** The date in the live answer or the spec. "After 1 November" in a notice is a lower bound, never a due date. */
+  planFor: string | null;
+  datesDisagree: boolean;
+  lost: ('total' | 'startAt' | 'default-fields' | 'scope')[];
+  countCall?: string;
+  status: 'retiring' | 'overdue' | 'gone' | 'withdrawn' | 'unknown';
+}
+
+export interface Catalogue {
+  builtAt: string;
+  entries: Entry[];
+}
+
+// ---------------------------------------------------------------------------
+// 6. What the page can ask the backend
+// ---------------------------------------------------------------------------
+
+export type ScanSource =
+  | { kind: 'sample' }
+  | { kind: 'repo'; url: string; ref: string }
+  | { kind: 'files'; files: SourceFile[] };
+
+/** What one read gives the page. The answer itself never goes to the page. */
+export interface StepResult {
+  run: Omit<RunRecord, 'answerText'>;
+  shown: number | null;
+}
+
+export type BestInput =
+  | { args: unknown[]; label: string; items: number; pointsEstimate: number }
+  | { none: 'empty-site' | 'one-page' | 'too-big' };
+
+export interface PageCalls {
+  startScan(input: { source: ScanSource }): Promise<{ scanId: string; report: ScanReport }>;
+  getRepair(input: { scanId: string; callId: string; level: Level }): Promise<RepairOutcome>;
+  bestInput(input: { scanId: string; callId: string }): Promise<BestInput>;
+  startProof(input: {
+    scanId: string;
+    callId: string;
+    args: unknown[];
+    level: Level;
+  }): Promise<{ proofId: string; pointsEstimate: number }>;
+  /** `new` and `control` also give the hidden-item read. */
+  runStep(input: { proofId: string; which: Which }): Promise<StepResult & { control?: StepResult }>;
+  walkStep(input: { proofId: string }): Promise<{ done: boolean; items: number }>;
+  finishProof(input: { proofId: string }): Promise<{ verdict: Verdict; receipt?: string }>;
+  makePractice(input: { projectId: string; batchId?: string }): Promise<{ batchId: string; made: number; ready: boolean }>;
+  removePractice(input: {
+    batchId: string;
+  }): Promise<{ batchId: string; removed: number; left: { key: string; why: string }[] }>;
+}
