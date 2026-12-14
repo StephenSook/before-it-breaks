@@ -4,6 +4,7 @@
     "committer": ["188732960+StephenSook@users.noreply.github.com", "noreply@github.com"]
   },
   "floors": {
+    "plain-text": 50,
     "banned-characters": 50,
     "private-words": 50,
     "commit-messages": 1,

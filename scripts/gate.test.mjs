@@ -149,7 +149,7 @@ describe.concurrent('the check script', () => {
     expect(fs.existsSync(path.join(root, '.gate', sha, 'unit.log'))).toBe(true);
     for (const check of saved.light.checks) expect(line(result.out, check.name), check.name).not.toBe('');
     expect(saved.light.checks.map((check) => check.name)).toEqual(
-      expect.arrayContaining(['types', 'lint', 'unit', 'banned-characters', 'commit-messages', 'commit-emails', 'secrets', 'private-words']),
+      expect.arrayContaining(['types', 'lint', 'unit', 'plain-text', 'banned-characters', 'commit-messages', 'commit-emails', 'secrets', 'private-words']),
     );
   });
 
@@ -290,6 +290,40 @@ describe.concurrent('the check script', () => {
       expect(line(bad.out, 'secrets')).toMatch(/FAIL.*old\.txt/);
       expect(bad.code).toBe(1);
     }
+  });
+
+  it('stops on a text file that hides its words between zero bytes', { timeout: ROOM }, async () => {
+    const only = ['light', '--only', 'plain-text,private-words'];
+    const root = fixture();
+    // A real picture holds zero bytes too, and that is fine.
+    write(root, 'dot.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+    await commit(root, 'Add a picture');
+    const good = await runGate(root, only);
+    expect(line(good.out, 'plain-text')).toMatch(/ ok /);
+    expect(good.code).toBe(0);
+
+    const hidden = Buffer.from('one zebrafinch here', 'utf16le');
+    const cases = {
+      'bare.txt': hidden,
+      'marked.txt': Buffer.concat([Buffer.from([0xff, 0xfe]), hidden]),
+      'turned.txt': Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(hidden).swap16()]),
+      'one-zero.txt': Buffer.from('zebra\0finch'),
+    };
+    for (const [name, bytes] of Object.entries(cases)) write(root, name, bytes);
+    const bad = await runGate(root, only);
+    for (const name of Object.keys(cases)) {
+      expect(line(bad.out, 'plain-text'), name).toContain(name);
+      expect(line(bad.out, 'private-words'), name).toContain(`${name}:1 (quiet list)`);
+    }
+    expect(bad.code).toBe(1);
+
+    await commit(root, 'Add some pages');
+    for (const name of Object.keys(cases)) fs.rmSync(path.join(root, name));
+    await commit(root, 'Take them out');
+    const old = await runGate(root, only);
+    expect(line(old.out, 'plain-text')).toMatch(/FAIL.*commit [0-9a-f]{7} bare\.txt/);
+    expect(line(old.out, 'private-words')).toMatch(/FAIL.*commit [0-9a-f]{7} bare\.txt/);
+    expect(old.code).toBe(1);
   });
 
   it('stops when a private list is missing here, and says so in hosted checks', { timeout: ROOM }, async () => {

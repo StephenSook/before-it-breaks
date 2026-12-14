@@ -33,6 +33,16 @@ const namesUnder = async (ctx, pattern) => (await ctx.repo.files()).filter((file
 
 // ---- Text ----
 
+/** Refuses text that the other checks could read past. */
+async function plainText(ctx) {
+  const files = await ctx.repo.files();
+  const found = files.filter((file) => file.hides).map((file) => file.name);
+  for (const file of await ctx.repo.history()) if (file.hides) found.push(`commit ${short(file.sha)} ${file.name}`);
+  ctx.note(found.join('\n'));
+  const problems = found.length ? [`text with zero bytes in it, save it as UTF-8: ${some(found, 8)}`] : [];
+  return { count: files.length, unit: 'files', problems };
+}
+
 async function bannedCharacters(ctx) {
   const files = (await ctx.repo.files()).filter((file) => !file.binary);
   const found = files.flatMap((file) => [
@@ -341,6 +351,7 @@ async function cleanTree(ctx) {
 
 /** Quick ones first. Light runs the plain ones. Heavy runs them all. `exact` is for one exact commit. */
 export const CHECKS = [
+  { name: 'plain-text', run: plainText },
   { name: 'banned-characters', run: bannedCharacters },
   { name: 'private-words', run: privateWords },
   { name: 'commit-messages', run: commitMessages },

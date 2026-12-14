@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, gitBytes } from './run.mjs';
+import { readBytes } from './text.mjs';
 
 /**
  * How to show a change. Every choice is written down, so nobody's Git settings
@@ -97,7 +98,7 @@ async function readHistory(root, range, commits) {
   checkAllRead(found.map((file) => `${file.sha} ${file.name}`), named);
 
   const blobs = await readBlobs(root, new Set(found.map((file) => file.blob).filter(Boolean)));
-  return found.map((file) => ({ sha: file.sha, name: file.name, ...asText(file.blob ? blobs.get(file.blob) : Buffer.alloc(0)) }));
+  return found.map((file) => ({ sha: file.sha, name: file.name, ...readBytes(file.blob ? blobs.get(file.blob) : Buffer.alloc(0)) }));
 }
 
 async function readBlobs(root, ids) {
@@ -115,11 +116,6 @@ async function readBlobs(root, ids) {
   return blobs;
 }
 
-function asText(bytes) {
-  const binary = bytes.subarray(0, 8000).includes(0);
-  return { binary, text: bytes.toString(binary ? 'latin1' : 'utf8') };
-}
-
 /** Every file Git knows or would add. New files count, ignored ones don't. */
 async function listFiles(root) {
   const text = await git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
@@ -129,7 +125,7 @@ async function listFiles(root) {
     const info = fs.lstatSync(full, { throwIfNoEntry: false });
     if (!info || info.isDirectory()) continue; // deleted but not committed yet, or another repo inside this one
     const bytes = info.isSymbolicLink() ? Buffer.from(fs.readlinkSync(full)) : fs.readFileSync(full);
-    files.push({ name, ...asText(bytes) });
+    files.push({ name, ...readBytes(bytes) });
   }
   if (files.length === 0) throw new Error('could not run: no file was read');
   return files;
