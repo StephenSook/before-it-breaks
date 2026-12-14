@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { CHECKER_URL } from '@bib/contracts';
+import type { WorkForm } from './work-calls.ts';
 import type { Tools } from '../proof/check.ts';
 import { Plain } from '../plain.ts';
 import { wantsAccess } from '../jira/ask.ts';
@@ -50,32 +50,13 @@ export async function taskType(tools: Tools, projectId: string, due: boolean) {
   throw new Plain('This space needs different fields. Pick another space.');
 }
 
-export type Part = string | { href: string };
 export const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
-
-type Inline = { type: 'inlineCard'; attrs: { url: string } } |
-  { type: 'text'; text: string; marks?: { type: string; attrs: { href: string } }[] };
-
-function inline(part: Part): Inline {
-  if (typeof part === 'string') return { type: 'text', text: oneLine(part) };
-  const { href } = part;
-  if (href.startsWith(CHECKER_URL) && /^[A-Za-z0-9_-]{390,534}$/.test(href.slice(CHECKER_URL.length))) {
-    return { type: 'inlineCard', attrs: { url: href } };
-  }
-  const text = oneLine(href);
-  return { type: 'text', text, marks: [{ type: 'link', attrs: { href: text } }] };
-}
-
-export function contentOf(lines: Part[]) {
-  const content = lines.filter(Boolean).map(part => ({ type: 'paragraph', content: [inline(part)] }));
-  return { type: 'doc', version: 1, content };
-}
 
 export interface Fields {
   project: { id: string };
   issuetype: { id: string };
   summary: string;
-  description: ReturnType<typeof contentOf>;
+  description: WorkForm['description'];
   assignee: { id: string };
   duedate?: string;
 }

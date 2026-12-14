@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Entry, Level, PageCalls } from '@bib/contracts';
+import type { Level, PageCalls } from '@bib/contracts';
 import { loadRepo } from '../input/index.ts';
 import { wantsAccess } from '../jira/ask.ts';
 import { retiring } from '../mcp/facts.ts';
@@ -12,8 +12,11 @@ import { PROOF_MS, SCAN_MS } from '../store/index.ts';
 import type { Kv } from '../store/kv.ts';
 import { lock, put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
-import { contentOf, issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields, type Part } from './jira.ts';
-import { describeRevision, patchFile, type Revision } from './patch.ts';
+import { itemDocument, previewText } from './document.ts';
+import { issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields } from './jira.ts';
+import { patchFile, type Revision } from './patch.ts';
+import { sampleRepo } from './pull-check.ts';
+import type { WorkForm } from './work-calls.ts';
 import { savedPull } from './pull-record.ts';
 
 export interface Delivery {
@@ -50,23 +53,6 @@ export async function revisionOf({ kv, tools }: Delivery, scanId: string, source
   return (await take(kv, 'work:source:' + scanId, tools.clock()) as Source | undefined) ?? { kind: 'snapshot', name: source.slice(0, 12) };
 }
 
-const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
-const day = (time: number) => new Date(time).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
-
-function dates(entry: Entry, permission: boolean, now: number) {
-  const date = entry.planFor;
-  const exact = date && /^\d{4}-\d\d-\d\d$/.test(date) && iso(Date.parse(date)) === date;
-  const due = permission ? iso(now) : exact ? iso(Date.parse(date) - 7 * SCAN_MS) : undefined;
-  const lines: Part[] = ['Plan for ' + (date ? date + ' UTC.' : 'a date Jira has not given yet.')];
-  for (const d of entry.dates) {
-    lines.push(d.source + ', ' + d.date + ' (read ' + d.readAt.slice(0, 10) + '): ' + (d.words || 'No wording available.'));
-    if (d.url.startsWith('https://developer.atlassian.com/') && oneLine(d.url) === d.url) lines.push({ href: d.url });
-  }
-  if (!entry.dates.length) lines.push('No source text available.');
-  if (permission) lines.push('Due today because this repair adds a permission.');
-  return { due, lines };
-}
-
 async function finding(env: Delivery, salt: string, input: ScanInput) {
   const { tools, person } = env;
   const { scanId, callId, proofId } = input;
@@ -90,29 +76,22 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
       !patch || outOfDate(proof, { files, patchSha256: patch.patchSha256, args: proof.args, who: who(salt, person) }) ||
       filesSha256(engine.toJs(files)) !== proof.pins.oldExecutedSha256 ||
       repair.kind !== 'patched' || filesSha256(engine.toJs(repair.files)) !== proof.pins.newExecutedSha256)) throw changed();
-  const summary = history?.summary;
-  const result = summary
-    ? summary.word + ' on ' + day(summary.at) + ' UTC for ' + describeRevision(revision) + '.'
-    : 'NOT PROVEN. No finished check attached.';
-  const lines: Part[] = [
-    result, ...(summary?.notes.split('\n') ?? []),
-    summary?.receipt ? { href: summary.receipt } : 'No receipt available.',
-    ...(patch?.note.split('\n') ?? []),
-  ];
-  if (repair.kind === 'refused') lines.push(repair.code + ': ' + repair.message);
-  if (proofId && patch) {
-    const saved = await savedPull(env, ownerOf(salt, person), proofId);
-    if (saved && saved.record.patchSha256 === patch.patchSha256) lines.push({ href: saved.record.url });
-  }
-  if (revision.url && /^https:\/\/(?:github\.com|bitbucket\.org)\/[\w.-]+\/[\w.-]+$/.test(revision.url)) {
-    lines.push({ href: revision.url });
-  }
+  const repository = revision.sample ? 'https://github.com/' + sampleRepo : revision.url;
+  const saved = proofId && patch ? await savedPull(env, ownerOf(salt, person), proofId) : undefined;
+  const pull = saved && saved.record.patchSha256 === patch?.patchSha256 &&
+    repository === 'https://github.com/' + saved.target.project &&
+    saved.record.url === repository + '/pull/' + saved.record.number ? saved.record.url : undefined;
   const binding = {
     source, revision, level, patch: patch?.patchSha256, recipe: repair.kind === 'patched' ? repair.recipe : repair.code,
     after: repair.kind === 'patched' ? filesSha256(repair.files) : undefined,
     target: history?.target, args: proof?.pins.argsSha256, proofId, callId, file: facts.file, entryId: entry.id,
   };
-  return { entry, lines, file: facts.file, line: facts.line, addsPermission: patch?.addsPermission ?? false, binding, board: history?.board };
+  return {
+    entry, file: facts.file, line: facts.line, addsPermission: patch?.addsPermission ?? false, binding, board: history?.board,
+    panel: !!(repository && binding.after && binding.target && binding.args),
+    ...(repository && { repository }), ...(pull && { pull }), ...(history && { check: history }),
+    ...(repair.kind === 'refused' ? { refusal: repair.code + ': ' + repair.message } : { approximate: repair.usesApproximate }),
+  };
 }
 
 type ScanBinding = Awaited<ReturnType<typeof finding>>['binding'];
@@ -129,13 +108,7 @@ async function agentFinding(env: Delivery, salt: string, input: Review) {
   const binding: AgentBinding = {
     source, revision: { kind: 'snapshot', name: source }, file, entryId: entry.id, callId: source, agent,
   };
-  const lines = [
-    'Proposed through ' + agent.proposedBy + ' for the assignee.',
-    'Reported reads: ' + agent.read + '.',
-    'NOT PROVEN. Only call facts supplied. No patch or receipt. Close this item in Jira.',
-    'See the Before It Breaks panel for the person and time of approval.',
-  ];
-  return { entry, file, line, lines, binding, addsPermission: false, board: undefined };
+  return { entry, file, line, binding, addsPermission: false, board: undefined, panel: false };
 }
 export interface Saved {
   key: string;
@@ -150,30 +123,25 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   const { tools, person } = env;
   const data = 'requestId' in input ? await agentFinding(env, salt, input) : await finding(env, salt, input);
   const { projectId } = input;
-  const { due, lines } = dates(data.entry, data.addsPermission, tools.clock());
+  const { due, title, description } = itemDocument(data, tools.clock());
   const project = spaceDetails(await read(tools, '/rest/api/3/project/' + projectId));
   if (project.id !== projectId) throw invalid();
   const type = await taskType(tools, projectId, !!due);
   const fields: Fields = {
     project: { id: projectId }, issuetype: { id: type.id }, assignee: { id: person.account },
     ...(due ? { duedate: due } : {}),
-    summary: oneLine('Replace ' + data.entry.method + ' ' + data.entry.path).slice(0, 240),
-    description: contentOf([
-      data.file + ':' + data.line, data.entry.method + ' ' + data.entry.path,
-      ...lines, ...data.lines, 'Ship this to each version your customers still use.',
-    ]),
+    summary: title, description,
   };
-  const preview = [
-    'Space ' + project.name + ' (' + project.key + '). ' + oneLine(type.name) + '. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
-    fields.summary, ...fields.description.content.map(p => {
-      const node = p.content[0]!;
-      return node.type === 'inlineCard' ? node.attrs.url : node.text;
-    }),
-  ].join('\n');
+  const form: WorkForm = {
+    warning: 'proofId' in input && input.proofId ? await warning(tools, data.board, projectId) : null,
+    destination: 'Space ' + project.name + ' (' + project.key + '). ' + oneLine(type.name) + '. Assigned to you. ' +
+      (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
+    title, description,
+  };
   const { binding } = data;
   // One person has one item for a call in a space. What somebody else on this site has made is never looked at.
   const operation = hashParts(['work', salt, person.site, person.account, projectId, binding.revision.url ?? binding.source, binding.callId]);
-  return { fields, preview, operation, binding, board: data.board };
+  return { fields, form, preview: previewText(form), body: JSON.stringify({ fields }), operation, binding };
 }
 
 type Prepared = Awaited<ReturnType<typeof prepare>>;
@@ -216,13 +184,12 @@ async function previewWork(env: Delivery, input: Input) {
   const salt = await env.tools.store.salt();
   if ('requestId' in input && await env.kv.get('work:decision:' + decisionId(input, ''))) throw invalid();
   const item = await prepare(env, salt, input);
-  const alert = 'proofId' in input && input.proofId ? await warning(env.tools, item.board, input.projectId) : '';
   const now = env.tools.clock();
   const until = now + PREVIEW_MS;
   const proposalId = randomUUID();
   const proposal: Proposal = { input, owner: ownerOf(salt, env.person), until, seal: seal(env, salt, proposalId, until, input, item) };
   if (!await put(env.kv, 'work:draft:' + proposalId, proposal, { ttlMs: PREVIEW_MS, now, once: true })) throw invalid();
-  return { proposalId, preview: [alert, item.preview].filter(Boolean).join('\n'), until };
+  return { proposalId, preview: item.preview, form: item.form, until };
 }
 
 async function open(env: Delivery, raw: unknown) {
@@ -283,7 +250,7 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
     if (fenced) await kv.delete(sent);
     if ('requestId' in draft.input) await kv.delete('work:decision:' + decisionId(draft.input, id));
   };
-  const body = JSON.stringify({ fields });
+  const { body } = item;
   const approvedAt = tools.clock();
   if (draft.until <= approvedAt || approvedAt >= now + lease) {
     await release(false);

@@ -312,6 +312,11 @@ it('closes a sample item after a new check against the merged files in its publi
   if (!('url' in pull)) throw new Error(pull.refused);
   const work = await proposeWork(env, { ...input, projectId });
   expect(work.preview).toContain(pull.url);
+  const actions = work.form.description.content.find(block => block.type === 'orderedList');
+  expect(actions?.content[0]?.content[0]?.content).toMatchObject([
+    { text: 'Review the pull request ' }, { type: 'inlineCard', attrs: { url: pull.url } }, { text: expect.stringContaining('or apply') },
+  ]);
+  expect(work.preview).toContain('3. Run a new check, then close this item from the panel.');
   expect(await approveWork(env, { proposalId: work.proposalId })).toMatchObject({ key, say: 'Saved as approved.' });
   const here = { key, page: null };
   expect(await openWork(env, { key })).toHaveProperty('openId');
