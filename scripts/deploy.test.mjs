@@ -55,7 +55,7 @@ describe('scripts/deploy.mjs', () => {
   it('builds, lints, deploys and names the commit, when everything is committed', () => {
     const { code, text } = deploy('--env', 'development');
     expect(text).toContain(`Deployed ${git('rev-parse', '--short=7', 'HEAD')} to development.`);
-    expect(said()).toEqual(['build', 'forge lint --non-interactive', 'forge deploy --non-interactive --environment development']);
+    expect(said()).toEqual(['build', 'forge lint --non-interactive --environment development', 'forge deploy --non-interactive --environment development']);
     expect(code).toBe(0);
   });
 
@@ -83,8 +83,8 @@ describe('scripts/deploy.mjs', () => {
   });
 
   it.each([
-    ['lint', ['build', 'forge lint --non-interactive']],
-    ['deploy', ['build', 'forge lint --non-interactive', 'forge deploy --non-interactive --environment development']],
+    ['lint', ['build', 'forge lint --non-interactive --environment development']],
+    ['deploy', ['build', 'forge lint --non-interactive --environment development', 'forge deploy --non-interactive --environment development']],
   ])('stops and never says "Deployed" when forge %s fails', (step, expected) => {
     process.env.FORGE_FAILS = step;
     const { code, text } = deploy('--env', 'development');
@@ -95,7 +95,11 @@ describe('scripts/deploy.mjs', () => {
 
   it('approves new permissions only when told to', () => {
     expect(deploy('--env', 'development', '--approve-new-permissions').code).toBe(0);
-    expect(said().at(-1)).toBe('forge deploy --non-interactive --environment development --approve MAJOR_VERSION_RULE');
+    expect(said()).toEqual([
+      'build',
+      'forge lint --non-interactive --environment development --approve MAJOR_VERSION_RULE',
+      'forge deploy --non-interactive --environment development --approve MAJOR_VERSION_RULE',
+    ]);
   });
 
   it.each([[[]], [['--env']], [['--env', 'somewhere; echo']], [['--env', 'development', '--force']]])('refuses the words %j', (args) => {

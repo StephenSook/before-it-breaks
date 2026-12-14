@@ -45,6 +45,8 @@ run('The build', 'node scripts/build-app.mjs', root);
 if (cleanCommit('after the build') !== commit) stop('The commit changed during the build. Nothing was deployed.');
 
 const app = join(root, 'app');
-run('forge lint', 'forge lint --non-interactive', app);
-run('forge deploy', `forge deploy --non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE' : ''}`, app);
+// Forge's lint also fails on new permissions, so both commands get the same words.
+const words = `--non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE' : ''}`;
+run('forge lint', `forge lint ${words}`, app);
+run('forge deploy', `forge deploy ${words}`, app);
 console.log(`Deployed ${git('rev-parse', '--short=7', commit)} to ${environment}.`);
