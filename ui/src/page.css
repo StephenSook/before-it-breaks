@@ -89,7 +89,7 @@ pre {
  * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
  * another face first and then jumps. The buttons and the small text are there at once.
  */
-#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art-answers b) {
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art-answers b, .made-key) {
   visibility: hidden;
 }
 
@@ -1423,6 +1423,11 @@ label.call {
  * Where the result goes: each way on is a picture of the thing itself in a light frame, with its name under it. The
  * pictures stand side by side and take the room the screen has left. Red is for the one main way only.
  */
+/* On these screens red is the one main way and what is wrong. Every quiet button is light. */
+[data-place^='hand'] .act:not(.act-main, :disabled) {
+  color: var(--ink);
+}
+
 [data-place^='hand'] .answer:has(.picks) {
   flex: 1;
   min-height: 0;
@@ -1471,11 +1476,6 @@ label.call {
 
 .pick:not(:disabled):is(:hover, :focus-visible) .pick-art {
   background: var(--field-plain);
-}
-
-/* The names of the quiet ways are light, the way the board is. Only the main way is red. */
-.pick .act:not(.act-main) {
-  color: var(--ink);
 }
 
 .pick:not(:disabled):hover .act:not(.act-main) {
@@ -1698,15 +1698,64 @@ label.call {
   margin-inline-start: auto;
 }
 
-/* What Jira confirmed about the new item. Only "Saved as approved." gets the plain line. */
-.outcome {
-  --rail: var(--ink);
-  max-width: var(--measure);
+/*
+ * The end of the story: the thing that was made, by its own name, set as large as a verdict and light, because it is
+ * right. The name is the link to it. Beside it stands what was confirmed and what happens next, under it what it holds.
+ */
+[data-place='hand:made'] .ask,
+[data-place='hand:opened'] .ask {
+  color: var(--ink);
+  font-size: var(--size-question);
+  text-shadow: none;
 }
 
+.made {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-4) var(--space-6);
+}
+
+.made-key {
+  min-height: var(--target);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--size-made);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+  text-decoration-thickness: var(--bar-thin);
+  text-underline-offset: var(--bar-thin);
+}
+
+.made-says {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+}
+
+.made-holds {
+  grid-column: 1 / -1;
+  max-width: var(--measure-wide);
+}
+
+/* What was confirmed about the new thing. Only the plain success is a plain line. */
 .outcome[data-tone='look'] {
-  --rail: var(--go);
-  border-style: dashed;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--edge-mark) dashed var(--go);
+  color: var(--stop);
+}
+
+@container page (max-width: 48rem) {
+  .made {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .made-key {
+    font-size: var(--size-made-narrow);
+  }
 }
 
 /*
@@ -2087,7 +2136,8 @@ label.call {
     to { clip-path: inset(0); }
   }
 
-  .verdict .mark {
+  .verdict .mark,
+  .made-key {
     animation: reveal var(--time-state) var(--ease-in);
   }
 

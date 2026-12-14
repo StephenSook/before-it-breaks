@@ -406,8 +406,15 @@ const STATES: Record<string, Reach> = {
     await toHand(page);
     await press(page, 'Make a Jira work item');
     await press(page, 'Approve');
-    await expect(page.locator('.answer')).toContainText('You close it after a new check.');
-    // The key is a link to the item in Jira.
+    await expect(page.locator('h1')).toHaveText('Made');
+    await expect(page.locator('.answer')).toContainText('Close it after a new check.');
+    // The key is the biggest thing on the screen, on one line, and the link to the item in Jira.
+    const key = page.getByRole('button', { name: 'DEMO-4642', exact: true });
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await key.evaluate((button) => [Number.parseFloat(getComputedStyle(button).fontSize) >= 40, button.getClientRects().length]), size.name).toEqual([true, 1]);
+    }
+    await page.setViewportSize(SIZES[0]);
     await press(page, 'DEMO-4642');
     expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['/browse/DEMO-4642']);
   },

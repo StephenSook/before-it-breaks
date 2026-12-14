@@ -774,17 +774,36 @@ describe('the work item', () => {
     expect(preview).not.toContain('From your agent');
   });
 
+  it('ends on the key of the new item, large and as the link to it, with what is in it and what happens next', async () => {
+    const run = await reach('film', 'made');
+    const made = html(run);
+    expect(made).toMatch(/<h1[^>]*>Made<\/h1>/);
+    expect(made).toContain('<button type="button" class="link made-key"><bdi>DEMO-4642</bdi></button>');
+    expect(made).toContain('<p class="outcome lead" data-tone="ok"><bdi>Saved as approved.</bdi></p><p class="lead">Close it after a new check.</p>');
+    // What is in it: the text that the person approved, without the warning that was only for the moment before.
+    const holds = /<div class="frame preview made-holds">(.*?)<\/div>/s.exec(made)?.[1] ?? '';
+    expect(text(holds)).toBe('Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.\nReplace GET /rest/agile/1.0/board/{boardId}/backlog\nsrc/backlog.ts:21\nGET /rest/agile/1.0/board/{boardId}/backlog\nPlan for 2027-01-30 UTC.\nSAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.\nShip this to each version your customers still use.');
+    expect(made).not.toContain('You just counted this space');
+    expect(made).toContain('<button type="button" class="act act-main">Start again</button>');
+    expect(made).not.toContain('class="picks"');
+    expect(run.flow.state.said.text).toBe('Made DEMO-4642. Saved as approved.');
+  });
+
   it('shows what Jira confirmed word for word, and calls only one line a plain success', async () => {
-    const made = html(await reach('film', 'made'));
-    expect(made).toContain('<p class="frame outcome lead" data-tone="ok">Made <button type="button" class="link"><bdi>DEMO-4642</bdi></button>. <bdi>Saved as approved.</bdi> You close it after a new check.</p>');
     const differs = html(await reach('work-differs', 'made'));
-    expect(differs).toContain('data-tone="look"');
-    expect(differs).toContain('<bdi>Saved but different: title, due date.</bdi>');
+    expect(differs).toContain('<p class="outcome lead" data-tone="look"><bdi>Saved but different: title, due date.</bdi></p><p class="lead">Close it after a new check.</p>');
     const unsure = html(await reach('work-not-checked', 'made'));
-    expect(unsure).toContain('data-tone="look"');
-    expect(unsure).toContain('<bdi>Could not check. Look in Jira before you try again.</bdi>');
+    expect(unsure).toContain('<p class="outcome lead" data-tone="look"><bdi>Could not check. Look in Jira before you try again.</bdi></p>');
     // Without a saved note of the item we can't promise that a check closes it.
-    expect(unsure).not.toContain('You close it after a new check.');
+    expect(unsure).not.toContain('Close it after a new check.');
+    expect(html(await reach('film', 'made'))).toContain('data-tone="ok"');
+  });
+
+  it('never makes a link of a key that is not a key of Jira', async () => {
+    const run = await reach('film', 'made');
+    const odd = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { at: 'made', key: 'javascript:alert(1)', say: 'Saved as approved.', preview: 'x' } }} flow={run.flow} site={run.site} />);
+    expect(odd).toContain('<p class="made-key"><bdi>javascript:alert(1)</bdi></p>');
+    expect(odd).not.toContain('class="link made-key"');
   });
 
   it("draws an agent's proposal as one that waits, in the list and in its preview, and never as approved", async () => {

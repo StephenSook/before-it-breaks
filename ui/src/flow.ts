@@ -87,7 +87,8 @@ export type Pending = Awaited<ReturnType<Backend['pendingWork']>>[number];
 export type Work =
   /** `by` is who asked for it. A proposal from an agent never looks like one the person made, and never looks approved. */
   | { at: 'proposed'; proposalId: string; preview: string; by: 'you' | 'agent' }
-  | { at: 'made'; key: string; say: string }
+  /** `preview` is the text that was approved, kept so the last screen can show what is in the item. */
+  | { at: 'made'; key: string; say: string; preview: string }
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
 
@@ -857,8 +858,8 @@ export class Flow {
     if (work?.at !== 'proposed') return;
     const made = await this.call('work', () => this.calls.approveWork({ proposalId: work.proposalId }), this.approveWork);
     if (!made) return;
-    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say } : { at: 'refused', why: made.refused } });
-    if ('key' in made) this.say(`${HAND.made[0]} ${made.key}. ${made.say}`);
+    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say, preview: work.preview } : { at: 'refused', why: made.refused } });
+    if ('key' in made) this.say(`${HAND.made} ${made.key}. ${made.say}`);
     // What was decided no longer waits.
     if (work.by === 'agent') void this.findPending();
   };

@@ -343,7 +343,9 @@ export const HAND = {
   work: 'Make a Jira work item',
   approve: 'Approve',
   reject: 'Cancel',
-  made: ['Made', 'You close it after a new check.'],
+  /** The last screen of a work item: the word before its key, and what happens next. */
+  made: 'Made',
+  next: 'Close it after a new check.',
   rejected: 'Cancelled. Nothing was made.',
   /** Asked when the page was not opened from a space. */
   space: 'Which space gets the work item?',

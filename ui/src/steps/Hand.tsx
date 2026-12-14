@@ -16,10 +16,7 @@ const KEY = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
  * that the backend puts first, the line that names the space, and the text of the work item.
  */
 function Preview({ work }: { work: Extract<Work, { at: 'proposed' }> }) {
-  const lines = work.preview.split('\n');
-  const space = lines.findIndex((line) => line.startsWith('Space '));
-  const warnings = space > 0 ? lines.slice(0, space) : [];
-  const rest = lines.slice(warnings.length);
+  const { warnings } = partsOf(work.preview);
   return (
     <div className="frame preview" data-by={work.by}>
       {work.by === 'agent' ? <p className="by">{HAND.agent}</p> : null}
@@ -28,12 +25,59 @@ function Preview({ work }: { work: Extract<Work, { at: 'proposed' }> }) {
           <Yours>{line}</Yours>
         </p>
       ))}
-      <p className="draft">
-        <Yours>
-          {space >= 0 ? <strong>{rest[0]}</strong> : rest[0]}
-          {rest.length > 1 ? `\n${rest.slice(1).join('\n')}` : null}
-        </Yours>
-      </p>
+      <Draft preview={work.preview} />
+    </div>
+  );
+}
+
+/** The warnings that the backend puts first, and the text of the work item itself, which starts at the line that names the space. */
+function partsOf(preview: string): { warnings: string[]; rest: string[]; named: boolean } {
+  const lines = preview.split('\n');
+  const space = lines.findIndex((line) => line.startsWith('Space '));
+  const warnings = space > 0 ? lines.slice(0, space) : [];
+  return { warnings, rest: lines.slice(warnings.length), named: space >= 0 };
+}
+
+/** The text of the work item, word for word and in its own order. */
+function Draft({ preview }: { preview: string }) {
+  const { rest, named } = partsOf(preview);
+  return (
+    <p className="draft">
+      <Yours>
+        {named ? <strong>{rest[0]}</strong> : rest[0]}
+        {rest.length > 1 ? `\n${rest.slice(1).join('\n')}` : null}
+      </Yours>
+    </p>
+  );
+}
+
+/**
+ * The end of the story for a work item: its key, large, as the link to it. Beside it what Jira confirmed, word for
+ * word, and what happens next. Under it the text that is in the item. Only "Saved as approved." is a plain success.
+ */
+function Made({ work, open }: { work: Extract<Work, { at: 'made' }>; open: (url: string) => void }) {
+  const tone = work.say === 'Saved as approved.' ? 'ok' : 'look';
+  return (
+    <div className="made">
+      {KEY.test(work.key) ? (
+        <button type="button" className="link made-key" onClick={() => open(`/browse/${work.key}`)}>
+          <Yours>{work.key}</Yours>
+        </button>
+      ) : (
+        <p className="made-key">
+          <Yours>{work.key}</Yours>
+        </p>
+      )}
+      <div className="made-says">
+        <p className="outcome lead" data-tone={tone}>
+          <Yours>{work.say}</Yours>
+        </p>
+        {/* Without our own note of the item, a check can't close it, so then this line would not be true. */}
+        {work.say.startsWith('Saved') ? <p className="lead">{HAND.next}</p> : null}
+      </div>
+      <div className="frame preview made-holds">
+        <Draft preview={work.preview} />
+      </div>
     </div>
   );
 }
@@ -181,8 +225,6 @@ export function Hand({ state, flow, site }: StepProps) {
   const hasSpace = site.project !== null || space !== null;
   const elsewhere = site.project === null;
   const choosing = work === null || work.at === 'rejected' || work.at === 'refused';
-  // "Saved as approved." is the one line that is a plain success. Anything else is shown as a thing to look at.
-  const tone = work?.at === 'made' ? (work.say === 'Saved as approved.' ? 'ok' : 'look') : null;
   const save = (): void => {
     if (repair === null) return;
     site.download('before-it-breaks.patch', repair.diff);
@@ -192,7 +234,7 @@ export function Hand({ state, flow, site }: StepProps) {
     <Screen
       place={`hand:${work?.at ?? 'start'}`}
       status={<Yours>{state.appName}</Yours>}
-      ask={HAND.ask}
+      ask={work?.at === 'made' ? HAND.made : HAND.ask}
       actions={
         <>
           {work?.at === 'proposed' ? (
@@ -279,21 +321,7 @@ export function Hand({ state, flow, site }: StepProps) {
         </div>
       ) : null}
       {work?.at === 'proposed' ? <Preview work={work} /> : null}
-      {work?.at === 'made' ? (
-        <p className="frame outcome lead" data-tone={tone}>
-          {HAND.made[0]}{' '}
-          {KEY.test(work.key) ? (
-            <button type="button" className="link" onClick={() => site.open(`/browse/${work.key}`)}>
-              <Yours>{work.key}</Yours>
-            </button>
-          ) : (
-            <Yours>{work.key}</Yours>
-          )}
-          . <Yours>{work.say}</Yours>
-          {/* Without our own note of the item, a check can't close it, so then this line would not be true. */}
-          {work.say.startsWith('Saved') ? ` ${HAND.made[1]}` : null}
-        </p>
-      ) : null}
+      {work?.at === 'made' ? <Made work={work} open={site.open} /> : null}
       {practice?.removed ? <p className="quiet">{PRACTICE.removed(practice.removed.removed, practice.removed.left)}</p> : null}
       {/* Every practice item that we left where it is, each with the reason, word for word. */}
       {practice?.kept && practice.kept.length > 0 ? (

@@ -80,6 +80,10 @@
   --pick-narrow: 13rem;
   --pick-square: clamp(3.5rem, 24cqw, 5.5rem);
   --size-pick-number: clamp(1.5rem, 11cqw, 3.5rem);
+  /* The name of the thing that was made, on the last screen, and the line under it. */
+  --size-made: clamp(2.5rem, min(11cqw, 17vh), 9rem);
+  --size-made-narrow: 16cqw;
+  --bar-thin: 0.06em;
   /* The day a call has now, in a row of the daily read. */
   --size-day: clamp(1.75rem, 4cqw, 3rem);
   /* The board. Its frames are sized so that a board of some thousands of items has a square for each one. */
