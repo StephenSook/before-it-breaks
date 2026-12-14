@@ -1,0 +1,16 @@
+/* Jira never makes our frame taller, so the page scrolls itself. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+#root {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: 24px;
+  background: #fff;
+  color: #000;
+  font: 16px/1.5 system-ui, sans-serif;
+}
