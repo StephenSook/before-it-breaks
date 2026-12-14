@@ -1,0 +1,48 @@
+// Build a static folder. No app code, credentials or server are needed.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const web = join(root, 'web');
+const out = join(web, 'dist');
+const require = createRequire(import.meta.url);
+execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', web], { stdio: 'inherit' });
+const names = [
+  [root.replace(/[\\/]$/, ''), 'bib'],
+  [process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'cargo'],
+  [process.env.RUSTUP_HOME ?? join(homedir(), '.rustup'), 'rustup'],
+];
+execFileSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown', '-p', 'bib-check'], {
+  cwd: root, stdio: 'inherit',
+  env: {
+    ...process.env,
+    CARGO_TARGET_DIR: join(root, 'target'),
+    CARGO_ENCODED_RUSTFLAGS: names.map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join('\x1f'),
+  },
+});
+const wasm = readFileSync(join(root, 'target', 'wasm32-unknown-unknown', 'release', 'bib_check.wasm'));
+const js = await build({
+  entryPoints: [join(web, 'check.ts')], bundle: true, format: 'esm', target: 'es2022', write: false,
+});
+const assets = {
+  'check.wasm': wasm,
+  'check.js': js.outputFiles[0].contents,
+  'index.html': readFileSync(join(web, 'index.html')),
+  'keys.json': readFileSync(join(web, 'keys.json')),
+  'vercel.json': readFileSync(join(web, 'vercel.json')),
+};
+const keys = JSON.parse(assets['keys.json']);
+if (!keys || typeof keys !== 'object' || Array.isArray(keys)) throw Error('Invalid public key list.');
+for (const [name, key] of Object.entries(keys)) {
+  if (!/^[a-zA-Z0-9_-]{1,6}$/.test(name) || typeof key !== 'string' || key.length !== 43 ||
+      Buffer.from(key, 'base64url').toString('base64url') !== key) throw Error('Invalid public key.');
+}
+if (!Object.keys(keys).length) console.warn('No public keys yet. Add the app public keys before publishing.');
+mkdirSync(out, { recursive: true });
+for (const [name, data] of Object.entries(assets)) writeFileSync(join(out, name), data);
+console.log(`Built web/dist with ${wasm.length} bytes of WebAssembly.`);

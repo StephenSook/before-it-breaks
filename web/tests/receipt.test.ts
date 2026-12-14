@@ -1,0 +1,96 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeAll, expect, test } from 'vitest';
+import { engine, samples } from './samples.ts';
+import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
+
+let data: ReturnType<typeof samples>;
+beforeAll(() => {
+  execFileSync(process.execPath, ['scripts/build-app.mjs', '--only', 'engine'], { stdio: 'inherit' });
+  data = samples();
+}, 240_000);
+
+test('signs the exact exported body with a host key', () => {
+  const { call, cases, original } = data;
+  const short = cases[0][1];
+  expect(Buffer.from(short, 'base64url')).toHaveLength(400);
+  expect(call('short_decode', short)).toEqual(original);
+  expect(call('build_body', original)).toEqual([...Buffer.from(short, 'base64url').subarray(0, -64)]);
+});
+
+test('checks good, edited, unknown, dated and conflicting receipts', () => {
+  const { call, cases, keys, now } = data;
+  for (const [label, receipt, word] of cases) {
+    const result = call<Check & { message?: string }>('check', { receipt, keys, now });
+    expect(result.word, label).toBe(word);
+    if (label === 'conflict') expect(result.message).toBe('this receipt does not add up');
+    if (label === 'old') expect(result.madeAt).toBe(Date.UTC(2024, 1, 29));
+  }
+});
+
+test('the small module agrees with the app and can change a copy of one number', () => {
+  execFileSync(process.execPath, ['web/build.mjs'], { stdio: 'inherit' });
+  const wasm = readFileSync('web/dist/check.wasm');
+  const module = new WebAssembly.Module(wasm);
+  expect(WebAssembly.Module.imports(module)).toEqual([]);
+  expect(WebAssembly.Module.exports(module).filter(e => e.kind === 'function').map(e => e.name).sort())
+    .toEqual(['bib_alloc', 'bib_free', 'check']);
+  const check = engine(wasm);
+  const { call, cases, keys, now } = data;
+  for (const [label, receipt] of cases) {
+    const args = { receipt, keys, now };
+    expect(check('check', args), label).toEqual(call('check', args));
+  }
+  const args = { receipt: cases[0][1], keys, now };
+  expect(check('check', { ...args, changeNumber: true })).toEqual({ word: 'CHANGED AFTER SIGNING', cautions: [] });
+  expect(check('check', args)).toMatchObject({ word: 'SAME ANSWER' });
+}, 240_000);
+
+test('bib verify checks the same bytes offline, with only the pinned key', () => {
+  execFileSync('cargo', ['build', '--locked', '-p', 'bib-cli'], { stdio: 'inherit' });
+  const bib = join(process.env.CARGO_TARGET_DIR ?? 'target', 'debug', process.platform === 'win32' ? 'bib.exe' : 'bib');
+  const run = (...args: string[]) => {
+    const result = spawnSync(bib, ['verify', ...args], { encoding: 'utf8' });
+    expect(result.error).toBeUndefined();
+    return { status: result.status, word: JSON.parse(result.stdout).word };
+  };
+  const { cases, keys } = data;
+  const pin = ['--trusted-key', 'test-1=' + keys['test-1']];
+  for (const [label, receipt, word] of cases) {
+    expect(run(receipt, ...pin), label).toEqual({ status: ['good', 'old', 'different', 'cautions', 'partial'].includes(label) ? 0 : 1, word });
+  }
+  const good = cases[0][1];
+  expect(run(CHECKER_URL + good, ...pin)).toEqual({ status: 0, word: 'SAME ANSWER' });
+  expect(run(good, '--trusted-key', 'test-1=' + samples().keys['test-1'])).toEqual({ status: 1, word: 'CHANGED AFTER SIGNING' });
+  const dir = mkdtempSync(join(tmpdir(), 'bib-'));
+  try {
+    const file = join(dir, 'receipt.bin');
+    const bytes = Buffer.from(good, 'base64url');
+    for (const content of [bytes, bytes.subarray(1), bytes]) {
+      writeFileSync(file, content);
+      expect(run('--file', file, ...pin)).toEqual(content === bytes
+        ? { status: 0, word: 'SAME ANSWER' }
+        : { status: 1, word: 'NOT PROVEN' });
+    }
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}, 240_000);
+
+test('refuses alternative base64 spellings and malformed inputs', () => {
+  const { call, cases, original, keys, now } = data;
+  const good = cases[0][1];
+  expect(call<Check>('check', { receipt: good, keys, now }).word).toBe('SAME ANSWER');
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const alias = good.slice(0, -1) + alphabet[alphabet.indexOf(good.at(-1)!) + 1];
+  expect(Buffer.from(alias, 'base64url')).toEqual(Buffer.from(good, 'base64url'));
+  for (const receipt of [alias, good + '=', good + '==', good + '\n', good.slice(0, -1), 'a'.repeat(535), '']) {
+    expect(call('short_decode', receipt)).toHaveProperty('error');
+    expect(call('check', { receipt, keys, now })).toMatchObject({ word: 'NOT PROVEN', message: expect.stringContaining('broken') });
+  }
+  for (const change of [{ v: 2 }, { reason: '?' }, { result: '?' }, { cautions: ['?'] }, { title: 'private title' }]) {
+    expect(call('sign_text', { ...original, ...change })).toHaveProperty('error');
+  }
+});
