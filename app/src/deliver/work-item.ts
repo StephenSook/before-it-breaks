@@ -77,6 +77,7 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
   if (proofId && !history) throw changed();
   if (history?.running) throw new Plain('Finish the check on the page first.');
   const proof = history?.proof;
+  if (proof && proof.origin !== 'live') throw new Plain('This check was simulated. Run a live check first.');
   const engine = tools.engine;
   const level = proof?.level ?? input.level ?? ('offer' in engine && typeof engine.offer === 'function' ? engine.offer(files, callId)[0] as Level : undefined) ?? 'cheap';
   const repair = engine.repair(files, callId, level);

@@ -2,9 +2,9 @@ import { generateKeyPairSync } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { CHECKER_URL } from '@bib/contracts';
 import { approveWork, proposeWork, rejectWork, saveRevision } from '../src/deliver/work-item.ts';
-import { startProof } from '../src/proof/check.ts';
+import { ownerOf, startProof } from '../src/proof/check.ts';
 import { receiptWriter } from '../src/receipt.ts';
-import { ANNA, BEN, carryOn, rust, sample, saveApp, shape } from './help/app.ts';
+import { ANNA, BEN, carryOn, prove, rust, sample, saveApp, shape } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 import { desk, key, mail, projectId, reply, token } from './deliver-help.ts';
 
@@ -354,4 +354,16 @@ it('reports work in progress when two claims straddle a minute', async () => {
   expect(winner).toMatchObject({ key });
   expect(posts).toHaveLength(1);
   expect(loser).toMatchObject({ refused: expect.stringContaining('in progress') });
+});
+
+it('takes no simulated check into a work item and still takes a live one', async () => {
+  const { env, tools, input, posts } = await desk();
+  for (const play410 of [true, false]) {
+    const { proofId } = await prove(tools, { files: sample, args: ['1'], play410 });
+    const { scanId } = (await tools.store.openProof(ownerOf(await tools.store.salt(), ANNA), proofId))!;
+    const draft = proposeWork(env, { ...input, scanId, proofId });
+    if (play410) await expect(draft).rejects.toThrow('This check was simulated. Run a live check first.');
+    else expect((await draft).preview).toContain('Space Demo (DEMO)');
+  }
+  expect(posts).toHaveLength(0);
 });
