@@ -19,4 +19,7 @@ export function filesSha256(files: readonly SourceFile[]): string {
   return hashParts(sorted.flatMap(({ path, text }) => [path, text]));
 }
 
+/** The name of a person's newest check of one repair: the same code, the same patch and the same input. */
+export const newestName = (pins: { sourceSha256: string; patchSha256: string; argsSha256: string }): string =>
+  'newest-' + hashParts([pins.sourceSha256, pins.patchSha256, pins.argsSha256]);
 export const argsSha256 = (args: readonly unknown[]): string => hashParts(['args', JSON.stringify(args)]);
