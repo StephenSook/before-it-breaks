@@ -102,7 +102,13 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('h1')).toHaveText('GitHub is busy, so try again later or upload the folder.');
   },
   'pick': (page) => toPick(page, 'film'),
-  'pick-other-uses': (page) => toPick(page, 'other-uses'),
+  'pick-other-uses-details': async (page) => {
+    await toPick(page, 'other-uses');
+    await expect(page.locator('main')).not.toContainText('saved settings');
+    await press(page, 'Details');
+    // Behind Details it is said with what it means for the result.
+    await expect(page.locator('.more')).toContainText("Our checker can't run" + 'saved settings, changes to Jira.' + 'If this code needs one, the result is not proven.');
+  },
   'pick-backend-failed': (page) => toPick(page, 'backend-failed'),
   'pick-empty-site': (page) => toPick(page, 'empty-site'),
   'pick-empty-site-no-space': (page) => toPick(page, 'empty-site', '&no-space'),

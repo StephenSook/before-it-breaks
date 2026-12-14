@@ -206,12 +206,11 @@ export const PICK = {
   every: 'Counts every item. Slower',
   go: 'Ask my Jira',
   asYou: 'We ask as you, so we see only what you can see.',
-  uses: 'Also uses:',
   refused: 'Not changed',
   writing: 'Writing the repair.',
 } as const;
 
-/** Things the code does that our checker can't follow. Shown before the proof. */
+/** Things the code does that our checker can't follow. Named in Details before the proof, with what that means. */
 export const USES: Record<OtherUse, string> = {
   storage: 'saved settings',
   writes: 'changes to Jira',
@@ -374,6 +373,9 @@ export const DETAILS = {
   cost: 'Cost',
   points: 'Jira points, estimated',
   playback: 'Same answers, played back with 1 item hidden. Jira was not asked again.',
+  /** What the code does that our checker has no way to run. If the checked code needs it, the result is NOT PROVEN. */
+  cantFollow: "Our checker can't run",
+  thenNotProven: 'If this code needs one, the result is not proven.',
   patch: 'Patch',
   recipe: 'Recipe',
 } as const;

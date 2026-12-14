@@ -453,3 +453,11 @@ describe('the change', () => {
     expect(markup).not.toContain('>Today<');
   });
 });
+
+describe('what our checker cannot run', () => {
+  it('is not said on the screen before the check, where it means nothing to a person', async () => {
+    const markup = html(await reach('other-uses', 'pick'));
+    expect(markup).not.toMatch(/Also uses|saved settings|changes to Jira/);
+    expect(markup).toContain('We will ask');
+  });
+});

@@ -60,6 +60,12 @@ export function Pick({ state, flow, site }: StepProps) {
       details={
         <dl>
           <p>{PICK.asYou}</p>
+          {uses.length > 0 ? (
+            <Fact name={DETAILS.cantFollow}>
+              <p>{uses.map((use) => USES[use]).join(', ')}.</p>
+              <p>{DETAILS.thenNotProven}</p>
+            </Fact>
+          ) : null}
           {call ? (
             <Fact name={DETAILS.oldAddress}>
               <code>
@@ -98,11 +104,6 @@ export function Pick({ state, flow, site }: StepProps) {
         </strong>
         : {size}
       </p>
-      {uses.length > 0 ? (
-        <p className="quiet">
-          {PICK.uses} {uses.map((use) => USES[use]).join(', ')}.
-        </p>
-      ) : null}
     </Screen>
   );
 }
