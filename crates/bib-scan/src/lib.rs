@@ -61,24 +61,36 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     let mut bytes = 0;
     for (index, file) in sorted.into_iter().enumerate() {
         bytes += file.text.len();
-        let why = if index >= 400 || bytes > 1_048_576 || file.text.len() > 204_800 {
-            "File or upload too large."
-        } else if parse::is_manifest(file)
-            || parse::with_file(file, |p| {
-                links.index(p);
-                readable.push(file);
-            })
-            .is_some()
-        {
-            report.files_read += 1;
-            continue;
+        let result = if file.text.len() > 204_800 {
+            Err("File too large. We read up to 200 KB per file.".into())
+        } else if index >= 400 {
+            Err("Too many files. We read up to 400.".into())
+        } else if bytes > 1_048_576 {
+            Err("Upload too large. We read up to 1 MB in all.".into())
+        } else if parse::is_manifest(file) {
+            Ok(())
         } else {
-            "X12: We read JavaScript and TypeScript only. This file was not checked."
+            parse::read_file(file, |p| {
+                if p.is_test() {
+                    return;
+                }
+                links.index(p);
+                // A single file has no other exports to wait for. Reuse
+                // the parsed tree while its arena is still alive.
+                if files.len() == 1 {
+                    calls::collect(p, files, catalogue, &mut links, &mut report);
+                } else {
+                    readable.push(file);
+                }
+            })
         };
-        report.skipped.push(ScanReportSkipped {
-            path: file.path.clone(),
-            why: why.into(),
-        });
+        match result {
+            Ok(()) => report.files_read += 1,
+            Err(why) => report.skipped.push(ScanReportSkipped {
+                path: file.path.clone(),
+                why,
+            }),
+        }
     }
     for file in readable {
         parse::with_file(file, |p| {
@@ -103,7 +115,10 @@ pub fn repair(
 ) -> RepairOutcome {
     let report = scan(files, catalogue);
     let Some(f) = report.calls.iter().find(|f| f.id == call_id) else {
-        if report.report_only.iter().any(|c| c.id == call_id) {
+        if let Some(site) = report.report_only.iter().find(|c| c.id == call_id) {
+            if let Some(reason) = &site.reason {
+                return refuse::no(RefusalId::X5, reason.message.clone());
+            }
             return refuse::unsupported();
         }
         // Unresolved calls have a location but no catalogue id or family.

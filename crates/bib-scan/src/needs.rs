@@ -339,6 +339,9 @@ pub(crate) fn consumers(files: &[SourceFile], report: &mut ScanReport) {
     sources.sort_by_key(|f| (&f.path, &f.text));
     for file in sources {
         parse::with_file(file, |p| {
+            if p.is_test() {
+                return;
+            }
             for node in p.sem.nodes().iter() {
                 if let AstKind::CallExpression(c) = node.kind()
                     && let Expression::Identifier(i) = c.callee.get_inner_expression()

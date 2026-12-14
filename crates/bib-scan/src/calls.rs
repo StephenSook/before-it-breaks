@@ -1,4 +1,5 @@
 mod helpers;
+mod http;
 use crate::{parse::Parsed, *};
 use bib_core::types::{
     CallFactsCall, CallFactsCaller as Caller, CallFactsLoop, CallFactsParams,
@@ -343,6 +344,9 @@ fn request<'a>(
     let mut who = Identity::Unknown;
     match callee {
         Expression::Identifier(i) => match p.decl(i) {
+            // A local function can shadow a global client. Follow the
+            // binding in helpers instead of guessing from its name.
+            Some(AstKind::Function(_)) => product = "",
             Some(AstKind::ImportSpecifier(s)) => {
                 product = s.imported.name().as_str();
                 if p.sem.nodes().ancestor_kinds(s.node_id.get()).any(|n| matches!(n,AstKind::ImportDeclaration(d) if matches!(d.source.value.as_str(),Some("@forge/api"|"@forge/bridge")))){
@@ -429,6 +433,30 @@ pub(crate) fn collect(
         if receiver.is_some_and(|r| name(r) == "storage") {
             report.other_uses.push(OtherUse::Storage);
         }
+        let scope = || {
+            nodes.ancestor_ids(node.id()).find(|id| {
+                matches!(
+                    nodes.kind(*id),
+                    AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+                )
+            })
+        };
+        if !wrapped
+            && let Some((found, forge)) = bindings.client(p, c, links, cat).or_else(|| {
+                http::external(p, c, direct, receiver, &bindings, cat).map(|found| (found, false))
+            })
+        {
+            if found.method != "GET" && !(found.method == "POST" && found.path.ends_with("/search"))
+            {
+                report.other_uses.push(OtherUse::Writes);
+                writes.insert(scope());
+            }
+            if !forge {
+                report.other_uses.push(OtherUse::OtherSites);
+            }
+            report.report_only.push(found);
+            continue;
+        }
         match product {
             "requestConfluence" | "requestBitbucket" | "requestGraph" | "requestJira" | "fetch" => {
             }
@@ -459,12 +487,7 @@ pub(crate) fn collect(
             continue;
         }
         let verb = forwarded_method.unwrap_or_else(|| method(p, c.arguments.get(1)));
-        let scope = nodes.ancestor_ids(node.id()).find(|id| {
-            matches!(
-                nodes.kind(*id),
-                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
-            )
-        });
+        let scope = scope();
         if verb != "GET"
             && verb != "?"
             && !(verb == "POST" && path.starts_with("/rest/api/3/search"))
@@ -472,8 +495,19 @@ pub(crate) fn collect(
             report.other_uses.push(OtherUse::Writes);
             writes.insert(scope);
         }
+        let partial = || {
+            if product != "requestJira" {
+                return None;
+            }
+            let target = c.arguments.get(index)?.as_expression()?;
+            http::partial(p, c, cat, &bindings, target, &verb)
+        };
         if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
-            links.unknown.push((c.span.start, unreadable()));
+            if let Some(found) = partial() {
+                report.report_only.push(found);
+            } else {
+                links.unknown.push((c.span.start, unreadable()));
+            }
             continue;
         }
         let path = product_path(product, path);
@@ -485,7 +519,8 @@ pub(crate) fn collect(
                 e.method == verb
                     && belongs_to(product, &e.path)
                     && (matches_path(&e.path, path)
-                        || (offset
+                        || (product != "fetch"
+                            && offset
                             && e.family.is_some()
                             && e.replacement
                                 .as_ref()
@@ -494,6 +529,10 @@ pub(crate) fn collect(
             .min_by_key(|e| e.path.matches('{').count())
             .filter(|e| e.status != EntryStatus::Withdrawn);
         let Some(entry) = entry else {
+            if let Some(found) = partial() {
+                report.report_only.push(found);
+                continue;
+            }
             // A template for an unknown resource may select a retiring route.
             // A recognized replacement with a variable id is still readable.
             let known = matches_path("/rest/api/3/issue/{id}", path)
@@ -518,7 +557,9 @@ pub(crate) fn collect(
             continue;
         };
         let Some(family) = entry.family.filter(|_| {
-            entry.status != EntryStatus::Unknown && matches!(verb.as_str(), "GET" | "POST")
+            product != "fetch"
+                && entry.status != EntryStatus::Unknown
+                && matches!(verb.as_str(), "GET" | "POST")
         }) else {
             report.report_only.push(ReportedCall {
                 id: id(p, c),
@@ -527,12 +568,12 @@ pub(crate) fn collect(
                 method: verb,
                 path: entry.path.clone(),
                 entry_id: entry.id.clone(),
+                reason: None,
             });
             continue;
         };
         let caller = match product {
             _ if wrapped => Caller::Wrapper,
-            "fetch" => Caller::Fetch,
             _ if receiver.is_none_or(|r| name(p.resolve(r)) == "bridge") => {
                 Caller::BridgeRequestJira
             }

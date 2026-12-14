@@ -13,7 +13,7 @@ import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT,
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
   proofId: '', origin: 'live', planted: null, scope: 'code', before: null, pointsEstimate: 0, attempt: 0, reads: {}, sunset: null, controls: [], asking: null, since: 0,
-  slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null,
+  slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null,
 };
 
 /** What one frame of the board has to show. Worked out in one place, so the frame, its colour and the line that joins always agree. */
@@ -340,11 +340,17 @@ export function Prove({ state, flow, site }: StepProps) {
             </svg>
           </button>
         ) : null}
-        {verdict.control === 'caught' && coming ? (
+        {verdict.control === 'caught' && coming && proof.testSays === null ? (
           <Act onPress={() => void flow.hideOne()} disabled={proof.hidden === 'asking'}>
             {proof.hidden === 'asking' ? PROVE.hiding : coming.what === 'count' ? PROVE.lower : PROVE.hide}
           </Act>
         ) : null}
+        {/* The test can't be shown again for this check. The backend's sentence stands where its button was, quietly. */}
+        {proof.testSays === null ? null : (
+          <p className="cost">
+            <Yours>{proof.testSays}</Yours>
+          </p>
+        )}
       </>
     );
   }

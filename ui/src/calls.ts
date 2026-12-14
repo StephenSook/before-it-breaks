@@ -89,6 +89,7 @@ const NAMES = {
   openPull: true,
   pullState: true,
   practiceSpaces: true,
+  workSpaces: true,
   getWatch: true,
   markWatchSeen: true,
 } satisfies Record<keyof Backend, true>;
@@ -138,10 +139,24 @@ export interface Change {
 /** What the daily read holds: every change it saw, and when each page was last read. */
 export interface Watch {
   changes: Change[];
+  /** How many older changes our backend holds and did not send. */
+  more?: number;
   sources: { name: string; lastRead: string; failedAt: string | null; stale: boolean }[];
 }
 
+/** A space that can take a work item, by Jira's own number, name and key. */
+export interface Target {
+  id: string;
+  name: string;
+  key: string;
+}
+
 export type Backend = PageCalls & Partial<PullCalls> & {
+  /**
+   * Where a work item can go. With `boardId`: the space of that board as `home`, when this person can make a work item
+   * there. With `search`: the spaces that take one, with every service desk after the others. It only reads.
+   */
+  workSpaces?(input: { boardId: string } | { search: string }): Promise<{ home: Target | null; spaces: Target[] }>;
   /** The daily read of Atlassian's pages. It only gives what our app has saved. */
   getWatch?(input: Record<string, never>): Promise<Watch>;
   /** A person has seen this change. True when it was marked. */

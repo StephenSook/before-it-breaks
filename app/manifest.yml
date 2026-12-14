@@ -43,6 +43,7 @@ modules:
   rovo:agent:
     - key: calls-agent
       name: Before It Breaks
+      icon: resource:icons;icon.svg
       description: Shows the next retiring Jira call in your last scan and the result of your check.
       prompt: >-
         Use only the retiring-calls skill. Run next-breaks for the next call.
