@@ -448,6 +448,46 @@ describe.concurrent('the check script', () => {
     expect(fs.existsSync(path.join(root, '.gate', `${sha}.json`))).toBe(false);
   });
 
+  it('puts the hook only in our own folder, and the hook leaves other repos alone', { timeout: ROOM }, async () => {
+    const install = (cwd) => run(process.execPath, [path.join(scripts, 'install-hooks.mjs')], cwd);
+    const own = fixture();
+    const shared = fs.mkdtempSync(path.join(top, 'hooks-'));
+    await git(own, 'config', 'core.hooksPath', shared);
+    const refused = await install(own);
+    expect(refused.out).toMatch(/core\.hooksPath/);
+    expect(refused.code).toBe(1);
+    expect(fs.readdirSync(shared)).toEqual([]);
+
+    await git(own, 'config', '--unset', 'core.hooksPath');
+    expect((await install(own)).code).toBe(0);
+    const hooks = path.join(own, '.git', 'hooks');
+    const hook = fs.readFileSync(path.join(hooks, 'pre-push'));
+
+    // Another repo that borrows this hook folder. Its own script must not run.
+    const other = fixture();
+    const ran = path.join(other, '.gate', 'ran');
+    write(other, 'scripts/lib/pre-push.mjs', `import fs from 'node:fs';\nfs.mkdirSync('.gate', { recursive: true });\nfs.writeFileSync('.gate/ran', '');\n`);
+    await commit(other, 'Add a script');
+    const remote = fs.mkdtempSync(path.join(top, 'remote-'));
+    await git(remote, 'init', '-q', '--bare');
+    await git(other, 'config', 'core.hooksPath', hooks);
+    expect((await run('git', ['push', '-q', remote, 'HEAD:refs/heads/a'], other)).code).toBe(0);
+    expect(fs.existsSync(ran)).toBe(false);
+
+    // The same hook copied along with a repo must not go quiet. It asks to be installed again.
+    await git(other, 'config', '--unset', 'core.hooksPath');
+    fs.mkdirSync(path.join(other, '.git', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(other, '.git', 'hooks', 'pre-push'), hook, { mode: 0o755 });
+    const moved = await run('git', ['push', '-q', remote, 'HEAD:refs/heads/b'], other);
+    expect(moved.out).toMatch(/install-hooks\.mjs again/);
+    expect(moved.code).not.toBe(0);
+
+    // And after that it runs the script of the repo it is in.
+    expect((await install(other)).code).toBe(0);
+    expect((await run('git', ['push', '-q', remote, 'HEAD:refs/heads/c'], other)).code).toBe(0);
+    expect(fs.existsSync(ran)).toBe(true);
+  });
+
   it('blocks a bad push from any worktree and lets the repaired one through', { timeout: ROOM }, async () => {
     const root = fixture();
     // The hook runs the pushed worktree's own script. Here that is a link to the real one.
