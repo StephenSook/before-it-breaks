@@ -96,12 +96,24 @@ fn every_bit_and_every_cut_including_a_changed_number() {
     assert_eq!(bytes.len() * 8, 3200);
     for i in 0..bytes.len() {
         assert!(short_decode(&bytes[..i]).is_err());
-        assert_ne!(check(&bytes[..i], &keys, NOW).word, CheckWord::SameAnswer);
+        assert_eq!(
+            inspect(&bytes[..i], &keys, NOW).message,
+            Some("This receipt is broken or cut short.")
+        );
         for bit in 0..8 {
             let mut edited = bytes.clone();
             edited[i] ^= 1 << bit;
             let bad = check(&edited, &keys, NOW);
             assert_ne!(bad.word, CheckWord::SameAnswer, "byte {i} bit {bit}");
+            // Except for the key name and the two lengths, the envelope
+            // still identifies our key and the exact message to verify.
+            if i == 0 || i == 8 || i == 9 || i > 10 {
+                assert_eq!(
+                    bad.word,
+                    CheckWord::ChangedAfterSigning,
+                    "byte {i} bit {bit}"
+                );
+            }
             assert!(bad.shown.is_none());
         }
     }

@@ -372,13 +372,30 @@ fn decide(r: &Receipt) -> Option<CheckWord> {
     Some(word)
 }
 
+// Read only the framing before verification. Even a changed version or a
+// damaged UTF-8 name is a signature failure when the full message is present.
+fn signer_name(bytes: &[u8]) -> Option<&str> {
+    if bytes.len() > MAX_BYTES {
+        return None;
+    }
+    let mut input = Reader(bytes);
+    input.byte()?;
+    let key = input.text()?;
+    input.take(2)?;
+    let app_len = input.byte()?;
+    input.take(app_len.into())?;
+    // Five hashes, three answers, three counts, two code hashes and two dates.
+    const TAIL: usize = 5 * 32 + 3 * 12 + 3 * 3 + 2 * 8 + 6 + 2 + SIGNATURE;
+    (input.0.len() == TAIL).then_some(key)
+}
+
 pub fn inspect(bytes: &[u8], keys: &Keys, now: u64) -> Report {
     let broken = || refuse(CheckWord::NotProven, Some(BROKEN));
-    let Ok(r) = short_decode(bytes) else {
+    let Some(name) = signer_name(bytes) else {
         return broken();
     };
     let Some(key) = keys
-        .get(&r.key_name)
+        .get(name)
         .and_then(|k| B64.decode(k).ok())
         .and_then(|b| VerifyingKey::try_from(b.as_slice()).ok())
         .filter(|k| !k.is_weak())
@@ -392,6 +409,9 @@ pub fn inspect(bytes: &[u8], keys: &Keys, now: u64) -> Report {
     if key.verify_strict(body, &signature).is_err() {
         return refuse(CheckWord::ChangedAfterSigning, None);
     }
+    let Ok(r) = short_decode(bytes) else {
+        return broken();
+    };
     let Some(word) = decide(&r) else {
         return refuse(CheckWord::NotProven, Some(CONFLICT));
     };
