@@ -59,6 +59,53 @@ impl<'a> Flow<'_, 'a> {
     fn item(&mut self) {
         self.f.reads.issues = "items".into();
     }
+    fn fallback(&mut self, member: NodeId, key: &str) {
+        let nodes = self.p.sem.nodes();
+        let failed = match (key, nodes.parent_kind(member)) {
+            ("ok", AstKind::UnaryExpression(e)) => e.operator.as_str() == "!",
+            ("status", AstKind::BinaryExpression(e)) => {
+                matches!(e.operator.as_str(), "==" | "===")
+                    && matches!(&e.right, Expression::NumericLiteral(n) if (400.0..600.0).contains(&n.value))
+            }
+            _ => false,
+        };
+        if !failed {
+            return;
+        }
+        let Some(AstKind::IfStatement(branch)) = nodes.ancestor_kinds(member).find(|k| {
+            !matches!(
+                k,
+                AstKind::ParenthesizedExpression(_)
+                    | AstKind::UnaryExpression(_)
+                    | AstKind::LogicalExpression(_)
+                    | AstKind::BinaryExpression(_)
+            )
+        }) else {
+            return;
+        };
+        if !branch
+            .test
+            .span()
+            .contains_inclusive(nodes.kind(member).span())
+        {
+            return;
+        }
+        let stmt = match &branch.consequent {
+            Statement::BlockStatement(block) if block.body.len() == 1 => &block.body[0],
+            other => other,
+        };
+        if let Statement::ReturnStatement(ret) = stmt
+            && ret.argument.is_some()
+        {
+            // Keep the actual condition and return value, without guessing their meaning.
+            self.f.fallback_value = Some(format!(
+                "if ({}) {}",
+                self.p.src(branch.test.span()),
+                self.p.src(ret.span)
+            ));
+        }
+    }
+
     fn property(&mut self, key: &str, v: Value, id: NodeId) -> Option<Value> {
         match v {
             Value::Response if key == "json" => Some(Value::Body),
@@ -316,6 +363,9 @@ impl<'a> Flow<'_, 'a> {
             }
             AstKind::StaticMemberExpression(m) if m.object.span() == span => {
                 let key = m.property.name.as_str();
+                if v == Value::Response && matches!(key, "ok" | "status") {
+                    self.fallback(parent, key);
+                }
                 let call_id = nodes.parent_id(parent);
                 if let AstKind::CallExpression(c) = nodes.kind(call_id)
                     && c.callee.span() == m.span

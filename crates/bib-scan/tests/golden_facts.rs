@@ -150,3 +150,22 @@ fn computed_reads_must_resolve_to_a_real_key() {
         }
     }
 }
+
+#[test]
+fn record_a_value_returned_on_request_failure() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("S02");
+    let scan_value = |files: &[_]| scan(files, &cat).calls.remove(0).fallback_value;
+    assert_eq!(
+        scan_value(&files).as_deref(),
+        Some("if (!res.ok) return NOTHING;")
+    );
+    let before = &files[0].text.clone();
+    files[0].text = before.replace("!res.ok", "res.status === 400 || res.status === 404");
+    assert_eq!(
+        scan_value(&files).as_deref(),
+        Some("if (res.status === 400 || res.status === 404) return NOTHING;")
+    );
+    files[0].text = before.replace("return NOTHING;", "throw new Error();");
+    assert_eq!(scan_value(&files), None);
+}
