@@ -59,11 +59,11 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
   if (!receipt || !/^[\w-]{390,540}$/.test(receipt)) throw new Plain('Run a new check with a signed receipt first.');
   const items = walk?.uniqueIds ?? reads.old?.items;
   if (!Number.isSafeInteger(items) || !items || items < 1) throw changed();
-  const title = 'Jira repair checked on ' + items + ' items: SAME ANSWER';
+  const title = 'Jira repair checked on ' + count(items) + ' items: SAME ANSWER';
   // This number lets the App find its own open patch even after local records expire.
   const marker = '<!-- ' + BigInt('0x' + hashParts(['pull', salt, patch.patchSha256])).toString() + ' -->';
   const body = [
-    'The original and repaired code gave the same answer on ' + items + ' items on live Jira at ' + new Date(summary.at).toISOString() + '.',
+    'The original and repaired code gave the same answer on ' + count(items) + ' items on live Jira at ' + when(summary.at) + '.',
     summary.notes, 'Receipt: ' + CHECKER_URL + receipt, 'A person must review the change before merging.',
     marker,
   ].filter(Boolean).join('\n\n');
@@ -71,6 +71,16 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
 }
 
 export type Checked = Awaited<ReturnType<typeof checkedPatch>>;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A count the way a person reads it: `4,641`. */
+export const count = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+/** A time the way a person reads it, always in UTC: `14 Dec 2026, 18:43 UTC`. */
+export function when(ms: number) {
+  const at = new Date(ms);
+  const clock = at.toISOString().slice(11, 16);
+  return at.getUTCDate() + ' ' + MONTHS[at.getUTCMonth()] + ' ' + at.getUTCFullYear() + ', ' + clock + ' UTC';
+}
 
 export async function destination(env: Delivery, { files, revision }: Checked) {
   if (revision.sample) {

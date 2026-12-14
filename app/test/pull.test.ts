@@ -7,6 +7,7 @@ import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
 import { openPull, previewPull, pullState } from '../src/deliver/pull.ts';
+import { count, when } from '../src/deliver/pull-check.ts';
 import { proposeWork } from '../src/deliver/work-item.ts';
 import { sha256 } from '../src/proof/hash.ts';
 import { startProof } from '../src/proof/check.ts';
@@ -102,7 +103,9 @@ it('publishes only the checked bytes with their old modes and a receipt without 
   const row = pulls[0]!;
   const sent = row.title + '\n' + row.body;
   for (const bit of ['101', 'SAME ANSWER', 'approximate', CHECKER_URL, 'review']) expect(sent).toContain(bit);
-  expect(sent).toMatch(/\d{4}-\d\d-\d\dT\d\d:\d\d/);
+  // The time is written the way a person reads it, in UTC, and not as a machine stamp.
+  expect(sent).toMatch(/ at \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d UTC\./);
+  expect(sent).not.toMatch(/\d{4}-\d\d-\d\dT/);
   expect(sent).not.toContain(ANNA.site);
   expect(sent).not.toContain(site);
   const receipt = row.body.split(CHECKER_URL)[1]!.match(/^[\w-]+/)![0];
@@ -382,4 +385,10 @@ it('takes only a proof id from the agent and leaves approval to the owner on the
   pulls[0]!.state = 'closed';
   expect(await invoke('previewPull', { ...input, requestId })).toHaveProperty('refused');
   expect(pulls).toHaveLength(1);
+});
+
+it('writes a count with its separator and a time as a day and a clock in UTC', () => {
+  expect([count(101), count(4641), count(1234567)]).toEqual(['101', '4,641', '1,234,567']);
+  expect(when(Date.parse('2026-12-14T18:43:09Z'))).toBe('14 Dec 2026, 18:43 UTC');
+  expect(when(Date.parse('2027-01-05T00:07:00+02:00'))).toBe('4 Jan 2027, 22:07 UTC');
 });
