@@ -1,0 +1,329 @@
+{
+  "commit": "e0d1a3c",
+  "app": "sample/",
+  "where": "a real Jira Cloud site, one board",
+  "proofs": [
+    {
+      "proof": "3310b885",
+      "startedAt": "2026-12-14T08:29:24.972Z",
+      "seconds": 12.3,
+      "pointsEstimate": 4950,
+      "repair": {
+        "result": "SAME",
+        "reason": "same",
+        "hiddenItem": "caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 1177,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 644,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1100,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 675,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 635,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 614,
+          "statuses": "200x1"
+        }
+      ]
+    },
+    {
+      "proof": "fca1116b",
+      "startedAt": "2026-12-14T08:35:14.191Z",
+      "seconds": 15.1,
+      "pointsEstimate": 4950,
+      "repair": {
+        "result": "SAME",
+        "reason": "same",
+        "hiddenItem": "caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 724,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 617,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 892,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 614,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 619,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 1144,
+          "statuses": "200x1"
+        },
+        {
+          "step": "control",
+          "state": "ok",
+          "requests": 2,
+          "ms": 976,
+          "statuses": "200x2"
+        }
+      ]
+    },
+    {
+      "proof": "77352413",
+      "startedAt": "2026-12-14T08:36:48.390Z",
+      "seconds": 11.8,
+      "pointsEstimate": 4950,
+      "repair": {
+        "result": "SAME",
+        "reason": "same",
+        "hiddenItem": "caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 689,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 608,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 961,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 615,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 658,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 720,
+          "statuses": "200x1"
+        }
+      ]
+    },
+    {
+      "proof": "4c819733",
+      "startedAt": "2026-12-14T08:37:47.692Z",
+      "seconds": 11.8,
+      "pointsEstimate": 4950,
+      "repair": {
+        "result": "SAME",
+        "reason": "same",
+        "hiddenItem": "caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 729,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 681,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 891,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 630,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 782,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 644,
+          "statuses": "200x1"
+        }
+      ]
+    },
+    {
+      "proof": "748e8dfe",
+      "startedAt": "2026-12-14T08:38:55.790Z",
+      "seconds": 12.2,
+      "pointsEstimate": 4950,
+      "repair": {
+        "result": "SAME",
+        "reason": "same",
+        "hiddenItem": "caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 625,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 616,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 989,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 588,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 687,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 613,
+          "statuses": "200x1"
+        }
+      ]
+    }
+  ]
+}
