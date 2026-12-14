@@ -79,7 +79,29 @@ describe('the address of a repository', () => {
     expect(repoOf(typed)).toEqual({ url, ref });
   });
 
-  it.each(['', 'hello', 'https://example.com/you/your-app', 'github.com/you', 'javascript:alert(1)'])('"%s" is refused', (typed) => {
+  it.each([
+    ['https://github.com/you/your-app/tree/main/packages/app', 'main'],
+    ['https://github.com/you/your-app/blob/main/src/index.ts', 'main'],
+    ['https://github.com/you/your-app/blob/main/src/index.ts#L10-L24', 'main'],
+    ['https://github.com/you/your-app/blob/0a1b2c3d4e5f60718293a4b5c6d7e8f901234567/src/index.ts', '0a1b2c3d4e5f60718293a4b5c6d7e8f901234567'],
+    ['https://github.com/you/your-app?tab=readme-ov-file', 'HEAD'],
+    ['https://github.com/you/your-app/tree/v1.4.0/src', 'v1.4.0'],
+    ['https://github.com/you/your-app/tree/feature/new-search', 'feature/new-search'],
+    ['https://github.com/you/your-app/tree/feature%2Fnew-search/src/app', 'feature/new-search'],
+    ['https://github.com/you/your-app/blob/main/docs/My%20notes.md', 'main'],
+    ['https://github.com/you/your-app/tree/%E6%96%B0%E6%A9%9F%E8%83%BD', '\u65b0\u6a5f\u80fd'],
+    ['https://bitbucket.org/you/your-app/src/main/src/index.ts', 'main'],
+    ['https://bitbucket.org/you/your-app/src/0a1b2c3/src/index.ts?at=main', '0a1b2c3'],
+    ['  GitHub.com/you/your-app/blob/master/README.md  ', 'master'],
+  ])('%s, copied from the browser, names the version %s', (typed, ref) => {
+    expect(repoOf(typed)).toEqual({ url: `https://${typed.includes('bitbucket') ? 'bitbucket.org' : 'github.com'}/you/your-app`, ref });
+  });
+
+  it.each([
+    '', 'hello', 'https://example.com/you/your-app', 'github.com/you', 'javascript:alert(1)',
+    'github.com/you/your-app/tree/a%20b', 'github.com/you/your-app/tree/%E0%A4%A', 'github.com/you/your%2Fapp', 'github.com/you/your-app/blob/..%2F..',
+    'github.com/you/your-app/issues/4',
+  ])('"%s" is refused', (typed) => {
     expect(repoOf(typed)).toBeNull();
   });
 });
