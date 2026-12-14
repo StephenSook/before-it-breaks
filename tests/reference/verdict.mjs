@@ -219,15 +219,31 @@ function controlNotCaught(facts) {
 }
 
 /** The one read that hid this kind of thing, if it really is the new code again with only that thing hidden. */
-function hiddenRead({ controls, first }, kind) {
+function hiddenRead({ pins, controls, first }, kind) {
   const [run, another] = controls.filter((one) => one.hid?.what === kind);
   const changed = first('new');
   if (!run || another || !changed) return undefined;
   const sameRun = ['attemptId', 'who', 'argsSha256', 'now', 'seed', 'executedSha256', 'patchSha256'].every((name) => run[name] === changed[name]);
-  const clean = run.state === 'ok' && !run.notComparable && answerStands(run) && run.failures.length === 0 && run.refusals.length === 0 && run.wantedWrites.length === 0 && !run.readStorage;
   const { inCall, role, position, tried } = run.hid;
   const hidSomething = inCall !== '' && tried >= 1 && position >= 1 && (role === 'new-call' || role === 'count-call');
-  return sameRun && clean && hidSomething && tookAway(kind, run, changed) ? run : undefined;
+  return sameRun && sound(run, pins) && hidSomething && tookAway(kind, run, changed) ? run : undefined;
+}
+
+/** A read that stands on its own: it finished, it has a real answer, and it did nothing that the rules above refuse. */
+function sound(run, pins) {
+  return (
+    run.state === 'ok' &&
+    !run.notComparable &&
+    answerStands(run) &&
+    run.failures.length === 0 &&
+    run.refusals.length === 0 &&
+    run.wantedWrites.length === 0 &&
+    !run.readStorage &&
+    run.usedNew &&
+    !run.usedOld &&
+    run.targetsSha256.length > 0 &&
+    run.targetsSha256.every((target) => target === pins.targetSha256)
+  );
 }
 
 /** Another answer is not enough. The read itself must have got one item less, or a lower count from Jira. */
@@ -237,8 +253,8 @@ function tookAway(kind, run, changed) {
 }
 
 function caught(facts, kind) {
-  const run = hiddenRead(facts, kind);
-  return run !== undefined && facts.first('new').answerSha256 !== undefined && run.answerSha256 !== facts.first('new').answerSha256;
+  const [run, changed] = [hiddenRead(facts, kind), facts.first('new')];
+  return run !== undefined && sound(changed, facts.pins) && run.answerSha256 !== changed.answerSha256;
 }
 
 function controlState(facts) {

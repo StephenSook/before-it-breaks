@@ -524,6 +524,14 @@ describe('verdicts', () => {
   });
 
   // Change one thing in a proof that is SAME. Whatever it is, the word may not stay SAME.
+  test('the hidden item is only caught when the new read itself is sound', () => {
+    const controls = (name: string) => breakEach(verdicts[0] as Row).filter(([broken]) => broken === `new: ${name}`).map(([, row]) => ask(row).control);
+    for (const name of ['error', 'cut', 'wanted a change', 'read settings', 'usedOld', 'usedNew', 'another board', 'a call failed', 'cannot be compared']) {
+      expect([name, controls(name)]).toEqual([name, ['not-caught']]);
+    }
+    expect(controls('covers nothing')).toEqual(['caught']);
+  });
+
   test('a good proof with any one part broken is NOT PROVEN', () => {
     const good = verdicts[0] as Row;
     const broken = breakEach(good);
