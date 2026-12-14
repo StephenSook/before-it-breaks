@@ -4,6 +4,7 @@ import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Pl
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
+import { MOVED } from './words.ts';
 import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
@@ -74,6 +75,7 @@ export interface Proof {
   /** Our own count so far. Null until the first page is in. */
   counted: number | null;
   countDone: boolean;
+  moved?: Awaited<ReturnType<Backend['finishProof']>>['moved'];
   verdict: Verdict | null;
   swap: Verdict | null;
   receipt: string | null;
@@ -203,10 +205,12 @@ export const stopsOf = (call: Reported, entries: Entry[]): string | null => entr
  */
 export function headline(report: ScanReport, entries: Entry[], now: number, gone: boolean, held = 0): string {
   // A call that we can't repair stops all the same, so it counts here.
-  const stopping = [...report.calls.map((call) => call.call.entryId), ...report.reportOnly.map((call) => call.entryId)];
+  const retiring = report.calls.filter((call) => !call.alreadyMoved);
+  const stopping = [...retiring.map((call) => call.call.entryId), ...report.reportOnly.map((call) => call.entryId)];
   // The day each of them stops: the catalogue's own, or the one the engine sent with a call that is not in the catalogue.
-  const days = [...report.calls.map((call) => entryNamed(entries, call.call.entryId)?.planFor ?? null), ...report.reportOnly.map((call) => stopsOf(call, entries))];
+  const days = [...retiring.map((call) => entryNamed(entries, call.call.entryId)?.planFor ?? null), ...report.reportOnly.map((call) => stopsOf(call, entries))];
   if (stopping.length === 0) {
+    if (report.calls.length) return MOVED.title;
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
     if (held > 0) return notSent(held);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
@@ -281,7 +285,7 @@ export function typedInputs(call: CallFacts, entries: Entry[]): ('id' | 'query')
  */
 export function offersCalls(state: State): boolean {
   const call = callOf(state);
-  if (!call || call.refusalFacts.connectSignIn || call.call.method !== 'GET' || call.call.family === 'workflow-search') return false;
+  if (!call || call.alreadyMoved || call.refusalFacts.connectSignIn || call.call.method !== 'GET' || call.call.family === 'workflow-search') return false;
   const { startAt, maxResults, fields, jql } = call.params;
   if (startAt.kind === 'fixed' || startAt.kind === 'from-caller' || maxResults.kind === 'from-caller' || fields.kind === 'built') return false;
   if (call.call.family === 'search' && jql.kind === 'none') return false;
@@ -483,6 +487,7 @@ export class Flow {
   toPick = async (): Promise<void> => {
     const { scan, callId } = this.state;
     if (!scan || callId === null) return;
+    if (callOf(this.state)?.alreadyMoved) this.setLevel('cheap');
     this.set({ stage: 'pick', repair: null, input: null, proof: null, patchSaved: false, work: null, pull: null });
     const repair = await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level: this.state.level }), this.toPick);
     if (!repair) return;
@@ -628,13 +633,16 @@ export class Flow {
     const old = await read('old');
     if (old === 'stop') return;
     this.say(`${PROVE.old}: ${shownAs(old)}.`);
-    const swap = await read('swap');
-    if (swap === 'stop') return;
-    this.say(`${PROVE.swap}: ${shownAs(swap)}.`);
+    const moved = callOf(this.state)?.alreadyMoved;
+    if (!moved) {
+      const swap = await read('swap');
+      if (swap === 'stop') return;
+      this.say(`${PROVE.swap}: ${shownAs(swap)}.`);
+    }
     const fresh = await read('new');
     if (fresh === 'stop') return;
     this.say(`${PROVE.fixed}: ${shownAs(fresh)}.`);
-    if ((await read('old2')) === 'stop') return;
+    if (!moved && (await read('old2')) === 'stop') return;
 
     if (counts) {
       for (;;) {
@@ -648,18 +656,24 @@ export class Flow {
       if (this.state.proof?.countDone && counted !== null) this.say(`${PROVE.ours}: ${number(counted)}.`);
     }
 
-    if ((await read('old3')) === 'stop') return;
-    if ((await read('swap2')) === 'stop') return;
+    if (!moved && (await read('old3')) === 'stop') return;
+    if (!moved && (await read('swap2')) === 'stop') return;
     // A difference only counts when it happens twice, so a new read that differs or fails is read once more.
     const differs =
       fresh === 'failed' || fresh.run.state !== 'ok' || (old !== 'failed' && old.run.state === 'ok' && old.run.answerSha256 !== undefined && fresh.run.answerSha256 !== old.run.answerSha256);
-    if (differs && (await read('new2')) === 'stop') return;
+    if (!moved && differs && (await read('new2')) === 'stop') return;
 
     const finished = await step('finish', () => this.calls.finishProof({ proofId }));
     if (finished === 'stop') return;
     // A check that our backend ends with a sentence of its own did get a reply, so the page says that sentence.
     if (finished === 'failed' && said !== undefined) return this.stopWith({ ok: false, why: 'failed', says: said }, again);
     if (finished === 'failed') return this.notFinished();
+    if (moved) {
+      const result = finished.value.moved;
+      if (!result) return this.notFinished();
+      this.setProof({ moved: result });
+      return this.say(result.result === 'NOT PROVEN' ? result.why : MOVED.says(result.app, result.counted));
+    }
     const { verdict } = finished.value;
     const broken = (finished.value as More['planted']).planted;
     if (broken !== undefined) this.setProof({ planted: broken });

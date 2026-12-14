@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { DotField } from '../DotField.tsx';
 import { headline, heldBack, stopsOf, type Reported } from '../flow.ts';
 import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { DETAILS, FIND, STOP, clock, counted, day, notSent } from '../words.ts';
+import { DETAILS, FIND, MOVED, STOP, clock, counted, day, notSent } from '../words.ts';
 
 /** No more lines than this are drawn above the call. A longer file fades out at the top. */
 const LINES_MOST = 48;
@@ -85,6 +85,9 @@ function Found({ state, flow, site }: StepProps) {
   const entry = chosen ? entryOf(site.entries, chosen) : undefined;
   const skipped = [...report.skipped, ...state.left];
   const repairable = report.calls.length > 0;
+  const moved = report.calls.filter((call) => call.alreadyMoved);
+  const retiring = report.calls.filter((call) => !call.alreadyMoved);
+  const mixed = retiring.length + report.reportOnly.length > 0;
   const named: Reported[] = report.reportOnly;
   // The calls that share a reason stand together, so the reason is said once. The ones with no reason come first.
   const groups = new Map<string, Reported[]>();
@@ -111,7 +114,7 @@ function Found({ state, flow, site }: StepProps) {
       }
       details={
         <dl>
-          {chosen ? (
+          {chosen && !chosen.alreadyMoved ? (
             <Fact name={DETAILS.source}>
               {entry && entry.dates.length > 0 ? (
                 entry.dates.map((date) => (
@@ -179,11 +182,13 @@ function Found({ state, flow, site }: StepProps) {
         </dl>
       }
     >
-      {report.calls.length === 1 && chosen ? <Lines file={chosen.file} line={chosen.line} code={`${chosen.call.method} ${chosen.call.path}`} /> : null}
-      {report.calls.length > 1 ? (
+      {[retiring, moved].map((calls, index) => calls.length === 0 ? null : (
+        <Fragment key={index}>
+        {index === 1 && mixed ? <p className="named-why">{MOVED.title}</p> : null}
+        {report.calls.length === 1 && chosen ? <Lines file={chosen.file} line={chosen.line} code={`${chosen.call.method} ${chosen.call.path}`} /> : (
         <fieldset className="frame calls">
-          <legend className="sr">{FIND.pick}</legend>
-          {report.calls.map((call) => (
+          <legend className="sr">{index === 1 ? MOVED.title : FIND.pick}</legend>
+          {calls.map((call) => (
             <label key={call.id} className="call">
               <input type="radio" name="call" checked={call.id === state.callId} onChange={() => flow.choose(call.id)} />
               <Yours>
@@ -192,11 +197,12 @@ function Found({ state, flow, site }: StepProps) {
               <code>
                 {call.call.method} {call.call.path}
               </code>
-              <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>
+              {call.alreadyMoved ? null : <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>}
             </label>
           ))}
-        </fieldset>
-      ) : null}
+        </fieldset>)}
+        </Fragment>
+      ))}
       {grouped.map(([why, calls]) => (
         <section className="named-group" key={why}>
           {/* Why we can only name them: the sentence of the engine, word for word, or our own line when it sent none. */}
