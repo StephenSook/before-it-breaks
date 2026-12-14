@@ -6,6 +6,7 @@ import { page, startScan } from '../src/deliver/page.ts';
 import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
+import { remember, type Attempt } from '../src/deliver/pull-record.ts';
 import { openPull, previewPull, pullState } from '../src/deliver/pull.ts';
 import { proposeWork } from '../src/deliver/work-item.ts';
 import { sha256 } from '../src/proof/hash.ts';
@@ -185,11 +186,28 @@ it('finds a lost pull after the base moves and the approval expires', async () =
   expect(writes.filter(w => w.endsWith('/pulls'))).toHaveLength(1);
 });
 
+it('keeps attempts for the same patch separate by person and repository, ignoring case', async () => {
+  const { env, input, tools } = await setup();
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 1);
+  const keys = () => tools.kv.keys().filter(key => key.startsWith('pull:attempt:'));
+  expect(keys()).toHaveLength(1);
+  const attempt = await take(env.kv, keys()[0]!, tools.clock()) as Attempt;
+  const copy = (project: string, owner = attempt.owner) =>
+    remember(env, { ...attempt, owner, target: { ...attempt.target, project } });
+  await copy(sampleProject.toUpperCase());
+  expect(keys()).toHaveLength(1);
+  await copy(demoProject);
+  await copy(sampleProject, sha256('another account'));
+  expect(keys()).toHaveLength(3);
+});
+
 it('checks the open patch at GitHub even without the local attempt index', async () => {
-  const { env, input, writes, restart } = await setup(own, site);
+  const { env, input, tools, writes, restart } = await setup(own, site);
   const approval = press(await previewPull(env, input));
   expect(await openPull(env, approval)).toHaveProperty('number', 1);
-  await env.kv.delete('pull:attempt:' + approval.patchSha256);
+  const keys = tools.kv.keys().filter(key => key.startsWith('pull:attempt:'));
+  expect(keys).toHaveLength(1);
+  await env.kv.delete(keys[0]!);
   expect((await previewPull(restart(), input)).say).toMatch(/already.*open/i);
   expect(writes.filter(w => w.endsWith('/pulls'))).toHaveLength(1);
 });

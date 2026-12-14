@@ -1,3 +1,4 @@
+import { hashParts } from '../proof/hash.ts';
 import { Plain } from '../plain.ts';
 import { PROOF_MS } from '../store/index.ts';
 import { put, take } from '../store/pack.ts';
@@ -10,11 +11,12 @@ export type Attempt = {
   target: Target; commit: string; patchSha256: string; at: number; proposalId: string; proofId: string; owner: string;
 };
 
-const key = (patch: string) => 'pull:attempt:' + patch;
+export const attemptId = (owner: string, project: string, patch: string) => hashParts([owner, project.toLowerCase(), patch]);
+const key = (id: string) => 'pull:attempt:' + id;
 const busy = () => new Plain('A request for this patch is in progress. Check again in a minute.');
 const open = () => new Plain('This site already has an open pull request for this patch. Your patch file is ready.');
 
-// KVS belongs to one Forge install. One writer per patch, even when two different previews are approved.
+// Attempts belong to one person. Only the final publication is shared across the install.
 // A dead function cannot keep the lock. Its bucket is never reused after the full 25 second invocation.
 export async function exclusive<T>({ kv, tools }: Delivery, patch: string, run: () => Promise<T>) {
   const now = tools.clock();
@@ -30,15 +32,16 @@ export async function exclusive<T>({ kv, tools }: Delivery, patch: string, run: 
 }
 
 export async function remember(env: Delivery, attempt: Attempt) {
-  await put(env.kv, key(attempt.patchSha256), attempt, { now: env.tools.clock(), ttlMs: PROOF_MS });
+  const { owner, target, patchSha256, proofId } = attempt;
+  await put(env.kv, key(attemptId(owner, target.project, patchSha256)), attempt, { now: env.tools.clock(), ttlMs: PROOF_MS });
+  await env.tools.store.saveOwn(owner, 'pull-attempt:' + proofId, attempt);
 }
 
-export async function previous(env: Delivery, git: GitHub, patch: string, proposalId?: string) {
-  const prior = await take(env.kv, key(patch), env.tools.clock()) as Attempt | undefined;
+export async function previous(env: Delivery, git: GitHub, id: string, proposalId?: string) {
+  const prior = await take(env.kv, key(id), env.tools.clock()) as Attempt | undefined;
   if (!prior) return;
-  const last = prior.target.project === git.project ? git : await connect(prior.target.project);
-  const tip = await head(last, prior.target.branch);
-  const row = await findPull(last, prior.target, prior.commit);
+  const tip = await head(git, prior.target.branch);
+  const row = await findPull(git, prior.target, prior.commit);
   if (row && prior.proposalId === proposalId) return { prior, row };
   if (row?.state === 'open') throw open();
   if (!row && tip && tip !== prior.commit) throw new Plain('The repair branch changed. Review it on GitHub.');
@@ -60,8 +63,7 @@ export async function savedPull(env: Delivery, owner: string, proofId: string) {
 export async function currentPull(env: Delivery, owner: string, proofId: string) {
   let saved = await savedPull(env, owner, proofId);
   if (!saved) {
-    const proof = await env.tools.store.openProof(owner, proofId);
-    const prior = proof && await take(env.kv, key(proof.pins.patchSha256), env.tools.clock()) as Attempt | undefined;
+    const prior = await env.tools.store.openOwn(owner, 'pull-attempt:' + proofId) as Attempt | undefined;
     if (prior?.owner === owner && prior.proofId === proofId) {
       const git = await connect(prior.target.project);
       await head(git, prior.target.branch);
