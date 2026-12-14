@@ -1,0 +1,36 @@
+{
+  "measuredAt": "2026-12-14T23:56:47.703Z",
+  "commit": "ec1654332f779d161e3710505a8d820a4a8be598",
+  "script": "node scripts/cost.mjs --write",
+  "machine": {
+    "processor": "Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz",
+    "threads": 8,
+    "memoryGb": 16,
+    "system": "win32 10.0.26300",
+    "node": "v22.24.0"
+  },
+  "note": "One run on a desktop computer, not in Forge, with a Jira and a storage that answer at once. A Forge function has a slower processor.",
+  "numbers": [
+    {
+      "id": "scan-ms",
+      "value": 49,
+      "unit": "ms",
+      "runs": 1,
+      "how": "One scan of our sample through the page call, with the engine starting."
+    },
+    {
+      "id": "own-extra-ms",
+      "value": 726,
+      "unit": "ms",
+      "runs": 1,
+      "how": "A scan and a check of the larger app, less a check of our sample."
+    },
+    {
+      "id": "agent-ms",
+      "value": 7,
+      "unit": "ms",
+      "runs": 1,
+      "how": "One next-breaks call after a check."
+    }
+  ]
+}
