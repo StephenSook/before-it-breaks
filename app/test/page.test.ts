@@ -34,7 +34,14 @@ it('finds, picks the board, proves, and hides one item again', async () => {
   expect([proof.verdict?.result, proof.swap?.result, proof.missing, proof.notFinished]).toEqual(['SAME', 'DIFFERENT', [], false]);
   expect(Object.keys(proof.reads)).toEqual(['old', 'swap', 'new', 'old2', 'old3', 'swap2']);
   await flow.hideOne();
-  expect(flow.state.proof?.hidden).toEqual({ short: 4640, caught: true });
+  // The two tests that must fail, each with the values that came with it: the missing row first, then the lower count.
+  expect(flow.state.proof?.hidden).toEqual({
+    at: 0,
+    tests: [
+      { what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 1, caught: true },
+      { what: 'count', shown: 4640, rows: 50, sameTotal: false, position: null, caught: true },
+    ],
+  });
   expect(tools.jira.log.every(({ method }) => method === 'GET')).toBe(true);
 });
 
