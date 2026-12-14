@@ -561,7 +561,7 @@ label.call {
 }
 
 [data-place='prove'] .answer {
-  gap: var(--space-4);
+  gap: 0;
   flex: 1;
 }
 
@@ -577,6 +577,7 @@ label.call {
 }
 
 .answer-box {
+  --value-height: calc(var(--size-number) * var(--line-tight));
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -712,9 +713,48 @@ label.call {
   }
 }
 
+/*
+ * The answers that agree are joined. One light line runs under their numbers, with a pin under each, and goes down
+ * into the verdict, so the verdict says what is the same. It has no pin under an answer that is wrong.
+ * Its room is always there, so nothing moves when the line comes.
+ */
+.join {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--plot-gap);
+  height: var(--join);
+  margin-top: var(--space-2);
+  color: var(--ink);
+}
+
+.join i {
+  position: relative;
+}
+
+.join [data-pin='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc((var(--pin) - var(--edge-strong)) / -2);
+  width: var(--pin);
+  --ink-here: linear-gradient(currentColor 0 0);
+  background: var(--ink-here) top / var(--pin) var(--pin) no-repeat, var(--ink-here) center / var(--edge-strong) 100% no-repeat;
+}
+
+.join [data-rail='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: calc(var(--plot-gap) * -1);
+  height: var(--edge-strong);
+  background: currentColor;
+}
+
 @container page (max-width: 48rem) {
-  [data-place='prove'],
-  [data-place='prove'] .answer {
+  [data-place='prove'] {
     gap: var(--space-2);
   }
 
@@ -748,6 +788,36 @@ label.call {
     row-gap: var(--space-3);
   }
 
+  /* Two rows of answers. The line runs under the second row, and a line beside the board brings in the first answer. */
+  .join i:nth-child(-n + 2) {
+    display: none;
+  }
+
+  .answer-box[data-joined='true']:first-child {
+    position: relative;
+  }
+
+  .answer-box[data-joined='true']:first-child::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--join-out) - (var(--pin) - var(--edge-strong)) / 2);
+    width: var(--pin);
+    top: calc(100% - var(--value-height) / 2 - var(--pin) / 2);
+    bottom: calc((var(--space-3) + var(--space-5) + var(--space-2) + var(--plot-narrow) + var(--space-2) + var(--value-height) + var(--space-2) + var(--join)) * -1);
+    --ink-here: linear-gradient(var(--ink) 0 0);
+    background: var(--ink-here) top / var(--pin) var(--pin) no-repeat, var(--ink-here) center / var(--edge-strong) 100% no-repeat;
+  }
+
+  .join[data-on='true']::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: var(--join-out);
+    width: var(--join-reach);
+    height: var(--edge-strong);
+    background: currentColor;
+  }
+
   [data-place='prove'] .acts {
     padding-block: var(--space-2) var(--space-3);
   }
@@ -759,14 +829,25 @@ label.call {
   }
 }
 
-/* The verdict: a word and a shape, never colour alone. */
+/* The verdict: a word and a shape, never colour alone. It stands at the foot of its room, where the line comes down to it. */
 .verdict {
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: flex-start;
   gap: var(--space-2);
+}
+
+.verdict::before {
+  content: '';
+  flex: 1;
+  min-height: var(--space-2);
+  width: var(--edge-strong);
+}
+
+.verdict[data-joined='true']::before {
+  background: var(--ink);
 }
 
 .mark {
@@ -791,6 +872,11 @@ label.call {
   height: var(--bars-height);
   width: var(--bars-width);
   border-block: var(--bar) solid currentColor;
+}
+
+/* A verdict that needs a sentence under it gives the sentence its room. */
+.verdict > .mark-solid:has(+ .say) {
+  font-size: var(--size-dispute);
 }
 
 .caught {
@@ -852,8 +938,25 @@ label.call {
   .verdict:has(.difference) {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    align-content: center;
+    align-content: end;
     column-gap: var(--plot-gap);
+  }
+
+  /* Not proven: the reason stands beside the word, so two lines of it still fit above the action. */
+  .verdict:has(> .mark-dashed) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: end;
+    align-items: center;
+    column-gap: var(--space-5);
+  }
+
+  .verdict:has(> .mark-dashed) > .say {
+    grid-column: 2;
+  }
+
+  .verdict:is(:has(.difference), :has(> .mark-dashed))::before {
+    display: none;
   }
 
   .difference {

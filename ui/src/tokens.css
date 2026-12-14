@@ -52,7 +52,6 @@
   --size-word-narrow: clamp(1.5rem, 25cqw, 3.75rem);
   --size-number-narrow: clamp(2rem, 38cqw, 5.5rem);
   --size-number-long-narrow: clamp(1.5rem, 27cqw, 4rem);
-  --value-height: calc(var(--size-number) * var(--line-tight));
   --plot-height: clamp(5rem, 31vh, 15rem);
   --plot-narrow: clamp(4.5rem, min(62cqw, 13vh), 9rem);
   --plot-gap: clamp(0.75rem, 1.4cqw, 1.25rem);
@@ -69,7 +68,7 @@
   --line-faint: #2b2624;
   --size-verdict: clamp(2rem, min(13cqw, 17.5vh), 11rem);
   --size-dispute: clamp(2rem, min(8.25cqw, 13vh), 8rem);
-  --size-scope: clamp(1.5rem, min(6cqw, 9vh), 5rem);
+  --size-scope: clamp(1.5rem, min(6cqw, 8.5vh), 5rem);
   --size-verdict-narrow: 14.7cqw;
   --size-dispute-narrow: 11.6cqw;
   --bar: 0.2em;
@@ -106,6 +105,9 @@
   --focus-gap: 3px;
   --corner: 0;
   --pin: 8px;
+  --join: 1.25rem;
+  --join-out: -9px;
+  --join-reach: 11px;
   --pin-offset: calc((var(--edge) + var(--pin)) / -2);
   --stamp: 1.25rem;
   --depth-control: 1;

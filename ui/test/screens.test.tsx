@@ -87,6 +87,26 @@ describe('the three answers', () => {
     expect(html(await reach('film', 'verdict')).match(/data-wrong="false"/g)).toHaveLength(3);
   });
 
+  it('joins the answers that agree with one line into the verdict, and skips the wrong one', async () => {
+    const joinOf = (markup: string): { on: boolean; pins: boolean[]; rails: boolean[] } => {
+      const join = /<div class="join"[^>]*data-on="(\w+)"[^>]*>(.*?)<\/div>/s.exec(markup);
+      const cells = [...(join?.[2] ?? '').matchAll(/<i data-pin="(\w+)" data-rail="(\w+)">/g)];
+      return { on: join?.[1] === 'true', pins: cells.map(([, pin]) => pin === 'true'), rails: cells.map(([, , rail]) => rail === 'true') };
+    };
+    const same = html(await reach('film', 'verdict'));
+    expect(joinOf(same)).toEqual({ on: true, pins: [true, false, true, true], rails: [true, true, true, false] });
+    expect(same).toContain('<div class="verdict" data-joined="true">');
+    // No line while one item is hidden, for another answer, for a result that is not proven, or before the verdict.
+    const none = { on: false, pins: [false, false, false, false], rails: [false, false, false, false] };
+    for (const run of [reach('film', 'hidden'), reach('different', 'verdict'), reach('data-moved', 'verdict'), reach('our-count-disagrees', 'verdict'), reach('not-finished', 'verdict', { pass: 0 })]) {
+      const markup = html(await run);
+      expect(joinOf(markup), (await run).name).toEqual(none);
+      expect(markup).toContain('<div class="verdict" data-joined="false">');
+    }
+    // Code that asks as the app: the answers agree as the person, so they are joined.
+    expect(joinOf(html(await reach('asks-as-app', 'verdict'))).pins).toEqual([true, false, true, true]);
+  });
+
   it('labels the time of the check in the status line', async () => {
     expect(html(await reach('film', 'verdict'))).toContain('<bdi>Checked 15:00 UTC</bdi>');
     // A screen with no read on it has no time, so it has no label.
