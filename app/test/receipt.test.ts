@@ -4,8 +4,12 @@ import type { Check } from '@bib/contracts';
 import { engine as checker } from '../../web/tests/samples.ts';
 import type { ForReceipt } from '../src/proof/check.ts';
 import { factsOf, receiptWriter } from '../src/receipt.ts';
-import { ANNA, bench, prove, rust, sample } from './help/app.ts';
+import { callVersions, oneCallOf } from '../src/proof/call-only.ts';
+import { argsSha256, filesSha256, hashParts, sha256 } from '../src/proof/hash.ts';
+import { finishProof, startProof } from '../src/proof/check.ts';
+import { ANNA, bench, carryOn, engineFor, prove, rust, sample, saveApp, start } from './help/app.ts';
 import { openedTexts } from './help/open.ts';
+import { app, COUNT, good, GOOD_NEW, GOOD_OLD, NEW, OLD, type Change } from './help/small.ts';
 
 // The real engine, the real box and the real checker. Only Jira and storage are pretend.
 
@@ -25,6 +29,86 @@ async function checked(jira = {}) {
   const kept = await tools.store.openEnd(done.proofId);
   return { ...done, tools, ended: ended!, receipt: kept?.receipt ?? '' };
 }
+
+/** A check of a small app, and what its receipt says. */
+async function smallOne(old: string, fresh: string, more: Change = {}) {
+  let ended: ForReceipt | undefined;
+  const made = app(old, fresh, more);
+  const tools = { ...bench(engineFor(made)), receipt: async (facts: ForReceipt) => ((ended = facts), 'r') };
+  const done = await prove(tools, { files: made.files, args: ['1'] });
+  return { ...done, tools, facts: factsOf(ended!, 'test-1') };
+}
+/** What somebody who reads a receipt can work out alone for an answer that they guess. */
+const guess = (value: string): string => {
+  const exact = rust.canonical(JSON.stringify(['s', value]));
+  if (!exact.ok) throw new Error(exact.why);
+  return sha256(exact.text);
+};
+
+describe('what a stranger can learn from a receipt', () => {
+  const name = [`const page = await ask(${OLD}); return page.issues[6].fields.summary;`, `const page = await ask(${NEW}); await ask(${COUNT}); return page.issues[6].fields.summary;`] as const;
+
+  it('is not a short answer, also when they try every likely one', async () => {
+    const { facts, steps } = await smallOne(...name, { holdsTotal: false });
+    const names = Array.from({ length: 500 }, (_, n) => `Item ${n}`);
+    // The right one is among them: it is the answer that our own record has.
+    const right = names.find((one) => guess(one) === steps.old?.run.answerSha256);
+    expect(right).toMatch(/^Item \d+$/);
+    expect(names.filter((one) => [facts.old, facts.new, facts.old2].some((hash) => guess(one).startsWith(hash)))).toEqual([]);
+    expect(facts.old).toMatch(/^[0-9a-f]{24}$/);
+  });
+
+  it('is only whether the answers were the same', async () => {
+    const same = await smallOne(GOOD_OLD, GOOD_NEW);
+    expect([same.verdict.result, new Set([same.facts.old, same.facts.new, same.facts.old2]).size]).toEqual(['SAME', 1]);
+    const other = await smallOne(GOOD_OLD, GOOD_NEW.replace('total: count', 'total: count - 1'));
+    expect([other.verdict.result, other.facts.old === other.facts.old2, other.facts.old === other.facts.new]).toEqual(['DIFFERENT', true, false]);
+    // The same answer in two checks does not look the same either.
+    expect(other.steps.old?.run.answerSha256).toBe(same.steps.old?.run.answerSha256);
+    expect(other.facts.old).not.toBe(same.facts.old);
+    // Without an answer there are zeros, as before.
+    const made = good();
+    let ended: ForReceipt | undefined;
+    const tools = { ...bench(engineFor(made)), receipt: async (facts: ForReceipt) => ((ended = facts), 'r') };
+    await finishProof(tools, ANNA, { proofId: await start(tools, { files: made.files, args: ['1'] }) });
+    expect(factsOf(ended!, 'test-1')).toMatchObject({ old: '0'.repeat(24), new: '0'.repeat(24), old2: '0'.repeat(24) });
+  });
+
+  it('is not which board or query was asked', async () => {
+    const { facts, steps } = await smallOne(GOOD_OLD, GOOD_NEW);
+    expect(facts.inputsSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(facts.inputsSha256).not.toBe(hashParts(['inputs', argsSha256(['1']), steps.old!.run.targetsSha256[0]!]));
+  });
+
+  it('is not the board of a check of the calls alone, where our own function names it', async () => {
+    let ended: ForReceipt | undefined;
+    const tools = { ...bench(rust), receipt: async (facts: ForReceipt) => ((ended = facts), 'r') };
+    const { scanId, callId } = await saveApp(tools, ANNA, sample);
+    const started = await startProof(tools, ANNA, { scanId, callId, args: ['1'], level: 'cheap', app: '', scope: 'call' });
+    if ('refused' in started) throw new Error('refused');
+    const { verdict } = await carryOn(tools, started.proofId);
+    expect([verdict.result, verdict.scope]).toEqual(['SAME', 'call']);
+    const call = rust.scan(sample).calls[0]!;
+    const known = tools.catalogue.entries.find(({ id }) => id === call.call.entryId)!;
+    const { old, new: fresh, source, repair } = callVersions(oneCallOf(call, known), known, ['1'], 'cheap');
+    const facts = JSON.stringify(factsOf(ended!, 'test-1'));
+    expect(ended?.pins.holdsTotal).toBe(true);
+    for (const hash of [filesSha256(source), repair.patchSha256, filesSha256(old), filesSha256(fresh)]) expect(facts).not.toContain(hash.slice(0, 16));
+  });
+
+  it('is not a number that the code just gives back', async () => {
+    const pay = (call: string) => `const page = await ask(${call}); return { pay: 73500, keys: page.issues.map((issue) => issue.key) };`;
+    const list = await smallOne(`const page = await ask(${OLD}); return page.issues;`, `const page = await ask(${NEW}); return page.issues;`, { holdsTotal: false, mustCatch: { cheap: ['item'] } });
+    const none = { old: null, new: null, counted: null };
+    expect([list.verdict.result, list.steps.old?.shown, list.facts.shown]).toEqual(['SAME', 50, none]);
+    const bare = await smallOne(`await ask(${OLD}); return 73500;`, `await ask(${NEW}); await ask(${COUNT}); return 73500;`);
+    expect([bare.steps.old?.shown, bare.facts.shown]).toEqual([73_500, none]);
+    const inside = await smallOne(pay(OLD), pay(NEW), { holdsTotal: false, mustCatch: { cheap: ['item'] } });
+    expect([inside.verdict.result, inside.facts.shown]).toEqual(['SAME', none]);
+    // The total that we count ourselves does travel.
+    expect((await smallOne(GOOD_OLD, GOOD_NEW)).facts.shown).toEqual({ old: 4641, new: 4641, counted: 4641 });
+  });
+});
 
 describe('the receipt of a check', () => {
   it('says SAME ANSWER with the numbers that were on the screen, and is saved with the result', async () => {

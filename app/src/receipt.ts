@@ -1,7 +1,6 @@
 import { createPrivateKey, sign } from 'node:crypto';
 import type { Receipt } from '@bib/contracts';
 import type { ForReceipt } from './proof/check.ts';
-import { hashParts } from './proof/hash.ts';
 
 // Writes and signs the receipt of a finished check. The engine owns the bytes. Only this file touches the key.
 
@@ -10,7 +9,7 @@ export interface ReceiptEngine {
   receiptText(receipt: Receipt): string;
 }
 
-/** The first bytes of a hash. A read that gave no answer has no hash and becomes zeros, which the checker never takes for an answer. */
+/** The first bytes of a hash, which is salted by now. A read that gave no answer has no hash and becomes zeros, which the checker never takes for an answer. */
 const firstBytes = (hash: string | undefined, bytes: number): string => (hash ?? '').slice(0, bytes * 2).padEnd(bytes * 2, '0');
 
 /** One line of at most 24 characters, whatever the maker typed. An emoji counts as one and is never cut in half. */
@@ -30,7 +29,7 @@ export function factsOf(ended: ForReceipt, keyName: string): Receipt {
     app: shortName(ended.app),
     sourceSha256: pins.sourceSha256,
     patchSha256: pins.patchSha256,
-    inputsSha256: hashParts(['inputs', pins.argsSha256, pins.targetSha256]),
+    inputsSha256: ended.inputsSha256,
     siteHash: ended.siteHash,
     accountHash: ended.accountHash,
     old: firstBytes(reads.old?.answerSha256, 12),

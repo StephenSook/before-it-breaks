@@ -58,7 +58,10 @@ export interface ForReceipt {
   /** Salted, so nobody can find the site or the person from them. */
   siteHash: string;
   accountHash: string;
+  /** Salted for this one check, like every answer in `reads`. A stranger can not try out likely answers or boards on them. */
+  inputsSha256: string;
   reads: Partial<Record<Exclude<Which, 'control'>, Omit<RunRecord, 'answerText' | 'error'>>>;
+  /** Only a total that our own count was held against. Any other number is the maker's own and stays with the maker. */
   shown: { old: number | null; new: number | null; counted: number | null };
   madeAt: number;
 }
@@ -594,15 +597,16 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const madeAt = tools.clock();
   const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null };
   // The one place where a receipt is made: after the verdict, before anything is saved or given back.
+  const held = proof.pins.holdsTotal && walk !== undefined && asked !== undefined && asked.totalAt !== null;
+  const pins = { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET };
   const receipt = origin !== 'live' || planted !== undefined ? undefined : await receiptFor(tools, {
-    pins: { ...proof.pins, targetSha256: asked?.targetSha256 ?? NO_TARGET },
+    ...sealed(salt, pins, Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run]))),
     verdict: found.verdict,
     app: proof.app,
     callEnds: known?.planFor ?? null,
     siteHash: hashParts(['site', salt, person.site]),
     accountHash: hashParts(['account', salt, person.site, person.account]),
-    reads: Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run])),
-    shown,
+    shown: held ? shown : { old: null, new: null, counted: null },
     madeAt,
   });
   const { result: word } = found.verdict;
@@ -618,6 +622,27 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   }
   tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
   return result;
+}
+
+/**
+ * A receipt goes to strangers. Whoever reads a plain hash of a short answer can hash every likely answer and compare. So
+ * each one is hashed again with the secret text of this install and the id of this check: equal stays equal inside one
+ * receipt, and nothing can be tried out on it. In a check of the calls alone, the code is our own and names the board and
+ * the query, so there the hashes of the code are inputs too.
+ */
+function sealed(salt: string, pins: Pins, reads: ForReceipt['reads']): Pick<ForReceipt, 'pins' | 'reads' | 'inputsSha256'> {
+  const seal = (what: string, hash: string): string => hashParts([what, salt, pins.attemptId, hash]);
+  const ofCode = pins.scope === 'code' ? {} : {
+    sourceSha256: seal('code', pins.sourceSha256),
+    patchSha256: seal('code', pins.patchSha256),
+    oldExecutedSha256: seal('code', pins.oldExecutedSha256),
+    newExecutedSha256: seal('code', pins.newExecutedSha256),
+  };
+  return {
+    pins: { ...pins, ...ofCode },
+    inputsSha256: seal('inputs', hashParts([pins.argsSha256, pins.targetSha256])),
+    reads: Object.fromEntries(Object.entries(reads).map(([name, run]) => [name, run.answerSha256 === undefined ? run : { ...run, answerSha256: seal('answer', run.answerSha256) }])),
+  };
 }
 
 /**
