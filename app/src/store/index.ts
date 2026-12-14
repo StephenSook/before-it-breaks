@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { CallFacts, EntryPoint, Level, Need, Pins, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
 import { Plain } from '../plain.ts';
+import type { Origin } from '../proof/retired.ts';
 import type { Counting } from '../proof/walk.ts';
 import type { Kv } from './kv.ts';
 import { drop, put, putSqueezed, squeeze, take } from './pack.ts';
@@ -37,6 +38,8 @@ export interface Scan {
 export interface Proof {
   id: string;
   owner: string;
+  /** Where its answers come from. Everything that uses a result asks this first. */
+  origin: Origin;
   scanId: string;
   callId: string;
   level: Level;

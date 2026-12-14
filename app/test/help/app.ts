@@ -187,13 +187,14 @@ export interface Options {
   args: unknown[];
   level?: Level;
   person?: Person;
+  play410?: boolean;
   /** Runs before each step, so a test can change the world in the middle of a check. */
   before?: (step: Step, proofId: string) => void | Promise<void>;
 }
 
-export async function start(tools: Tools, { files, args, level = 'cheap', person = ANNA }: Options): Promise<string> {
+export async function start(tools: Tools, { files, args, level = 'cheap', person = ANNA, play410 = false }: Options): Promise<string> {
   const { scanId, callId } = await saveApp(tools, person, files);
-  const started = await startProof(tools, person, { scanId, callId, args, level, app: 'a test' });
+  const started = await startProof(tools, person, { scanId, callId, args, level, app: 'a test', play410 });
   if ('refused' in started) throw new Error(`refused: ${started.pointsEstimate} points`);
   return started.proofId;
 }

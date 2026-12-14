@@ -3,7 +3,7 @@ import { loadFolder, loadRepo, requireJiraCalls, type LoadedFiles } from '../inp
 import { bestInput } from '../jira/boards.ts';
 import { Plain } from '../plain.ts';
 import { finishProof, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
-import { appIn, argsIn, asInput, atTheEdge, callIdIn, levelIn, proofIdIn, scanIdIn, sourceIn, whichIn } from './edge.ts';
+import { appIn, argsIn, asInput, atTheEdge, callIdIn, levelIn, play410In, proofIdIn, scanIdIn, sourceIn, whichIn } from './edge.ts';
 
 // The page calls that find, repair and check. Each one checks its input, opens only what belongs to this person, and
 // answers with a result or with one plain sentence.
@@ -74,7 +74,7 @@ export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): 
     }),
 
     startProof: answer<'startProof'>((tools, person, input) =>
-      startProof(tools, person, { scanId: scanIdIn(input), callId: callIdIn(input), args: argsIn(input), level: levelIn(input), app: appIn(input) })),
+      startProof(tools, person, { scanId: scanIdIn(input), callId: callIdIn(input), args: argsIn(input), level: levelIn(input), app: appIn(input), play410: play410In(input) })),
     runStep: answer<'runStep'>((tools, person, input) => runStep(tools, person, { proofId: proofIdIn(input), which: whichIn(input) })),
     walkStep: answer<'walkStep'>((tools, person, input) => walkStep(tools, person, { proofId: proofIdIn(input) })),
     finishProof: answer<'finishProof'>((tools, person, input) => finishProof(tools, person, { proofId: proofIdIn(input) })),

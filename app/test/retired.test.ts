@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RunRecord } from '@bib/contracts';
-import { oldCallIn, sayOldCall, timeOf } from '../src/proof/retired.ts';
-import { finishProof } from '../src/proof/check.ts';
-import { ANNA, BEN, bench, engineFor, prove, rust, sample, type Bench } from './help/app.ts';
+import { oldCallIn, PLAYED_ITEMS, playedArgs, sayOldCall, timeOf } from '../src/proof/retired.ts';
+import { finishProof, startProof } from '../src/proof/check.ts';
+import { ANNA, BEN, bench, carryOn, engineFor, madeFrom, prove, rust, sample, saveApp, shape, type Bench } from './help/app.ts';
 import { good, told } from './help/small.ts';
 
 // What we may say about a retiring call, and when. The answers decide. The date never does.
@@ -118,11 +118,12 @@ describe('a whole check when the old call gives nothing', () => {
   });
 });
 
+function signing(tools: Bench): Bench {
+  let n = 0;
+  return { ...tools, receipt: async () => `receipt ${(n += 1)}` };
+}
+
 describe('the signed result from before', () => {
-  const signing = (tools: Bench): Bench => {
-    let n = 0;
-    return { ...tools, receipt: async () => `receipt ${(n += 1)}` };
-  };
   const turnOff = (tools: Bench): void => oldCall(tools, json(410, '{}'));
 
   it('stays readable with its date when the old call is gone, also after a reload', async () => {
@@ -151,5 +152,75 @@ describe('the signed result from before', () => {
     expect((await prove(tools, { files: sample, args: ['1'], person: BEN })).ended.before).toBeUndefined();
     expect((await prove(tools, { files: other, args: ['1'] })).ended.before).toBeUndefined();
     expect((await prove(tools, { files: sample, args: ['1'] })).ended.before?.receipt).toBe('receipt 1');
+  });
+});
+
+describe('the day itself, played before it comes', () => {
+  it('asks Jira nothing, shows the repaired answer beside our own count, and says so in every answer', async () => {
+    const tools = signing(bench(rust));
+    const done = await prove(tools, { files: sample, args: [], play410: true });
+    expect(tools.jira.log).toEqual([]);
+    expect(told(done)).toEqual(['NOT PROVEN', 'old-call-gone']);
+    expect([done.steps.old?.shown, done.steps.swap?.shown, done.steps.new?.shown, done.counted]).toEqual([null, null, PLAYED_ITEMS, PLAYED_ITEMS]);
+    expect(done.steps.new?.controls?.map(({ shown }) => shown)).toEqual([PLAYED_ITEMS, PLAYED_ITEMS - 1]);
+    expect(done.order).toEqual(['old', 'swap', 'new', 'old2', 'walk', 'old3', 'swap2', 'new2', 'finish']);
+    expect([...Object.values(done.steps).map(({ origin }) => origin), done.ended.origin]).toEqual(Array.from({ length: 8 }, () => 'simulated'));
+    for (const { say } of [done.verdict, done.swap]) expect(say).toMatch(/^Simulated\. No live request\. /);
+    // It never says that this site did something.
+    expect(done.verdict.say).not.toMatch(/This site|switched/);
+    expect(tools.lines.filter(({ step }) => step === 'start' || step === 'finish').map(({ origin }) => origin)).toEqual(['simulated', 'simulated']);
+
+    // The same check without playing does ask Jira, and says that it is live.
+    const live = await prove(tools, { files: sample, args: ['1'] });
+    expect([tools.jira.log.length > 5, live.ended.origin, live.ended.receipt]).toEqual([true, 'live', 'receipt 1']);
+  });
+
+  it('is never signed, takes the place of no result, and shows the real one from before with its date', async () => {
+    const tools = signing(bench(rust));
+    await prove(tools, { files: sample, args: ['1'] });
+    const asked = tools.jira.log.length;
+    const played = await prove(tools, { files: sample, args: ['1'], play410: true });
+    expect(played.ended).not.toHaveProperty('receipt');
+    expect(played.ended.before).toMatchObject({ receipt: 'receipt 1', result: 'SAME', madeAt: expect.any(Number) });
+    expect(tools.jira.log).toHaveLength(asked);
+    expect((await prove(tools, { files: sample, args: ['1'] })).ended.receipt).toBe('receipt 2');
+  });
+
+  it.each(['S02', 'S03', 'S04', 'S05', 'S09', 'S16'])('never ends as a proof: %s', async (id) => {
+    const one = shape(id);
+    const tools = signing(bench(engineFor(madeFrom(one)), one.mock));
+    const played = await prove(tools, { files: one.files, args: [], play410: true });
+    expect([played.verdict.result, played.swap.result, played.ended.receipt, tools.jira.log.length]).toEqual(['NOT PROVEN', 'NOT PROVEN', undefined, 0]);
+  });
+
+  it('a played check that would end as a proof breaks instead', async () => {
+    const same = { ...rust, verdict: (...given: Parameters<typeof rust.verdict>) => ({ ...rust.verdict(...given), result: 'SAME' as const, reason: 'same' as const }) };
+    const tools = signing(bench(same));
+    await expect(prove(tools, { files: sample, args: [], play410: true })).rejects.toThrow('A played check ended as a proof.');
+    // Nothing of it is saved as a result. The same engine does end a live check.
+    expect((await prove(tools, { files: sample, args: ['1'] })).ended.receipt).toBe('receipt 1');
+  });
+
+  it('does not count as one of five checks on moving data, and does not start that count again', async () => {
+    const tools = bench(rust);
+    const { scanId, callId } = await saveApp(tools, ANNA, sample);
+    const check = async (play410: boolean) => {
+      const started = await startProof(tools, ANNA, { scanId, callId, args: ['1'], level: 'cheap', app: '', play410 });
+      if ('refused' in started) throw new Error('refused');
+      tools.jira.set('normal');
+      return carryOn(tools, started.proofId, { before: (step) => void (step === 'old2' && tools.jira.set({ mode: 'moving', afterCalls: 0 })) });
+    };
+    const counts = [];
+    for (const play410 of [false, true, false, true, false, true, false, true]) counts.push((await check(play410)).verdict.reason);
+    expect(counts.filter((reason) => reason === 'data-moved')).toHaveLength(4);
+    expect((await check(false)).verdict.reason).toBe('data-moved');
+    // That was the fifth. A real check has to wait now, and a played one asks Jira nothing, so it may go on.
+    await expect(check(false)).rejects.toThrow('The data moved in 5 checks in a row.');
+    expect((await check(true)).verdict.reason).toBe('old-call-gone');
+  });
+
+  it('needs an input that we can make up', () => {
+    expect(playedArgs({ params: [{ name: 'a', kind: 'sprint' }, { name: 'b', kind: 'jql' }] })).toEqual(['1', 'created >= "2000-01-01"']);
+    expect(() => playedArgs({ params: [{ name: 'a', kind: 'unknown' }] })).toThrow('only you know');
   });
 });

@@ -28,6 +28,8 @@ export const callIdIn = ({ callId }: Input): string => text(callId, 1_000);
 export const levelIn = ({ level }: Input): Level => oneOf(level, LEVELS);
 export const whichIn = ({ which }: Input): Which => oneOf(which, READS);
 export const appIn = ({ app = '' }: Input): string => text(app, 24);
+/** Only a clear yes plays the day when the old call is gone. A page that says nothing gets the real check. */
+export const play410In = ({ play410 = false }: Input): boolean => (typeof play410 === 'boolean' ? play410 : no());
 
 /** Inputs for the maker's function. They come from a person, and only JSON can carry them into the box. */
 export function argsIn({ args }: Input): unknown[] {
