@@ -71,8 +71,15 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             Ok(())
         } else {
             parse::read_file(file, |p| {
-                if !p.is_test() {
-                    links.index(p);
+                if p.is_test() {
+                    return;
+                }
+                links.index(p);
+                // A single file has no other exports to wait for. Reuse
+                // the parsed tree while its arena is still alive.
+                if files.len() == 1 {
+                    calls::collect(p, files, catalogue, &mut links, &mut report);
+                } else {
                     readable.push(file);
                 }
             })
