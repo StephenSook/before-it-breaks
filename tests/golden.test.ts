@@ -116,6 +116,10 @@ describe('shapes', () => {
     if (one.facts.scopes) expect(one.facts.scopes).toEqual(scopesIn(one.files));
   });
 
+  test('no repair counts the items without an epic with `parent = null`, because live Jira gives another number', () => {
+    for (const one of shapes) for (const files of versions(one)) expect(files.map((file) => file.text).join('\n')).not.toMatch(/parent\s*(=|is)\s*(null|empty)/i);
+  });
+
   test('S17: the patch adds one permission at the end of the list and changes no other line of the manifest', () => {
     const one = shapes.find(({ id }) => id === 'S17') as GoldenShape;
     const [before, after] = [manifestOf(one.files), manifestOf(one.cheap)];
@@ -186,6 +190,21 @@ describe('shapes on the mock Jira', () => {
   test.each(shapes.filter((one) => one.fallback))('$id: the fallback also holds with short pages and a late count', async (one) => {
     const files = one.fallback ?? [];
     for (const mode of ['normal', 'short-page', 'late-count'] as const) expect([mode, await right(one, files, { mode })]).toEqual([mode, SIZES]);
+  });
+
+  test('a full last page still says there is more, and the empty page after it is the end', async () => {
+    const one = shapes.find(({ id }) => id === 'S04') as GoldenShape;
+    const pages: [number, boolean][] = [];
+    const jira = mockDoor({ ...one.mock, items: 100 });
+    const door: Door = async (request) => {
+      const answer = await jira(request);
+      const { issues, isLast } = JSON.parse(answer.body);
+      pages.push([issues.length, isLast]);
+      return answer;
+    };
+    const ran = await runFiles({ files: one.cheap, entry: one.entry, args: one.args, door });
+    expect(pages).toEqual([[50, false], [50, false], [0, true]]);
+    expect(ran.state === 'ok' && exact(ran.tagged)).toBe(await oldAnswer(one, 100));
   });
 
   // Jira can say that there is more and give no token for it. Each loop of ours has one line that throws then. Without
