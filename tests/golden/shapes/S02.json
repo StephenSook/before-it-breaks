@@ -1,0 +1,115 @@
+{
+  "id": "S02",
+  "name": "First page and the total, whole answer returned",
+  "recipe": "A2",
+  "family": "board-issues",
+  "files": [
+    {
+      "path": "src/backlog.ts",
+      "text": "import api, { route } from '@forge/api';\n\nexport interface BacklogItem {\n  id: string;\n  key: string;\n  fields: { summary: string; status: { name: string } };\n}\n\nexport interface BacklogPage {\n  expand?: string;\n  startAt: number;\n  maxResults: number;\n  total: number;\n  issues: BacklogItem[];\n}\n\nconst NOTHING: BacklogPage = { startAt: 0, maxResults: 50, total: 0, issues: [] };\n\n/** The first rows of a board's backlog, and how many items it holds in all. */\nexport async function readBacklog(boardId: string): Promise<BacklogPage> {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog`);\n  if (!res.ok) return NOTHING; // some boards have no backlog\n  const body = await res.json();\n  return body;\n}\n"
+    },
+    {
+      "path": "src/index.ts",
+      "text": "import Resolver from '@forge/resolver';\nimport { readBacklog } from './backlog';\n\nconst resolver = new Resolver();\n\nresolver.define('backlog', ({ payload }) => readBacklog(payload.boardId));\n\nexport const handler = resolver.getDefinitions();\n"
+    }
+  ],
+  "facts": {
+    "file": "src/backlog.ts",
+    "line": 21,
+    "call": {
+      "method": "GET",
+      "family": "board-issues",
+      "path": "/rest/agile/1.0/board/{boardId}/backlog",
+      "which": "2"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "none"
+      },
+      "maxResults": {
+        "kind": "none"
+      },
+      "jql": {
+        "kind": "none"
+      },
+      "fields": {
+        "kind": "none"
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "number",
+      "startAt": true,
+      "maxResults": true,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [],
+      "bodyEscapes": "returned"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/backlog.ts",
+    "fn": "readBacklog",
+    "exported": true,
+    "params": [
+      {
+        "name": "boardId",
+        "kind": "board"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "total-over-one-page"
+  ],
+  "swap": [
+    {
+      "path": "src/backlog.ts",
+      "text": "import api, { route } from '@forge/api';\n\nexport interface BacklogItem {\n  id: string;\n  key: string;\n  fields: { summary: string; status: { name: string } };\n}\n\nexport interface BacklogPage {\n  expand?: string;\n  startAt: number;\n  maxResults: number;\n  total: number;\n  issues: BacklogItem[];\n}\n\nconst NOTHING: BacklogPage = { startAt: 0, maxResults: 50, total: 0, issues: [] };\n\n/** The first rows of a board's backlog, and how many items it holds in all. */\nexport async function readBacklog(boardId: string): Promise<BacklogPage> {\n  const res = await api.asUser().requestJira(route`/rest/software/1.0/board/${boardId}/backlog`);\n  if (!res.ok) return NOTHING; // some boards have no backlog\n  const body = await res.json();\n  return body;\n}\n"
+    },
+    {
+      "path": "src/index.ts",
+      "text": "import Resolver from '@forge/resolver';\nimport { readBacklog } from './backlog';\n\nconst resolver = new Resolver();\n\nresolver.define('backlog', ({ payload }) => readBacklog(payload.boardId));\n\nexport const handler = resolver.getDefinitions();\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/backlog.ts",
+      "text": "import api, { route } from '@forge/api';\n\nexport interface BacklogItem {\n  id: string;\n  key: string;\n  fields: { summary: string; status: { name: string } };\n}\n\nexport interface BacklogPage {\n  expand?: string;\n  startAt: number;\n  maxResults: number;\n  total: number;\n  issues: BacklogItem[];\n}\n\nconst NOTHING: BacklogPage = { startAt: 0, maxResults: 50, total: 0, issues: [] };\n\n/** The first rows of a board's backlog, and how many items it holds in all. */\nexport async function readBacklog(boardId: string): Promise<BacklogPage> {\n  const res = await api.asUser().requestJira(route`/rest/software/1.0/board/${boardId}/backlog`);\n  if (!res.ok) return NOTHING; // some boards have no backlog\n  const body = await res.json();\n  // The new call has no total, so ask Jira's approximate count call.\n  const count = await api.asUser().requestJira(route`/rest/software/1.0/board/${boardId}/backlog/approximate-count`);\n  if (!count.ok) throw new Error(`Backlog count failed: ${count.status}`);\n  const total = (await count.json()).count;\n  return { ...(body.expand && { expand: body.expand }), startAt: 0, maxResults: 50, total, issues: body.issues };\n}\n"
+    },
+    {
+      "path": "src/index.ts",
+      "text": "import Resolver from '@forge/resolver';\nimport { readBacklog } from './backlog';\n\nconst resolver = new Resolver();\n\nresolver.define('backlog', ({ payload }) => readBacklog(payload.boardId));\n\nexport const handler = resolver.getDefinitions();\n"
+    }
+  ],
+  "fallback": [
+    {
+      "path": "src/backlog.ts",
+      "text": "import api, { route } from '@forge/api';\n\nexport interface BacklogItem {\n  id: string;\n  key: string;\n  fields: { summary: string; status: { name: string } };\n}\n\nexport interface BacklogPage {\n  expand?: string;\n  startAt: number;\n  maxResults: number;\n  total: number;\n  issues: BacklogItem[];\n}\n\nconst NOTHING: BacklogPage = { startAt: 0, maxResults: 50, total: 0, issues: [] };\n\n/** The first rows of a board's backlog, and how many items it holds in all. */\nexport async function readBacklog(boardId: string): Promise<BacklogPage> {\n  const res = await api.asUser().requestJira(route`/rest/software/1.0/board/${boardId}/backlog`);\n  if (!res.ok) return NOTHING; // some boards have no backlog\n  const body = await res.json();\n  // A page may come back short, so read on until we have 50.\n  let nextPageToken: string | undefined = body.isLast ? undefined : body.nextPageToken;\n  while (nextPageToken && body.issues.length < 50) {\n    const more = await api.asUser().requestJira(route`/rest/software/1.0/board/${boardId}/backlog?nextPageToken=${nextPageToken}`);\n    if (!more.ok) throw new Error(`Backlog read failed: ${more.status}`);\n    const next = await more.json();\n    body.issues.push(...next.issues.slice(0, 50 - body.issues.length));\n    nextPageToken = next.isLast ? undefined : next.nextPageToken;\n  }\n  // The new call has no total, so count every page.\n  let total = 0;\n  let countToken: string | undefined;\n  do {\n    const count = await api.asUser().requestJira(countToken\n      ? route`/rest/software/1.0/board/${boardId}/backlog?fields=status&maxResults=5000&nextPageToken=${countToken}`\n      : route`/rest/software/1.0/board/${boardId}/backlog?fields=status&maxResults=5000`);\n    if (!count.ok) throw new Error(`Backlog count failed: ${count.status}`);\n    const page = await count.json();\n    total += page.issues.length;\n    countToken = page.isLast ? undefined : page.nextPageToken;\n  } while (countToken);\n  return { ...(body.expand && { expand: body.expand }), startAt: 0, maxResults: 50, total, issues: body.issues };\n}\n"
+    },
+    {
+      "path": "src/index.ts",
+      "text": "import Resolver from '@forge/resolver';\nimport { readBacklog } from './backlog';\n\nconst resolver = new Resolver();\n\nresolver.define('backlog', ({ payload }) => readBacklog(payload.boardId));\n\nexport const handler = resolver.getDefinitions();\n"
+    }
+  ],
+  "args": [
+    "1"
+  ],
+  "mock": {
+    "dataset": "backlog-4641",
+    "pageSize": 50
+  }
+}

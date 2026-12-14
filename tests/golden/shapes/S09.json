@@ -1,0 +1,108 @@
+{
+  "id": "S09",
+  "name": "Total with a fallback that would hide its loss",
+  "recipe": "A2",
+  "family": "search",
+  "files": [
+    {
+      "path": "src/search-box.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function searchBox(jql) {\n  const jira = api.asUser();\n  const answer = await jira.requestJira(route`/rest/api/3/search?jql=${jql}&fields=summary&maxResults=20`, {\n    headers: { Accept: 'application/json' },\n  });\n  const found = await answer.json();\n  return {\n    rows: found.issues.map(({ key, fields }) => ({ key, title: fields.summary })),\n    total: found.total ?? found.issues.length,\n  };\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/search-box.js",
+    "line": 5,
+    "call": {
+      "method": "GET",
+      "family": "search",
+      "path": "/rest/api/3/search",
+      "which": "search"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "none"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 20
+      },
+      "jql": {
+        "kind": "from-caller",
+        "bounded": "unknown"
+      },
+      "fields": {
+        "kind": "fixed",
+        "names": [
+          "summary"
+        ]
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "guarded-fallback",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "fields.summary",
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/search-box.js",
+    "fn": "searchBox",
+    "exported": true,
+    "params": [
+      {
+        "name": "jql",
+        "kind": "jql"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "total-over-one-page",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/search-box.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function searchBox(jql) {\n  const jira = api.asUser();\n  const answer = await jira.requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=20`, {\n    headers: { Accept: 'application/json' },\n  });\n  const found = await answer.json();\n  return {\n    rows: found.issues.map(({ key, fields }) => ({ key, title: fields.summary })),\n    total: found.total ?? found.issues.length,\n  };\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/search-box.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function searchBox(jql) {\n  const jira = api.asUser();\n  const answer = await jira.requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=20`, {\n    headers: { Accept: 'application/json' },\n  });\n  const found = await answer.json();\n  // The new call has no total, so ask Jira's approximate count call.\n  const count = await jira.requestJira(route`/rest/api/3/search/approximate-count`, {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify({ jql }),\n  });\n  if (!count.ok) throw new Error(`Issue count failed: ${count.status}`);\n  const total = (await count.json()).count;\n  return {\n    rows: found.issues.map(({ key, fields }) => ({ key, title: fields.summary })),\n    total,\n  };\n}\n"
+    }
+  ],
+  "fallback": [
+    {
+      "path": "src/search-box.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function searchBox(jql) {\n  const jira = api.asUser();\n  const answer = await jira.requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=20`, {\n    headers: { Accept: 'application/json' },\n  });\n  const found = await answer.json();\n  // A page may come back short, so read on until we have 20.\n  let nextPageToken = found.isLast ? undefined : found.nextPageToken;\n  while (nextPageToken && found.issues.length < 20) {\n    const more = await jira.requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=20&nextPageToken=${nextPageToken}`, {\n      headers: { Accept: 'application/json' },\n    });\n    if (!more.ok) throw new Error(`Issue read failed: ${more.status}`);\n    const next = await more.json();\n    found.issues.push(...next.issues.slice(0, 20 - found.issues.length));\n    nextPageToken = next.isLast ? undefined : next.nextPageToken;\n  }\n  // The new call has no total, so count every page.\n  let total = 0;\n  let countToken;\n  do {\n    const count = await jira.requestJira(countToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=id&maxResults=5000&nextPageToken=${countToken}`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=id&maxResults=5000`);\n    if (!count.ok) throw new Error(`Issue count failed: ${count.status}`);\n    const page = await count.json();\n    total += page.issues.length;\n    countToken = page.isLast ? undefined : page.nextPageToken;\n  } while (countToken);\n  return {\n    rows: found.issues.map(({ key, fields }) => ({ key, title: fields.summary })),\n    total,\n  };\n}\n"
+    }
+  ],
+  "args": [
+    "project = DEMO"
+  ],
+  "mock": {
+    "dataset": "search-mixed",
+    "pageSize": 50
+  }
+}
