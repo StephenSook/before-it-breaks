@@ -1,6 +1,7 @@
 /// <reference lib="es2024.string" />
 import { createHash } from 'node:crypto';
 import type { Limits, Refusal } from '@bib/contracts';
+import { MAX_PATH } from './sizes.ts';
 
 // The door is the only way out of the box. This file holds the rule for what may go through it.
 
@@ -45,7 +46,6 @@ export class StopRun extends Error {
 /** The only two POST calls that read and never write. The match is exact. */
 export const READ_ONLY_POSTS: readonly string[] = ['/rest/api/3/search/jql', '/rest/api/3/search/approximate-count'];
 
-const MAX_PATH = 8_192;
 /** Never looked up. It only lets the web address parser do its work, so we can see whether a path stays on one site. */
 const SITE = 'https://jira.invalid';
 

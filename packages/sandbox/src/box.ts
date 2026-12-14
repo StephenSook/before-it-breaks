@@ -3,8 +3,9 @@ import type { BoxRun, EntryPoint, Limits, Refusal, SourceFile, TapeEntry } from 
 import { checkRequest, plainText, Refused, sha256, StopRun, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
 import type { AnswerMessage, AskMessage, Ending, Job } from './engine.ts';
 import { readMessage } from './messages.ts';
-import { MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, tighten } from './limits.ts';
+import { tighten } from './limits.ts';
 import { loadParts } from './parts.ts';
+import { MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, questionBytes } from './sizes.ts';
 
 // Our side of the box. It starts the thread, decides what may go out, keeps the tape and ends the run.
 
@@ -163,10 +164,11 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       worker.postMessage({ id, kind, status: answer.status, headers: JSON.stringify(answer.headers), body: answer.body } satisfies AnswerMessage);
     };
 
-    const ask = async ({ id, method, path, as, body }: AskMessage): Promise<void> => {
+    const ask = async (message: AskMessage): Promise<void> => {
+      const { id, method, path, as, body } = message;
       // The box counts these too. This is the second lock on the same door.
       if (++asked > limits.maxCalls) return stop('maxCalls');
-      if (body !== null && Buffer.byteLength(body) > limits.maxRequestBytes) return stop('maxRequestBytes');
+      if (questionBytes(message) > limits.maxRequestBytes) return stop('maxRequestBytes');
       const slot: Slot = {};
       queue.push(slot);
       const hold = (send: () => void): void => {

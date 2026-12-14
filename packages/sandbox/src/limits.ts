@@ -1,10 +1,5 @@
 import { LIMITS, type Limits } from '@bib/contracts';
 
-/** An answer from Jira larger than this does not go into the box. */
-export const MAX_ANSWER_BYTES = 10_000_000;
-/** All answers of one run together. */
-export const MAX_ANSWERS_BYTES = 40_000_000;
-
 /** A caller can make a limit tighter, never looser. */
 export function tighten(wanted: Partial<Limits> = {}): Limits {
   const limits = { ...LIMITS };

@@ -19,6 +19,8 @@ export interface Hands {
 export interface Setup {
   seed: number;
   limits: Limits;
+  maxPath: number;
+  maxMethod: number;
 }
 
 export interface Parts {
@@ -351,12 +353,13 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     const verb = method === undefined ? 'GET' : text(method);
     const address = text(path);
     const content = (body ?? null) as string | null;
-    if (content !== null && content.length > limits.maxRequestBytes) halt('maxRequestBytes');
+    if (verb.length + address.length + (content === null ? 0 : content.length) > limits.maxRequestBytes) halt('maxRequestBytes');
     if (++asked > limits.maxCalls) halt('maxCalls');
     const id = asked;
     return new later((resolve, reject) => {
       waiting[id] = { resolve, reject };
-      hands.ask(id, verb, address, as, content);
+      // One character more than is allowed is enough for the host to see that it is too long.
+      hands.ask(id, apply(cut, verb, [0, setup.maxMethod + 1]) as string, apply(cut, address, [0, setup.maxPath + 1]) as string, as, content);
     });
   };
   const answer: Controls['answer'] = (id, kind, status, headers, body) => {

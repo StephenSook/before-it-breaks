@@ -1,5 +1,6 @@
 import { LIMITS, type Limits } from '@bib/contracts';
 import type { Ending } from './engine.ts';
+import { MAX_METHOD, MAX_PATH } from './sizes.ts';
 import type { FromWorker } from './worker.ts';
 
 // The thread runs a stranger's code, so its messages are data from outside. This checks the shape of each one. A message
@@ -47,6 +48,8 @@ export function readMessage(raw: unknown): FromWorker | undefined {
       if (!isObject(raw.ask)) return undefined;
       const { id, method, path, as, body } = raw.ask;
       if (!Number.isSafeInteger(id) || !isText(method) || !isText(path) || (as !== 'user' && as !== 'app') || (body !== null && !isText(body))) return undefined;
+      // The thread cuts these before it sends them.
+      if (method.length > MAX_METHOD + 1 || path.length > MAX_PATH + 1) return undefined;
       return { type: 'ask', ask: { id: id as number, method, path, as, body }, ...used };
     }
     default:

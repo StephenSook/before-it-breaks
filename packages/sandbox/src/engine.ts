@@ -2,10 +2,11 @@ import { EvalFlags, JSException, JSValueHandle, QuickJS } from 'quickjs-wasi';
 import type { BoxRun, EntryPoint, Limits, Refusal, SourceFile } from '@bib/contracts';
 import { makeResolver, tidyPath } from './files.ts';
 import { makeStandIns } from './inside/forge.ts';
-import { start } from './inside/start.ts';
+import { start, type Setup } from './inside/start.ts';
 import { makeTagger } from './inside/tagger.ts';
 import { addLanguages, addUrls } from './inside/web.ts';
 import { makeLanguages } from './intl.ts';
+import { MAX_METHOD, MAX_PATH, questionBytes } from './sizes.ts';
 
 // One QuickJS machine for one run. It knows nothing about Jira, Forge or who is signed in. Every function the box can
 // call is in `hands` below. They take and give text and numbers, never an object of ours, and they never throw: the
@@ -217,8 +218,17 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   hand('refuse', (reason, detail, method, path) => refuse(text(reason) as Refusal['reason'], text(detail), text(method), text(path)));
   hand('stop', (limit) => stop(text(limit) as keyof Limits));
   hand('ask', (id, method, path, as, body) => {
+    // The box has cut and counted these already. This is the second time, before anything is copied to the host.
+    const ask: AskMessage = {
+      id: id?.toNumber() ?? 0,
+      method: text(method).slice(0, MAX_METHOD + 1),
+      path: text(path).slice(0, MAX_PATH + 1),
+      as: text(as) === 'user' ? 'user' : 'app',
+      body: body?.isString ? text(body) : null,
+    };
+    if (questionBytes(ask) > limits.maxRequestBytes) return stop('maxRequestBytes');
     waiting++;
-    outside.ask({ id: id?.toNumber() ?? 0, method: text(method), path: text(path), as: text(as) === 'user' ? 'user' : 'app', body: body?.isString ? text(body) : null });
+    outside.ask(ask);
   });
   hand('done', (state, first, message) => {
     result ??= text(state) === 'ok' ? { state: 'ok', tagged: text(first) } : { state: 'threw', errorName: text(first), errorMessage: text(message) };
@@ -314,7 +324,7 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   // Our own parts first. The maker's code has not been read yet, so nothing here can be changed by it.
   enter(() => {
     const open = vm.evalCode(PRELUDE, 'sealed-box');
-    const setup = vm.newString(JSON.stringify({ seed: job.seed, limits }));
+    const setup = vm.newString(JSON.stringify({ seed: job.seed, limits, maxPath: MAX_PATH, maxMethod: MAX_METHOD } satisfies Setup));
     controls = vm.callFunction(open, vm.undefined, hands, setup);
     hands.dispose();
     const names = JSON.parse(vm.callFunction(controls.getProp('names'), vm.undefined).toString()) as [string, string[]][];
