@@ -84,8 +84,11 @@ describe('page input', () => {
   it('distinguishes no code from a scan that read code and found no calls', () => {
     expect(() => loadFolder([file('manifest.yml'), file('package.json')])).toThrowError(new InputError('no-code'));
     expect(isCode(loadFolder([source]).files[0]!.path)).toBe(true);
-    const report = { calls: [], unreadable: [], otherAtlassianCalls: 0 };
+    const report = { calls: [], reportOnly: [], unreadable: [], otherAtlassianCalls: 0 };
     expect(() => requireJiraCalls(report)).toThrowError(new InputError('no-jira'));
+    const path = '/rest/api/3/workflow';
+    const call = { id: 'id', file: 'a.ts', line: 1, method: 'GET', path, entryId: 'GET ' + path };
+    expect(() => requireJiraCalls({ ...report, reportOnly: [call] })).not.toThrow();
     expect(() => requireJiraCalls({ ...report, otherAtlassianCalls: 1 })).not.toThrow();
     expect(() => requireJiraCalls({ ...report, unreadable: [{ file: 'a.ts', line: 1, why: 'Unknown' }] })).not.toThrow();
   });

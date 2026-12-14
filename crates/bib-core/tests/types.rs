@@ -65,7 +65,7 @@ fn variants_and_nullable_fields_round_trip() {
         "mustCatch":["item","count"],"holdsTotal":true}),
     );
     round_trip::<ScanReport>(&json!({
-        "filesFound":1,"filesRead":1,"skipped":[],"calls":[],"entries":{},
+        "filesFound":1,"filesRead":1,"skipped":[],"calls":[],"reportOnly":[],"entries":{},
         "unreadable":[{"file":"a.js","line":5,"why":"The address changes."}],
         "otherAtlassianCalls":0,"otherUses":[]
     }));
