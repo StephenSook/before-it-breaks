@@ -275,8 +275,19 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const { key } = JSON.parse(reply.body) as { key: string };
   if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
   const record: Saved = { key, owner: draft.owner, binding: item.binding, projectId: draft.input.projectId, approvedAt, proposalId: id };
-  if (!await put(kv, doneKey, record, keep)) throw new Plain(uncertain);
-  await put(kv, 'work:item:' + key, operation, keep);
+  // A storage reply can also get lost. Only accept a pre-existing value if it is ours.
+  const save = async (name: string, value: Saved | string) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        if (await put(kv, name, value, keep) ||
+            JSON.stringify(await take(kv, name, now)) === JSON.stringify(value)) return true;
+      } catch { /* Retry storage only. Jira already made the item. */ }
+    }
+    return false;
+  };
+  if (!await save(doneKey, record) || !await save('work:item:' + key, operation)) {
+    return { key, say: 'Created ' + key + ', but we could not save our note of it. Keep this key.' };
+  }
   return verify(tools, key, fields);
 }
 

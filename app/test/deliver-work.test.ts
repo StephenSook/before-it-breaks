@@ -206,3 +206,22 @@ it('goes directly from the dispatch fence to Jira', async () => {
   expect(await approveWork(env, { proposalId })).toMatchObject({ key });
   expect(posts).toHaveLength(1);
 });
+
+it.each(['work:done:', 'work:item:'])('keeps the new key through failures saving %s', async prefix => {
+  for (const failures of [1, 2]) {
+    const { env, tools, input, posts } = await desk();
+    const { proposalId } = await proposeWork(env, input);
+    const set = tools.kv.set.bind(tools.kv);
+    let attempts = 0;
+    vi.spyOn(tools.kv, 'set').mockImplementation(async (k, v, opts) => {
+      if (k.startsWith(prefix) && ++attempts <= failures) throw new Error(token);
+      return set(k, v, opts);
+    });
+    expect(await approveWork(env, { proposalId })).toEqual({ key, say: failures === 1 ? 'Saved as approved.' :
+      'Created ' + key + ', but we could not save our note of it. Keep this key.' });
+    expect(attempts).toBe(2);
+    const retry = await proposeWork(env, input);
+    await approveWork(env, { proposalId: retry.proposalId });
+    expect(posts).toHaveLength(1);
+  }
+});
