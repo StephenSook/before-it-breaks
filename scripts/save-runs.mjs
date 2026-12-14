@@ -28,6 +28,7 @@ const proofs = only.split(',').map((proof) => {
     startedAt: start.at,
     seconds: Math.round((Date.parse(finish.at) - Date.parse(start.at)) / 100) / 10,
     pointsEstimate: start.points,
+    ...(finish.planted ? { brokenOnPurpose: finish.planted } : {}),
     repair: { result: finish.result, reason: finish.reason, hiddenItem: finish.control },
     addressOnly: { reason: finish.swap },
     ourCount: { items: walk.items, pages: walk.pages, failures: walk.failures },

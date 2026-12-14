@@ -1,0 +1,567 @@
+{
+  "commit": "a1f8ea8",
+  "app": "sample/",
+  "where": "a real Jira Cloud site, one board",
+  "proofs": [
+    {
+      "proof": "9235764b",
+      "startedAt": "2026-12-14T16:49:11.721Z",
+      "seconds": 14.2,
+      "pointsEstimate": 4950,
+      "repair": {
+        "result": "SAME",
+        "reason": "same",
+        "hiddenItem": "caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 1516,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 1077,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1037,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 683,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 641,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 731,
+          "statuses": "200x1"
+        }
+      ]
+    },
+    {
+      "proof": "07cf579c",
+      "startedAt": "2026-12-14T16:49:38.417Z",
+      "seconds": 15.3,
+      "pointsEstimate": 4950,
+      "brokenOnPurpose": "lost-row",
+      "repair": {
+        "result": "DIFFERENT",
+        "reason": "different-twice",
+        "hiddenItem": "caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 1019,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 671,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1044,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 774,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 649,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 658,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new2",
+          "state": "ok",
+          "requests": 2,
+          "ms": 974,
+          "statuses": "200x2"
+        }
+      ]
+    },
+    {
+      "proof": "bdbbadc1",
+      "startedAt": "2026-12-14T16:50:15.380Z",
+      "seconds": 13.5,
+      "pointsEstimate": 4950,
+      "brokenOnPurpose": "page-length",
+      "repair": {
+        "result": "DIFFERENT",
+        "reason": "different-twice",
+        "hiddenItem": "not-caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 713,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 667,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1057,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 631,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 682,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 623,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new2",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1072,
+          "statuses": "200x2"
+        }
+      ]
+    },
+    {
+      "proof": "0fbc8b8f",
+      "startedAt": "2026-12-14T16:50:47.531Z",
+      "seconds": 13.8,
+      "pointsEstimate": 4950,
+      "brokenOnPurpose": "page-length",
+      "repair": {
+        "result": "DIFFERENT",
+        "reason": "different-twice",
+        "hiddenItem": "not-caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 737,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 715,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 928,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 700,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 656,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 645,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new2",
+          "state": "ok",
+          "requests": 2,
+          "ms": 903,
+          "statuses": "200x2"
+        }
+      ]
+    },
+    {
+      "proof": "1a5755a2",
+      "startedAt": "2026-12-14T16:51:09.897Z",
+      "seconds": 13,
+      "pointsEstimate": 4950,
+      "brokenOnPurpose": "page-length",
+      "repair": {
+        "result": "DIFFERENT",
+        "reason": "different-twice",
+        "hiddenItem": "not-caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 699,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 597,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1003,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 705,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 692,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 757,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new2",
+          "state": "ok",
+          "requests": 2,
+          "ms": 851,
+          "statuses": "200x2"
+        }
+      ]
+    },
+    {
+      "proof": "217086c6",
+      "startedAt": "2026-12-14T16:51:32.585Z",
+      "seconds": 19.7,
+      "pointsEstimate": 4950,
+      "brokenOnPurpose": "page-length",
+      "repair": {
+        "result": "DIFFERENT",
+        "reason": "different-twice",
+        "hiddenItem": "not-caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 724,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 743,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 945,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 669,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 1257,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 1196,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new2",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1106,
+          "statuses": "200x2"
+        }
+      ]
+    },
+    {
+      "proof": "bdd11035",
+      "startedAt": "2026-12-14T16:51:54.893Z",
+      "seconds": 14.4,
+      "pointsEstimate": 4950,
+      "brokenOnPurpose": "page-length",
+      "repair": {
+        "result": "DIFFERENT",
+        "reason": "different-twice",
+        "hiddenItem": "not-caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 799,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 690,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 954,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 662,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 794,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 930,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new2",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1104,
+          "statuses": "200x2"
+        }
+      ]
+    },
+    {
+      "proof": "91194d99",
+      "startedAt": "2026-12-14T16:52:17.150Z",
+      "seconds": 14.5,
+      "pointsEstimate": 4950,
+      "brokenOnPurpose": "other-board",
+      "repair": {
+        "result": "NOT PROVEN",
+        "reason": "wrong-question",
+        "hiddenItem": "not-caught"
+      },
+      "addressOnly": {
+        "reason": "different-twice"
+      },
+      "ourCount": {
+        "items": 4641,
+        "pages": 1,
+        "failures": 0
+      },
+      "reads": [
+        {
+          "step": "old",
+          "state": "ok",
+          "requests": 1,
+          "ms": 729,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap",
+          "state": "ok",
+          "requests": 1,
+          "ms": 702,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1011,
+          "statuses": "200x2"
+        },
+        {
+          "step": "old2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 661,
+          "statuses": "200x1"
+        },
+        {
+          "step": "old3",
+          "state": "ok",
+          "requests": 1,
+          "ms": 719,
+          "statuses": "200x1"
+        },
+        {
+          "step": "swap2",
+          "state": "ok",
+          "requests": 1,
+          "ms": 683,
+          "statuses": "200x1"
+        },
+        {
+          "step": "new2",
+          "state": "ok",
+          "requests": 2,
+          "ms": 1163,
+          "statuses": "200x2"
+        }
+      ]
+    }
+  ]
+}
