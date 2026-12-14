@@ -199,6 +199,8 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
           came = true;
         }
       } catch (error) {
+        // A door can still answer after the run has ended. The record is closed then.
+        if (over) return;
         if (error instanceof Refused) return deny(error.refusal);
         if (error instanceof StopRun) return stop(error.limit);
         // Forge shows its "Allow access" button only when this error reaches it, so it leaves here as it came.
@@ -274,7 +276,7 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
           else finish(message.ending);
           break;
         case 'failed':
-          fail(new Error(`The sealed box could not start. ${message.message}`));
+          fail(new Error(`The sealed box could not start. ${plainText(message.message, 500)}`));
       }
     });
     worker.on('error', (error: NodeJS.ErrnoException) => {

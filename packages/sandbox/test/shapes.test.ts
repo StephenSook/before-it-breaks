@@ -121,6 +121,20 @@ describe('the hidden item', () => {
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 
+  it('never gets more time than its own limit, whatever the caller says', async () => {
+    const { boxed, door } = await run(S01, S01.cheap);
+    const slow = code(`const { issues } = await ask(${LIST}); if (issues.length < 50) for (;;); return issues.length;`);
+    const answer = { recorded: door.recorded, tagged: '["n","50"]', kinds: ['item'] as const, describe: describeRoles };
+    expect(boxed.state).toBe('ok');
+    const started = performance.now();
+    const [found] = await runControls({ ...inputOf(S01, slow), ...answer, limits: { wallMs: 15_000, cpuMs: 8_000 }, maxTries: 1 });
+    expect(found).toMatchObject({ noticed: false, run: { state: 'stopped', stoppedBy: 'wallMs' } });
+    expect(performance.now() - started).toBeLessThan(8_000);
+    // It can still be made shorter.
+    const [short] = await runControls({ ...inputOf(S01, slow), ...answer, limits: { wallMs: 900 }, maxTries: 1 });
+    expect(short?.run).toMatchObject({ state: 'stopped', stoppedBy: 'wallMs' });
+  });
+
   it('is not called noticed when it was a project that was hidden, or when there was nothing to hide', async () => {
     const projects = code("const { values } = await ask(route`/rest/api/3/workflows/search`); const list = await ask(route`/rest/agile/1.0/sprint/${id}/issue`); return [values.length, list.total];");
     const one = { ...S01, mock: { dataset: 'workflows' as const, pageSize: 50 } };

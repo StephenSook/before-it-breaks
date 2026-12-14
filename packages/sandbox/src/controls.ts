@@ -48,12 +48,12 @@ function* places(count: number): Generator<number> {
   for (let position = 2; position < count; position++) yield position;
 }
 
-/** One hidden-item run gets less time than a normal read, because they share one page call. */
+/** One hidden-item run gets less time than a normal read, because they share one page call. A caller can't make it longer. */
 const CONTROL_WALL_MS = 5_000;
 
 export async function runControls(input: ControlInput): Promise<Control[]> {
   const { recorded, tagged, kinds, describe, maxTries = 100, maxMs = 3_000, ...same } = input;
-  const limits = { wallMs: CONTROL_WALL_MS, ...input.limits };
+  const limits = { ...input.limits, wallMs: Math.min(input.limits?.wallMs ?? CONTROL_WALL_MS, CONTROL_WALL_MS) };
   const roleOf = (): RoleOf => {
     const notes = describe?.() ?? describeNothing;
     return (request, answer) => notes(request, answer).role;

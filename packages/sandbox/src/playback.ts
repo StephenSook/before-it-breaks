@@ -67,7 +67,7 @@ function readBody({ status, body }: DoorAnswer): Json | null {
 function idOf(row: unknown): string {
   if (typeof row === 'object' && row !== null) {
     const { id, key } = row as Json;
-    if (typeof id === 'string' || typeof id === 'number') return `id ${id}`;
+    if (typeof id === 'string' || typeof id === 'number') return `id ${typeof id} ${id}`;
     if (typeof key === 'string') return `key ${key}`;
   }
   return `text ${JSON.stringify(row)}`;

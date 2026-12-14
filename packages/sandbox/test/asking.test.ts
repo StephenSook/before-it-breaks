@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sha256, StopRun, type DoorAnswer } from '../src/index.ts';
+import { Refused, sha256, StopRun, type DoorAnswer } from '../src/index.ts';
 import { answer, box, fn } from './helpers.ts';
 
 describe('asking Jira', () => {
@@ -134,6 +134,23 @@ describe('asking Jira', () => {
     });
     expect(run).toMatchObject({ state: 'threw', errorMessage: 'The call to Jira failed.' });
     expect(JSON.stringify(run)).not.toContain('abc123');
+  });
+
+  it('writes nothing more down after the run has ended', async () => {
+    const late = new Promise((done) => setTimeout(done, 1_200));
+    const { run, logs } = await box(fn('await api.asUser().requestJira(route`/rest/api/3/myself`);'), {
+      limits: { wallMs: 700 },
+      door: async () => {
+        await late;
+        throw new Refused({ method: 'GET', path: '/rest/late', reason: 'limit', detail: 'too late' });
+      },
+    });
+    const [before, refusals] = [[...logs], JSON.stringify(run.refusals)];
+    expect(before.at(-1)).toBe('STOPPED by wallMs');
+    await late;
+    await new Promise((done) => setTimeout(done, 50));
+    expect(logs).toEqual(before);
+    expect(JSON.stringify(run.refusals)).toBe(refusals);
   });
 
   it('lets the error that asks a person for access out untouched, even when the code catches everything', async () => {

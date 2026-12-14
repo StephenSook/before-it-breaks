@@ -132,6 +132,13 @@ describe('playbackDoor', () => {
     expect(door.hid).toEqual({ what: 'item', inCall: LIST, role: 'new-call', position: 3, tried: 1, itemSha256: sha256(JSON.stringify(issue('3'))) });
   });
 
+  it('takes 1 and "1" for two different items', async () => {
+    const rows = [{ id: 1, n: 'number' }, { id: '1', n: 'text' }];
+    const two: Recorded[] = [{ request: get(LIST), answer: json({ issues: rows }) }];
+    expect(countHideable(two, 'item', roleOf)).toBe(2);
+    expect((await playbackDoor(two, { what: 'item', position: 1 }, roleOf)(get(LIST))).body).toBe(JSON.stringify({ issues: [rows[1]] }));
+  });
+
   it('counts positions over different items, not over rows', async () => {
     expect(countHideable(recorded, 'item', roleOf)).toBe(4);
     const door = playbackDoor(recorded, { what: 'item', position: 4 }, roleOf);
