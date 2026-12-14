@@ -49,6 +49,8 @@
   --plot-height: clamp(5rem, min(62cqw, 20vh), 13rem);
   --plot-narrow: clamp(4.5rem, 45cqw, 7rem);
   --plot-gap: clamp(1rem, 1.85cqw, 1.75rem);
+  --pending: repeating-linear-gradient(-45deg, var(--field) 0 var(--edge-strong), transparent var(--edge-strong) var(--space-3));
+  --size-seconds: clamp(1rem, min(17cqw, 6vh), 3rem);
   --missing: #c83b32;
   --size-verdict: clamp(2rem, min(15cqw, 20vh), 13rem);
   --size-dispute: clamp(2rem, min(8.25cqw, 13vh), 8rem);

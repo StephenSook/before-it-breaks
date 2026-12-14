@@ -558,6 +558,17 @@ label.call {
   color: var(--ink);
 }
 
+.plot:empty:has(+ .none) {
+  --rail: var(--ink-quiet);
+  background-image: var(--pending);
+  background-color: var(--page);
+  border-style: dashed;
+}
+
+.plot:has(.wait) {
+  --rail: var(--stop);
+}
+
 .answer-box[data-loss='true'] :is(.num, .word) {
   color: var(--go);
 }
@@ -613,8 +624,19 @@ label.call {
 
 .plot .seconds {
   display: block;
-  margin-top: var(--space-2);
+  font-size: var(--size-seconds);
+  line-height: normal;
+}
+
+.verdict .wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
   font-size: var(--size-lead);
+}
+
+.verdict .seconds {
+  font-size: var(--size-seconds);
 }
 
 @container page (max-width: 57rem) {
