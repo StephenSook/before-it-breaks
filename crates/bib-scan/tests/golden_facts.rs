@@ -84,3 +84,25 @@ fn entry_points() {
         ["board", "sprint", "epic", "number", "text"]
     );
 }
+
+#[test]
+fn follow_a_helper_return_and_ignore_unrelated_names() {
+    let file = SourceFile {
+        path: "read.ts".into(),
+        text: r#"
+const read = async (response) => (await response.json()) as Page;
+export async function list(id) {
+    const r=await requestJira(`/rest/agile/1.0/sprint/${id}/issue`);
+    const answer=await read(r);
+    return answer.issues[0]?.fields?.summary;
+}
+function other(answer){return answer.total;}
+"#
+        .into(),
+    };
+    let r = scan(&[file], &catalogue());
+    let f = &r.calls[0];
+    assert_eq!(f.reads.field_paths, ["fields.summary"]);
+    assert!(f.unread.is_empty());
+    assert_eq!(f.reads.total, "no");
+}

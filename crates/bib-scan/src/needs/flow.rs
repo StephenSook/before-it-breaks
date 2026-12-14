@@ -4,7 +4,7 @@ use oxc::{
     semantic::{NodeId, SymbolId},
     span::GetSpan,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 enum Value {
@@ -21,6 +21,7 @@ struct Flow<'s, 'a> {
     f: &'s mut CallFacts,
     work: Vec<(NodeId, Value, bool)>,
     seen: HashSet<SymbolId>,
+    returns: HashMap<NodeId, NodeId>,
 }
 
 pub(super) fn trace(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) {
@@ -29,6 +30,7 @@ pub(super) fn trace(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) {
         f,
         work: vec![(root, Value::Response, false)],
         seen: HashSet::new(),
+        returns: HashMap::new(),
     };
     let mut steps = 0;
     while let Some((id, value, helper)) = walker.work.pop() {
@@ -166,6 +168,18 @@ impl<'a> Flow<'_, 'a> {
         if !(used && named)
             && let Some(param) = params.and_then(|p| p.items.get(index))
         {
+            let nodes = self.p.sem.nodes();
+            if let AstKind::CallExpression(c) = nodes.parent_kind(id)
+                && c.callee.span() == e.span()
+                && let Some(function) = nodes.ancestor_ids(param.node_id.get()).find(|n| {
+                    matches!(
+                        nodes.kind(*n),
+                        AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+                    )
+                })
+            {
+                self.returns.insert(function, c.node_id.get());
+            }
             self.bind(&param.pattern, v, used || named);
         } else {
             self.unknown(id);
@@ -227,6 +241,19 @@ impl<'a> Flow<'_, 'a> {
         let parent = nodes.parent_id(id);
         let kind = nodes.kind(parent);
         let span = nodes.kind(id).span();
+        if matches!(
+            kind,
+            AstKind::ReturnStatement(_) | AstKind::ArrowFunctionExpression(_)
+        ) && let Some(function) = nodes.ancestor_ids(id).find(|n| {
+            matches!(
+                nodes.kind(*n),
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+            )
+        }) && let Some(&site) = self.returns.get(&function)
+        {
+            self.work.push((site, v, helper));
+            return;
+        }
         let mut pass = |value| self.work.push((parent, value, helper));
         match kind {
             AstKind::ParenthesizedExpression(_)
