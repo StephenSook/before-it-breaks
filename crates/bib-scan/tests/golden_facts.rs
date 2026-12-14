@@ -130,3 +130,23 @@ fn follow_a_named_consumer_one_file_away() {
     other[1].text = other[1].text.replace("../read.js", "../other.js");
     assert_eq!(scan(&other, &catalogue()).calls[0].reads.total, "no");
 }
+
+#[test]
+fn computed_reads_must_resolve_to_a_real_key() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("S03");
+    let src = files[1].text.clone();
+    for (key, known) in [("'key'", true), ("nameFromCaller", false)] {
+        files[1].text = src.replace("?.key", &format!("?.[{key}]"));
+        let r = scan(&files, &cat);
+        let f = &r.calls[0];
+        assert_eq!(f.unread.is_empty(), known);
+        assert_eq!(f.reads.field_paths.iter().any(|s| s == "key"), known);
+        if !known {
+            assert!(matches!(
+                bib_scan::repair(&files, &f.id, bib_scan::Level::Cheap, &cat),
+                bib_scan::RepairOutcome::Refused { .. }
+            ));
+        }
+    }
+}

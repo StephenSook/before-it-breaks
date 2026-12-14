@@ -344,10 +344,13 @@ impl<'a> Flow<'_, 'a> {
                 }
             }
             AstKind::ComputedMemberExpression(m) if m.object.span() == span => {
-                let key = if let Expression::StringLiteral(s) = &m.expression {
-                    s.value.as_str().unwrap_or_default()
-                } else {
-                    self.p.src(m.expression.span())
+                let key = match self.p.resolve(&m.expression) {
+                    Expression::StringLiteral(s) => s.value.as_str().unwrap_or_default(),
+                    Expression::NumericLiteral(n) => self.p.src(n.span),
+                    _ => {
+                        self.unknown(id);
+                        return;
+                    }
                 };
                 if let Some(value) = self.property(key, v, id) {
                     self.work.push((parent, value, helper));
