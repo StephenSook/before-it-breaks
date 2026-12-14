@@ -1,7 +1,7 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
 import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
-import type { Backend, Plant, Space, Watch } from '../src/calls.ts';
+import type { Backend, More, Plant, Space, Watch } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
@@ -15,7 +15,7 @@ export interface Case {
   row?: (row: PlayRow) => boolean;
   /** The golden shapes that the scan finds. The first one is the call that gets repaired. */
   shapes?: string[];
-  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string; /** Catalogue ids of calls that stop and have no repair. */ reportOnly?: string[] };
+  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string; /** Catalogue ids of calls that stop and have no repair. */ reportOnly?: string[]; /** More such calls, each group with the reason the engine gives for it. */ reasons?: { message: string; planFor: string | null; count: number; entryId?: string }[] };
   refuse?: RefusalId;
   input?: { none: 'empty-site' | 'one-page' | 'too-big' };
   tooManyPoints?: boolean;
@@ -188,15 +188,25 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     const calls = callsOf();
     const filesRead = play.scan?.filesRead ?? (refusal ? refusal.files.length : new Set(shapes.flatMap((shape) => shape.files.map(({ path }) => path))).size);
     const skipped = play.scan?.skipped ?? [];
+    const reportOnly: (ScanReport['reportOnly'][number] & More['reported'])[] = [
+      ...(play.scan?.reportOnly ?? []).map((entryId, i) => {
+        const [method = '', path = ''] = entryId.split(' ');
+        return { id: `named-${i}`, file: 'src/rules.ts', line: 12 + i, method, path, entryId };
+      }),
+      // Calls the engine can only name, with its own reason. Each group lies in a file of its own.
+      ...(play.scan?.reasons ?? []).flatMap(({ message, planFor, count, entryId = 'GET /rest/api/3/workflow' }, group) =>
+        Array.from({ length: count }, (_, i) => {
+          const [method = '', path = ''] = entryId.split(' ');
+          return { id: `reason-${group}-${i}`, file: `src/client-${group + 1}.ts`, line: 8 + i * 7, method, path, entryId, reason: { message, planFor } };
+        }),
+      ),
+    ];
     return {
       filesFound: play.scan?.filesFound ?? filesRead + skipped.length,
       filesRead,
       skipped,
       calls,
-      reportOnly: (play.scan?.reportOnly ?? []).map((entryId, i) => {
-        const [method = '', path = ''] = entryId.split(' ');
-        return { id: `named-${i}`, file: 'src/rules.ts', line: 12 + i, method, path, entryId };
-      }),
+      reportOnly,
       unreadable: play.scan?.unreadable ?? [],
       entries: Object.fromEntries(calls.map((call, i) => [call.id, shapes[i]?.entry ?? { file: call.file, fn: 'unknown', exported: true, params: [] }])),
       otherAtlassianCalls: play.scan?.otherAtlassianCalls ?? 2,

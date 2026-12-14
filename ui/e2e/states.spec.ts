@@ -160,6 +160,27 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('.named .to').last()).toHaveText('GET /rest/api/3/field/{fieldId}/context/defaultValues');
   },
   'find-one-of-each': (page) => toFind(page, 'one-of-each'),
+  ...Object.fromEntries(
+    ([['named-1', 1, 1], ['named-12', 12, 2], ['named-40', 40, 3]] as const).map(([play, calls, groups]): [string, Reach] => [
+      `find-${play}`,
+      async (page) => {
+        await toFind(page, play);
+        await expect(page.locator('.named .call')).toHaveCount(calls);
+        await expect(page.locator('.named-group')).toHaveCount(groups);
+        // Each reason is said once, above its calls.
+        await expect(page.getByText("This call doesn't go through Forge, so we can't check it on your Jira.")).toHaveCount(1);
+        for (const size of SIZES) {
+          await page.setViewportSize(size);
+          // The call we can repair stands first, and its button stays in sight however long the list is.
+          const [first, list] = await Promise.all([page.locator('.lines-lit').boundingBox(), page.locator('.named-group').first().boundingBox()]);
+          expect(first!.y + first!.height, `${play} at ${size.name}`).toBeLessThanOrEqual(list!.y);
+          await expect(page.getByRole('button', { name: 'Choose the repair', exact: true })).toBeInViewport({ ratio: 1 });
+          expect(await page.locator('.lines-lit').evaluate((line) => line.getBoundingClientRect().height)).toBeGreaterThan(20);
+        }
+        await page.setViewportSize(SIZES[0]);
+      },
+    ]),
+  ),
   'find-no-code': (page) => toFind(page, 'no-code'),
   'find-files-skipped': (page) => toFind(page, 'files-skipped'),
   'find-calls-not-read': (page) => toFind(page, 'calls-not-read'),

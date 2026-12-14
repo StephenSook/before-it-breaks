@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DotField } from '../DotField.tsx';
-import { headline, heldBack } from '../flow.ts';
+import { headline, heldBack, stopsOf, type Reported } from '../flow.ts';
 import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
@@ -85,7 +85,11 @@ function Found({ state, flow, site }: StepProps) {
   const entry = chosen ? entryOf(site.entries, chosen) : undefined;
   const skipped = [...report.skipped, ...state.left];
   const repairable = report.calls.length > 0;
-  const named = report.reportOnly;
+  const named: Reported[] = report.reportOnly;
+  // The calls that share a reason stand together, so the reason is said once. The ones with no reason come first.
+  const groups = new Map<string, Reported[]>();
+  for (const call of named) groups.set(call.reason?.message ?? '', [...(groups.get(call.reason?.message ?? '') ?? []), call]);
+  const grouped = [...groups].sort(([a], [b]) => Number(a !== '') - Number(b !== ''));
   const clean = !repairable && named.length === 0;
   const held = heldBack(state.left);
 
@@ -193,10 +197,12 @@ function Found({ state, flow, site }: StepProps) {
           ))}
         </fieldset>
       ) : null}
-      {named.length > 0 ? (
-        <>
+      {grouped.map(([why, calls]) => (
+        <section className="named-group" key={why}>
+          {/* Why we can only name them: the sentence of the engine, word for word, or our own line when it sent none. */}
+          <p className="named-why">{why === '' ? FIND.noRepair[calls.length === 1 ? 0 : 1] : <Yours>{why}</Yours>}</p>
           <ul className="frame calls named">
-            {named.map((call) => {
+            {calls.map((call) => {
               const known = entryNamed(site.entries, call.entryId);
               return (
                 <li key={call.id} className="call">
@@ -214,14 +220,13 @@ function Found({ state, flow, site }: StepProps) {
                       </code>
                     ) : null}
                   </span>
-                  <Yours>{day(known?.planFor ?? '')}</Yours>
+                  <Yours>{day(stopsOf(call, site.entries) ?? '')}</Yours>
                 </li>
               );
             })}
           </ul>
-          <p>{FIND.noRepair[named.length === 1 ? 0 : 1]}</p>
-        </>
-      ) : null}
+        </section>
+      ))}
       {held > 0 && !(clean && report.unreadable.length === 0) ? <p>{notSent(held)}</p> : null}
       {clean && (report.unreadable.length > 0 || held > 0) ? <p>{FIND.notClean}</p> : null}
       {clean && report.filesRead === 0 ? <p>{FIND.noCodeWhy}</p> : null}

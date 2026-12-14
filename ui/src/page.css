@@ -577,16 +577,19 @@ pre {
   min-height: 0;
 }
 
+/* The picture may give up the lines above the call when a long list needs the room. The call itself is never cut. */
 .lines {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-height: var(--target-main);
+  min-height: auto;
   max-height: var(--lines-height);
   padding: 0;
 }
 
+/* The lines above ask for no room of their own. They take what is left, so only the call sets how low the picture can get. */
 .lines-above {
+  contain: size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -608,6 +611,8 @@ pre {
 }
 
 .lines-lit {
+  flex: none;
+  min-height: var(--target-main);
   padding: var(--space-2) var(--gap);
   border-inline-start: var(--space-1) solid var(--go);
   background: var(--field);
@@ -641,16 +646,32 @@ label.call {
   border-top: var(--edge) solid var(--line-quiet);
 }
 
+/* Calls that we can only name stand in groups. Above each group, once, why: the engine's sentence or our own line. */
+.named-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.named-why {
+  max-width: var(--measure);
+}
+
 /* Calls that stop and have no repair: where, which address, Atlassian's new address under it, and the day. */
+/* The day has the same room in every row, so the addresses stand under each other also where a call has no day. */
 .named .call {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) var(--day-width);
   align-items: baseline;
   padding-block: var(--space-2);
 }
 
 .named .call > bdi:first-child {
   font-weight: var(--weight-strong);
+}
+
+.named .call > bdi:last-child {
+  text-align: end;
 }
 
 .addresses {

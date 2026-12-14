@@ -569,6 +569,65 @@ describe('the file with the one line that stops', () => {
   });
 });
 
+describe('calls that the engine can only name', () => {
+  const NOT_FORGE = 'This call doesn&#x27;t go through Forge, so we can&#x27;t check it on your Jira.';
+  const PART_READ = 'We can&#x27;t read the whole address here.';
+  const rows = (markup: string): string[] => markup.match(/<li class="call">.*?<\/li>/gs) ?? [];
+
+  it('say the reason of the engine once for each group that shares it, in place of our own line', async () => {
+    const markup = html(await reach('named-12', 'find'));
+    expect(rows(markup)).toHaveLength(12);
+    expect(markup.match(new RegExp(NOT_FORGE.replace(/[.']/g, '\\$&'), 'g'))).toHaveLength(1);
+    expect(markup.match(new RegExp(PART_READ.replace(/[.']/g, '\\$&'), 'g'))).toHaveLength(1);
+    // Each reason stands above the calls that share it.
+    const groups = markup.match(/<section class="named-group">.*?<\/section>/gs) ?? [];
+    expect(groups.map((group) => [group.includes(NOT_FORGE), group.includes(PART_READ), rows(group).length])).toEqual([[true, false, 9], [false, true, 3]]);
+    expect(groups[0]).toMatch(/^<section class="named-group"><p class="named-why"><bdi>This call/);
+    expect(markup).not.toMatch(/We have no repair for (this one|these) yet/);
+  });
+
+  it('keep our own line for the calls that came with no reason', async () => {
+    const markup = html(await reach('named-40', 'find'));
+    expect(rows(markup)).toHaveLength(40);
+    const groups = markup.match(/<section class="named-group">.*?<\/section>/gs) ?? [];
+    expect(groups.map((group) => rows(group).length)).toEqual([2, 30, 8]);
+    expect(groups[0]).toContain('<p class="named-why">We have no repair for these yet.</p>');
+    expect(html(await reach('stops-no-repair', 'find'))).toContain('<p class="named-why">We have no repair for these yet.</p>');
+    expect(html(await reach('one-of-each', 'find'))).toContain('<p class="named-why">We have no repair for this one yet.</p>');
+  });
+
+  it.each(['named-1', 'named-12', 'named-40'] as const)('%s: the call we can repair stands first and keeps the main button', async (play) => {
+    const run = await reach(play, 'find');
+    const markup = html(run);
+    expect(markup.indexOf('class="frame lines"')).toBeGreaterThan(0);
+    expect(markup.indexOf('class="frame lines"')).toBeLessThan(markup.indexOf('class="named-group"'));
+    expect(markup.match(/act act-main/g)).toHaveLength(1);
+    expect(markup).toContain('<button type="button" class="act act-main">Choose the repair</button>');
+    // Every one of them counts in the headline.
+    const named = run.flow.state.scan!.report.reportOnly.length;
+    expect(markup).toMatch(new RegExp(`<h1[^>]*>${named + 1} of ${named + 3} Jira calls`));
+  });
+
+  it('show the day that came with the reason when the catalogue has none for the call', async () => {
+    const run = await reach('named-12', 'find');
+    const group = (html(run).match(/<section class="named-group">.*?<\/section>/gs) ?? [])[1] ?? '';
+    expect(group).toContain(PART_READ);
+    expect(rows(group)[0]).toContain('<bdi>31 March 2027</bdi>');
+    // A call of the catalogue keeps the catalogue's own day, whatever came with the reason.
+    const { report } = run.flow.state.scan!;
+    const known = { ...report.reportOnly[0]!, entryId: 'GET /rest/agile/1.0/board/{boardId}/backlog', reason: { message: 'A reason.', planFor: '2031-01-01' } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, scan: { scanId: 'x', report: { ...report, reportOnly: [known] } } }} flow={run.flow} site={run.site} />);
+    expect(rows(markup)[0]).toContain('<bdi>30 January 2027</bdi>');
+    expect(markup).not.toContain('2031');
+  });
+
+  it('put no single day in the headline when the days differ, and one when they agree', async () => {
+    // One call of the catalogue for 30 January, and three that came with 31 March.
+    expect(html(await reach('named-12', 'find'))).toMatch(/<h1[^>]*>13 of 15 Jira calls are being retired\.<\/h1>/);
+    expect(html(await reach('film', 'find'))).toMatch(/<h1[^>]*>1 of 3 Jira calls stops working on 30 January 2027\.<\/h1>/);
+  });
+});
+
 describe('the wait for a scan', () => {
   it('draws a frame that waits, with the seconds that really passed, while the page knows no number of files', async () => {
     const markup = html(await reach('loading', 'find', { pass: 0 }));

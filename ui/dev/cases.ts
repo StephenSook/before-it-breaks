@@ -74,6 +74,10 @@ const MANY_SPACES = [
   })),
 ];
 
+/** The two reasons the engine gives for a call that it can only name. The second is for an address that is no entry of the catalogue. */
+const NOT_FORGE = { message: "This call doesn't go through Forge, so we can't check it on your Jira.", planFor: null };
+const PART_READ = { message: "We can't read the whole address here.", planFor: '2027-03-31', entryId: 'GET /rest/api/3/search/{part}' };
+
 export const CASES = {
   pull: { shows: 'The backend can open a pull request from the result', row: film, pull: 'ready' },
   'pull-asking': { shows: 'The answer about a pull request does not come', row: film, pull: 'asking' },
@@ -150,6 +154,13 @@ export const CASES = {
     row: film,
     shapes: [],
     scan: { filesRead: 14, otherAtlassianCalls: 5, reportOnly: ['GET /rest/api/3/workflow', 'GET /rest/api/3/field/{fieldId}/context/defaultValue'] },
+  },
+  'named-1': { shows: 'One call that does not go through Forge, beside one we can repair', row: film, scan: { reasons: [{ ...NOT_FORGE, count: 1 }] } },
+  'named-12': { shows: 'Twelve calls we can only name, for two reasons, beside one we can repair', row: film, scan: { reasons: [{ ...NOT_FORGE, count: 9 }, { ...PART_READ, count: 3 }] } },
+  'named-40': {
+    shows: 'Forty calls we can only name, for two reasons and some with none, beside one we can repair',
+    row: film,
+    scan: { reportOnly: ['GET /rest/api/3/workflow', 'GET /rest/api/3/field/{fieldId}/context/defaultValue'], reasons: [{ ...NOT_FORGE, count: 30 }, { ...PART_READ, count: 8 }] },
   },
   'one-of-each': { shows: 'One call we can repair beside one we can only name', row: film, scan: { reportOnly: ['GET /rest/api/3/workflow'] } },
   'no-code': { shows: 'A folder with no code we read', row: film, shapes: [], scan: { filesRead: 0, otherAtlassianCalls: 0, skipped: [{ path: 'main.py', why: 'not JavaScript or TypeScript' }, { path: 'README.md', why: 'not code' }] } },

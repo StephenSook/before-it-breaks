@@ -118,6 +118,8 @@ export interface More {
   finishProof: { before?: { receipt: string; result: 'SAME' | 'DIFFERENT'; madeAt: number } };
   makePractice: { before?: number; seen?: Record<'old' | 'new' | 'count' | 'walk', number | null> | null; stop?: string };
   removePractice: { again?: boolean; stop?: string };
+  /** Why the engine can only name a call, in its own sentence, with the day the call stops when the engine knows one. */
+  reported: { reason?: { message: string; planFor: string | null } };
   practiceSpaces: { spaces: Space[]; why?: string; mine?: { batchId: string; projectId: string; name: string; made: number; ready: boolean; closing: boolean } };
 }
 

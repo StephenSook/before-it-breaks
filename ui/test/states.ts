@@ -113,6 +113,7 @@ export function everyState(): Promise<Reached>[] {
     reach('nothing-found', 'find'),
     reach('stops-no-repair', 'find'),
     reach('one-of-each', 'find'),
+    ...(['named-1', 'named-12', 'named-40'] as const).map((play) => reach(play, 'find')),
     reach('no-code', 'find'),
     reach('files-skipped', 'find'),
     reach('calls-not-read', 'find'),

@@ -136,6 +136,8 @@
   --gutter: clamp(1rem, 2.8cqw, 2rem);
   --gap: clamp(1rem, 2cqw, 1.5rem);
   --measure: 42rem;
+  /* The room of a day at the end of a row, such as "30 September 2027". */
+  --day-width: 11rem;
   --measure-wide: 56rem;
   --page-width: 90rem;
   --square: 26.25rem;

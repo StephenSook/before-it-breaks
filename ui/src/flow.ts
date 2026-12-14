@@ -191,6 +191,12 @@ export interface Site {
 /** How many files stayed on the computer because they may hold a key. Code in them was not checked. */
 export const heldBack = (left: { why: string }[]): number => left.filter(({ why }) => why === KEY_REASON).length;
 
+/** A call that stops and has no repair, with the reason of the engine when it sent one. */
+export type Reported = ScanReport['reportOnly'][number] & More['reported'];
+
+/** The day such a call stops: the catalogue's own day, or the one that came with the reason when the catalogue has none. */
+export const stopsOf = (call: Reported, entries: Entry[]): string | null => entryNamed(entries, call.entryId)?.planFor ?? call.reason?.planFor ?? null;
+
 /**
  * The headline of a scan: how many calls stop, and when, from the catalogue and today's date.
  * It never says that nothing stops while a call could not be read or a file was not sent.
@@ -198,13 +204,15 @@ export const heldBack = (left: { why: string }[]): number => left.filter(({ why 
 export function headline(report: ScanReport, entries: Entry[], now: number, gone: boolean, held = 0): string {
   // A call that we can't repair stops all the same, so it counts here.
   const stopping = [...report.calls.map((call) => call.call.entryId), ...report.reportOnly.map((call) => call.entryId)];
+  // The day each of them stops: the catalogue's own, or the one the engine sent with a call that is not in the catalogue.
+  const days = [...report.calls.map((call) => entryNamed(entries, call.call.entryId)?.planFor ?? null), ...report.reportOnly.map((call) => stopsOf(call, entries))];
   if (stopping.length === 0) {
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
     if (held > 0) return notSent(held);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
   }
   // One date in the headline only when every call found shares it. If not, each row shows its own.
-  const dates = new Set(stopping.map((id) => entryNamed(entries, id)?.planFor ?? null));
+  const dates = new Set(days);
   const [only = null] = dates;
   const date = dates.size === 1 ? only : null;
   const passed = hasPassed(date, now);
