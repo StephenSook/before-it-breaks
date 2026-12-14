@@ -36,6 +36,12 @@ export interface Case {
   practiceStops?: string;
   /** Jira does not count the practice items at once: the 60 are made and the ways to count them lag behind. */
   lags?: boolean;
+  /**
+   * What the backend says about a pull request. `ready`: it can open one. `asking`: its answer does not come.
+   * `open`: this check has one already. `other-open`: this patch has one that another check opened. `refused`: it can't.
+   * Without it the backend has no pull request calls at all.
+   */
+  pull?: 'ready' | 'asking' | 'open' | 'other-open' | 'refused';
   /** The spaces that can take a work item, in Jira's own order by name. Each may be a service desk. */
   workSpaces?: { id: string; name: string; key: string; desk?: boolean }[];
   /** The key of the space that the checked board lies in. `null` is a board whose space takes no work item from this person. */
@@ -75,6 +81,9 @@ function moved(read: StepResult, by: number): StepResult {
 
 /** The spaces of the pretend site: the one our sample board lies in, and one with other people's letters. */
 const SPACES = [{ id: '10001', name: 'Demo', key: 'DEMO' }, { id: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', key: 'ZK' }];
+
+/** The record of a pull request, the way our backend gives it once one is open. */
+const PULLED = { number: 12, url: 'https://github.com/example/backlog-brief/pull/12', branch: 'bib/821b8c7e6906-7960', commit: '9d2e4f6a8b0c1d3e5f7a9b1c3d5e7f9a1b3c5d7e', patchSha256: '821b8c7e6906'.padEnd(64, '0'), at: Date.parse('2026-12-14T15:02:00Z') };
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const never = (): Promise<never> => new Promise(() => {});
@@ -117,6 +126,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     'other-board': (one) => one.verdict.reason === 'wrong-question',
   };
   let walked = 0;
+  let pulled = false;
   let practiceMade = 0;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
   let skip = play.fault?.skip ?? 0;
@@ -280,6 +290,32 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         const spaces = play.spaces ?? [];
         return spaces.length > 0 ? { spaces } : { spaces, why: 'You can add work items in no space of this Jira.' };
       }),
+    ...(play.pull === undefined
+      ? {}
+      : {
+          pullState: () => answer('getPatch', undefined, () => (play.pull === 'open' || pulled ? { ...PULLED, state: 'open' as const } : { refused: 'No pull request saved for this check.' })),
+          previewPull: () =>
+            play.pull === 'asking' ? never() : answer('getPatch', undefined, () => {
+              if (play.pull === 'refused') return { refused: 'Scan a GitHub branch or open the sample first.', say: 'Scan a GitHub branch or open the sample first.' };
+              const said = 'This site already has an open pull request for this patch. Your patch file is ready.';
+              if (play.pull === 'other-open') return { refused: said, say: said };
+              const shape = shapes[0];
+              const diff = shape?.cheap.kind === 'patched' ? shape.cheap.diff : '';
+              const title = `Jira repair checked on ${(old?.shown ?? 0).toLocaleString('en-US')} items: SAME ANSWER`;
+              const body = `The original and repaired code gave the same answer on ${(old?.shown ?? 0).toLocaleString('en-US')} items on live Jira at 14 Dec 2026, 15:00 UTC.\n\nA person must review the change before merging.`;
+              return {
+                proposalId: '0a1b2c3d-0000-4000-8000-00000000000a',
+                preview: ['example/backlog-brief', 'main at 5f0c1d2', PULLED.branch, title, body, 'For commit 5f0c1d2.', diff].join('\n'),
+                until: Date.parse('2100-01-01T00:00:00Z'),
+                branch: PULLED.branch,
+                repo: 'example/backlog-brief',
+                base: 'main',
+                patch: { name: 'before-it-breaks.patch', diff, patchSha256: PULLED.patchSha256, note: 'For commit 5f0c1d2.', addsPermission: false, changed: [] },
+                say: 'Check the full patch and branch before you approve.',
+              };
+            }),
+          openPull: () => answer('getPatch', undefined, () => ((pulled = true), PULLED)),
+        }),
     workSpaces: (asked) =>
       answer('listSpaces', undefined, () => {
         const all: NonNullable<Case['workSpaces']> = play.workSpaces ?? SPACES;

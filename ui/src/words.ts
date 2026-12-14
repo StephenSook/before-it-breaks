@@ -347,6 +347,11 @@ export const HAND = {
   made: 'Made',
   next: 'Close it after a new check.',
   rejected: 'Cancelled. Nothing was made.',
+  /** The pull request: the way to it, the way to one that is open already, and its last screen. */
+  pull: 'Open a pull request',
+  seePull: 'See the pull request',
+  pulled: 'Pull request',
+  pullNext: 'A person reviews it. We never merge.',
   /** Asked when the page was not opened from a space. */
   space: 'Which space gets the work item?',
   /** Before the name of the space that is chosen, and the way to another one. */

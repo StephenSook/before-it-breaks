@@ -757,6 +757,146 @@ describe('where the result can go', () => {
   });
 });
 
+describe('a pull request', () => {
+  const picks = (markup: string): string[] => markup.match(/<button type="button" class="pick".*?<\/button>/gs) ?? [];
+  const plain = (markup: string): string => markup.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  type Calls = { calls: { previewPull: (input: unknown) => Promise<unknown>; openPull: (input: unknown) => Promise<unknown> } };
+
+  it('is neither asked for nor drawn when the backend has no call for it', async () => {
+    const run = await reach('film', 'hand');
+    expect(run.flow.state.pull).toBeNull();
+    const markup = html(run);
+    expect(picks(markup)).toHaveLength(2);
+    expect(markup).not.toMatch(/pick-wait|pick-no|pull request/i);
+  });
+
+  it('keeps the place of the third picture while it asks, and shows two ways until the answer is there', async () => {
+    const run = await reach('pull-asking', 'hand');
+    expect(run.flow.state.pull).toEqual({ at: 'asking' });
+    const markup = html(run);
+    expect(picks(markup)).toHaveLength(2);
+    expect(markup).toContain('<span class="frame pick-wait" aria-hidden="true"></span>');
+    expect(markup).not.toContain('Open a pull request');
+  });
+
+  it('is drawn as a third way once the backend says it can: the repository, the base, the branch and the lines', async () => {
+    const run = await reach('pull', 'hand');
+    const [, , third = '', ...more] = picks(html(run));
+    expect(more).toEqual([]);
+    expect(third).toContain('aria-label="Open a pull request"');
+    expect(third.replace(/<wbr\/>/g, '')).toContain('<strong><bdi>example/backlog-brief</bdi></strong><span class="art-branch"><bdi>main</bdi><i class="into"></i><bdi>bib/821b8c7e6906-7960</bdi></span>');
+    // The two numbers are counted from the patch itself.
+    const repair = run.flow.state.repair;
+    if (repair?.kind !== 'patched') throw new Error('The film has a repair.');
+    const lines = repair.diff.split('\n');
+    const [plus, minus] = ['+', '-'].map((sign) => lines.filter((line) => line.startsWith(sign) && !line.startsWith(sign.repeat(3))).length);
+    expect(plus).toBeGreaterThan(minus as number);
+    expect(third).toContain(`<span class="art-lines"><b><bdi>+${plus}</bdi></b><b data-sign="-"><bdi>-${minus}</bdi></b></span>`);
+    expect(third).toContain('<span class="act" aria-hidden="true">Open a pull request</span>');
+    // Still one main way, and nothing was opened by asking.
+    expect(html(run).split('act act-main').length - 1).toBe(1);
+  });
+
+  it('is asked for only where one can be: not for code from a folder, and not for a result that was only played', async () => {
+    const folder = await reach('pull', 'hand', { held: true });
+    expect(folder.flow.state.pull).toBeNull();
+    const played = await reach('pull', 'verdict');
+    await played.flow.playSwitchOff();
+    played.flow.go('hand');
+    await played.flow.findPull();
+    expect(played.flow.state.pull).toBeNull();
+    // The same result, live and from our sample, is asked about.
+    expect((await reach('pull', 'hand')).flow.state.pull?.at).toBe('offered');
+  });
+
+  it('shows the exact text before the yes, with the one sentence of our backend, and Cancel opens nothing', async () => {
+    const run = await reach('pull', 'hand');
+    const opens: unknown[] = [];
+    const calls = (run.flow as unknown as Calls).calls;
+    const open = calls.openPull;
+    calls.openPull = (input) => (opens.push(input), open(input));
+    await run.flow.reviewPull();
+    const pull = run.flow.state.pull;
+    if (pull?.at !== 'review') throw new Error('The text of the pull request is open.');
+    const markup = html(run);
+    expect(markup).toContain('data-place="hand:pull"');
+    expect(plain(/<p class="draft">(.*?)<\/p>/s.exec(markup)?.[1] ?? '')).toBe(pull.preview);
+    expect(pull.preview).toContain('Jira repair checked on 4,641 items: SAME ANSWER');
+    expect(markup).toContain('<p class="quiet"><bdi>Check the full patch and branch before you approve.</bdi></p>');
+    expect(markup).toContain('<button type="button" class="act act-main">Approve</button><button type="button" class="act">Cancel</button>');
+    expect(markup).not.toContain('class="picks"');
+    run.flow.leavePull();
+    expect(run.flow.state.pull?.at).toBe('offered');
+    expect(picks(html(run))).toHaveLength(3);
+    expect(opens).toEqual([]);
+  });
+
+  it('ends on its number, large and as the link to it, and says that a person reviews it and we never merge', async () => {
+    const run = await reach('pull', 'hand');
+    const opened: string[] = [];
+    run.site.open = (url) => void opened.push(url);
+    await run.flow.reviewPull();
+    await run.flow.openPull();
+    expect(run.flow.state.pull).toMatchObject({ at: 'open', number: 12, fresh: true, state: 'open', where: { repo: 'example/backlog-brief', base: 'main' } });
+    const markup = html(run);
+    expect(markup).toContain('data-place="hand:opened"');
+    expect(markup).toMatch(/<h1[^>]*>Pull request<\/h1>/);
+    expect(markup).toContain('<button type="button" class="link made-key"><bdi>#12</bdi></button><div class="made-says"><p class="lead">A person reviews it. We never merge.</p></div>');
+    expect(markup.replace(/<wbr\/>/g, '')).toContain('<strong><bdi>example/backlog-brief</bdi></strong><span class="art-branch"><bdi>main</bdi><i class="into"></i><bdi>bib/821b8c7e6906-7960</bdi></span>');
+    expect(markup).toContain('<button type="button" class="act act-main">Start again</button>');
+    expect(run.flow.state.said.text).toBe('Pull request 12. A person reviews it. We never merge.');
+  });
+
+  it('shows one that is open already as it is, calmly, with the way to it and no second offer', async () => {
+    const run = await reach('pull-open', 'hand');
+    expect(run.flow.state.pull).toMatchObject({ at: 'open', number: 12, state: 'open', fresh: false });
+    const markup = html(run);
+    const [, , third = ''] = picks(markup);
+    expect(third).toContain('aria-label="See the pull request"');
+    expect(third).toContain('<span class="art-number"><b><bdi>#12</bdi></b><bdi>open</bdi></span>');
+    expect(markup).toContain('data-place="hand:start"');
+    expect(markup).not.toMatch(/Open a pull request|pick-no|data-tone="look"/);
+  });
+
+  it('says why none can be opened in the words of our backend, in the place of the picture and not as a fault', async () => {
+    const refused = html(await reach('pull-refused', 'hand'));
+    expect(picks(refused)).toHaveLength(2);
+    expect(refused).toContain('<p class="frame pick-no"><bdi>Scan a GitHub branch or open the sample first.</bdi></p>');
+    const other = html(await reach('pull-other-open', 'hand'));
+    expect(other).toContain('<p class="frame pick-no"><bdi>This site already has an open pull request for this patch. Your patch file is ready.</bdi></p>');
+    for (const markup of [refused, other]) expect(markup).not.toMatch(/Open a pull request|class="lead"/);
+  });
+
+  it('asks for the offer again when it has run out, before the text is shown', async () => {
+    const run = await reach('pull', 'hand');
+    const asked: unknown[] = [];
+    const calls = (run.flow as unknown as Calls).calls;
+    const preview = calls.previewPull;
+    calls.previewPull = (input) => (asked.push(input), preview(input));
+    await run.flow.reviewPull();
+    expect(asked).toHaveLength(0);
+    run.flow.leavePull();
+    const pull = run.flow.state.pull;
+    if (pull?.at !== 'offered') throw new Error('The offer is back.');
+    // The same offer with ten seconds left is not one to say yes to.
+    (run.flow as unknown as { state: unknown }).state = { ...run.flow.state, pull: { ...pull, until: run.site.now() + 10_000 } };
+    await run.flow.reviewPull();
+    expect(asked).toHaveLength(1);
+    expect(run.flow.state.pull?.at).toBe('review');
+  });
+
+  it('shows the sentence of our backend when the yes is refused, and claims no pull request', async () => {
+    const run = await reach('pull', 'hand');
+    (run.flow as unknown as Calls).calls.openPull = async () => ({ refused: 'The code moved. Scan the branch again.' });
+    await run.flow.reviewPull();
+    await run.flow.openPull();
+    expect(run.flow.state.pull).toEqual({ at: 'no', why: 'The code moved. Scan the branch again.' });
+    const markup = html(run);
+    expect(markup).toContain('<p class="frame pick-no"><bdi>The code moved. Scan the branch again.</bdi></p>');
+    expect(markup).not.toMatch(/made-key|We never merge/);
+  });
+});
+
 describe('the work item', () => {
   const text = (markup: string): string => markup.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");
 

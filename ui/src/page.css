@@ -89,7 +89,7 @@ pre {
  * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
  * another face first and then jumps. The buttons and the small text are there at once.
  */
-#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art-answers b, .made-key) {
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art b, .made-key) {
   visibility: hidden;
 }
 
@@ -1433,21 +1433,23 @@ label.call {
   min-height: 0;
 }
 
+/* Two rows for all of them: the frames, then the names. So every frame ends on one line, however long a name is. */
 .picks {
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: var(--plot-gap);
+  gap: var(--space-3) var(--plot-gap);
   flex: 1 1 0;
   min-height: var(--pick-min);
   max-height: var(--pick-max);
 }
 
 .pick {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: 1 / span 2;
+  justify-items: start;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -1463,15 +1465,25 @@ label.call {
   --rail: var(--ink);
   container-type: inline-size;
   display: block;
-  flex: 1 1 0;
-  align-self: stretch;
+  justify-self: stretch;
   min-height: 0;
   padding: var(--space-4);
 }
 
-/* Every name stands at the same height, so the frames above them end on one line. */
+/* Every name is as tall as the main one and starts at the same line. */
 .pick .act {
+  align-self: start;
   min-height: var(--target-main);
+}
+
+/* Three names stand side by side in a small window, so the main one is set no larger than the others. */
+.pick .act-main {
+  padding-inline: var(--space-4);
+  font-size: var(--size-body);
+}
+
+.pick .act-main::after {
+  margin-left: var(--space-4);
 }
 
 .pick:not(:disabled):is(:hover, :focus-visible) .pick-art {
@@ -1591,15 +1603,136 @@ label.call {
   text-decoration: line-through;
 }
 
+/*
+ * The pull request: its repository, the base with an arrow into it from the new branch, and the lines it adds and
+ * takes away, set the way a number is.
+ */
+.art-pull > strong {
+  font-weight: var(--weight-strong);
+}
+
+.art-pull > strong bdi,
+.art-branch bdi {
+  overflow-wrap: break-word;
+}
+
+.art-branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+/* The arrow of the main button, turned to point into the base. */
+.into {
+  flex: none;
+  width: var(--size-body);
+  height: var(--space-3);
+  background: currentColor;
+  clip-path: polygon(0 43%, 78% 43%, 50% 10%, 60% 0, 100% 50%, 60% 100%, 50% 90%, 78% 57%, 0 57%);
+  transform: scaleX(-1);
+}
+
+.art-lines,
+.art-number {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.art-lines {
+  margin-top: auto;
+}
+
+.art-number {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+:is(.art-lines, .art-number) b {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--size-pick-number);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+}
+
+.art-lines [data-sign='-'] {
+  color: var(--ink-quiet);
+}
+
+/* While we wait for the answer about a pull request, its place is kept the way a frame of the proof waits. */
+.pick-wait,
+.pick-no {
+  --rail: var(--ink-quiet);
+  grid-row: 1;
+  border-style: dashed;
+}
+
+.pick-wait {
+  background-image: var(--pending);
+  background-clip: content-box;
+}
+
+/* Why none can be opened, in the words of our backend. Quiet, because it is no fault of the person. */
+.pick-no {
+  padding: var(--space-4);
+  color: var(--ink-quiet);
+}
+
+/* The exact text of the pull request, before the yes: where it goes first, then every word of it. */
+.pull-text {
+  max-width: var(--measure-wide);
+}
+
+/* The patch is part of that text, so every space of it is kept. */
+.pull-text .draft {
+  font-size: var(--size-label);
+  white-space: pre-wrap;
+}
+
+.pull-text .art {
+  height: auto;
+  padding-bottom: var(--space-3);
+  border-bottom: var(--edge) solid var(--line-faint);
+}
+
+.pull-text .art-lines {
+  margin-top: 0;
+}
+
+.made-holds .art {
+  height: auto;
+}
+
+.made-holds .art-lines {
+  margin-top: 0;
+}
+
 @container page (max-width: 48rem) {
+  .pick-wait,
+  .pick-no {
+    grid-row: auto;
+    min-height: var(--target-main);
+  }
+
   .picks {
+    grid-template-rows: none;
     grid-auto-flow: row;
     flex: none;
     max-height: none;
   }
 
+  .pick {
+    grid-template-rows: none;
+    grid-row: auto;
+    gap: var(--space-3);
+  }
+
   .pick-art {
-    flex: none;
     max-height: var(--pick-narrow);
   }
 

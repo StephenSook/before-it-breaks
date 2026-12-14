@@ -374,6 +374,56 @@ const STATES: Record<string, Reach> = {
     // The space that was chosen before stays chosen, so the way on is still open.
     await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeEnabled();
   },
+  'hand-pull-asking': async (page) => {
+    await toHand(page, 'pull-asking');
+    // Two ways on, and the place of the third is kept while our backend has not answered.
+    await expect(page.locator('.pick')).toHaveCount(2);
+    await expect(page.locator('.pick-wait')).toHaveCount(1);
+  },
+  'hand-pull': async (page) => {
+    await toHand(page, 'pull');
+    await expect(page.locator('.pick')).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Open a pull request', exact: true })).toContainText('example/backlog-brief');
+    // Every frame stands on one line and ends on one line, at each size where they stand side by side.
+    for (const size of SIZES.filter(({ width }) => width > 768)) {
+      await page.setViewportSize(size);
+      const boxes = await page.locator('.pick-art').evaluateAll((arts) => arts.map((art) => { const { top, bottom } = art.getBoundingClientRect(); return `${top.toFixed(1)} ${bottom.toFixed(1)}`; }));
+      expect(new Set(boxes).size, `${size.name}: ${boxes.join(' | ')}`).toBe(1);
+    }
+    await page.setViewportSize(SIZES[0]);
+  },
+  'hand-pull-review': async (page) => {
+    await toHand(page, 'pull');
+    await press(page, 'Open a pull request');
+    await expect(page.locator('main')).toHaveAttribute('data-place', 'hand:pull');
+    await expect(page.locator('.pull-text .draft')).toContainText('A person must review the change before merging.');
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+  },
+  'hand-pull-opened': async (page) => {
+    await toHand(page, 'pull');
+    await press(page, 'Open a pull request');
+    await press(page, 'Approve');
+    await expect(page.locator('h1')).toHaveText('Pull request');
+    await expect(page.locator('.answer')).toContainText('A person reviews it. We never merge.');
+    await press(page, '#12');
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://github.com/example/backlog-brief/pull/12']);
+  },
+  'hand-pull-already-open': async (page) => {
+    await toHand(page, 'pull-open');
+    await expect(page.locator('.pick')).toHaveCount(3);
+    await press(page, 'See the pull request');
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://github.com/example/backlog-brief/pull/12']);
+    await expect(page.locator('main')).toHaveAttribute('data-place', 'hand:start');
+  },
+  'hand-pull-other-open': async (page) => {
+    await toHand(page, 'pull-other-open');
+    await expect(page.locator('.pick-no')).toHaveText('This site already has an open pull request for this patch. Your patch file is ready.');
+  },
+  'hand-pull-refused': async (page) => {
+    await toHand(page, 'pull-refused');
+    await expect(page.locator('.pick')).toHaveCount(2);
+    await expect(page.locator('.pick-no')).toHaveText('Scan a GitHub branch or open the sample first.');
+  },
   'hand-from-agent': async (page) => {
     await toHand(page, 'work-from-agent');
     await expect(page.locator('.waits')).toContainText('From your agent. Not approved.');

@@ -75,6 +75,11 @@ const MANY_SPACES = [
 ];
 
 export const CASES = {
+  pull: { shows: 'The backend can open a pull request from the result', row: film, pull: 'ready' },
+  'pull-asking': { shows: 'The answer about a pull request does not come', row: film, pull: 'asking' },
+  'pull-open': { shows: 'This check has an open pull request already', row: film, pull: 'open' },
+  'pull-other-open': { shows: 'The same patch has an open pull request from another check', row: film, pull: 'other-open' },
+  'pull-refused': { shows: 'The backend can open no pull request from here', row: film, pull: 'refused' },
   'many-spaces': { shows: 'A site with many spaces, where a service desk comes first by letter', row: film, workSpaces: MANY_SPACES, home: 'PD' },
   'no-home': { shows: 'A checked board whose space takes no work item from this person', row: film, workSpaces: MANY_SPACES, home: null },
   watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },

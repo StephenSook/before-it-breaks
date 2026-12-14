@@ -6,6 +6,9 @@ import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
 import { CHANGE, FIND, HAND, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
+/** An offer of a pull request is asked for again when it has less than this left. */
+const OFFER_MARGIN_MS = 30_000;
+
 export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch';
 
 /** Something that stops the journey until the person acts. */
@@ -18,7 +21,7 @@ export type Stop =
   | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
-export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch';
+export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull';
 
 /** One test that must fail: the repaired code read again, on answers played back with one thing changed. */
 export interface Test {
@@ -92,6 +95,22 @@ export type Work =
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
 
+/** What our backend answers when it can open a pull request from this result: the exact text, and where it would go. */
+type Offer = { proposalId: string; preview: string; say: string; repo: string; base: string; branch: string; patchSha256: string; until: number };
+
+/**
+ * A pull request for this result. The page draws that way on only once the backend has answered that it can open one.
+ */
+export type Pull =
+  /** We have asked and wait. The place of the picture is kept, so nothing moves when the answer comes. */
+  | { at: 'asking' }
+  /** It can be opened. `review` is the same offer with its exact text open, before the person's yes. */
+  | ({ at: 'offered' | 'review' } & Offer)
+  /** It is there. `fresh` is true when this person just opened it here. `where` is its repository and base, when we know them. */
+  | { at: 'open'; number: number; url: string; branch: string; state: 'open' | 'merged' | 'closed'; fresh: boolean; where: { repo: string; base: string } | null }
+  /** It can't be opened, with the sentence of our backend, word for word. */
+  | { at: 'no'; why: string };
+
 export interface Practice {
   batchId: string;
   projectId?: string;
@@ -132,6 +151,8 @@ export interface State {
   /** The spaces that can take practice items, or why none can. Null until the person asks. */
   spaces: { list: Space[]; why: string | null } | null;
   work: Work | null;
+  /** The pull request for this result. Null when the page has not asked, or has no reason to ask. */
+  pull: Pull | null;
   /**
    * The space a work item goes to, for a page that was not opened from one. It starts as the space of the board that
    * was just checked, because that is where a maker's work is. Null until we know one.
@@ -203,6 +224,7 @@ const START: State = {
   practice: null,
   spaces: null,
   work: null,
+  pull: null,
   space: null,
   targets: null,
   picking: false,
@@ -444,7 +466,7 @@ export class Flow {
   toPick = async (): Promise<void> => {
     const { scan, callId } = this.state;
     if (!scan || callId === null) return;
-    this.set({ stage: 'pick', repair: null, input: null, proof: null, patchSaved: false, work: null });
+    this.set({ stage: 'pick', repair: null, input: null, proof: null, patchSaved: false, work: null, pull: null });
     const repair = await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level: this.state.level }), this.toPick);
     if (!repair) return;
     this.set({ repair });
@@ -536,6 +558,7 @@ export class Flow {
       auto: false,
       patchSaved: false,
       work: null,
+      pull: null,
       proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
     });
     if (planted !== undefined) this.say(PLANT.label);
@@ -700,7 +723,75 @@ export class Flow {
     // Practice items of an earlier visit can be taken away from here.
     if (this.state.practice === null) void this.findPractice();
     void this.findPending();
+    void this.findPull();
     if (this.site.project === null && !this.state.spaceAsked) void this.findSpace();
+  };
+
+  /**
+   * Asks quietly whether a pull request can be opened from this result, or is open already. Only for a result that
+   * could have one: a live check of the whole repair that gave the same answer and was signed, on code that came from
+   * a repository or from our sample. Nothing is opened by asking.
+   */
+  findPull = async (): Promise<void> => {
+    const { scan, callId, proof, level } = this.state;
+    const { pullState, previewPull } = this.calls;
+    if (pullState === undefined || previewPull === undefined || this.state.pull !== null || !scan || callId === null) return;
+    if (!proof?.receipt || proof.verdict?.result !== 'SAME' || proof.origin !== 'live' || proof.planted !== null || proof.scope !== 'code' || this.sent?.kind === 'files') return;
+    const round = this.round;
+    const { proofId } = proof;
+    const here = (): boolean => round === this.round && this.state.proof?.proofId === proofId;
+    this.set({ pull: { at: 'asking' } });
+    // One that is open already comes first: it is shown as it is, and no new one is offered beside it.
+    const was = await ask(() => pullState({ proofId }), this.timers);
+    if (!here()) return;
+    if (was.ok && 'number' in was.value) return this.set({ pull: { at: 'open', number: was.value.number, url: was.value.url, branch: was.value.branch, state: was.value.state, fresh: false, where: null } });
+    const offer = await ask(() => previewPull({ scanId: scan.scanId, callId, proofId, level }), this.timers);
+    if (here()) this.set({ pull: this.offered(offer, 'offered') });
+  };
+
+  /** The answer to a preview as the page holds it. Anything less than a whole offer is a no, with the backend's sentence. */
+  private offered(answer: Asked<Awaited<ReturnType<NonNullable<Backend['previewPull']>>>>, at: 'offered' | 'review'): Pull {
+    if (!answer.ok) return { at: 'no', why: answer.why === 'allow' ? STOP.allow : (answer.says ?? STOP.failed) };
+    const { proposalId, preview, say, repo, base, branch, patch, until, refused } = answer.value;
+    if (refused !== undefined || !proposalId || !preview || !repo || !base || !branch || !patch || until === undefined) return { at: 'no', why: refused ?? say };
+    return { at, proposalId, preview, say, repo, base, branch, patchSha256: patch.patchSha256, until };
+  }
+
+  /**
+   * Opens the exact text of the pull request, before the person's yes. An offer that has run out, or soon will, is
+   * asked for again first, so the yes is never given to a text that the backend no longer holds.
+   */
+  reviewPull = async (): Promise<void> => {
+    const { scan, callId, proof, level, pull } = this.state;
+    const previewPull = this.calls.previewPull;
+    if (pull?.at !== 'offered' || !scan || callId === null || !proof || previewPull === undefined) return;
+    if (this.timers.now() < pull.until - OFFER_MARGIN_MS) return this.set({ pull: { ...pull, at: 'review' } });
+    const round = this.round;
+    this.set({ busy: { what: 'pull', slow: false } });
+    const offer = await ask(() => previewPull({ scanId: scan.scanId, callId, proofId: proof.proofId, level }), this.timers);
+    if (round !== this.round) return;
+    this.set({ busy: null, pull: this.offered(offer, 'review') });
+  };
+
+  /** Back from the text of the pull request to the ways on. Nothing was opened. */
+  leavePull = (): void => {
+    const pull = this.state.pull;
+    if (pull?.at === 'review') this.set({ pull: { ...pull, at: 'offered' } });
+  };
+
+  /** The person's yes. The backend opens one pull request for this patch and never a second one. */
+  openPull = async (): Promise<void> => {
+    const pull = this.state.pull;
+    const open = this.calls.openPull;
+    if (pull?.at !== 'review' || open === undefined) return;
+    const made = await this.call('pull', () => open({ proposalId: pull.proposalId, patchSha256: pull.patchSha256 }), this.openPull);
+    if (!made) return;
+    if (!('number' in made)) {
+      this.set({ pull: { at: 'no', why: made.refused } });
+      return this.say(made.refused);
+    }
+    this.set({ pull: { at: 'open', number: made.number, url: made.url, branch: made.branch, state: 'open', fresh: true, where: { repo: pull.repo, base: pull.base } } });
+    this.say(`${HAND.pulled} ${made.number}. ${HAND.pullNext}`);
   };
 
   /** The board that was just checked, by Jira's own number. Null when the check asked for something else. */

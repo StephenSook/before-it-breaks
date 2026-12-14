@@ -1,7 +1,8 @@
 import { CHECKER_URL } from '@bib/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Target } from '../calls.ts';
-import { callOf, type State, type Work } from '../flow.ts';
+import { changedLines } from '../diff.ts';
+import { callOf, type Pull, type State, type Work } from '../flow.ts';
 import { Act, Screen, Yours, soft } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { PageSite, StepProps } from '../site.ts';
@@ -170,6 +171,99 @@ function PatchArt({ diff }: { diff: string }) {
   );
 }
 
+/** How many lines a patch adds and takes away. */
+function linesOf(diff: string): { plus: number; minus: number } {
+  const changes = changedLines(diff);
+  return { plus: changes.reduce((sum, { came }) => sum + came.length, 0), minus: changes.reduce((sum, { gone }) => sum + gone.length, 0) };
+}
+
+/** A branch and where it goes: the base, an arrow into it, and the new branch. */
+function Branch({ base, branch }: { base: string | null; branch: string }) {
+  return (
+    <span className="art-branch">
+      {base === null ? null : (
+        <>
+          <Yours>{base}</Yours>
+          <i className="into" />
+        </>
+      )}
+      <Yours>{soft(branch)}</Yours>
+    </span>
+  );
+}
+
+/** The lines a patch adds and takes away, as the two numbers a pull request shows. */
+function Lines({ diff }: { diff: string }) {
+  const { plus, minus } = linesOf(diff);
+  return (
+    <span className="art-lines">
+      <b>
+        <Yours>+{plus}</Yours>
+      </b>
+      <b data-sign="-">
+        <Yours>-{minus}</Yours>
+      </b>
+    </span>
+  );
+}
+
+/** The pull request as it would be: the repository, the base with the new branch that goes into it, and the lines. */
+function PullArt({ pull, diff }: { pull: Extract<Pull, { at: 'offered' | 'review' }>; diff: string | null }) {
+  return (
+    <span className="art art-pull">
+      <strong>
+        <Yours>{soft(pull.repo)}</Yours>
+      </strong>
+      <Branch base={pull.base} branch={pull.branch} />
+      {diff === null ? null : <Lines diff={diff} />}
+    </span>
+  );
+}
+
+/** A pull request that is there already: its number, whether it is open, and its branch. */
+function OpenArt({ pull, diff }: { pull: Extract<Pull, { at: 'open' }>; diff: string | null }) {
+  return (
+    <span className="art art-pull">
+      <span className="art-number">
+        <b>
+          <Yours>#{pull.number}</Yours>
+        </b>
+        <Yours>{pull.state}</Yours>
+      </span>
+      <Branch base={pull.where?.base ?? null} branch={pull.branch} />
+      {diff === null ? null : <Lines diff={diff} />}
+    </span>
+  );
+}
+
+/**
+ * The end of the story for a pull request: its number, large, as the link to it. Beside it what happens next: a
+ * person reviews it, and we never merge. Under it where it is and what it holds.
+ */
+function Opened({ pull, diff, open }: { pull: Extract<Pull, { at: 'open' }>; diff: string | null; open: (url: string) => void }) {
+  return (
+    <div className="made">
+      <button type="button" className="link made-key" onClick={() => open(pull.url)}>
+        <Yours>#{pull.number}</Yours>
+      </button>
+      <div className="made-says">
+        <p className="lead">{HAND.pullNext}</p>
+      </div>
+      <div className="frame preview made-holds">
+        <span className="art art-pull">
+          {pull.where === null ? null : (
+            <strong>
+              <Yours>{soft(pull.where.repo)}</Yours>
+            </strong>
+          )}
+          <Branch base={pull.where?.base ?? null} branch={pull.branch} />
+          {diff === null ? null : <Lines diff={diff} />}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The spaces to pick from, behind one press. A search field first, because a site can have many. What is typed goes
  * to Jira's own search a moment after the last key, so a fast typist asks once.
@@ -219,12 +313,17 @@ function Spaces({ targets, chosen, onSearch, onPick }: { targets: Target[] | nul
 
 /** Where the result goes next: a Jira work item that a person approves, and the patch file. */
 export function Hand({ state, flow, site }: StepProps) {
-  const { work, practice, targets, pending, space } = state;
+  const { work, practice, targets, pending, space, pull } = state;
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
   // The space the page was opened from, or the one that is chosen: the checked board's own, until the person picks another.
   const hasSpace = site.project !== null || space !== null;
   const elsewhere = site.project === null;
-  const choosing = work === null || work.at === 'rejected' || work.at === 'refused';
+  // The text of a pull request is open, or one was just opened here. Then that is the whole screen.
+  const reviewing = pull?.at === 'review';
+  const opened = pull?.at === 'open' && pull.fresh;
+  const choosing = !reviewing && !opened && (work === null || work.at === 'rejected' || work.at === 'refused');
+  const made = work?.at === 'made' && !reviewing && !opened;
+  const diff = repair?.diff ?? null;
   const save = (): void => {
     if (repair === null) return;
     site.download('before-it-breaks.patch', repair.diff);
@@ -232,12 +331,22 @@ export function Hand({ state, flow, site }: StepProps) {
   };
   return (
     <Screen
-      place={`hand:${work?.at ?? 'start'}`}
+      place={`hand:${reviewing ? 'pull' : opened ? 'opened' : (work?.at ?? 'start')}`}
       status={<Yours>{state.appName}</Yours>}
-      ask={work?.at === 'made' ? HAND.made : HAND.ask}
+      ask={opened ? HAND.pulled : made ? HAND.made : HAND.ask}
       actions={
         <>
-          {work?.at === 'proposed' ? (
+          {reviewing ? (
+            <>
+              <Act main onPress={() => void flow.openPull()} disabled={state.busy !== null}>
+                {HAND.approve}
+              </Act>
+              <Act onPress={flow.leavePull} disabled={state.busy !== null}>
+                {HAND.reject}
+              </Act>
+            </>
+          ) : null}
+          {work?.at === 'proposed' && !reviewing && !opened ? (
             <>
               <Act main onPress={() => void flow.approveWork()} disabled={state.busy !== null}>
                 {HAND.approve}
@@ -247,7 +356,7 @@ export function Hand({ state, flow, site }: StepProps) {
               </Act>
             </>
           ) : null}
-          {work?.at === 'made' ? (
+          {made || opened ? (
             <Act main onPress={flow.startAgain}>
               {HAND.again}
             </Act>
@@ -272,8 +381,40 @@ export function Hand({ state, flow, site }: StepProps) {
               <PatchArt diff={repair.diff} />
             </Pick>
           ) : null}
+          {/* The third way is drawn only once our backend has answered that it can open one. Its place waits for it. */}
+          {pull?.at === 'asking' ? <span className="frame pick-wait" aria-hidden="true" /> : null}
+          {pull?.at === 'offered' ? (
+            <Pick name={HAND.pull} off={state.busy !== null} onPress={() => void flow.reviewPull()}>
+              <PullArt pull={pull} diff={diff} />
+            </Pick>
+          ) : null}
+          {/* One that is open already is no fault. It is shown as it is, and a press goes to it. */}
+          {pull?.at === 'open' ? (
+            <Pick name={HAND.seePull} onPress={() => site.open(pull.url)}>
+              <OpenArt pull={pull} diff={diff} />
+            </Pick>
+          ) : null}
+          {pull?.at === 'no' ? (
+            <p className="frame pick-no">
+              <Yours>{pull.why}</Yours>
+            </p>
+          ) : null}
         </div>
       ) : null}
+      {reviewing ? (
+        <>
+          <div className="frame preview pull-text">
+            <PullArt pull={pull} diff={diff} />
+            <p className="draft">
+              <Yours>{pull.preview}</Yours>
+            </p>
+          </div>
+          <p className="quiet">
+            <Yours>{pull.say}</Yours>
+          </p>
+        </>
+      ) : null}
+      {opened ? <Opened pull={pull} diff={diff} open={site.open} /> : null}
       {choosing && state.patchSaved ? <p className="quiet">{CHANGE.saved}</p> : null}
       {work?.at === 'rejected' ? <p className="lead">{HAND.rejected}</p> : null}
       {work?.at === 'refused' ? (
@@ -320,8 +461,8 @@ export function Hand({ state, flow, site }: StepProps) {
           </ul>
         </div>
       ) : null}
-      {work?.at === 'proposed' ? <Preview work={work} /> : null}
-      {work?.at === 'made' ? <Made work={work} open={site.open} /> : null}
+      {work?.at === 'proposed' && !reviewing && !opened ? <Preview work={work} /> : null}
+      {made ? <Made work={work} open={site.open} /> : null}
       {practice?.removed ? <p className="quiet">{PRACTICE.removed(practice.removed.removed, practice.removed.left)}</p> : null}
       {/* Every practice item that we left where it is, each with the reason, word for word. */}
       {practice?.kept && practice.kept.length > 0 ? (
