@@ -13,7 +13,7 @@ export type Stop =
   | { kind: 'allow' }
   | { kind: 'no-reply' }
   | { kind: 'failed' }
-  | { kind: 'no-repo' }
+  | { kind: 'no-repo'; says?: string }
   | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
@@ -244,11 +244,12 @@ export class Flow {
     if (round !== this.round) return;
     this.set({ busy: null });
     if (!answer.ok) {
-      // A repository we can't read has its own sentence. Asking for access never does.
+      // A repository we can't read has its own sentence: the one our backend sent, or ours when none came.
+      // Asking for access never does.
       if (source.kind === 'repo' && answer.why === 'failed') {
         this.again = null;
-        this.set({ stop: { kind: 'no-repo' } });
-        this.say(FIND.noRepo);
+        this.set({ stop: answer.says === undefined ? { kind: 'no-repo' } : { kind: 'no-repo', says: answer.says } });
+        this.say(answer.says ?? FIND.noRepo);
       } else this.stopWith(answer, () => this.scan(source, left, held));
       return;
     }

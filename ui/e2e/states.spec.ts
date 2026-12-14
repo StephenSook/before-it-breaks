@@ -65,6 +65,12 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Check');
     await expect(page.locator('h1')).toContainText('We could not read that repository.');
   },
+  'find-repository-busy': async (page) => {
+    await open(page, 'film');
+    await page.getByLabel('Or check your own app').fill('github.com/someone/busy');
+    await press(page, 'Check');
+    await expect(page.locator('h1')).toHaveText('GitHub is busy, so try again later or upload the folder.');
+  },
   'pick': (page) => toPick(page, 'film'),
   'pick-other-uses': (page) => toPick(page, 'other-uses'),
   'pick-backend-failed': (page) => toPick(page, 'backend-failed'),

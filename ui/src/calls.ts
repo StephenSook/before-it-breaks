@@ -13,7 +13,8 @@ export interface Timers {
   clear(id: unknown): void;
 }
 
-export type Asked<T> = { ok: true; value: T } | { ok: false; why: 'allow' | 'no-reply' | 'failed' };
+/** `says` is the sentence our backend sent with a failure, when it sent one that a person can read. */
+export type Asked<T> = { ok: true; value: T } | { ok: false; why: 'allow' | 'no-reply' | 'failed'; says?: string };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -27,6 +28,21 @@ export function wantsAccess(error: unknown): boolean {
   return [name, code, message].some((part) => text(part).includes('NEEDS_AUTHENTICATION_ERR'));
 }
 
+/**
+ * The sentence that came with a failure. Our backend sends plain sentences. Anything else, such as a bare code,
+ * a line of a program or page code, is not for a person, so it is left out and the page says its own line.
+ */
+export function saidBy(error: unknown): string | undefined {
+  const message = text(typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : error).trim();
+  return /^\p{Lu}[^\n<>{}]{10,200}[.?!]$/u.test(message) ? message : undefined;
+}
+
+const failed = (error: unknown): Extract<Asked<never>, { ok: false }> => {
+  if (wantsAccess(error)) return { ok: false, why: 'allow' };
+  const says = saidBy(error);
+  return says === undefined ? { ok: false, why: 'failed' } : { ok: false, why: 'failed', says };
+};
+
 /** Runs one call and always comes back: with the answer, with Jira's request for access, with no reply, or with a failure. */
 export function ask<T>(start: () => Promise<T>, timers: Timers, limitMs = NO_REPLY_MS): Promise<Asked<T>> {
   return new Promise((resolve) => {
@@ -39,11 +55,11 @@ export function ask<T>(start: () => Promise<T>, timers: Timers, limitMs = NO_REP
     try {
       waiting = start();
     } catch (error) {
-      return done({ ok: false, why: wantsAccess(error) ? 'allow' : 'failed' });
+      return done(failed(error));
     }
     waiting.then(
       (value) => done({ ok: true, value }),
-      (error: unknown) => done({ ok: false, why: wantsAccess(error) ? 'allow' : 'failed' }),
+      (error: unknown) => done(failed(error)),
     );
   });
 }

@@ -7,7 +7,7 @@ import { pretend, type Case } from '../dev/pretend.ts';
 import { NO_REPLY_MS, SLOW_MS, type Timers } from '../src/calls.ts';
 import { Flow, headline, heldBack, reasonOf, type State } from '../src/flow.ts';
 import { KEY_REASON } from '../src/sendable.ts';
-import { PROVE, WHY, why, type NotProven } from '../src/words.ts';
+import { FIND, PROVE, WHY, why, type NotProven } from '../src/words.ts';
 
 const golden = loadGolden();
 const site = { project: { id: '10000', key: 'DEMO' }, entries: catalogue.entries };
@@ -269,6 +269,27 @@ describe('states before the proof', () => {
     const run = start('film');
     await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/missing', ref: 'main' });
     expect(run.flow.state.stop).toEqual({ kind: 'no-repo' });
+    expect(run.said.at(-1)).toBe(FIND.noRepo);
+  });
+
+  it('shows the sentence our backend sent for a repository it could not read', async () => {
+    const busy = 'GitHub is busy, so try again later or upload the folder.';
+    const run = start('film', (inner) => ({ ...inner, startScan: () => Promise.reject(new Error(busy)) }));
+    await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/app', ref: 'main' });
+    expect(run.flow.state.stop).toEqual({ kind: 'no-repo', says: busy });
+    expect(run.said.at(-1)).toBe(busy);
+  });
+
+  it.each([
+    ['a bare code', new Error('404')],
+    ['text that is not a sentence', new Error('TypeError: fetch failed\n    at read (index.js:1:1)')],
+    ['page code', new Error('We read <b>nothing</b> at that address.')],
+    ['no error at all', undefined],
+  ])('keeps the fixed line for a repository failure that brings %s', async (_name, error) => {
+    const run = start('film', (inner) => ({ ...inner, startScan: () => Promise.reject(error) }));
+    await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/app', ref: 'main' });
+    expect(run.flow.state.stop).toEqual({ kind: 'no-repo' });
+    expect(run.said.at(-1)).toBe(FIND.noRepo);
   });
 });
 

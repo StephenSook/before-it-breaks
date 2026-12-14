@@ -116,6 +116,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
     startScan: ({ source }) =>
       answer('startScan', undefined, () => {
         if (source.kind === 'repo' && /missing|404/.test(source.url)) throw new Error('404');
+        if (source.kind === 'repo' && /busy/.test(source.url)) throw new Error('GitHub is busy, so try again later or upload the folder.');
         return { scanId: 'scan-1', report: report() };
       }),
     getRepair: ({ level }) =>
