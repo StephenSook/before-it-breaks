@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-const port = 5199;
+/** Several copies of this repo can run their browser tests on one computer. PAGE_PORT gives each its own port. */
+const port = Number(process.env.PAGE_PORT ?? 5199);
 
 /** Browser tests of the page on its pretend backend. Run from this folder: `npx playwright test`. */
 export default defineConfig({

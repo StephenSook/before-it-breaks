@@ -169,6 +169,8 @@ export function schedule(facts: { count: number; date: string; passed: boolean }
 
 export const FIND = {
   reading: 'Reading the app.',
+  /** Under the picture of the files while they are read. Only a number that the page really holds. */
+  sent: (n: number): string => `${number(n)} ${plural(n, 'file', 'files')} sent.`,
   choose: 'Choose the repair',
   other: NEXT['other-app'],
   noRepo: 'We could not read that repository. Check the address, or upload the folder.',
@@ -343,10 +345,23 @@ export const HAND = {
   work: 'Make a Jira work item',
   approve: 'Approve',
   reject: 'Cancel',
-  made: ['Made', 'You close it after a new check.'],
+  /** The last screen of a work item: the word before its key, and what happens next. */
+  made: 'Made',
+  next: 'Close it after a new check.',
   rejected: 'Cancelled. Nothing was made.',
+  /** The pull request: the way to it, the way to one that is open already, and its last screen. */
+  pull: 'Open a pull request',
+  seePull: 'See the pull request',
+  pulled: 'Pull request',
+  pullNext: 'A person reviews it. We never merge.',
   /** Asked when the page was not opened from a space. */
   space: 'Which space gets the work item?',
+  /** Before the name of the space that is chosen, and the way to another one. */
+  in: 'In',
+  change: 'Change',
+  search: 'Search for a space',
+  /** A search that found none says only that. It never says that no space can take a work item. */
+  noMatch: 'No space has that name.',
   noSpaces: 'You can make work items in no space here.',
   /** A call that an agent found. It is only a proposal until a person approves it. */
   agent: 'From your agent. Not approved.',
@@ -396,10 +411,11 @@ export const DETAILS = {
 export const WATCH = {
   go: 'What changed at Atlassian',
   ask: 'What changed at Atlassian?',
-  what: 'Which call',
+  /** Read out before the day that is struck through, and before the day that stands now. */
   was: 'Was',
   now: 'Now',
-  words: DETAILS.source,
+  /** Where a change has no day: nothing is made up. */
+  noDate: 'No date',
   saw: 'We saw it',
   seen: 'Seen',
   sources: 'Pages we read',
