@@ -155,7 +155,7 @@ async function mustBeThere<T>(found: Promise<T | undefined>, words: string): Pro
 }
 
 export const openScan = (tools: Tools, salt: string, person: Person, scanId: string): Promise<Scan> =>
-  mustBeThere(tools.store.openScan(ownerOf(salt, person), scanId), 'We could not find these files. We keep them for 24 hours. Scan the app again.');
+  mustBeThere(tools.store.openScan(ownerOf(salt, person), scanId), 'We could not find these files. A scan can be used for 24 hours. Scan the app again.');
 
 // --- start -------------------------------------------------------------------------------------------------------------
 
