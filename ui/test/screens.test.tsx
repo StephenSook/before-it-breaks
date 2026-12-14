@@ -255,3 +255,38 @@ describe('the look lives in one file', () => {
     expect(readFileSync(join(import.meta.dirname, 'flow.test.ts'), 'utf8')).toMatch(/4,?641/);
   });
 });
+
+describe('the sample app in one press', () => {
+  it('shows the board from the press on, with every frame waiting and no number', async () => {
+    for (const run of [reach('loading', 'verdict', { sample: true, pass: 0 }), reach('board-slow', 'verdict', { sample: true, pass: 0 })]) {
+      const markup = html(await run);
+      expect(markup).toContain('data-place="prove"');
+      expect(markup.match(/data-state="waiting"/g)).toHaveLength(4);
+      expect(markup).not.toMatch(/class="num"|class="mark/);
+    }
+    expect(html(await reach('loading', 'verdict', { sample: true, pass: 0 }))).toMatch(/<h1[^>]*>Reading the app\.<\/h1>/);
+    const board = html(await reach('board-slow', 'verdict', { sample: true, pass: 0 }));
+    expect(board).toContain('<p class="wait">Looking for a board with enough work.</p>');
+    expect(html(await reach('board-slow', 'verdict', { sample: true, pass: 11_000 }))).toContain('Still working. This can take a moment.');
+  });
+
+  it('carries the file, the line and the day the call stops in the status line', async () => {
+    const markup = html(await reach('film', 'verdict', { sample: true }));
+    expect(markup).toContain('<bdi>src/backlog.ts:21</bdi><bdi>stops 30 January 2027</bdi>');
+    expect(html(await reach('film', 'verdict', { now: '2027-02-03T00:00:00Z' }))).toContain('<bdi>past its date, 30 January 2027</bdi>');
+    // Once this site has switched the call off, no date is promised.
+    expect(html(await reach('old-call-gone', 'verdict'))).not.toContain('<bdi>stops ');
+  });
+
+  it('shows what the check will use and a way out while it runs, and neither once it is over', async () => {
+    const running = html(await reach('slow', 'verdict', { sample: true, pass: 0 }));
+    expect(running).toMatch(/<p class="cost">about [\d,]+ Jira points<\/p><button type="button" class="act">Stop<\/button>/);
+    const over = html(await reach('film', 'verdict', { sample: true }));
+    expect(over).not.toContain('class="cost"');
+    expect(over).not.toContain('>Stop</button>');
+  });
+
+  it('stops on the same screen as before when there is no board', async () => {
+    expect(html(await reach('empty-site', 'verdict', { sample: true }))).toContain('This Jira has no backlog with work in it.');
+  });
+});

@@ -406,3 +406,75 @@ describe('check again', () => {
     expect(asked.length).toBe(first * 2);
   });
 });
+
+describe('the sample app in one press', () => {
+  it('goes from the press to the verdict by itself, on the board we would have offered', async () => {
+    const { flow, said } = start('film');
+    await flow.sample();
+    expect(flow.state.stage).toBe('prove');
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+    expect(flow.state.level).toBe('cheap');
+    expect(flow.state.input).not.toBeNull();
+    expect(flow.state.auto).toBe(false);
+    expect(said.at(-1)).toBe('Same answer.');
+  });
+
+  it('shows the board while the repair is written, before any check has started', async () => {
+    const { flow } = start({ ...CASES.film, fault: { on: 'getRepair', kind: 'hang' } });
+    void flow.sample();
+    await settle();
+    expect(flow.state).toMatchObject({ auto: true, proof: null, stage: 'pick', stop: null });
+    expect(flow.state.scan).not.toBeNull();
+  });
+
+  it.each([
+    ['empty-site', 'no-input'],
+    ['too-many-points', 'too-many-points'],
+  ] as const)('stops where it stops today: %s', async (play, kind) => {
+    const { flow } = start(play);
+    await flow.sample();
+    expect(flow.state.stop?.kind).toBe(kind);
+    expect(flow.state).toMatchObject({ auto: false, proof: null });
+  });
+
+  it('ends at the result of the scan when nothing can be repaired, and at the refusal when we refuse', async () => {
+    const nothing = start('nothing-found');
+    await nothing.flow.sample();
+    expect(nothing.flow.state).toMatchObject({ stage: 'find', auto: false, proof: null, stop: null });
+    const refused = start('refused-X4');
+    await refused.flow.sample();
+    expect(refused.flow.state).toMatchObject({ stage: 'pick', auto: false, proof: null });
+    expect(refused.flow.state.repair?.kind).toBe('refused');
+  });
+
+  it('goes on by itself after the person allows access', async () => {
+    const { flow } = start('allow-access');
+    await flow.sample();
+    expect(flow.state.stop).toEqual({ kind: 'allow' });
+    expect(flow.state.auto).toBe(true);
+    await flow.retry();
+    expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  });
+
+  it('can be stopped while it runs, and a late answer changes nothing', async () => {
+    const { flow, pass } = start('not-finished');
+    void flow.sample();
+    await settle();
+    expect(flow.state.proof?.asking).toBe('new');
+    flow.stopCheck();
+    expect(flow.state).toMatchObject({ stage: 'pick', proof: null, stop: null, busy: null, auto: false });
+    const stopped = flow.state;
+    pass(NO_REPLY_MS + 1);
+    await settle();
+    expect(flow.state).toBe(stopped);
+  });
+
+  it("keeps the two screens before the check for a person's own app", async () => {
+    const { flow } = start('film');
+    await flow.scan({ kind: 'repo', url: 'https://github.com/you/your-app', ref: 'HEAD' });
+    expect(flow.state).toMatchObject({ stage: 'find', auto: false, proof: null, repair: null });
+    await flow.toPick();
+    expect(flow.state).toMatchObject({ stage: 'pick', proof: null });
+    expect(flow.state.input).not.toBeNull();
+  });
+});

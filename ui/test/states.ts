@@ -22,7 +22,7 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-export async function reach(play: CaseName, upto: Upto, options: { now?: string; noSpace?: boolean; pass?: number; held?: boolean } = {}): Promise<Reached> {
+export async function reach(play: CaseName, upto: Upto, options: { now?: string; noSpace?: boolean; pass?: number; held?: boolean; sample?: boolean } = {}): Promise<Reached> {
   // A clock that only moves when the test says so, so "slow" and "no reply" can be reached without waiting.
   let now = Date.parse(options.now ?? '2026-12-14T15:00:00Z');
   let ids = 0;
@@ -30,13 +30,15 @@ export async function reach(play: CaseName, upto: Upto, options: { now?: string;
   const timers: Timers = { now: () => now, set: (run, ms) => (waiting.set((ids += 1), { at: now + ms, run }), ids), clear: (id) => void waiting.delete(id as number) };
   const site: PageSite = { project: options.noSpace ? null : { id: '10000', key: 'DEMO' }, entries: catalogue.entries, now: () => now, open: () => {}, download: () => {} };
   const flow = new Flow(pretend(golden, CASES[play]), site, timers);
-  const name = `${play}:${upto}${options.now ? `:${options.now.slice(0, 10)}` : ''}${options.noSpace ? ':no-space' : ''}${options.pass ? `:after-${options.pass / 1000}s` : ''}${options.held ? ':key-held-back' : ''}`;
+  const name = `${play}:${upto}${options.now ? `:${options.now.slice(0, 10)}` : ''}${options.noSpace ? ':no-space' : ''}${options.pass ? `:after-${options.pass / 1000}s` : ''}${options.held ? ':key-held-back' : ''}${options.sample ? ':one-press' : ''}`;
   const done = { name, flow, site };
   const order: Upto[] = ['open', 'find', 'pick', 'verdict', 'hidden', 'change', 'saved', 'receipt', 'hand', 'proposed', 'made'];
   const reaches = (step: Upto): boolean => order.indexOf(upto) >= order.indexOf(step);
 
   const walk = async (): Promise<void> => {
     if (upto === 'open') return;
+    // One press on the sample app. It goes as far as it can by itself.
+    if (options.sample) return flow.sample();
     if (options.held) await flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: '' }] }, [{ path: 'src/credentials.ts', why: KEY_REASON }]);
     else await flow.scan({ kind: 'sample' });
     if (upto === 'find' || flow.state.stop) return;
@@ -91,6 +93,12 @@ export function everyState(): Promise<Reached>[] {
     reach('loading', 'find', { pass: 11_000 }),
     reach('loading', 'find', { pass: 31_000 }),
     reach('allow-access', 'find'),
+    reach('loading', 'verdict', { sample: true, pass: 0 }),
+    reach('board-slow', 'verdict', { sample: true, pass: 0 }),
+    reach('board-slow', 'verdict', { sample: true, pass: 11_000 }),
+    reach('slow', 'verdict', { sample: true, pass: 0 }),
+    reach('film', 'verdict', { sample: true }),
+    reach('empty-site', 'verdict', { sample: true }),
     reach('film', 'find'),
     reach('film', 'find', { now: '2027-02-03T00:00:00Z' }),
     reach('two-calls', 'find'),

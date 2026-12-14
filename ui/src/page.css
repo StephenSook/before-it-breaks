@@ -532,8 +532,24 @@ label.call {
   fill: var(--ink);
 }
 
+[data-place='prove'] .status {
+  justify-content: flex-start;
+}
+
 [data-place='prove'] .status bdi:first-child {
   color: var(--ink);
+}
+
+/* The time of the check stands at the far end of the line. */
+[data-place='prove'] .status bdi:nth-child(n + 4):last-child {
+  margin-inline-start: auto;
+}
+
+/* What a check that runs will use, beside the way out of it. */
+.cost {
+  color: var(--ink-quiet);
+  font-family: var(--font-data);
+  font-size: var(--size-label);
 }
 
 [data-place='prove'] .ask {
@@ -759,16 +775,6 @@ label.call {
 @container page (max-width: 48rem) {
   [data-place='prove'] {
     gap: var(--space-2);
-  }
-
-  [data-place='prove'] .status {
-    display: grid;
-    grid-template-columns: 1fr auto;
-  }
-
-  [data-place='prove'] .status bdi:nth-child(2) {
-    grid-row: 2;
-    grid-column: 1 / -1;
   }
 
   [data-place='prove'] .mast {

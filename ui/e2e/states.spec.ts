@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CaseName } from '../dev/cases.ts';
-import { open, ourWords, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
+import { open, ourWords, own, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
 
 type Reach = (page: Page) => Promise<void>;
 
@@ -33,16 +33,46 @@ const STATES: Record<string, Reach> = {
   },
   'find-loading': async (page) => {
     await open(page, 'loading');
+    await own(page);
+    await expect(page.locator('h1')).toHaveText('Reading the app.');
+  },
+  'sample-reading': async (page) => {
+    await open(page, 'loading');
     await sample(page);
     await expect(page.locator('h1')).toHaveText('Reading the app.');
+    await expect(page.locator('.plot')).toHaveCount(4);
+  },
+  'sample-finding-a-board': async (page) => {
+    await open(page, 'board-slow');
+    await sample(page);
+    await expect(page.locator('.verdict')).toHaveText('Looking for a board with enough work.');
+    await expect(page.locator('.status')).toContainText('stops 30 January 2027');
+  },
+  'sample-running': withClock(async (page) => {
+    await open(page, 'slow');
+    await sample(page);
+    await expect(page.locator('[data-which="swap"]')).toContainText('Asking your Jira');
+    await expect(page.locator('.cost')).toHaveText(/^about [\d,]+ Jira points$/);
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  }, 4_000),
+  'sample-stopped': async (page) => {
+    await page.clock.install();
+    await open(page, 'slow');
+    await sample(page);
+    await expect(page.locator('[data-which="swap"]')).toContainText('Asking your Jira');
+    await press(page, 'Stop');
+    await expect(page.locator('main[data-place="pick:ready"]')).toBeVisible();
+    // The answer that comes late changes nothing.
+    await page.clock.fastForward(40_000);
+    await expect(page.locator('main[data-place="pick:ready"]')).toBeVisible();
   },
   'find-slow': withClock(async (page) => {
     await open(page, 'loading');
-    await sample(page);
+    await own(page);
   }, 11_000),
   'find-no-reply': withClock(async (page) => {
     await open(page, 'loading');
-    await sample(page);
+    await own(page);
   }, 31_000),
   'find-allow-access': (page) => toFind(page, 'allow-access'),
   'find-one-of-three': (page) => toFind(page, 'film'),

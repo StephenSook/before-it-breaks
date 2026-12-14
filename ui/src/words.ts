@@ -242,7 +242,13 @@ export const PRACTICE = {
     left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. We left ${number(left)}, and here is why.`,
 } as const;
 
+/** In the status line of a check: the day this call stops, or that the day has passed. */
+export const stopsOn = (isoDay: string, passed: boolean): string => (passed ? `past its date, ${day(isoDay)}` : `stops ${day(isoDay)}`);
+
 export const PROVE = {
+  /** What the check will use, shown while it runs, beside the way out. */
+  cost: (points: number): string => `about ${number(points)} Jira points`,
+  stop: 'Stop',
   askTotal: 'How many items are in this backlog?',
   askPlain: 'Do the old code and the new code agree?',
   /** The time of the first read, with its label. One status fact, like `50 rows`. */

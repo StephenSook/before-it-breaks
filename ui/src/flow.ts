@@ -83,6 +83,11 @@ export interface State {
   stage: Stage;
   busy: { what: Busy; slow: boolean } | null;
   stop: Stop | null;
+  /**
+   * True from the press on the sample app until its check starts or something stops it. The page then goes from the
+   * scan to the three answers by itself, on the board we would have offered, with the fast repair.
+   */
+  auto: boolean;
   appName: string;
   scan: { scanId: string; report: ScanReport } | null;
   /** Files the browser kept on this computer, for example keys and tool folders. */
@@ -140,6 +145,7 @@ const START: State = {
   stage: 'open',
   busy: null,
   stop: null,
+  auto: false,
   appName: '',
   scan: null,
   left: [],
@@ -305,11 +311,21 @@ export class Flow {
     this.set({ ...START, gone: this.state.gone, practice: this.state.practice, said: this.state.said });
   };
 
-  scan = async (source: ScanSource, left: { path: string; why: string }[] = [], held: Held[] = []): Promise<void> => {
+  /** The sample app in one press: reads it, takes the board we would offer, and starts the check. A stop still stops it. */
+  sample = (): Promise<void> => this.scan({ kind: 'sample' }, [], [], true);
+
+  /** The way out of a check that runs. Nothing is saved, and the person stands before the check again. */
+  stopCheck = (): void => {
+    this.round += 1;
+    this.again = null;
+    this.set({ stage: this.state.input === null ? 'find' : 'pick', proof: null, busy: null, stop: null, auto: false });
+  };
+
+  scan = async (source: ScanSource, left: { path: string; why: string }[] = [], held: Held[] = [], auto = false): Promise<void> => {
     this.startAgain();
     this.sent = source;
     this.heldFiles = held;
-    this.set({ stage: 'find', appName: appNameOf(source), left, held: held.map(({ path }) => path) });
+    this.set({ stage: 'find', auto, appName: appNameOf(source), left, held: held.map(({ path }) => path) });
     const round = this.round;
     this.set({ busy: { what: 'scan', slow: false } });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what: 'scan', slow: true } }), SLOW_MS);
@@ -324,13 +340,17 @@ export class Flow {
         this.again = null;
         this.set({ stop: answer.says === undefined ? { kind: 'no-repo' } : { kind: 'no-repo', says: answer.says } });
         this.say(answer.says ?? FIND.noRepo);
-      } else this.stopWith(answer, () => this.scan(source, left, held));
+      } else this.stopWith(answer, () => this.scan(source, left, held, auto));
       return;
     }
     const { report } = answer.value;
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null });
     const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
     this.say(`${line} ${counted(report.filesRead, report.skipped.length + left.length, report.unreadable.length)}`);
+    // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.
+    if (!auto) return;
+    if (report.calls.length === 0) return this.set({ auto: false });
+    await this.toPick();
   };
 
   /**
@@ -360,7 +380,10 @@ export class Flow {
     const repair = await this.call('repair', () => this.calls.getRepair({ scanId: scan.scanId, callId, level: this.state.level }), this.toPick);
     if (!repair) return;
     this.set({ repair });
-    if (repair.kind === 'refused') return this.say(repair.message);
+    if (repair.kind === 'refused') {
+      this.set({ auto: false });
+      return this.say(repair.message);
+    }
     await this.findBoard();
   };
 
@@ -371,10 +394,11 @@ export class Flow {
     if (!input) return;
     if ('none' in input) {
       this.again = null;
-      this.set({ stop: { kind: 'no-input', none: input.none }, input: null });
+      this.set({ stop: { kind: 'no-input', none: input.none }, input: null, auto: false });
       return;
     }
     this.set({ input });
+    if (this.state.auto) await this.check({ scope: 'code', play410: false });
   };
 
   prove = (): Promise<void> => this.check({ scope: 'code', play410: false });
@@ -423,7 +447,7 @@ export class Flow {
     if (!started) return;
     if ('refused' in started) {
       this.again = null;
-      this.set({ stop: { kind: 'too-many-points', pointsEstimate: started.pointsEstimate, limit: started.limit } });
+      this.set({ stop: { kind: 'too-many-points', pointsEstimate: started.pointsEstimate, limit: started.limit }, auto: false });
       return;
     }
     // The label comes from the backend and not from the button, so it can never stand over answers of the other kind.
@@ -433,6 +457,7 @@ export class Flow {
     const attempt = (this.state.proof?.attempt ?? 0) + 1;
     this.set({
       stage: 'prove',
+      auto: false,
       patchSaved: false,
       work: null,
       proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, scope, before: null, attempt, reads: {}, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },

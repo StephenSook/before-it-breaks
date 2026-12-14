@@ -29,6 +29,8 @@ describe('the words', () => {
     words.callOnly({ result: 'NOT PROVEN' }),
     words.callOnly({ result: 'DIFFERENT' }),
     words.before({ result: 'SAME', madeAt: 0 }),
+    words.stopsOn('2027-01-30', false),
+    words.stopsOn('2027-01-30', true),
     ...words.board('a board', 60, 70),
   ];
   const lines = [...everyLine(tables), ...built];

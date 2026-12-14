@@ -45,7 +45,7 @@ export function Open({ state, flow, site }: StepProps) {
       status="Before It Breaks"
       ask={OPEN.ask}
       actions={mode === 'address' && (
-        <Act main onPress={() => void flow.scan({ kind: 'sample' })}>
+        <Act main onPress={() => void flow.sample()}>
           {OPEN.sample}
         </Act>
       )}

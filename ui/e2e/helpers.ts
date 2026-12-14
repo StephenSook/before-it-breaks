@@ -24,9 +24,15 @@ export const press = (page: Page, name: string): Promise<void> => page.getByRole
 
 export const sample = (page: Page): Promise<void> => press(page, 'Show me on a sample app');
 
+/** A person's own app, by its address. It keeps the two screens before the check, which the sample app goes past. */
+export async function own(page: Page): Promise<void> {
+  await page.getByLabel('Or check your own app').fill('github.com/you/your-app');
+  await press(page, 'Check');
+}
+
 export async function toFind(page: Page, play: CaseName, more = ''): Promise<void> {
   await open(page, play, more);
-  await sample(page);
+  await own(page);
   await expect(page.locator('main[data-place^="find:found"], main[data-place*=":stop:"]')).toBeVisible();
 }
 

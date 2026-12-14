@@ -3,9 +3,15 @@ import type { StepResult, Which } from '@bib/contracts';
 import { DotField } from '../DotField.tsx';
 import { callOf, countsTotal, readsOf, reasonOf, type Proof } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
-import { entryOf } from '../schedule.ts';
+import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { ASKED, DETAILS, DIFFERENT, NEXT, PICK, PROVE, VERDICT, callOnly, clock, number, why } from '../words.ts';
+import { ASKED, DETAILS, DIFFERENT, FIND, NEXT, PICK, PROVE, STOP, VERDICT, callOnly, clock, number, stopsOn, why } from '../words.ts';
+
+/** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
+const NOT_STARTED: Proof = {
+  proofId: '', origin: 'live', scope: 'code', before: null, pointsEstimate: 0, attempt: 0, reads: {}, controls: [], asking: null, since: 0,
+  slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null,
+};
 
 /** What one frame of the board has to show. Worked out in one place, so the frame, its colour and the line that joins always agree. */
 interface Seen {
@@ -124,8 +130,10 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale }: FrameP
 export function Prove({ state, flow, site }: StepProps) {
   // How many items one square stands for. The board says so itself once it is drawn, and only when it is more than one.
   const [each, setEach] = useState(1);
-  const proof = state.proof;
+  const proof = state.proof ?? (state.auto ? NOT_STARTED : null);
   if (proof === null) return null;
+  // The sample app is on its way to its check: the scan, the repair and the board are found while the board waits.
+  const getting = state.proof === null;
   const call = callOf(state);
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
   const reads = readsOf(proof);
@@ -145,8 +153,11 @@ export function Prove({ state, flow, site }: StepProps) {
     { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null) },
     { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
     { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, hidden?.short) },
-    ...(repair?.holdsTotal ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
+    ...((getting && !repair ? !call || wantsTotal : repair?.holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
   ];
+  const stops = entry?.planFor ?? null;
+  const passed = hasPassed(stops, site.now());
+  const points = getting ? (state.input?.pointsEstimate ?? 0) : proof.pointsEstimate;
   // A read waits inside its own frame. Every wait that has no frame of its own to wait in is said under the board,
   // in room that is always there, so no frame moves.
   const below = proof.asking !== null && !frames.some(({ name, seen }) => name === proof.asking && seen.state === 'asking');
@@ -160,6 +171,15 @@ export function Prove({ state, flow, site }: StepProps) {
 
   let result = null;
   let next = null;
+  // While it runs: what it will use, and the way out.
+  if (verdict === null && !proof.notFinished && points > 0) {
+    next = (
+      <>
+        <p className="cost">{PROVE.cost(points)}</p>
+        <Act onPress={flow.stopCheck}>{PROVE.stop}</Act>
+      </>
+    );
+  }
   if (hidden) {
     if (hidden.caught) {
       const message = PROVE.caught;
@@ -253,11 +273,18 @@ export function Prove({ state, flow, site }: StepProps) {
       status={
         <>
           <Yours>{state.appName}</Yours>
+          {call ? (
+            <Yours>
+              {call.file}:{call.line}
+            </Yours>
+          ) : null}
+          {/* Once this site has switched a call off, no date is promised any more. */}
+          {stops !== null && (passed || !state.gone) ? <Yours>{stopsOn(stops, passed)}</Yours> : null}
           {state.input ? <Yours>{state.input.label}</Yours> : null}
           {first ? <Yours>{PROVE.checked(clock(first.run.startedAt))}</Yours> : null}
         </>
       }
-      ask={wantsTotal ? PROVE.askTotal : PROVE.askPlain}
+      ask={getting && !call ? FIND.reading : wantsTotal ? PROVE.askTotal : PROVE.askPlain}
       aside={each > 1 ? PROVE.scale(each) : ''}
       actions={next}
       details={
@@ -322,6 +349,8 @@ export function Prove({ state, flow, site }: StepProps) {
         ))}
       </div>
       <div className="verdict" data-joined={from === 0}>
+        {getting && call ? <p className="wait">{state.repair === null ? PICK.writing : PICK.looking}</p> : null}
+        {getting && state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}
         {below ? <Asking proof={proof} now={site.now} /> : null}
         {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}
         {result}

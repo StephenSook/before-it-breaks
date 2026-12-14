@@ -41,6 +41,7 @@ export const CASES = {
   'slow-down': { shows: 'Jira says slow down', row: (row) => cut('rate')(row) || failedWith(429)(row) },
 
   loading: { shows: 'The scan is running', row: film, fault: { on: 'startScan', kind: 'hang' } },
+  'board-slow': { shows: 'The search for a board takes long', row: film, fault: { on: 'bestInput', kind: 'hang' } },
   slow: { shows: 'A read that takes long', row: film, fault: { on: 'runStep', which: 'swap', kind: 'slow' } },
   'allow-access': { shows: 'A person who has not allowed the app yet', row: film, fault: { on: 'startScan', kind: 'allow' } },
   'allow-access-in-proof': { shows: 'Jira asks for access in the middle of the proof', row: film, fault: { on: 'runStep', which: 'old', kind: 'allow' } },
