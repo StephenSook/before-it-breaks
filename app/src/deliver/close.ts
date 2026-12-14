@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isCode } from '../../../ui/src/sendable.ts';
 import { loadRepo } from '../input/index.ts';
 import { wantsAccess } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
@@ -74,7 +75,8 @@ async function check(env: Delivery, input: Check, fetchCommit: boolean) {
   // The person names the deployed commit. The check proves only the exact files at that immutable commit.
   if (fetchCommit) {
     const shipped = await (env.repo ?? loadRepo)(binding.revision.url, input.commit);
-    if (shipped.commit !== input.commit || filesSha256(shipped.files) !== binding.after ||
+    if (shipped.commit !== input.commit || shipped.skipped.some(file => isCode(file.path)) ||
+        filesSha256(shipped.files) !== binding.after ||
         filesSha256(tools.engine.toJs(shipped.files)) !== proof.pins.newExecutedSha256) throw again();
     const report = tools.engine.scan(shipped.files);
     if (report.skipped.length || report.unreadable.length || report.calls.some(c => c.call.entryId === binding.entryId)) throw again();

@@ -20,9 +20,10 @@ it('requires an open item, a fresh proof of the same change, shipped bytes and a
   const repair = rust.repair(sample, input.callId, 'cheap');
   if (repair.kind !== 'patched') throw new Error('No repair');
   let shipped = repair.files;
+  const skipped: { path: string; why: string }[] = [];
   env.repo = async (address, ref) => {
     expect([address, ref]).toEqual([url, commit]);
-    return { commit, label: 'test', files: shipped, skipped: [], found: shipped.length };
+    return { commit, label: 'test', files: shipped, skipped, found: shipped.length + skipped.length };
   };
   await expect(openWork(as(BEN), press)).rejects.toThrow();
   await expect(openWork(env, { key: 'OTHER-2' })).rejects.toThrow();
@@ -36,12 +37,22 @@ it('requires an open item, a fresh proof of the same change, shipped bytes and a
   await expect(checkShipped(env, { ...check, proofId: other.proofId })).rejects.toThrow();
   const fresh = await prove(tools, { files: sample, args: ['1'] });
   const request = { ...check, proofId: fresh.proofId };
+  expect(other.verdict.result).toBe('SAME');
+  expect(fresh.verdict.result).toBe('SAME');
+  await expect(checkShipped(as(BEN), request)).rejects.toThrow();
+  mode.done = true;
+  await expect(checkShipped(env, request)).rejects.toThrow();
+  mode.done = false;
   await expect(checkShipped(env, { ...request, commit: 'draft' })).rejects.toThrow();
   shipped = sample;
   await expect(checkShipped(env, request)).rejects.toThrow();
   shipped = [...repair.files, { path: 'new.ts', text: 'export const n = 1;' }];
   await expect(checkShipped(env, request)).rejects.toThrow();
   shipped = repair.files;
+  // An unrelated merge can also add source that the loader had to skip.
+  skipped.push({ path: 'src/new.ts', why: 'Over 200 KB' });
+  await expect(checkShipped(env, request)).rejects.toThrow();
+  skipped[0] = { path: 'README.md', why: 'Not code we read' };
   const { closeId } = await checkShipped(env, request);
   expect(posts).toHaveLength(1);
   await expect(closeWork(as(BEN), { closeId })).rejects.toThrow();
