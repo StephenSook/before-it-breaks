@@ -13,7 +13,9 @@ import { createHash } from 'node:crypto';
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 import type { Need, SourceFile, Tagged } from '@bib/contracts';
-import { canonical, firstDifference, pretendJira, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
+import { lookup } from '../packages/catalogue/src/index.ts';
+import { type MockOptions, mockDoor } from './mock-jira/index.ts';
+import { canonical, firstDifference, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
 import { type GoldenShape, REASONS, refusal, refusalFiles, refusals, shape, shapeFiles, shapes, verdictRow, verdicts } from './reference/golden-files.ts';
 
 const inOrder = (letter: string, count: number, width: number) => Array.from({ length: count }, (_, i) => `${letter}${String(i + 1).padStart(width, '0')}`);
@@ -78,6 +80,8 @@ describe('shapes', () => {
     expect(file?.text).toContain(one.facts.call?.path?.replace(/\{\w+\}.*/, '') ?? 'no path');
     expect(one.files.find(({ path }) => path === one.entry.file)?.text).toMatch(new RegExp(`export (async function|const) ${one.entry.fn}\\b`));
     expect(one.facts.unread).toEqual([]);
+    const { method = '', path = '', entryId } = one.facts.call ?? {};
+    expect(entryId).toBe(one.recipe === 'A9' ? undefined : lookup(method, path)?.id);
   });
 
   test.each(shapes)('$id: the needs follow from the facts', (one) => {
@@ -114,16 +118,16 @@ describe('shapes', () => {
 });
 
 // The whole returned value is compared, always. S14 has no old call left, so it is compared with the true list of keys.
-describe('shapes on a pretend Jira', () => {
+describe('shapes on the mock Jira', () => {
   const SIZES = [0, 1, 19, 20, 21, 49, 50, 51, 99, 100, 101, 231, 300, 301, 1234];
-  const run = (one: GoldenShape, files: SourceFile[], jira: Parameters<typeof pretendJira>[0]) => runFiles({ files, entry: one.entry, args: one.args, door: pretendJira(jira).door });
+  const run = (one: GoldenShape, files: SourceFile[], jira: MockOptions) => runFiles({ files, entry: one.entry, args: one.args, door: mockDoor({ ...one.mock, ...jira }) });
   const oldAnswer = async (one: GoldenShape, items: number) => {
     if (one.recipe === 'A9') return exact(JSON.stringify(tag(Array.from({ length: items }, (_, i) => `DEMO-${i + 1}`))));
     const ran = await run(one, one.files, { items });
     if (ran.state !== 'ok') throw new Error(`${one.id} does not run: ${ran.error}`);
     return exact(ran.tagged);
   };
-  const right = async (one: GoldenShape, files: SourceFile[], world: { short?: number; behind?: number }) => {
+  const right = async (one: GoldenShape, files: SourceFile[], world: MockOptions) => {
     const sizes = [];
     for (const items of SIZES) {
       const ran = await run(one, files, { items, ...world });
@@ -138,13 +142,24 @@ describe('shapes on a pretend Jira', () => {
 
   test.each(shapes.filter((one) => one.fallback))('$id: the fallback also holds with short pages and a late count', async (one) => {
     const files = one.fallback ?? [];
-    for (const world of [{}, { short: 30 }, { short: 7 }, { behind: 3 }]) expect(await right(one, files, world)).toEqual(SIZES);
+    for (const mode of ['normal', 'short-page', 'late-count'] as const) expect([mode, await right(one, files, { mode })]).toEqual([mode, SIZES]);
   });
 
   test.each(shapes)('$id: changing only the address is wrong once there is more than one page, except for S01', async (one) => {
     const sizes = await right(one, one.swap, {});
     if (one.id === 'S01') expect(sizes).toEqual(SIZES);
     else expect(sizes.filter((items) => items > 100)).toEqual([]);
+  });
+
+  test('the film case: 4,641, then 50 rows and no total, then 4,641', async () => {
+    const one = shapes.find(({ id }) => id === 'S02') as GoldenShape;
+    const answers = [];
+    for (const files of [one.files, one.swap, one.cheap, one.fallback ?? []]) {
+      const ran = await runFiles({ files, entry: one.entry, args: one.args, door: mockDoor(one.mock) });
+      const value = ran.state === 'ok' ? (untag(JSON.parse(ran.tagged) as Tagged) as { total?: number; issues: unknown[] }) : undefined;
+      answers.push([value?.total, value?.issues.length]);
+    }
+    expect(answers).toEqual([[4641, 50], [undefined, 50], [4641, 50], [4641, 50]]);
   });
 
   test('S02 keeps every name of the old answer, `expand` too, and adds none', async () => {
@@ -165,9 +180,9 @@ describe('shapes on a pretend Jira', () => {
   test('a repair asks as the same person as the maker did', async () => {
     for (const one of shapes) {
       for (const files of [one.files, one.cheap, ...(one.fallback ? [one.fallback] : [])]) {
-        const jira = pretendJira({ items: 120 });
-        await runFiles({ files, entry: one.entry, args: one.args, door: jira.door });
-        expect(new Set(jira.log.map(({ as }) => as))).toEqual(new Set([one.facts.as]));
+        const door = mockDoor({ ...one.mock, items: 120 });
+        await runFiles({ files, entry: one.entry, args: one.args, door });
+        expect(new Set(door.log.map(({ as }) => as))).toEqual(new Set([one.facts.as]));
       }
     }
   });
