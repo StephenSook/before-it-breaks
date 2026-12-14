@@ -232,11 +232,11 @@ export function makeStore(kv: Kv, now: () => number) {
      */
     async saveRead(id: string, name: ReadName, read: Kept): Promise<Kept> {
       const { answerText, error, failures, wantedWrites, refusals } = read.run;
-      const controls = read.controls?.map(withoutTexts);
       const asked = hasPaths(read.run);
-      const salt = asked || controls?.some(({ run }) => hasPaths(run)) ? await this.salt() : '';
-      const lasting = ({ run, shown }: Kept): Kept => ({ run: withoutPaths(run, salt), shown });
-      const first = await put(kv, keys.read(id, name), { ...lasting(withoutTexts(read)), ...(controls ? { controls: controls.map(lasting) } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
+      const salt = asked || read.controls?.some(({ run }) => hasPaths(run)) ? await this.salt() : '';
+      const lasting = (one: Kept): Kept => ({ ...withoutTexts(one), run: withoutPaths(withoutTexts(one).run, salt) });
+      const controls = read.controls?.map(lasting);
+      const first = await put(kv, keys.read(id, name), { ...lasting(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined || asked) {
         const squeezed = squeeze({ answerText, error, ...(asked ? { failures, wantedWrites, refusals } : {}) } as Texts);
