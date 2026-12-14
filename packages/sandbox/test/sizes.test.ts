@@ -37,13 +37,13 @@ describe('the size of a question', () => {
 });
 
 describe('the size of an answer', () => {
-  const bytes = (n: number): DoorAnswer => answer(`"${'x'.repeat(n - 2)}"`);
+  const bytes = (n: number): DoorAnswer => ({ status: 200, headers: {}, body: `"${'x'.repeat(n - 2)}"` });
   const read = (n: number) => fn(`for (let i = 0; i < ${n}; i++) await api.asUser().requestJira(route\`/rest/api/3/issue/\${i}\`); return 1;`);
 
   it('ends the run when one answer is too large, and keeps its size but not its body', async () => {
     const { run } = await box(read(1), { door: async () => bytes(MAX_ANSWER_BYTES + 1) });
     expect(run).toMatchObject({ state: 'stopped', stoppedBy: 'memBytes', refusals: [{ method: 'GET', path: '/rest/api/3/issue/0', reason: 'limit' }] });
-    expect(run.tape).toMatchObject([{ n: 1, status: 200, bytes: MAX_ANSWER_BYTES + 1, bodyValid: false, sha256: sha256(bytes(MAX_ANSWER_BYTES + 1).body) }]);
+    expect(run.tape).toMatchObject([{ n: 1, status: 200, bytes: MAX_ANSWER_BYTES + 1, bodyValid: false, sha256: sha256('') }]);
     // The control: the largest allowed answer goes through.
     expect((await box(read(1), { door: async () => bytes(MAX_ANSWER_BYTES) })).run).toMatchObject({ state: 'ok', tape: [{ bytes: MAX_ANSWER_BYTES, bodyValid: true }] });
   });
@@ -56,6 +56,14 @@ describe('the size of an answer', () => {
     expect(run).toMatchObject({ state: 'stopped', stoppedBy: 'memBytes' });
     expect(run.tape).toHaveLength(6);
     expect(run.tape.at(-1)).toMatchObject({ bytes: each, bodyValid: false });
+  });
+
+  it('counts the headers too', async () => {
+    const link = 'x'.repeat(6_000_000);
+    const door = async (): Promise<DoorAnswer> => ({ ...bytes(6_000_000), headers: { link } });
+    expect((await box(read(1), { door })).run).toMatchObject({ state: 'stopped', stoppedBy: 'memBytes' });
+    // A header that is not passed on does not count either.
+    expect((await box(read(1), { door: async () => ({ ...bytes(6_000_000), headers: { 'x-other': link } }) })).run).toMatchObject({ state: 'ok' });
   });
 
   it('counts an answer as soon as it comes, not when its turn comes', async () => {

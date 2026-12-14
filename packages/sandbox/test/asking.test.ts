@@ -160,10 +160,27 @@ describe('asking Jira', () => {
     expect(run.tape).toHaveLength(2);
   });
 
-  it('does not show the code a header that signs somebody in', async () => {
-    const door = async () => answer({}, 200, { 'Set-Cookie': 'a=secret', 'X-Token': 'secret', Authorization: 'secret', 'Retry-After': '5' });
-    const { value } = await box(fn('const r = await api.asUser().requestJira(route`/rest/api/3/myself`); return [...r.headers];'), { door });
-    expect(value).toEqual([['retry-after', '5']]);
+  it('shows the code five headers of an answer and no others', async () => {
+    const shown = { 'Content-Type': 'application/json', 'Retry-After': '5', Link: '<a>', Sunset: 'Sat, 30 Jan 2027 00:00:00 GMT', Deprecation: '@1777593600' };
+    const hidden = { 'Set-Cookie': 'secret', 'X-Api-Key': 'secret', Authorization: 'secret', 'X-ARequestId': 'secret', 'Content-Length': '2', ETag: 'secret', Date: 'secret' };
+    const door = async () => answer({}, 200, { ...shown, ...hidden });
+    const names = [...Object.keys(shown), ...Object.keys(hidden)];
+    const { run, value } = await box(fn(`const r = await api.asUser().requestJira(route\`/rest/api/3/myself\`); return ${JSON.stringify(Object.keys(shown))}.map((name) => r.headers.get(name));`), { door });
+    expect(value).toEqual(Object.values(shown));
+    expect(run.refusals).toEqual([]);
+    const all = await box(fn(`const r = await api.asUser().requestJira(route\`/rest/api/3/myself\`); return [${JSON.stringify(names)}.map((name) => r.headers.get(name)), [...r.headers].length];`), { door });
+    expect(all.value).toEqual([[...Object.values(shown), ...Object.keys(hidden).map(() => null)], 5]);
+    expect(JSON.stringify(all.run)).not.toContain('secret');
+  });
+
+  it('writes down that the code asked for a header we do not pass on, or for all of them', async () => {
+    const asked = async (what: string) => (await box(fn(`const { headers } = await api.asUser().requestJira(route\`/rest/api/3/myself\`); ${what}; return 1;`))).run.refusals.map(({ detail }) => detail);
+    expect(await asked("headers.get('X-ARequestId')")).toEqual(['the answer header x-arequestid']);
+    expect(await asked("headers.has('ETag')")).toEqual(['the answer header etag']);
+    for (const way of ['[...headers]', 'headers.forEach(() => {})', '[...headers.keys()]', '[...headers.values()]', 'Object.fromEntries(headers.entries())']) {
+      expect(await asked(way)).toEqual(['the list of answer headers']);
+    }
+    expect(await asked("headers.get('content-type'); headers.has('Retry-After')")).toEqual([]);
   });
 
   it('reads a body once, as a real answer does', async () => {
@@ -186,10 +203,8 @@ describe('asking Jira', () => {
 
   it.each([
     ['a plain object', "{ Accept: 'mine' }"],
-    ['an object like Headers', "{ get: () => 'mine', *[Symbol.iterator]() { yield ['accept', 'mine']; } }"],
     ['a Map', "new Map([['Accept', 'mine']])"],
-    ['a list that walks itself another way', "Object.assign([['accept', 'mine']], { *[Symbol.iterator]() { yield ['accept-language', 'mine']; } })"],
-    ['a kind of list of its own', "(() => { class Mine extends Array { *[Symbol.iterator]() { yield ['authorization', 'mine']; } } return Mine.from([['accept', 'mine']]); })()"],
+    ['a list', "[['Accept', 'mine']]"],
   ])('never lets a header out of the box: %s', async (_name, headers) => {
     const { run, sent } = await box(fn(`const headers = ${headers}; const r = await api.asUser().requestJira(route\`/rest/api/3/myself\`, { headers }); return r.status;`));
     expect(run).toMatchObject({ state: 'ok', refusals: [] });

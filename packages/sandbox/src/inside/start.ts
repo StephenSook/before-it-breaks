@@ -21,6 +21,8 @@ export interface Setup {
   limits: Limits;
   maxPath: number;
   maxMethod: number;
+  /** The headers of an answer that get through to here. */
+  answerHeaders: readonly string[];
 }
 
 export interface Parts {
@@ -56,6 +58,7 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   const { isArray: isList } = Array;
   const slice = (value: string, length: number): string => (value.length > length ? apply(cut, value, [0, length]) + '...' : value);
   const cut = String.prototype.slice as (...args: unknown[]) => string;
+  const small = String.prototype.toLowerCase as (...args: unknown[]) => string;
 
   /** Ends the run. The engine stops this loop at its next check, and no code can catch that. */
   const halt = (limit: keyof Limits): never => {
@@ -327,21 +330,35 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   parts.addLanguages(globals, hands.intl, hands.compare, missing, (what) => guard('missing-part', () => refuse('missing-part', what)));
 
   // --- Asking Jira --------------------------------------------------------------------------------------------------
+  const known = create(null) as Record<string, unknown>;
+  for (const name of setup.answerHeaders) known[name] = true;
+  /** Only a few headers get here. Code that looks for another one would go on without knowing that it was there. */
+  const askHeader = guard('missing-part', (name: unknown): string => {
+    const lower = apply(small, text(name), []) as string;
+    if (!(lower in known)) note('missing-part', `the answer header ${lower}`);
+    return lower;
+  });
+  const askHeaders = guard('missing-part', () => note('missing-part', 'the list of answer headers'));
   class Headers {
     #all: Record<string, string> = create(null) as Record<string, string>;
     constructor(all: Record<string, string>) {
       for (const [name, value] of entries(all)) this.#all[name.toLowerCase()] = value;
     }
     get(name: unknown): string | null {
-      return this.#all[text(name).toLowerCase()] ?? null;
+      return this.#all[askHeader(name)] ?? null;
     }
     has(name: unknown): boolean {
-      return text(name).toLowerCase() in this.#all;
+      return askHeader(name) in this.#all;
     }
     forEach(callback: (value: string, name: string, headers: Headers) => void, self?: unknown): void {
+      askHeaders();
       for (const name of keys(this.#all).sort()) callback.call(self, this.#all[name] as string, name, this);
     }
-    *entries(): Generator<[string, string]> {
+    entries(): Generator<[string, string]> {
+      askHeaders();
+      return this.#walk();
+    }
+    *#walk(): Generator<[string, string]> {
       for (const name of keys(this.#all).sort()) yield [name, this.#all[name] as string];
     }
     *keys(): Generator<string> {
@@ -398,7 +415,6 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
   // From here to the question itself we use only what was taken at the start, and count places instead of asking a list to
   // walk itself. Code that has changed `includes` or the list iterator can't make us miss a header or an option.
   const iterator: typeof Symbol.iterator = Symbol.iterator;
-  const small = String.prototype.toLowerCase as (...args: unknown[]) => string;
   const checkHeader = (name: unknown, value: unknown): void => {
     const lower = apply(small, text(name), []) as string;
     if (value !== undefined && !(lower in plainHeaders)) refuse('missing-part', `the header ${lower}`);

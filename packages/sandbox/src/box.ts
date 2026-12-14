@@ -1,11 +1,11 @@
 import { Worker } from 'node:worker_threads';
 import type { BoxRun, EntryPoint, Limits, Refusal, SourceFile, TapeEntry } from '@bib/contracts';
-import { checkRequest, plainText, Refused, sha256, StopRun, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
+import { checkRequest, cleanAnswer, plainText, Refused, sha256, StopRun, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
 import type { AnswerMessage, AskMessage, Ending, Job } from './engine.ts';
 import { readMessage } from './messages.ts';
 import { tighten } from './limits.ts';
 import { loadParts } from './parts.ts';
-import { MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, MAX_CALLS_AT_ONCE, questionBytes } from './sizes.ts';
+import { answerBytes, MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, MAX_CALLS_AT_ONCE, questionBytes } from './sizes.ts';
 
 // Our side of the box. It starts the thread, decides what may go out, keeps the tape and ends the run.
 
@@ -50,16 +50,6 @@ const MAX_REFUSALS = 500;
 const REASONS: readonly Refusal['reason'][] = ['write', 'other-site', 'bad-path', 'limit', 'storage', 'missing-part'];
 
 const isText = (value: unknown): value is string => typeof value === 'string';
-
-/** Only plain headers with plain values, and nothing that signs somebody in. */
-function cleanHeaders(headers: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (typeof headers !== 'object' || headers === null) return out;
-  for (const [name, value] of Object.entries(headers)) {
-    if (isText(value) && !/cookie|authorization|token|secret/i.test(name)) out[name.toLowerCase()] = value.slice(0, 4_000);
-  }
-  return out;
-}
 
 function canRead(body: string): boolean {
   if (body === '') return true;
@@ -204,9 +194,9 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       let answer: DoorAnswer = { status: 0, headers: {}, body: '' };
       let came = false;
       try {
-        const given = await door({ ...request });
-        if (Number.isInteger(given?.status) && isText(given.body)) {
-          answer = { status: given.status, headers: cleanHeaders(given.headers), body: given.body };
+        const given = cleanAnswer(await door({ ...request }));
+        if (given) {
+          answer = given;
           came = true;
         }
       } catch (error) {
@@ -221,7 +211,6 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       if (over) return;
       const ms = Math.round(performance.now() - started);
       const bytes = Buffer.byteLength(answer.body);
-      const hash = sha256(answer.body);
       const write = (bodyValid: boolean): void => {
         tape.push({
           n: tape.length + 1,
@@ -233,18 +222,19 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
           status: answer.status,
           bodyValid,
           bytes,
-          sha256: hash,
+          sha256: sha256(answer.body),
           ms,
         });
         log(`SENT ${request.method} ${plainText(request.path, 300)} ${answer.status}`);
       };
 
-      // Counted the moment it comes, also when it still has to wait for its turn.
-      received += bytes;
-      if (bytes > MAX_ANSWER_BYTES || received > MAX_ANSWERS_BYTES) {
+      // Counted the moment it comes, also when it still has to wait for its turn, and before it is read or hashed.
+      const size = answerBytes(answer);
+      received += size;
+      if (size > MAX_ANSWER_BYTES || received > MAX_ANSWERS_BYTES) {
         answer = { ...answer, body: '' };
         write(false);
-        refuse({ method: request.method, path: request.path, reason: 'limit', detail: `An answer of ${bytes} bytes is too large, or all answers together are.` });
+        refuse({ method: request.method, path: request.path, reason: 'limit', detail: `An answer of ${size} bytes is too large, or all answers together are.` });
         return stop('memBytes');
       }
 

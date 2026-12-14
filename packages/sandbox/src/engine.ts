@@ -6,7 +6,7 @@ import { start, type Setup } from './inside/start.ts';
 import { makeTagger } from './inside/tagger.ts';
 import { addLanguages, addUrls } from './inside/web.ts';
 import { makeLanguages } from './intl.ts';
-import { MAX_METHOD, MAX_PATH, questionBytes } from './sizes.ts';
+import { ANSWER_HEADERS, MAX_METHOD, MAX_PATH, questionBytes } from './sizes.ts';
 
 // One QuickJS machine for one run. It knows nothing about Jira, Forge or who is signed in. Every function the box can
 // call is in `hands` below. They take and give text and numbers, never an object of ours, and they never throw: the
@@ -332,7 +332,7 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   // Our own parts first. The maker's code has not been read yet, so nothing here can be changed by it.
   enter(() => {
     const open = vm.evalCode(PRELUDE, 'sealed-box');
-    const setup = vm.newString(JSON.stringify({ seed: job.seed, limits, maxPath: MAX_PATH, maxMethod: MAX_METHOD } satisfies Setup));
+    const setup = vm.newString(JSON.stringify({ seed: job.seed, limits, maxPath: MAX_PATH, maxMethod: MAX_METHOD, answerHeaders: ANSWER_HEADERS } satisfies Setup));
     controls = vm.callFunction(open, vm.undefined, hands, setup);
     hands.dispose();
     const names = JSON.parse(vm.callFunction(controls.getProp('names'), vm.undefined).toString()) as [string, string[]][];

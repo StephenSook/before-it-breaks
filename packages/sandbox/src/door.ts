@@ -1,7 +1,7 @@
 /// <reference lib="es2024.string" />
 import { createHash } from 'node:crypto';
 import type { Limits, Refusal } from '@bib/contracts';
-import { MAX_PATH } from './sizes.ts';
+import { ANSWER_HEADERS, MAX_PATH } from './sizes.ts';
 
 // The door is the only way out of the box. This file holds the rule for what may go through it.
 
@@ -59,6 +59,16 @@ const short = (text: string, length: number): string => (text.length > length ? 
  */
 export function plainText(value: unknown, length: number): string {
   return short(String(value).slice(0, length + 1).toWellFormed().replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '), length);
+}
+
+/** An answer with only what the code may see, or nothing when it is no answer at all. */
+export function cleanAnswer(given: DoorAnswer | null | undefined): DoorAnswer | null {
+  if (!Number.isInteger(given?.status) || typeof given?.body !== 'string') return null;
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(given.headers ?? {})) {
+    if (typeof value === 'string' && ANSWER_HEADERS.includes(name.toLowerCase())) headers[name.toLowerCase()] = value;
+  }
+  return { status: given.status, headers, body: given.body };
 }
 
 export type Checked = { ok: true; request: DoorRequest } | { ok: false; refusal: Refusal };
