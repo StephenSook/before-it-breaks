@@ -153,6 +153,13 @@ describe('asking Jira', () => {
     expect(JSON.stringify(run.refusals)).toBe(refusals);
   });
 
+  it.each([301, 302, 303, 307, 308])('refuses an answer that sends us to another place: %i', async (status) => {
+    const door = async () => ({ status, headers: { link: 'a', location: 'https://other.example/file?sig=secret' }, body: '' });
+    const { run } = await box(fn('try { await api.asUser().requestJira(route`/rest/api/3/attachment/content/1`); } catch {} return 1;'), { door });
+    expect(run).toMatchObject({ state: 'ok', tape: [], refusals: [{ method: 'GET', path: '/rest/api/3/attachment/content/1', reason: 'other-site', detail: 'Jira sent us to another address.' }] });
+    expect(JSON.stringify(run)).not.toContain('secret');
+  });
+
   it('lets the error that asks a person for access out untouched, even when the code catches everything', async () => {
     const needsAccess = Object.assign(new Error('Authentication Required'), { name: 'NEEDS_AUTHENTICATION_ERR', status: 401, serviceKey: 'atlassian-token-service-key' });
     const code = fn('try { return await api.asUser().requestJira(route`/rest/api/3/myself`); } catch { return 0; }');

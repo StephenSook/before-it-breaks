@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import type { BoxRun, EntryPoint, Limits, Refusal, SourceFile, TapeEntry } from '@bib/contracts';
-import { checkRequest, cleanAnswer, plainText, Refused, sha256, StopRun, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
+import { checkRequest, cleanAnswer, plainText, Refused, refuseRedirect, sha256, StopRun, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
 import type { AnswerMessage, AskMessage, Ending, Job } from './engine.ts';
 import { readMessage } from './messages.ts';
 import { tighten } from './limits.ts';
@@ -194,6 +194,8 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       let came = false;
       try {
         const given = cleanAnswer(await door({ ...request }));
+        const redirect = given && refuseRedirect(request, given.status);
+        if (redirect && !over) return deny(redirect);
         if (given) {
           answer = given;
           came = true;
