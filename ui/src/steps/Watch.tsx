@@ -1,7 +1,8 @@
 import type { Change, Watch as Read } from '../calls.ts';
 import { Act, Screen, Yours, soft } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
-import { LISTS, WATCH, clock, day, dayNear } from '../words.ts';
+import { FILTERS, LISTS, WATCH, clock, day, dayNear } from '../words.ts';
+import { FiltersLine, saysOf } from './Filters.tsx';
 
 /** No more changes than this are on the screen at once. The others come up as these are marked. */
 const MOST = 4;
@@ -134,6 +135,7 @@ export function Watch({ state, flow, site }: StepProps) {
   const now = site.now();
   const { when, late } = readOf(watch.sources);
   const today = new Date(now).toISOString().slice(0, 10);
+  const saved = state.saved;
   return (
     <Screen
       place="watch"
@@ -182,6 +184,16 @@ export function Watch({ state, flow, site }: StepProps) {
           {WATCH.lastReadOn} <Yours>{dayNear(source.lastRead, now)}</Yours>.
         </p>
       ))}
+      {/* The person's own saved filters, in one line. The line is the way to them when a change reaches one. */}
+      {!flow.readsFilters() ? null : saved.list === null ? (
+        <button type="button" className="link filters-line" onClick={() => void flow.toFilters('watch')}>
+          {FILTERS.ask}
+        </button>
+      ) : saved.list.hits.length === 0 ? (
+        <p className="quiet">{saysOf(saved.list)[0]}</p>
+      ) : (
+        <FiltersLine saved={saved} now={now} onPress={() => void flow.toFilters('watch')} />
+      )}
     </Screen>
   );
 }

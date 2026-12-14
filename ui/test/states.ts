@@ -95,6 +95,19 @@ export function everyState(): Promise<Reached>[] {
       reach(play, 'open').then(async (run) => (await run.flow.peekWatch(), { ...run, name: `${play}:offered` })),
       reach(play, 'open').then(async (run) => (await run.flow.peekWatch(), run.flow.go('watch'), { ...run, name: `${play}:read` })),
     ]),
+    // A person's saved filters: the line on the first screen and on the daily read, then their own screen in each state.
+    reach('filters-some', 'open').then(async (run) => (await run.flow.peekFilters(), { ...run, name: 'filters-some:offered' })),
+    ...(['filters-some', 'filters-none', 'filters-watch', 'filters-allow'] as const).map((play) =>
+      reach(play, 'open').then(async (run) => (await run.flow.peekWatch(), await run.flow.peekFilters(), run.flow.go('watch'), { ...run, name: `${play}:on-the-daily-read` })),
+    ),
+    ...(['filters-none', 'filters-one', 'filters-some', 'filters-many', 'filters-odd-names', 'filters-limit', 'filters-allow'] as const).map((play) =>
+      reach(play, 'open').then(async (run) => (await run.flow.toFilters('open'), { ...run, name: `${play}:read` })),
+    ),
+    ...(['filters-one', 'filters-some', 'filters-many', 'filters-hour-full'] as const).map((play) =>
+      reach(play, 'open').then(async (run) => (await run.flow.toFilters('open'), await run.flow.countFilters(), { ...run, name: `${play}:counted` })),
+    ),
+    reach('filters-lower', 'open', { now: '2027-01-12T10:00:00Z' }).then(async (run) => (await run.flow.toFilters('open'), { ...run, name: 'filters-lower:before' })),
+    reach('filters-lower', 'open', { now: '2027-01-12T10:00:00Z' }).then(async (run) => (await run.flow.toFilters('open'), await run.flow.countFilters(), { ...run, name: 'filters-lower:counted' })),
     reach('loading', 'find', { pass: 0 }),
     reach('loading', 'find', { pass: 11_000 }),
     reach('loading', 'find', { pass: 31_000 }),

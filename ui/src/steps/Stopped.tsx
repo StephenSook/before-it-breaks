@@ -3,7 +3,7 @@ import { Act, Screen, Yours } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
-import { FIND, NEXT, NO_INPUT, PRACTICE, STOP, tooManyPoints } from '../words.ts';
+import { FIND, NEXT, NO_INPUT, PRACTICE, STOP, WATCH, tooManyPoints } from '../words.ts';
 
 /** The journey can't go on until the person does one thing. Each stop has its own sentence and one next step. */
 export function Stopped({ state, flow, site }: StepProps) {
@@ -21,9 +21,13 @@ export function Stopped({ state, flow, site }: StepProps) {
         place={place}
         ask={ask}
         actions={
-          <Act main onPress={() => void flow.retry()}>
-            {practice === null ? STOP.retry : practice.made >= 60 ? PRACTICE.wait : PRACTICE.finish}
-          </Act>
+          <>
+            <Act main onPress={() => void flow.retry()}>
+              {practice === null ? STOP.retry : practice.made >= 60 ? PRACTICE.wait : PRACTICE.finish}
+            </Act>
+            {/* The saved filters are a side way. A person can leave it without them. */}
+            {state.stage === 'filters' ? <Act onPress={flow.leaveFilters}>{WATCH.back}</Act> : null}
+          </>
         }
       >
         {practice ? <Ways practice={practice} /> : null}

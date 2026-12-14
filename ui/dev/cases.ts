@@ -65,6 +65,36 @@ const MANY = {
   ],
 };
 
+/** A daily read with nothing new, for the cases that are about a person's saved filters. */
+const QUIET = { sources: EVERY_SOURCE, since: '2026-12-13T21:56:50Z', changes: [] };
+const HISTORY = ['CHANGE-3652'];
+const LINKS = ['CHANGE-3657'];
+const saved = (n: number, name: string, changes: string[] = HISTORY, own = false) => ({ id: String(10_000 + n), name, changes, own, counts: [] as { count: number; at: string }[] });
+/** Four filters that a change reaches: two of the person's own, and one that searches links. */
+const REACHED = [
+  saved(1, 'Sprint history: what was In Progress', HISTORY, true),
+  saved(2, 'Reopened after release', HISTORY, true),
+  saved(3, 'Status changes this quarter'),
+  saved(4, 'Blocked by another team', LINKS),
+];
+/** What Jira counts for them in December, and after the day the limit starts. */
+const DECEMBER = { at: '2026-12-14T15:00:00.000Z', counts: { '10001': 2104, '10002': 318, '10003': 12_640, '10004': 57 } };
+const JANUARY = { at: '2027-01-12T10:00:00.000Z', counts: { '10001': 1377, '10002': 318, '10003': 9_815, '10004': 61 } };
+const MANY_REACHED = [
+  ...REACHED,
+  ...['Bugs that were critical', 'Was assigned to me', 'Moved between teams', 'Left the sprint late', 'Changed priority after planning', 'Linked to incidents', 'Time logged last month', 'Was in review twice', 'Epics that changed owner', 'Worklogs by contractor'].map(
+    (name, n) => saved(5 + n, name, /Linked|logged|Worklogs/.test(name) ? LINKS : HISTORY),
+  ),
+];
+/** Names as people write them: very long, without a space, in other scripts, with marks that mean something in a page. */
+const ODD = [
+  saved(1, 'Everything that was ever in progress for the platform team and then went back to the backlog, by quarter, without the items that were cancelled (do not delete, used by the monthly report)', HISTORY, true),
+  saved(2, 'release/2026.12-hotfix_candidates_that_changed_status_after_code_freeze_and_were_reopened_by_qa', HISTORY, true),
+  saved(3, 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a \u05d1\u05d3\u05d9\u05e7\u05d4 \u0627\u062e\u062a\u0628\u0627\u0631'),
+  saved(4, '<script>alert(1)</script> & "quotes" <b>bold</b>', LINKS),
+  saved(5, '   ', HISTORY),
+];
+
 /** A site with many spaces. By letter a service desk comes first, and the board that was checked lies further down. */
 const MANY_SPACES = [
   { id: '10004', name: 'Account Help Desk', key: 'AHD', desk: true },
@@ -88,6 +118,28 @@ export const CASES = {
   'pull-refused': { shows: 'The backend can open no pull request from here', row: film, pull: 'refused' },
   'many-spaces': { shows: 'A site with many spaces, where a service desk comes first by letter', row: film, workSpaces: MANY_SPACES, home: 'PT' },
   'no-home': { shows: 'A checked board whose space takes no work item from this person', row: film, workSpaces: MANY_SPACES, home: null },
+  'filters-none': { shows: 'No saved filter of this person is reached by a change', row: film, watch: QUIET, filters: { read: 12, notRead: 0, hits: [] } },
+  'filters-one': { shows: 'One saved filter looks at history', row: film, watch: QUIET, filters: { read: 12, notRead: 0, hits: REACHED.slice(0, 1) }, countNow: DECEMBER },
+  'filters-some': { shows: 'Three saved filters look at history and one searches links', row: film, watch: QUIET, filters: { read: 12, notRead: 0, hits: REACHED }, countNow: DECEMBER },
+  'filters-many': { shows: 'More saved filters are reached than can be counted', row: film, watch: QUIET, filters: { read: 230, notRead: 0, hits: MANY_REACHED }, countNow: DECEMBER },
+  'filters-odd-names': { shows: 'Saved filters with long and odd names', row: film, watch: QUIET, filters: { read: 40, notRead: 0, hits: ODD }, countNow: DECEMBER },
+  'filters-lower': {
+    shows: 'Filters that were counted in December are counted again after the limit started',
+    row: film,
+    watch: QUIET,
+    filters: { read: 12, notRead: 0, hits: REACHED.map((hit) => ({ ...hit, counts: [{ count: DECEMBER.counts[hit.id as keyof typeof DECEMBER.counts], at: DECEMBER.at }] })) },
+    countNow: JANUARY,
+  },
+  'filters-limit': { shows: 'A person can see more saved filters than we read', row: film, watch: QUIET, filters: { read: 1000, notRead: 204, hits: REACHED }, countNow: DECEMBER },
+  'filters-hour-full': {
+    shows: 'The points of this hour run out while filters are counted',
+    row: film,
+    watch: QUIET,
+    filters: { read: 12, notRead: 0, hits: REACHED },
+    countNow: { ...DECEMBER, stopsAfter: 2, says: 'You have asked Jira enough for this hour, so try again in 12 minutes.' },
+  },
+  'filters-allow': { shows: 'Jira asks for the yes of the person before the filters can be read', row: film, watch: QUIET, filters: { read: 0, notRead: 0, hits: [] }, filtersAllow: true },
+  'filters-watch': { shows: 'Changes wait at Atlassian and saved filters are reached', row: film, watch: MANY, filters: { read: 12, notRead: 0, hits: REACHED } },
   watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },
   'watch-many': { shows: 'The daily read holds more changes than one screen, with long words and a change that has no day', row: film, watch: MANY },
   'watch-nothing-new': { shows: 'The daily read has no change to show, and one list that it could not read', row: film, watch: { sources: SOURCES, since: '2026-12-13T21:56:50Z', changes: [] } },

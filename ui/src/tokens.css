@@ -86,6 +86,10 @@
   --bar-thin: 0.06em;
   /* The day a call has now, in a row of the daily read. */
   --size-day: clamp(1.75rem, 4cqw, 3rem);
+  /* One count of a saved filter in its row: the number, and the room that a number with its day takes. */
+  --size-tally: clamp(1.5rem, 3.2cqw, 2.25rem);
+  --tally-width: 10rem;
+  --tally-height: calc(var(--size-tally) * var(--line-tight) + var(--size-label) * var(--line-text));
   /* The board. Its frames are sized so that a board of some thousands of items has a square for each one. */
   --plot-mat: 5px;
   --size-caption: clamp(0.875rem, 6.9cqw, 1.125rem);

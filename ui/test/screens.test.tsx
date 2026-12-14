@@ -6,7 +6,9 @@ import { View } from '../src/App.tsx';
 import { Act, Screen } from '../src/parts.tsx';
 import { loadSquare } from '../src/square.ts';
 import { Lists } from '../src/steps/Watch.tsx';
-import { FIND, NEVER, TEST, WHY, countWords, number } from '../src/words.ts';
+import { FIND, NEVER, TEST, WHY, countWords, filtersLeft, filtersSay, number } from '../src/words.ts';
+import type { CaseName } from '../dev/cases.ts';
+import { catalogue } from '@bib/catalogue';
 import { everyState, reach, type Reached } from './states.ts';
 
 const src = join(import.meta.dirname, '..', 'src');
@@ -1349,5 +1351,173 @@ describe('what changed at Atlassian', () => {
     expect(some).toContain('<tr data-stale="true" title="This list was not read for two days."><th scope="row"><bdi>Service Management</bdi></th><td data-label="Last read"><bdi>11 December 2026, 04:10 UTC</bdi></td><td data-label="Not read on"><bdi>14 December 2026</bdi></td></tr>');
     // A list that we have no name for keeps the one it came with.
     expect(some).toContain('<th scope="row"><bdi>a-new-list</bdi></th>');
+  });
+});
+
+describe('your saved filters', () => {
+  const JANUARY = '2027-01-12T10:00:00Z';
+  /** The first screen once the filters were read, the daily read with them, their own screen, and that screen after a count. */
+  const at = async (play: CaseName, where: 'first' | 'daily' | 'own' | 'counted', now?: string): Promise<Reached> => {
+    const run = await reach(play, 'open', now === undefined ? {} : { now });
+    if (where === 'first') await run.flow.peekFilters();
+    if (where === 'daily') {
+      await run.flow.peekWatch();
+      await run.flow.peekFilters();
+      run.flow.go('watch');
+    }
+    if (where === 'own' || where === 'counted') await run.flow.toFilters('open');
+    if (where === 'counted') await run.flow.countFilters();
+    return run;
+  };
+  const line = (words: string): string => `<button type="button" class="link filters-line"><span>${words}</span></button>`;
+  const rows = (markup: string): string[] => markup.match(/<li class="call filter".*?<\/li>/gs) ?? [];
+  const tallies = (markup: string): string[][] => rows(markup).map((row) => [...row.matchAll(/<span class="tally" data-lower="(true|false)"><b><bdi>([^<]+)<\/bdi><\/b><bdi>([^<]+)<\/bdi><\/span>/g)].map(([, lower, count, day]) => `${count} on ${day}${lower === 'true' ? ', lower' : ''}`));
+
+  it('get one small line on the first screen, only when a change reaches at least one', async () => {
+    expect(html(await at('filters-some', 'first'))).toContain(line('4 saved filters, from <bdi>11 January 2027</bdi>.'));
+    expect(html(await at('filters-one', 'first'))).toContain(line('1 saved filter, from <bdi>11 January 2027</bdi>.'));
+    // From the day the change holds, the line says since.
+    expect(html(await at('filters-some', 'first', JANUARY))).toContain(line('4 saved filters, since <bdi>11 January 2027</bdi>.'));
+    for (const play of ['filters-none', 'filters-allow', 'film'] as const) expect([play, html(await at(play, 'first')).includes('filters-line')]).toEqual([play, false]);
+  });
+
+  it('get one line on the daily read: the way to them, that none is hit, or the way to read them', async () => {
+    expect(html(await at('filters-some', 'daily'))).toContain(line('4 saved filters, from <bdi>11 January 2027</bdi>.'));
+    expect(html(await at('filters-watch', 'daily'))).toContain(line('4 saved filters, from <bdi>11 January 2027</bdi>.'));
+    const none = html(await at('filters-none', 'daily'));
+    expect(none).toContain('<p class="quiet">None of your 12 filters is hit.</p>');
+    expect(none).not.toContain('filters-line');
+    // They could not be read yet, so the line is the way to read them. It claims nothing.
+    expect(html(await at('filters-allow', 'daily'))).toContain('<button type="button" class="link filters-line">Your saved filters</button>');
+    // A backend that can not read filters leaves no line that would lead nowhere.
+    const without = await reach('watch-all-read', 'open');
+    await without.flow.peekWatch();
+    without.flow.go('watch');
+    expect(html(without)).not.toMatch(/filters/i);
+  });
+
+  it('say the numbers first, in one or two sentences, and say what was not read', async () => {
+    const said = async (play: CaseName): Promise<string> => /<p class="none-new filters-say"[^>]*>(.*?)<\/p>/.exec(html(await at(play, 'own')))?.[1] ?? '';
+    expect(await said('filters-one')).toBe('1 of your 12 filters looks at history.');
+    expect(await said('filters-some')).toBe('3 of your 12 filters look at history. 1 searches links or worklogs.');
+    expect(await said('filters-none')).toBe('None of your 12 filters is hit.');
+    expect(await said('filters-limit')).toBe('3 of the first 1,000 filters look at history. 1 searches links or worklogs.');
+    expect(html(await at('filters-limit', 'own'))).toContain('<p class="unread">204 more were not read.</p>');
+    expect(html(await at('filters-some', 'own'))).not.toContain('class="unread"');
+    // Every way the sentence can go, from the numbers alone.
+    expect(filtersSay({ history: 0, limits: 2, read: 12, cut: false })).toEqual(['2 of your 12 filters search links or worklogs.']);
+    expect(filtersSay({ history: 0, limits: 1, read: 1, cut: false })).toEqual(['1 of your 1 filter searches links or worklogs.']);
+    expect(filtersSay({ history: 0, limits: 0, read: 1, cut: false })).toEqual(['Your filter is not hit.']);
+    expect(filtersSay({ history: 0, limits: 0, read: 1000, cut: true })).toEqual(['None of the first 1,000 filters is hit.']);
+    expect(filtersSay({ history: 0, limits: 0, read: 0, cut: false })).toEqual(['You have no saved filters.']);
+    // With nothing read and something left, nobody may say that there are no filters.
+    expect(filtersSay({ history: 0, limits: 0, read: 0, cut: true })).toEqual(['We could not read your filters.']);
+    expect([filtersLeft(1), filtersLeft(204), filtersLeft(null)]).toEqual(['1 more was not read.', '204 more were not read.', 'More were not read.']);
+  });
+
+  it('draw each filter as one row: a mark for what it searches, its name as the link, and room for its counts', async () => {
+    const markup = html(await at('filters-some', 'own'));
+    expect(rows(markup)).toHaveLength(4);
+    expect(rows(markup)[0]).toBe('<li class="call filter" data-kind="history" data-own="true"><i class="kind" aria-hidden="true"></i><span class="sr">History</span><button type="button" class="link"><bdi>Sprint history: what was In Progress</bdi></button><span class="tallies" data-state="none"></span></li>');
+    expect(rows(markup)[3]).toContain('data-kind="limits" data-own="false"><i class="kind" aria-hidden="true"></i><span class="sr">Links or worklogs</span>');
+    // Before a count the one thing to do is to count. No number stands there that nobody asked Jira for.
+    expect(markup).toContain('<button type="button" class="act act-main">Count now</button><button type="button" class="act">Back</button>');
+    expect(tallies(markup).flat()).toEqual([]);
+    // With no filter that is reached there is nothing to count, and the way back is the one action.
+    const none = html(await at('filters-none', 'own'));
+    expect([rows(none).length, none.includes('Count now')]).toEqual([0, false]);
+    expect(none).toContain('<button type="button" class="act act-main">Back</button>');
+  });
+
+  it('show ten filters and count the rest', async () => {
+    const markup = html(await at('filters-many', 'own'));
+    expect(rows(markup)).toHaveLength(10);
+    expect(markup).toContain('<p class="quiet"><bdi>+4</bdi></p>');
+    expect(html(await at('filters-some', 'own'))).not.toContain('<bdi>+');
+  });
+
+  it('keep a name as text, whatever it holds, and never put it into an address', async () => {
+    const run = await at('filters-odd-names', 'own');
+    const markup = html(run);
+    expect(markup).toContain('<bdi>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot; &lt;b&gt;bold&lt;/b&gt;</bdi>');
+    expect(markup).not.toContain('<script>');
+    // A name of nothing but spaces could not be pressed, so Jira's own number stands for it.
+    expect(rows(markup)[4]).toContain('<button type="button" class="link"><bdi>10005</bdi></button>');
+    expect(rows(markup)[0]).toContain('used by the monthly report)</bdi>');
+  });
+
+  it('show each count as a number with its day, and make the way back the one action once all are counted today', async () => {
+    const markup = html(await at('filters-some', 'counted'));
+    expect(tallies(markup)).toEqual([['2,104 on 14 December'], ['318 on 14 December'], ['12,640 on 14 December'], ['57 on 14 December']]);
+    expect(rows(markup)[0]).toContain('<span class="tallies" data-state="counted"><span class="tally" data-lower="false"><b><bdi>2,104</bdi></b><bdi>14 December</bdi></span></span>');
+    expect(markup).toContain('<button type="button" class="act act-main">Back</button><button type="button" class="act">Count now</button>');
+    // Before the day of the change nothing is said about fewer items or about what will be lost.
+    expect(markup).not.toContain('class="fewer"');
+    expect(ourText(markup)).not.toMatch(/fewer|lose|lost|less|missing/i);
+    expect(markup).toContain('<p class="notice-day">From <bdi>11 January 2027</bdi></p>');
+  });
+
+  it('show the first count beside the new one, and say fewer items only for a lower count after the limit started', async () => {
+    const before = html(await at('filters-lower', 'own', JANUARY));
+    expect(tallies(before)[0]).toEqual(['2,104 on 14 December 2026']);
+    expect(before).not.toContain('class="fewer"');
+    expect(before).toContain('<button type="button" class="act act-main">Count now</button>');
+    const run = await at('filters-lower', 'counted', JANUARY);
+    const markup = html(run);
+    expect(tallies(markup)).toEqual([
+      ['2,104 on 14 December 2026', '1,377 on 12 January, lower'],
+      ['318 on 14 December 2026', '318 on 12 January'],
+      ['12,640 on 14 December 2026', '9,815 on 12 January, lower'],
+      ['57 on 14 December 2026', '61 on 12 January'],
+    ]);
+    expect(markup).toContain('<p class="fewer">Fewer items. Atlassian&#x27;s new limit started on <bdi>11 January</bdi>.</p>');
+    expect(markup).toContain('<p class="notice-day">Since <bdi>11 January 2027</bdi></p>');
+    // It never says that the limit is why: items can also be deleted.
+    expect(ourText(markup)).not.toMatch(/because|due to|caused|so your|removed by/i);
+
+    // The same lower count before the day the limit starts is only a number.
+    const saved = run.flow.state.saved;
+    const early = { ...saved, list: { ...saved.list!, hits: saved.list!.hits.map((hit) => ({ ...hit, counts: hit.counts.map((count, n) => (n === 1 ? { ...count, at: '2027-01-10T10:00:00.000Z' } : count)) })) } };
+    const then = renderToStaticMarkup(<View state={{ ...run.flow.state, saved: early }} flow={run.flow} site={{ ...run.site, now: () => Date.parse('2027-01-10T12:00:00Z') }} />);
+    expect(tallies(then)[0]).toEqual(['2,104 on 14 December 2026', '1,377 on 10 January']);
+    expect(then).not.toContain('class="fewer"');
+    expect(then).toContain('<p class="notice-day">From <bdi>11 January 2027</bdi></p>');
+    // Two counts of one day say nothing about time, so only the newer one stands.
+    const sameDay = { ...saved, list: { ...saved.list!, hits: saved.list!.hits.map((hit) => ({ ...hit, counts: [{ count: 9, at: '2027-01-12T08:00:00.000Z' }, { count: 5, at: '2027-01-12T10:00:00.000Z' }] })) } };
+    const once = renderToStaticMarkup(<View state={{ ...run.flow.state, saved: sameDay }} flow={run.flow} site={run.site} />);
+    expect(tallies(once)[0]).toEqual(['5 on 12 January']);
+    expect(once).not.toContain('class="fewer"');
+  });
+
+  it("says what to do in Atlassian's own words, with the link to them", async () => {
+    const history = catalogue.quiet.find(({ id }) => id === 'CHANGE-3652')!;
+    const links = catalogue.quiet.find(({ id }) => id === 'CHANGE-3657')!;
+    const markup = html(await at('filters-some', 'own')).replace(/<wbr\/>/g, '');
+    const notices = markup.match(/<div class="frame notice">.*?<\/div><\/div>/gs) ?? [];
+    expect(notices).toHaveLength(2);
+    expect(notices[0]).toContain('<p><bdi>Default limit: The search window is one year by default.</bdi></p><p><bdi>Configuration: Administrators can configure a window between one and three years per site in General Configuration.</bdi></p>');
+    expect(notices[0]).toContain('<button type="button" class="link"><bdi>developer.atlassian.com/changelog/#CHANGE-3652</bdi></button>');
+    expect(notices[1]).toContain('<button type="button" class="link"><bdi>developer.atlassian.com/changelog/#CHANGE-3657</bdi></button>');
+    // Every line of them is a line of the notice as we read it, word for word.
+    const shown = [...notices.join('').matchAll(/<p><bdi>(.*?)<\/bdi><\/p>/g)].map((found) => found[1]);
+    expect(shown).toHaveLength(4);
+    for (const one of shown) expect([one, `${history.words}\n${links.words}`.split('\n').includes(one!)]).toEqual([one, true]);
+    // A person whose filters only look at history gets that notice alone.
+    const one = html(await at('filters-one', 'own'));
+    expect([one.includes('CHANGE-3652'), one.includes('CHANGE-3657')]).toEqual([true, false]);
+    expect(html(await at('filters-none', 'own'))).not.toContain('class="frame notice"');
+  });
+
+  it('show the sentence of our backend when a count could not be made, beside the numbers that came', async () => {
+    const markup = html(await at('filters-hour-full', 'counted'));
+    expect(markup).toContain('<p class="unread"><bdi>You have asked Jira enough for this hour, so try again in 12 minutes.</bdi></p>');
+    expect(tallies(markup).map((row) => row.length)).toEqual([1, 1, 0, 0]);
+    expect(markup).toContain('<button type="button" class="act act-main">Count now</button>');
+  });
+
+  it('give a person a way back when the filters can not be read', async () => {
+    const markup = html(await at('filters-allow', 'own'));
+    expect(markup).toContain('Jira is asking for your yes. Press Allow access.');
+    expect(markup).toContain('<button type="button" class="act act-main">Try again</button><button type="button" class="act">Back</button>');
   });
 });

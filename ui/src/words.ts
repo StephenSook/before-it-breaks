@@ -452,6 +452,64 @@ export const LISTS: Record<string, string> = {
   feed: 'Changelog',
 };
 
+/** Atlassian's notice about searches over history. Every other notice that reaches a filter is about links and worklogs. */
+const HISTORY_NOTICE = 'CHANGE-3652';
+
+/** What a filter searches that a change reaches: history, or links and worklogs. One that does both counts as history. */
+export type Reach = 'history' | 'limits';
+export const reachOf = ({ changes }: { changes: string[] }): Reach => (changes.includes(HISTORY_NOTICE) ? 'history' : 'limits');
+
+/**
+ * A person's saved filters that a quiet change at Atlassian reaches. Nobody gets an error from such a change: the
+ * filter just finds less. So the page says how many filters, which ones, and from which day. It never says how much
+ * will be lost, and it never says that a lower count is because of the change.
+ */
+export const FILTERS = {
+  ask: 'Your saved filters',
+  count: 'Count now',
+  reading: 'Reading your filters.',
+  asking: PROVE.asking,
+  /** Read out with each filter in place of its mark. */
+  kinds: { history: 'History', limits: 'Links or worklogs' },
+  noFilters: 'You have no saved filters.',
+  unread: 'We could not read your filters.',
+  /** Before the day of a notice, while that day is still to come, and once it has come. */
+  from: 'From',
+  since: 'Since',
+  /** Said only when a count is lower than the one before and the new limit has started. Items can also be deleted. */
+  fewer: 'Fewer items.',
+  started: "Atlassian's new limit started on",
+  kept: 'We keep each count for 90 days.',
+  firstTen: 'We count the first 10 filters.',
+  more: 'More filters that are reached',
+  counted: (n: number): string => `Counted ${number(n)} ${plural(n, 'filter', 'filters')}.`,
+} as const;
+
+const filtersOf = (read: number, cut: boolean): string => `${cut ? 'the first' : 'your'} ${number(read)} ${plural(read, 'filter', 'filters')}`;
+const looks = (n: number): string => `${plural(n, 'looks', 'look')} at history.`;
+const searches = (n: number): string => `${plural(n, 'searches', 'search')} links or worklogs.`;
+
+/**
+ * The sentences with the numbers: how many of the filters we read are reached, by kind. `cut` is true when we did not
+ * read every filter, and then nothing is said about "your" filters as a whole.
+ */
+export function filtersSay({ history, limits, read, cut }: { history: number; limits: number; read: number; cut: boolean }): string[] {
+  if (read === 0) return [cut ? FILTERS.unread : FILTERS.noFilters];
+  if (history + limits === 0) return [read === 1 && !cut ? 'Your filter is not hit.' : `None of ${filtersOf(read, cut)} is hit.`];
+  if (history === 0) return [`${number(limits)} of ${filtersOf(read, cut)} ${searches(limits)}`];
+  return [`${number(history)} of ${filtersOf(read, cut)} ${looks(history)}`, ...(limits > 0 ? [`${number(limits)} ${searches(limits)}`] : [])];
+}
+
+/**
+ * The same in one short line, for a screen that is about something else: how many filters, before the day from which
+ * the change holds. Only for at least one filter that is reached.
+ */
+export const filtersLine = (reached: number, started: boolean): string => `${number(reached)} saved ${plural(reached, 'filter', 'filters')}, ${started ? 'since' : 'from'}`;
+
+/** How many filters we did not read. Without a number from Jira, only that there are more. */
+export const filtersLeft = (notRead: number | null): string =>
+  notRead === null ? 'More were not read.' : `${number(notRead)} more ${plural(notRead, 'was', 'were')} not read.`;
+
 /** Refusals come from the engine with their fixed sentence. The page adds only where to go next. */
 export const REFUSED_NEXT: Record<RefusalId, Next> = {
   X1: 'work', X2: 'work', X3: 'work', X4: 'work', X5: 'work', X6: 'other-app',

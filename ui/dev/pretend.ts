@@ -1,7 +1,7 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
 import type { BestInput, CallFacts, OtherUse, PageCalls, RefusalId, RepairOutcome, ScanReport, StepResult, Which } from '@bib/contracts';
-import type { Backend, Plant, Space, Watch } from '../src/calls.ts';
+import type { Backend, Plant, SavedFilters, Space, Watch } from '../src/calls.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
@@ -25,6 +25,15 @@ export interface Case {
   board?: number;
   /** What the daily read of Atlassian's pages holds. Without it the backend can't give one, as a real one could not. */
   watch?: Watch;
+  /** The person's saved filters, as our backend read them. Without it the backend has no calls about filters. */
+  filters?: SavedFilters;
+  /** Jira asks for the person's yes before the filters can be read. */
+  filtersAllow?: boolean;
+  /**
+   * What a count gives now: the moment, and the number for each filter by its id. After `stopsAfter` counts the
+   * backend answers with `says`, the way it does when the hour's points are used up.
+   */
+  countNow?: { at: string; counts: Record<string, number>; stopsAfter?: number; says?: string };
   /** What Jira confirmed about the new work item, when it is not the plain success. */
   workSays?: string;
   /** Calls that the person's agent proposed and that wait for a decision. */
@@ -127,6 +136,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     'other-board': (one) => one.verdict.reason === 'wrong-question',
   };
   let walked = 0;
+  let counted = 0;
   let pulled = false;
   let practiceMade = 0;
   let faults = play.fault?.times ?? (play.fault?.kind === 'allow' ? 1 : Infinity);
@@ -294,6 +304,22 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       : {
           getWatch: () => answer('startScan', undefined, () => structuredClone(play.watch as Watch)),
           markWatchSeen: ({ id }: { id: string }) => answer('startScan', undefined, () => (play.watch as Watch).changes.some((change) => change.id === id)),
+        }),
+    ...(play.filters === undefined
+      ? {}
+      : {
+          quietFilters: async () => {
+            if (speed > 0) await wait(speed);
+            if (play.filtersAllow) throw allow();
+            return structuredClone(play.filters as SavedFilters);
+          },
+          countFilter: async ({ id }: { id: string }) => {
+            if (speed > 0) await wait(speed);
+            const { at = '2026-12-14T15:00:00.000Z', counts = {}, stopsAfter = Infinity, says = 'PRETEND_FAULT' } = play.countNow ?? {};
+            if ((counted += 1) > stopsAfter) throw new Error(says);
+            const first = play.filters?.hits.find((hit) => hit.id === id)?.counts[0];
+            return { id, counts: [...(first === undefined ? [] : [first]), { count: counts[id] ?? 0, at }] };
+          },
         }),
     practiceSpaces: ({ mineOnly }) =>
       answer('makePractice', undefined, () => {

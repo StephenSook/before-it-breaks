@@ -89,7 +89,7 @@ pre {
  * Until our typefaces are here the big letters are held back, for 1.2 seconds at most, so a headline never shows in
  * another face first and then jumps. The buttons and the small text are there at once.
  */
-#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art b, .made-key, .none-new) {
+#root[data-fonts='wait'] :is(.ask, .mark, .num, .word, .none, .shift-days ins, .art b, .made-key, .none-new, .tally b, .notice-day) {
   visibility: hidden;
 }
 
@@ -2115,7 +2115,7 @@ label.call {
 
 /* A day is never cut in two. */
 .none-new bdi,
-.unread bdi:last-child {
+.unread bdi + bdi {
   white-space: nowrap;
 }
 
@@ -2228,6 +2228,201 @@ label.call {
 
   .pages td[data-label]::before {
     content: attr(data-label) ' ';
+  }
+}
+
+/*
+ * A person's saved filters that a change at Atlassian reaches. The sentence with the numbers is set large and light.
+ * Under it the filters stand in one frame, one row each: a mark for what the filter searches, its name as the link
+ * to it, and at the end of the row its counts, each a number with its day. A count that is lower after the day of
+ * the change is red. Under the list stand Atlassian's own words, with the day they start.
+ */
+[data-place='filters'] .ask {
+  font-size: var(--size-question);
+}
+
+[data-place='filters'] .act:not(.act-main, :disabled) {
+  color: var(--ink);
+}
+
+.answer > .filters-say {
+  font-size: var(--size-scope);
+}
+
+.filters {
+  --rail: var(--ink);
+  padding-block: var(--space-1);
+}
+
+.filter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+}
+
+/* What a filter searches, as a shape: solid for history, hollow for links or worklogs. */
+.kind {
+  flex: none;
+  width: var(--pin);
+  height: var(--pin);
+  background: currentColor;
+}
+
+[data-kind='limits'] > .kind {
+  border: var(--edge-strong) solid currentColor;
+  background: none;
+}
+
+.filter .link {
+  display: flex;
+  align-items: center;
+}
+
+.filter[data-own='true'] .link {
+  font-weight: var(--weight-strong);
+}
+
+/* The room of the counts is there before a number comes, so no name moves when one does. */
+.tallies {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gap);
+  min-width: calc(var(--tally-width) * 2 + var(--gap));
+  min-height: max(var(--target), var(--tally-height));
+}
+
+.tally {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: var(--tally-width);
+}
+
+.tally b {
+  font-family: var(--font-display);
+  font-size: var(--size-tally);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+}
+
+.tally > bdi {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  white-space: nowrap;
+}
+
+.tally[data-lower='true'] b {
+  color: var(--go);
+}
+
+/* In Details the other filters are only named, so a row there keeps no room for a count that it has not got. */
+.more .tallies[data-state='none'] {
+  display: none;
+}
+
+/* While Jira is asked for this filter's count, its room is drawn the way a thing that waits is drawn. */
+.tallies[data-state='asking'] {
+  background-image: var(--pending);
+}
+
+.tally-asking {
+  padding-inline: var(--space-2);
+  background: var(--page);
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+/* A lower count after the day of the change. It is said as what it is, with the mark of a thing to look at. */
+.answer > .fewer {
+  max-width: none;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--edge-mark) solid var(--go);
+  color: var(--stop);
+  font-size: var(--size-lead);
+}
+
+/* Atlassian's own words about one change: the day it starts, set the way a day is in the daily read, and the words. */
+.notice {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+  align-items: start;
+  gap: var(--space-3) var(--gap);
+  max-width: none;
+  padding-block: var(--space-3);
+}
+
+.notice-day {
+  font-family: var(--font-display);
+  font-size: var(--size-day);
+  font-weight: var(--weight-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--track-caps);
+  word-spacing: var(--word-gap);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.notice-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.notice-words p bdi {
+  overflow-wrap: break-word;
+}
+
+.notice-words .link {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+.notice-all {
+  display: block;
+  white-space: pre-line;
+}
+
+/* The one line about saved filters on a screen that is about something else. It is the way to them. */
+.filters-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+
+@container page (max-width: 48rem) {
+  .answer > .filters-say {
+    font-size: var(--size-dispute-narrow);
+  }
+
+  .filter {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  /* In a narrow window the counts stand under the name, and take no room before they are there. */
+  .tallies {
+    grid-column: 2;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .tallies[data-state='none'] {
+    display: none;
+  }
+
+  .tally {
+    align-items: flex-start;
+    width: auto;
+    min-width: calc(var(--tally-width) * 0.8);
+  }
+
+  .notice {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2390,7 +2585,8 @@ label.call {
 
   .verdict .mark,
   .made-key,
-  .none-new {
+  .none-new,
+  .tally b {
     animation: reveal var(--time-state) var(--ease-in);
   }
 
