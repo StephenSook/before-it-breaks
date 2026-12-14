@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RunRecord, SourceFile } from '@bib/contracts';
 import { filesSha256 } from '../src/proof/hash.ts';
-import { checkSize, makeStore, MAX_SENT_BYTES, type Scan } from '../src/store/index.ts';
+import { checkSize, makeStore, MAX_SENT_BYTES, withoutTexts, type Scan } from '../src/store/index.ts';
 import { MAX_VALUE_BYTES, memoryKv } from '../src/store/kv.ts';
 
 const HOUR = 3_600_000;
@@ -115,12 +115,12 @@ describe('a read', () => {
 
   it('is kept in one piece with its hidden-item tests, and they come back without their answers', async () => {
     const { store, kv } = setUp();
-    const bare = ({ run: { answerText: _, ...rest }, shown }: ReturnType<typeof run>) => ({ run: rest, shown });
     const tests = [run({ which: 'control', items: 49 }), run({ which: 'control', items: 50 })];
     await store.saveRead('p', 'new', { ...run({ which: 'new' }), controls: tests });
     // Another window was later. Nothing of it may mix with the first one.
     await store.saveRead('p', 'new', { ...run({ which: 'new', items: 7 }), controls: [run({ which: 'control', items: 6 })] });
-    expect(await store.openRead('p', 'new')).toEqual({ ...run({ which: 'new' }), controls: tests.map(bare) });
+    expect(await store.openRead('p', 'new')).toEqual({ ...run({ which: 'new' }), controls: tests.map(withoutTexts) });
+    expect(tests.map(withoutTexts)[0]?.run).not.toHaveProperty('answerText');
     expect(kv.keys().sort()).toEqual(['answer:p:new', 'proof:p:read:new']);
   });
 
