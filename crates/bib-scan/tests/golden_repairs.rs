@@ -416,3 +416,35 @@ fn search_default_fields() {
     assert!(patch.files[0].text.contains("fields=status"));
     assert!(!patch.files[0].text.contains("*navigable"));
 }
+
+#[test]
+fn helper_requires_all_sites() {
+    let cat = catalogue();
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tests/golden/breadth.json")).unwrap();
+    for id in ["local-helper", "imported-helper"] {
+        let row = rows.iter().find(|row| row["id"] == id).unwrap();
+        let mut files: Vec<bib_scan::SourceFile> =
+            serde_json::from_value(row["files"].clone()).unwrap();
+        let report = scan(&files, &cat);
+        assert_eq!(report.calls.len(), 1);
+        let call = &report.calls[0].id;
+        assert!(matches!(
+            repair(&files, call, Level::Cheap, &cat),
+            bib_scan::RepairOutcome::Patched(_)
+        ));
+        assert_ne!(bib_scan::swap_only(&files, call), files);
+        for other in ["get(otherPath);", "const readMore = get;"] {
+            files[0].text.push_str(other);
+            let report = scan(&files, &cat);
+            let call = &report.calls[0].id;
+            assert!(matches!(
+                repair(&files, call, Level::Cheap, &cat),
+                bib_scan::RepairOutcome::Refused(_)
+            ));
+            assert_eq!(bib_scan::swap_only(&files, call), files);
+            let end = files[0].text.len() - other.len();
+            files[0].text.truncate(end);
+        }
+    }
+}

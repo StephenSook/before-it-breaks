@@ -327,5 +327,35 @@
     ],
     "args": [],
     "items": 108
+  },
+  {
+    "id": "local-helper",
+    "recipe": "A7",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nconst get = async (path) => (await api.asUser().requestJira(path)).json();\n\nexport async function read(jql) {\n  const data = await get(route`/rest/api/3/search?jql=${jql}`);\n  return data.issues.map(issue => issue.fields.summary);\n}\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
+  },
+  {
+    "id": "imported-helper",
+    "recipe": "A7",
+    "files": [
+      {
+        "path": "read.js",
+        "text": "import api, { route } from '@forge/api';\n\nimport { get } from './get.js';\n\nexport async function read(jql) {\n  const data = await get(route`/rest/api/3/search?jql=${jql}`);\n  return data.issues.map(issue => issue.fields.summary);\n}\n"
+      },
+      {
+        "path": "get.js",
+        "text": "import api from '@forge/api';\n\nexport const get = async (path) => (await api.asUser().requestJira(path)).json();\n"
+      }
+    ],
+    "args": [
+      "project = DEMO"
+    ]
   }
 ]

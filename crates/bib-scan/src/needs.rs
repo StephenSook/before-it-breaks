@@ -258,10 +258,20 @@ fn loop_facts(p: &Parsed<'_>, c: &CallExpression<'_>, f: &mut CallFacts) {
     }
 }
 
-pub(crate) fn analyze(p: &Parsed<'_>, c: &CallExpression<'_>, query: &str, f: &mut CallFacts) {
+pub(crate) fn analyze(
+    p: &Parsed<'_>,
+    c: &CallExpression<'_>,
+    query: &str,
+    f: &mut CallFacts,
+    json: bool,
+) {
     loop_facts(p, c, f);
     params(p, c, query, f);
-    flow::trace(p, c.node_id.get(), f);
+    if json {
+        flow::consumer(p, c.node_id.get(), f)
+    } else {
+        flow::trace(p, c.node_id.get(), f);
+    }
     if f.r#loop.kind != LoopKind::None {
         if f.reads.total == Total::LoopEndOnly {
             f.r#loop.stops.insert(0, Stop::Total);

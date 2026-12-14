@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 pub(crate) struct Links {
     exports: HashMap<String, HashMap<String, Helper>>,
     forwarded: HashSet<(String, u32)>,
+    json_sites: HashMap<String, (String, u32)>,
+    incomplete: HashSet<(String, u32)>,
     pub(super) unknown: Vec<(u32, ScanReportUnreadable)>,
 }
 
@@ -21,6 +23,7 @@ enum Helper {
         who: Identity,
         path: usize,
         verb: Verb,
+        json: bool,
     },
 }
 
@@ -63,7 +66,7 @@ impl Links {
         }
     }
 
-    pub(super) fn bindings(&self, p: &Parsed<'_>, files: &[SourceFile]) -> Bindings {
+    pub(super) fn bindings(&mut self, p: &Parsed<'_>, files: &[SourceFile]) -> Bindings {
         let mut values = Bindings::default();
         for node in p.sem.nodes().iter() {
             if let AstKind::ImportDeclaration(d) = node.kind()
@@ -95,10 +98,47 @@ impl Links {
             }
         }
         values.0.extend(locals);
+        // A callback, alias, write or computed route means we cannot account
+        // for all the calls. Check each symbol in each importing file.
+        for (symbol, value) in &values.0 {
+            let Helper::Forward {
+                site, json: true, ..
+            } = value
+            else {
+                continue;
+            };
+            for r in p.sem.scoping().get_resolved_references(*symbol) {
+                let nodes = p.sem.nodes();
+                if let AstKind::CallExpression(c) = nodes.parent_kind(r.node_id())
+                    && c.callee.span() == nodes.kind(r.node_id()).span()
+                    && !c.optional
+                    && c.arguments.len() == 1
+                    && let Some(Expression::TaggedTemplateExpression(t)) =
+                        c.arguments[0].as_expression()
+                    && p.src(t.tag.span()) == "route"
+                    && route(p, c.arguments[0].as_expression(), &values)
+                        .1
+                        .starts_with("/rest/")
+                {
+                    continue;
+                }
+                self.incomplete.insert(site.clone());
+            }
+        }
         values
     }
 
     pub(crate) fn finish(self, report: &mut ScanReport) {
+        for f in &mut report.calls {
+            if f.caller == Caller::Wrapper
+                && self
+                    .json_sites
+                    .get(&f.id)
+                    .is_none_or(|site| self.incomplete.contains(site))
+            {
+                f.unread.push("unresolved helper caller".into());
+            }
+        }
         // Count each invocation where its address was supplied. Keep the
         // unresolved inner site when we couldn't find any invocation.
         for (start, unknown) in self.unknown {
@@ -151,6 +191,26 @@ fn definition<'a>(
         return None;
     }
     let expr = p.resolve(expr);
+    let mut json = false;
+    let expr = match expr {
+        Expression::CallExpression(c)
+            if c.arguments.is_empty()
+                && !c.optional
+                && let Expression::StaticMemberExpression(m) = &c.callee
+                && m.property.name == "json"
+                && !m.optional
+                && let Expression::AwaitExpression(a) = m.object.get_inner_expression()
+                && let Expression::CallExpression(read) = a.argument.get_inner_expression()
+                && read.arguments.len() == 1
+                && !read.optional
+                && params
+                    .is_some_and(|ps| ps.items.len() == 1 && ps.items[0].initializer.is_none()) =>
+        {
+            json = true;
+            a.argument.get_inner_expression()
+        }
+        _ => expr,
+    };
     if let Some(params) = params
         && let Expression::CallExpression(call) = match expr {
             Expression::AwaitExpression(a) => a.argument.get_inner_expression(),
@@ -205,6 +265,7 @@ fn definition<'a>(
                 who,
                 path,
                 verb,
+                json,
             },
         ));
     }
@@ -281,18 +342,22 @@ impl Bindings {
         p: &Parsed<'_>,
         c: &CallExpression<'_>,
         links: &mut Links,
-    ) -> Option<(&str, Identity, usize, String)> {
+    ) -> Option<(&str, Identity, usize, String, bool)> {
         let Helper::Forward {
             site,
             product,
             who,
             path,
             verb,
+            json,
         } = self.get(p, &c.callee)?
         else {
             return None;
         };
         links.forwarded.insert(site.clone());
+        if *json {
+            links.json_sites.insert(id(p, c), site.clone());
+        }
         let verb = match verb {
             Verb::Options(i, default) => c
                 .arguments
@@ -306,6 +371,6 @@ impl Bindings {
             },
             Verb::Fixed(s) => s.clone(),
         };
-        Some((product, *who, *path, verb))
+        Some((product, *who, *path, verb, *json))
     }
 }

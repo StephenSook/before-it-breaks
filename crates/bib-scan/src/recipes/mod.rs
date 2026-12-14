@@ -47,7 +47,7 @@ pub(super) fn build(
                 },
             ));
         }
-        if !can_wrap(f) {
+        if !can_wrap(f) || f.caller == bib_core::types::CallFactsCaller::Wrapper {
             return None;
         }
         let text = a11::rewrite(p, f, level, entry)?;
