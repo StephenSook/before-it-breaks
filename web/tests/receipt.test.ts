@@ -31,8 +31,8 @@ test('checks good, edited, unknown, dated and conflicting receipts', () => {
 });
 
 test('the small module agrees with the app and can change a copy of one number', () => {
-  execFileSync('cargo', ['build', '--release', '--locked', '-p', 'bib-check', '--target', 'wasm32-unknown-unknown'], { stdio: 'inherit' });
-  const wasm = readFileSync(join(process.env.CARGO_TARGET_DIR ?? 'target', 'wasm32-unknown-unknown', 'release', 'bib_check.wasm'));
+  execFileSync(process.execPath, ['web/build.mjs'], { stdio: 'inherit' });
+  const wasm = readFileSync('web/dist/check.wasm');
   const module = new WebAssembly.Module(wasm);
   expect(WebAssembly.Module.imports(module)).toEqual([]);
   expect(WebAssembly.Module.exports(module).filter(e => e.kind === 'function').map(e => e.name).sort())
