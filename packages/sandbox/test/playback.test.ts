@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import type { CallRole } from '@bib/contracts';
+import { sha256, type Door, type DoorRequest } from '../src/door.ts';
+import { countHideable, playbackDoor, recordingDoor, type Recorded } from '../src/playback.ts';
+
+const LIST = '/rest/software/1.0/board/1/backlog';
+const COUNT = `${LIST}/approximate-count`;
+const SPRINTS = '/rest/agile/1.0/board/1/sprint';
+
+const get = (path: string): DoorRequest => ({ method: 'GET', path, as: 'user' });
+const json = (value: unknown, status = 200) => ({ status, headers: { 'content-type': 'application/json' }, body: JSON.stringify(value) });
+const issue = (id: string) => ({ id, key: `DEMO-${id}`, fields: { summary: `Item ${id}` } });
+const roleOf = ({ path }: DoorRequest): CallRole =>
+  path.includes('approximate-count') ? 'count-call' : path.startsWith('/rest/software/') ? 'new-call' : 'other';
+
+/** Two pages that share item 3, a sprint list whose first id looks like an item's id, and two counts. */
+const recorded: Recorded[] = [
+  { request: get(SPRINTS), answer: json({ values: [{ id: '1', name: 'Sprint 1' }], total: 1 }) },
+  { request: get(LIST), answer: json({ issues: ['1', '2', '3'].map(issue), isLast: false, nextPageToken: 't3' }) },
+  { request: get(`${LIST}?nextPageToken=t3`), answer: json({ issues: ['3', '4'].map(issue), isLast: true }) },
+  { request: get(COUNT), answer: json({ count: 4641 }) },
+  { request: get(`${COUNT}?jql=x`), answer: json({ count: 0 }) },
+];
+const ids = (body: string) => (JSON.parse(body) as { issues: { id: string }[] }).issues.map((i) => i.id).join();
+
+describe('recordingDoor', () => {
+  it('remembers every answer in the order the questions were asked', async () => {
+    const waits = [30, 1, 10];
+    const inner: Door = async ({ path }) => {
+      const n = Number(path.at(-1));
+      await new Promise((done) => setTimeout(done, waits[n]));
+      return json({ n });
+    };
+    const door = recordingDoor(inner);
+    const answers = await Promise.all([0, 1, 2].map((n) => door(get(`/rest/api/3/issue/${n}`))));
+    expect(answers.map((a) => a.body)).toEqual(['{"n":0}', '{"n":1}', '{"n":2}']);
+    expect(door.recorded.map((r) => r.request.path.at(-1))).toEqual(['0', '1', '2']);
+    expect(door.recorded.map((r) => r.answer)).toEqual(answers);
+  });
+
+  it('does not remember a call that failed, and passes the failure on', async () => {
+    let fail = true;
+    const door = recordingDoor(async () => {
+      if (fail) throw new Error('no line');
+      return json({});
+    });
+    await expect(door(get('/rest/api/3/myself'))).rejects.toThrow('no line');
+    expect(door.recorded).toEqual([]);
+    fail = false;
+    await door(get('/rest/api/3/myself'));
+    expect(door.recorded).toHaveLength(1);
+  });
+});
+
+describe('playbackDoor', () => {
+  it('gives the same bytes back when nothing is hidden, and an unknown question is an error', async () => {
+    const door = playbackDoor(recorded);
+    for (const { request, answer } of recorded) expect(await door(request)).toEqual(answer);
+    expect(door.hid).toBeUndefined();
+    await expect(playbackDoor(recorded)(get(`${LIST}?maxResults=1`))).rejects.toThrow('was not asked in the recorded run');
+    // Another person, another verb and another body are other questions.
+    await expect(playbackDoor(recorded)({ ...get(LIST), as: 'app' })).rejects.toThrow('was not asked');
+    await expect(playbackDoor(recorded)({ ...get(LIST), body: '' })).rejects.toThrow('was not asked');
+  });
+
+  it('answers a repeated question in the recorded order, and never more often than it was recorded', async () => {
+    const twice: Recorded[] = [1, 2].map((n) => ({ request: get(LIST), answer: json({ n }) }));
+    const door = playbackDoor(twice);
+    expect((await door(get(LIST))).body).toBe('{"n":1}');
+    expect((await door(get(LIST))).body).toBe('{"n":2}');
+    await expect(door(get(LIST))).rejects.toThrow('was not asked');
+  });
+
+  it('takes one item out of every page that holds it, and leaves the counts alone', async () => {
+    const door = playbackDoor(recorded, { what: 'item', position: 3 }, roleOf);
+    const bodies = [];
+    for (const { request } of recorded) bodies.push((await door(request)).body);
+    expect(bodies[0]).toBe(recorded[0]?.answer.body);
+    expect(ids(bodies[1]!)).toBe('1,2');
+    expect(ids(bodies[2]!)).toBe('4');
+    expect(JSON.parse(bodies[1]!)).toMatchObject({ isLast: false, nextPageToken: 't3' });
+    expect(bodies[3]).toBe('{"count":4641}');
+    expect(door.hid).toEqual({ what: 'item', inCall: LIST, role: 'new-call', position: 3, tried: 1, itemSha256: sha256(JSON.stringify(issue('3'))) });
+  });
+
+  it('counts positions over different items, not over rows', async () => {
+    expect(countHideable(recorded, 'item', roleOf)).toBe(4);
+    const door = playbackDoor(recorded, { what: 'item', position: 4 }, roleOf);
+    expect(ids((await door(get(`${LIST}?nextPageToken=t3`))).body)).toBe('3');
+    expect(() => playbackDoor(recorded, { what: 'item', position: 5 }, roleOf)).toThrow('nothing to hide');
+    expect(() => playbackDoor(recorded, { what: 'item', position: 0 }, roleOf)).toThrow('nothing to hide');
+  });
+
+  it('hides an item of the new call, not of a list that comes before it', async () => {
+    const door = playbackDoor(recorded, { what: 'item', position: 1 }, roleOf);
+    expect((await door(get(SPRINTS))).body).toBe(recorded[0]?.answer.body);
+    expect(door.hid).toBeUndefined();
+    expect(ids((await door(get(LIST))).body)).toBe('2,3');
+    expect(door.hid).toMatchObject({ position: 1, inCall: LIST });
+  });
+
+  it('makes every count one less, and leaves the lists and a count of 0 alone', async () => {
+    const door = playbackDoor(recorded, { what: 'count' }, roleOf);
+    const bodies = [];
+    for (const { request } of recorded) bodies.push((await door(request)).body);
+    expect(bodies.slice(0, 3)).toEqual(recorded.slice(0, 3).map((r) => r.answer.body));
+    expect(bodies.slice(3)).toEqual(['{"count":4640}', '{"count":0}']);
+    expect(door.hid).toEqual({ what: 'count', inCall: COUNT, role: 'count-call', position: 4641, tried: 1, itemSha256: sha256('4641') });
+  });
+
+  it('refuses to hide a count of 0, a failed answer or an answer it can not read', () => {
+    const only = (body: string, status = 200): Recorded[] => [{ request: get(COUNT), answer: { status, headers: {}, body } }];
+    expect(() => playbackDoor(only('{"count":0}'), { what: 'count' }, roleOf)).toThrow('nothing to hide');
+    expect(() => playbackDoor(only('{"count":5}', 500), { what: 'count' }, roleOf)).toThrow('nothing to hide');
+    expect(() => playbackDoor(only('{"count":"5"}'), { what: 'count' }, roleOf)).toThrow('nothing to hide');
+    expect(() => playbackDoor(only('<html>'), { what: 'count' }, roleOf)).toThrow('nothing to hide');
+    expect(() => playbackDoor(only('{"count":5}'), { what: 'count' }, roleOf)).not.toThrow();
+  });
+
+  it('works without roles, and then says the role is other', async () => {
+    const door = playbackDoor(recorded, { what: 'item', position: 1 });
+    expect(JSON.parse((await door(get(SPRINTS))).body)).toEqual({ values: [], total: 1 });
+    // The first item of the other list has the same id, but it is another kind of thing.
+    expect(ids((await door(get(LIST))).body)).toBe('1,2,3');
+    expect(door.hid).toMatchObject({ role: 'other', inCall: SPRINTS });
+  });
+
+  it('does not change the recorded answers', async () => {
+    const before = JSON.stringify(recorded);
+    await playbackDoor(recorded, { what: 'item', position: 1 }, roleOf)(get(LIST));
+    expect(JSON.stringify(recorded)).toBe(before);
+  });
+});
