@@ -111,24 +111,51 @@ async function commitPeople(ctx) {
   return { count: list.length, unit: 'commits', problems };
 }
 
-/** Looks at the text each commit added, so a key that was taken out again is still found. */
-async function secrets(ctx) {
-  const { range, list } = await ctx.repo.commits();
-  const report = ctx.file('secrets.json');
+/** Runs the key finder once and reads its report. It never writes a key down. */
+async function findKeys(ctx, kind, name, args) {
+  const report = ctx.file(`${name}.json`);
   const quiet = ['--no-banner', '--no-color', '--redact', '--ignore-gitleaks-allow'];
-  const save = ['--report-format', 'json', '--report-path', report];
+  const result = await ctx.program('gitleaks', [kind, ...quiet, '--report-format', 'json', '--report-path', report, ...args]);
+  const keys = fs.existsSync(report) ? readJson(report) : [];
+  return { keys, problems: keys.length ? [] : exitProblem(result) };
+}
+
+/** Looks at the text each commit added, so a key that was taken out again is still found. */
+async function keysInFiles(ctx) {
+  const { range } = await ctx.repo.commits();
   const scope = [...SHOW_ALL, ...range];
-  const result = await ctx.program('gitleaks', ['git', ...quiet, ...save, `--log-opts=${scope.join(' ')}`, '.']);
-  if (result.problem) return { count: 0, unit: 'commits', problems: [result.problem] };
-  const found = fs.existsSync(report) ? readJson(report) : [];
-  const places = found.map((leak) => `${leak.File}:${leak.StartLine} in commit ${short(leak.Commit)} (${leak.RuleID})`);
-  const problems = places.length ? [`${plural(places.length, 'key')} at ${some(places)}`] : exitProblem(result);
+  const { keys, problems } = await findKeys(ctx, 'git', 'secrets', [`--log-opts=${scope.join(' ')}`, '.']);
   // A commit that only takes lines away has nothing to look at. Every other one must have been read.
   const numbers = await git(ctx.root, ['log', '--numstat', '--format=%x00', ...scope]);
   const withText = numbers.split('\0').filter((part) => /^[1-9]\d*\t/m.test(part)).length;
   const read = Number(/(\d+) commits scanned/.exec(ctx.readLog())?.[1] ?? 0);
-  if (read < withText) problems.push(`could not run to the end: read ${read} of ${withText} commits`);
-  return { count: list.length, unit: 'commits', problems };
+  if (read < withText && !problems.length) problems.push(`could not run to the end: read ${read} of ${withText} commits`);
+  return { problems, places: keys.map((key) => `${key.File}:${key.StartLine} in commit ${short(key.Commit)} (${key.RuleID})`) };
+}
+
+/** A commit message is as public as a file, and the key finder skips it. So hand it over as a file. */
+async function keysInMessages(ctx) {
+  const { list } = await ctx.repo.commits();
+  const texts = list.map((commit) => ({ id: commit.sha, what: `commit ${short(commit.sha)}`, text: commit.message }));
+  const folder = path.join(ctx.folder, 'messages');
+  fs.rmSync(folder, { recursive: true, force: true });
+  fs.mkdirSync(folder);
+  for (const { id, text } of texts) fs.writeFileSync(path.join(folder, `${id}.txt`), text);
+  const { keys, problems } = await findKeys(ctx, 'dir', 'messages', [folder]);
+  const written = texts.reduce((total, { text }) => total + Buffer.byteLength(text), 0);
+  const read = Number(Array.from(ctx.readLog().matchAll(/scanned ~(\d+) bytes/g)).at(-1)?.[1] ?? 0);
+  if (read < written && !problems.length) problems.push(`could not run to the end: read ${read} of ${written} bytes of messages`);
+  const name = new Map(texts.map(({ id, what }) => [id, what]));
+  return { problems, places: keys.map((key) => `the message of ${name.get(path.basename(key.File, '.txt'))} (${key.RuleID})`) };
+}
+
+async function secrets(ctx) {
+  const found = [await keysInFiles(ctx), await keysInMessages(ctx)];
+  const places = found.flatMap((part) => part.places);
+  const problems = [...new Set(found.flatMap((part) => part.problems))];
+  ctx.note(places.join('\n'));
+  if (places.length) problems.unshift(`${plural(places.length, 'key')} at ${some(places)}`);
+  return { count: (await ctx.repo.commits()).list.length, unit: 'commits', problems };
 }
 
 // ---- TypeScript ----

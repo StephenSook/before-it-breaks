@@ -289,6 +289,20 @@ describe.concurrent('the check script', () => {
     expect(old.code).toBe(1);
   });
 
+  it('stops on a key in a commit message', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const only = ['light', '--only', 'secrets'];
+    await commit(root, 'Say why this is here');
+    const good = await runGate(root, only);
+    expect(line(good.out, 'secrets')).toMatch(/ ok /);
+    expect(good.code).toBe(0);
+    await commit(root, `Use the new key\n\ntoken = "${fakeKey}"`);
+    const bad = await runGate(root, only);
+    expect(line(bad.out, 'secrets')).toMatch(/FAIL.*message of commit [0-9a-f]{7}/);
+    expect(bad.out).not.toContain(fakeKey);
+    expect(bad.code).toBe(1);
+  });
+
   it('reads the whole history whatever the Git settings and attributes say', { timeout: ROOM }, async () => {
     const only = ['light', '--only', 'private-words,secrets'];
     const hide = [['diff.noprefix', 'true'], ['diff.mnemonicPrefix', 'true'], ['log.showRoot', 'false'], ['diff.renames', 'copies']];
