@@ -102,6 +102,8 @@ describe('a message from the thread that is not as it should be', () => {
     ['a question with a wrong number', "{ type: 'ask', ask: { id: 7, method: 'GET', path: '/rest/', as: 'user', body: null }, ...used }"],
     ['an end we do not know', "{ type: 'end', ending: { state: 'SAME' }, lines: 0, ...used }"],
     ['an end with no answer', "{ type: 'end', ending: { state: 'ok' }, lines: 0, ...used }"],
+    ['an answer that is not exact text', "{ type: 'end', ending: { state: 'ok', tagged: '[\"n\",4641]' }, lines: 0, ...used }"],
+    ['an answer with the same name twice', "{ type: 'end', ending: { state: 'ok', tagged: '[\"o\",[[\"a\",[\"z\"]],[\"a\",[\"u\"]]]]' }, lines: 0, ...used }"],
     ['a limit we do not know', "{ type: 'end', ending: { state: 'stopped', stoppedBy: 'luck' }, lines: 0, ...used }"],
     ['an end that does not say how many lines there were', "{ type: 'end', ending: { state: 'ok', tagged: '[\"z\"]' }, ...used }"],
     ['a time that is no number', "{ type: 'ready', cpuMs: 'a', peakBytes: 1 }"],

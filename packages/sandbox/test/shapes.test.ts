@@ -130,6 +130,18 @@ describe('the hidden item', () => {
     expect(await control(S01, old, ['item', 'count'])).toEqual([{ what: 'item', noticed: false }, { what: 'count', noticed: false }]);
   });
 
+  it.each([
+    ['before and after', 'return issues.length === 50 ? new Map() : new Set();'],
+    ['only before', 'return issues.length === 50 ? new Map() : issues.length;'],
+    ['only after', 'return issues.length === 50 ? issues.length : [new Set()];'],
+  ])('is not called noticed when an answer can not be compared, %s', async (_name, body) => {
+    const [found] = await control(S01, code(`const { issues } = await ask(${LIST}); ${body}`), ['item'], { maxTries: 2 });
+    expect(found).toMatchObject({ noticed: false });
+    // The control: the same code with answers that can be compared.
+    const [plainly] = await control(S01, code(`const { issues } = await ask(${LIST}); return issues.length;`), ['item'], { maxTries: 2 });
+    expect(plainly).toMatchObject({ noticed: true });
+  });
+
   it('is not called noticed when the answer changes by itself', async () => {
     // The file counts its own runs through something the box gives out, so the second run could differ. It can't: each
     // run starts clean. So we hand in another answer than the code gave.

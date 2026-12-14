@@ -6,6 +6,7 @@ import { readMessage } from './messages.ts';
 import { tighten } from './limits.ts';
 import { loadParts } from './parts.ts';
 import { answerBytes, MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, MAX_CALLS_AT_ONCE, MAX_REFUSALS, questionBytes } from './sizes.ts';
+import { checkTagged } from './tagged.ts';
 
 // Our side of the box. It starts the thread, decides what may go out, keeps the tape and ends the run.
 
@@ -269,6 +270,7 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
         case 'end':
           lines = message.lines;
           if (message.ending.tagged !== undefined && Buffer.byteLength(message.ending.tagged) > limits.maxResultBytes) stop('maxResultBytes');
+          else if (message.ending.tagged !== undefined && !checkTagged(message.ending.tagged)) stopStrange();
           else finish(message.ending);
           break;
         case 'failed':

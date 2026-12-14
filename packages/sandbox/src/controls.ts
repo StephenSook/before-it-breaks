@@ -1,6 +1,7 @@
 import type { BoxRun, Hid } from '@bib/contracts';
 import { describeNothing, runInBox, type BoxInput, type Describe } from './box.ts';
 import { countHideable, playbackDoor, type Hide, type Recorded, type RoleOf } from './playback.ts';
+import { checkTagged } from './tagged.ts';
 
 // The test that must fail. We run the repaired code again on the answers it just got, with one thing missing, and look
 // whether its answer changes. No call goes to Jira: the only door here is the one that plays recorded answers back.
@@ -58,6 +59,8 @@ export async function runControls(input: ControlInput): Promise<Control[]> {
     return (request, answer) => notes(request, answer).role;
   };
 
+  const given = checkTagged(tagged);
+  if (!given) throw new TypeError('The answer of the recorded read is not exact text.');
   const before = inOrder(tagged);
   const play = async (hide?: Hide): Promise<{ run: BoxRun; hid: Hid | undefined; changed: boolean }> => {
     const door = playbackDoor(recorded, hide, roleOf());
@@ -81,7 +84,9 @@ export async function runControls(input: ControlInput): Promise<Control[]> {
       if (tried > 0 && (tried >= maxTries || performance.now() - started >= maxMs)) break;
       tried++;
       const { run, hid, changed } = await play(what === 'item' ? { what, position } : { what });
-      const control: Control = { what, noticed: changed && hid !== undefined, run, ...(hid ? { hid } : {}) };
+      // A change from one thing we can't compare to another proves nothing: no verdict could see it.
+      const comparable = given.comparable && run.tagged !== undefined && checkTagged(run.tagged)?.comparable === true;
+      const control: Control = { what, noticed: changed && comparable && hid !== undefined, run, ...(hid ? { hid } : {}) };
       first ??= control;
       if (control.noticed) {
         noticed = control;
