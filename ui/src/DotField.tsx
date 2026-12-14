@@ -8,6 +8,8 @@ interface FieldProps {
   lit: number;
   /** Marks the place of the first item that is not there. For the test that hides one. */
   marked?: boolean;
+  /** One item that is out although the count is whole, counted from 0. Its square goes dark and its place is marked. */
+  out?: number | null;
   /** Told how many items one square stands for, each time the board is drawn. 1 when a square is an item. */
   onScale?: ((each: number) => void) | undefined;
 }
@@ -49,7 +51,7 @@ function fit(canvas: HTMLCanvasElement, ratio: number): [number, number] {
 }
 
 /** Draws the board and says how many items one square stands for. 0 when there was nothing to draw on. */
-function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: boolean): number {
+function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: boolean, out: number | null): number {
   const paper = canvas.getContext('2d');
   if (!paper) return 0;
   const ratio = window.devicePixelRatio || 1;
@@ -68,23 +70,26 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
   const at = (i: number): [number, number] => [left + (i % cols) * step, top + Math.floor(i / cols) * step];
   const on = litSquares(board, total, lit);
   const look = getComputedStyle(canvas);
+  // The square of the one item that is out. It is one of the squares that would be lit.
+  const gone = out !== null && out >= 0 && on > 0 ? Math.min(on - 1, Math.floor(out / board.each)) : -1;
 
   paper.fillStyle = look.color;
-  for (let i = 0; i < on; i += 1) paper.fillRect(...at(i), side, side);
+  for (let i = 0; i < on; i += 1) if (i !== gone) paper.fillRect(...at(i), side, side);
 
   // What did not come back. A big square is drawn as an outline, so it is told apart by shape. A small one is dark.
   const hollow = side >= 6 * ratio;
   const thin = Math.max(1, Math.round(ratio));
   paper.fillStyle = look.getPropertyValue(hollow ? '--square-hollow' : '--square-dim').trim();
-  for (let i = on; i < cells; i += 1) {
+  for (const i of [...(gone < 0 ? [] : [gone]), ...Array.from({ length: cells - on }, (_, n) => on + n)]) {
     const [x, y] = at(i);
     if (hollow) ring(paper, x, y, side, thin);
     else paper.fillRect(x, y, side, side);
   }
 
-  if (marked && on < cells) {
-    const [x, y] = at(on);
-    const room = Math.round((hollow ? 3 : 5) * ratio);
+  const place = gone >= 0 ? gone : marked && on < cells ? on : -1;
+  if (place >= 0) {
+    const [x, y] = at(place);
+    const room = Math.round((hollow ? 3 : 7) * ratio);
     const line = Math.max(2, Math.round(2 * ratio));
     const size = side + (room + line) * 2;
     // Kept inside the picture, also when the place is at its edge.
@@ -100,13 +105,13 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
  * The picture of one answer: a square for each item on the board, lit when this answer brought it back.
  * The number beside it says the same thing in text, so the picture is hidden from a screen reader.
  */
-export function DotField({ total, lit, marked = false, onScale }: FieldProps) {
+export function DotField({ total, lit, marked = false, out = null, onScale }: FieldProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current;
     if (!canvas) return undefined;
     const draw = (): void => {
-      const each = paint(canvas, total, lit, marked);
+      const each = paint(canvas, total, lit, marked, out);
       if (each > 0) onScale?.(each);
     };
     draw();
@@ -114,6 +119,6 @@ export function DotField({ total, lit, marked = false, onScale }: FieldProps) {
     const observer = new ResizeObserver(draw);
     if (canvas.parentElement) observer.observe(canvas.parentElement);
     return () => observer.disconnect();
-  }, [total, lit, marked, onScale]);
+  }, [total, lit, marked, out, onScale]);
   return <canvas ref={ref} aria-hidden="true" />;
 }

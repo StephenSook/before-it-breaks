@@ -1,5 +1,5 @@
 use crate::{CallFacts, calls::name, parse::Parsed};
-use crate::{Escape, Issues, LoopKind, Total};
+use crate::{Escape, Family, Issues, LoopKind, Total};
 use bib_core::types::CallFactsLoopStops as Stop;
 use oxc::{
     ast::{AstKind, ast::*},
@@ -128,6 +128,7 @@ impl<'a> Flow<'_, 'a> {
             Value::Response if matches!(key, "ok" | "status" | "headers" | "statusText") => None,
             Value::Body => match key {
                 "issues" => Some(Value::Issues),
+                "values" if self.f.call.family == Family::WorkflowSearch => Some(Value::Issues),
                 "total" => Some(Value::Total),
                 "startAt" => {
                     self.f.reads.start_at = true;
@@ -142,6 +143,17 @@ impl<'a> Flow<'_, 'a> {
                     None
                 }
                 "expand" => None,
+                "names"
+                | "schema"
+                | "warningMessages"
+                | "changelog"
+                | "transitions"
+                | "operations"
+                | "editmeta"
+                | "versionedRepresentations" => {
+                    self.f.unread.push(format!("response.{key}"));
+                    None
+                }
                 _ => {
                     self.unknown(id);
                     None
@@ -226,6 +238,15 @@ impl<'a> Flow<'_, 'a> {
         }
     }
     fn helper(&mut self, e: &'a Expression<'a>, index: usize, v: Value, used: bool, id: NodeId) {
+        if matches!(v, Value::Body | Value::Response)
+            && let Expression::Identifier(i) = e.get_inner_expression()
+            && matches!(
+                self.p.decl(i),
+                Some(AstKind::ImportSpecifier(_) | AstKind::ImportDefaultSpecifier(_))
+            )
+        {
+            self.f.unread.push("unresolved import".into());
+        }
         let params = match self.p.resolve(e) {
             Expression::ArrowFunctionExpression(a) => Some(a.params.as_ref()),
             Expression::FunctionExpression(f) => Some(f.params.as_ref()),
@@ -272,7 +293,11 @@ impl<'a> Flow<'_, 'a> {
             _ => None,
         });
         let Some(ty) = ty else {
-            self.unknown(id);
+            if self.f.r#as == crate::Identity::Unknown {
+                self.unknown(id);
+            } else {
+                self.whole_page();
+            }
             return;
         };
         let ty = self.p.src(ty.type_annotation.span());
@@ -299,12 +324,23 @@ impl<'a> Flow<'_, 'a> {
                     "maxResults" => self.f.reads.max_results = true,
                     "issues" => self.item(),
                     "expand" if prop.optional => {}
-                    _ => self.unknown(id),
+                    _ => {
+                        self.f.unread.push("unknown return field".into());
+                        self.unknown(id);
+                    }
                 }
             } else {
                 self.unknown(id);
             }
         }
+    }
+
+    fn whole_page(&mut self) {
+        self.f.reads.body_escapes = Escape::Returned;
+        self.f.reads.start_at = true;
+        self.f.reads.max_results = true;
+        self.total(Total::Number);
+        self.item();
     }
 
     fn step(&mut self, id: NodeId, v: Value, helper: bool) {
@@ -335,6 +371,23 @@ impl<'a> Flow<'_, 'a> {
             | AstKind::TSTypeAssertion(_)
             | AstKind::TSNonNullExpression(_) => pass(v),
             AstKind::VariableDeclarator(d) => self.bind(&d.id, v, helper),
+            AstKind::AssignmentExpression(a)
+                if v == Value::Body && self.f.r#loop.kind != LoopKind::None =>
+            {
+                if let AssignmentTarget::AssignmentTargetIdentifier(i) = &a.left
+                    && a.operator.as_str() == "="
+                    && let Some(s) = self.p.symbol(i)
+                    && self.seen.insert(s)
+                {
+                    for reference in self.p.sem.scoping().get_resolved_references(s) {
+                        if reference.node_id() != i.node_id.get() {
+                            self.work.push((reference.node_id(), Value::Body, helper));
+                        }
+                    }
+                } else {
+                    self.unknown(id);
+                }
+            }
             _ if v == Value::Total => {
                 let how = match kind {
                     AstKind::LogicalExpression(_) | AstKind::UnaryExpression(_) => {
@@ -347,10 +400,31 @@ impl<'a> Flow<'_, 'a> {
                     }
                     AstKind::BinaryExpression(b)
                         if self.f.r#loop.kind == LoopKind::None
+                            && matches!(
+                                b.operator.as_str(),
+                                "==" | "===" | "!=" | "!==" | "<" | ">" | "<=" | ">="
+                            )
                             && (self.p.src(b.right.span()) == "0"
                                 || self.p.src(b.left.span()) == "0") =>
                     {
                         Total::ZeroCheckOnly
+                    }
+                    AstKind::AssignmentExpression(a)
+                        if let AssignmentTarget::AssignmentTargetIdentifier(i) = &a.left
+                            && let Some(s) = self.p.symbol(i)
+                            && let Some(enclosing) = nodes.ancestor_kinds(parent).find(|k| {
+                                matches!(
+                                    k,
+                                    AstKind::WhileStatement(_)
+                                        | AstKind::DoWhileStatement(_)
+                                        | AstKind::ForStatement(_)
+                                )
+                            })
+                            && self.p.sem.scoping().get_resolved_references(s).any(|r| {
+                                nodes.kind(r.node_id()).span().start >= enclosing.span().end
+                            }) =>
+                    {
+                        Total::Number
                     }
                     AstKind::BinaryExpression(_) | AstKind::AssignmentExpression(_)
                         if self.f.r#loop.kind != LoopKind::None =>
@@ -388,6 +462,23 @@ impl<'a> Flow<'_, 'a> {
                 {
                     match (&v, key) {
                         (Value::Response, "json") => self.work.push((call_id, Value::Body, helper)),
+                        (Value::Response, "text") => {
+                            if !nodes
+                                .ancestor_kinds(call_id)
+                                .any(|n| matches!(n, AstKind::ThrowStatement(_)))
+                            {
+                                self.whole_page();
+                            }
+                        }
+                        (Value::Response, "then") => {
+                            if let Some(cb) = c.arguments.first().and_then(Argument::as_expression)
+                            {
+                                self.helper(cb, 0, Value::Response, helper, id);
+                            } else {
+                                self.unknown(id);
+                            }
+                        }
+                        (Value::Issues, "concat") => self.item(),
                         (
                             Value::Issues,
                             "map" | "forEach" | "filter" | "find" | "some" | "every" | "flatMap",
@@ -413,7 +504,18 @@ impl<'a> Flow<'_, 'a> {
                 let key = match self.p.resolve(&m.expression) {
                     Expression::StringLiteral(s) => s.value.as_str().unwrap_or_default(),
                     Expression::NumericLiteral(n) => self.p.src(n.span),
+                    _ if matches!(&v, Value::Item(path) if path=="fields") => {
+                        // The field name is dynamic. Preserve the entire fields object.
+                        self.f.reads.field_paths.push("fields".into());
+                        return;
+                    }
+                    _ if v == Value::Issues => {
+                        self.item();
+                        self.work.push((parent, Value::Item(String::new()), helper));
+                        return;
+                    }
                     _ => {
+                        self.f.unread.push("unknown item key".into());
                         self.unknown(id);
                         return;
                     }
@@ -421,6 +523,9 @@ impl<'a> Flow<'_, 'a> {
                 if let Some(value) = self.property(key, v, id) {
                     self.work.push((parent, value, helper));
                 }
+            }
+            AstKind::CallExpression(c) if v == Value::Issues && name(&c.callee) == "concat" => {
+                self.item()
             }
             AstKind::ForOfStatement(s) if v == Value::Issues => {
                 self.item();

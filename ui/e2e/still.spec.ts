@@ -19,15 +19,17 @@ test('the frames keep their size and place while the answers come in, one after 
   const click = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((button: HTMLButtonElement) => button.click());
   const next = () => page.clock.fastForward(delay);
   await click('Show me on a sample app');
-  await next();
-  await click('Choose the repair');
-  await next();
-  await next();
-  await click('Ask my Jira');
-  await next();
-  await expect(page.locator('.plot').first()).toContainText('Asking your Jira');
+  // The board is there from the press on. It keeps its place while the app is read, repaired and given a board.
+  await expect(page.locator('.plot')).toHaveCount(4);
   const first = await placesOf(page);
   expect(first).toHaveLength(13);
+  for (const waits of ['Reading the app.', 'Writing the repair.', 'Looking for a board with enough work.', 'Looking for a board with enough work.']) {
+    await expect(page.locator('main')).toContainText(waits);
+    expect(await placesOf(page), waits).toEqual(first);
+    await next();
+  }
+  await expect(page.locator('.plot').first()).toContainText('Asking your Jira');
+  expect(await placesOf(page), 'the first read').toEqual(first);
   const seen: string[] = [];
   const look = async (): Promise<number> => seen.push(await page.locator('.answers, .verdict').evaluateAll((parts) => parts.map((part) => (part as HTMLElement).innerText).join('|')));
   // Every step of the proof: three reads, a quiet read, our count in three pages, two quiet reads, then the verdict.

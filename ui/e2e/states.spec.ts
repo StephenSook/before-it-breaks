@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CaseName } from '../dev/cases.ts';
-import { open, ourWords, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
+import { open, ourWords, own, press, sample, shoot, toChange, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
 
 type Reach = (page: Page) => Promise<void>;
 
@@ -21,6 +21,30 @@ const withClock = (reach: Reach, ms: number): Reach => async (page) => {
 const STATES: Record<string, Reach> = {
   'open': (page) => open(page, 'film'),
   'open-after-the-date': (page) => open(page, 'film', '&now=2027-01-31T00:00:00Z'),
+  'open-with-the-daily-read': async (page) => {
+    await open(page, 'watch');
+    await expect(page.getByRole('button', { name: 'What changed at Atlassian' })).toBeVisible();
+  },
+  'watch': async (page) => {
+    await open(page, 'watch');
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.changes tbody tr')).toHaveCount(3);
+    await expect(page.locator('.sources tbody tr')).toHaveCount(4);
+  },
+  'watch-one-seen': async (page) => {
+    await open(page, 'watch');
+    await press(page, 'What changed at Atlassian');
+    await page.getByRole('button', { name: 'Seen' }).first().click();
+    await expect(page.getByRole('button', { name: 'Seen' })).toHaveCount(1);
+    await expect(page.locator('.changes tbody tr')).toHaveCount(3);
+  },
+  'watch-nothing-new': async (page) => {
+    await open(page, 'watch-nothing-new');
+    await press(page, 'What changed at Atlassian');
+    await expect(page.locator('.changes')).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText(/no change|nothing/i);
+    await expect(page.locator('.sources tbody tr')).toHaveCount(4);
+  },
   'open-folder': async (page) => {
     await open(page, 'film');
     await press(page, 'Pick a folder');
@@ -33,16 +57,46 @@ const STATES: Record<string, Reach> = {
   },
   'find-loading': async (page) => {
     await open(page, 'loading');
+    await own(page);
+    await expect(page.locator('h1')).toHaveText('Reading the app.');
+  },
+  'sample-reading': async (page) => {
+    await open(page, 'loading');
     await sample(page);
     await expect(page.locator('h1')).toHaveText('Reading the app.');
+    await expect(page.locator('.plot')).toHaveCount(4);
+  },
+  'sample-finding-a-board': async (page) => {
+    await open(page, 'board-slow');
+    await sample(page);
+    await expect(page.locator('.verdict')).toHaveText('Looking for a board with enough work.');
+    await expect(page.locator('.status')).toContainText('stops 30 January 2027');
+  },
+  'sample-running': withClock(async (page) => {
+    await open(page, 'slow');
+    await sample(page);
+    await expect(page.locator('[data-which="swap"]')).toContainText('Asking your Jira');
+    await expect(page.locator('.cost')).toHaveText(/^about [\d,]+ Jira points$/);
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  }, 4_000),
+  'sample-stopped': async (page) => {
+    await page.clock.install();
+    await open(page, 'slow');
+    await sample(page);
+    await expect(page.locator('[data-which="swap"]')).toContainText('Asking your Jira');
+    await press(page, 'Stop');
+    await expect(page.locator('main[data-place="pick:ready"]')).toBeVisible();
+    // The answer that comes late changes nothing.
+    await page.clock.fastForward(40_000);
+    await expect(page.locator('main[data-place="pick:ready"]')).toBeVisible();
   },
   'find-slow': withClock(async (page) => {
     await open(page, 'loading');
-    await sample(page);
+    await own(page);
   }, 11_000),
   'find-no-reply': withClock(async (page) => {
     await open(page, 'loading');
-    await sample(page);
+    await own(page);
   }, 31_000),
   'find-allow-access': (page) => toFind(page, 'allow-access'),
   'find-one-of-three': (page) => toFind(page, 'film'),
@@ -50,6 +104,12 @@ const STATES: Record<string, Reach> = {
   'find-two-calls': (page) => toFind(page, 'two-calls'),
   'find-twelve-calls': (page) => toFind(page, 'many-calls'),
   'find-nothing': (page) => toFind(page, 'nothing-found'),
+  'find-stops-no-repair': async (page) => {
+    await toFind(page, 'stops-no-repair');
+    await expect(page.locator('.named .call')).toHaveCount(2);
+    await expect(page.locator('.named .to').last()).toHaveText('GET /rest/api/3/field/{fieldId}/context/defaultValues');
+  },
+  'find-one-of-each': (page) => toFind(page, 'one-of-each'),
   'find-no-code': (page) => toFind(page, 'no-code'),
   'find-files-skipped': (page) => toFind(page, 'files-skipped'),
   'find-calls-not-read': (page) => toFind(page, 'calls-not-read'),
@@ -72,16 +132,40 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('h1')).toHaveText('GitHub is busy, so try again later or upload the folder.');
   },
   'pick': (page) => toPick(page, 'film'),
-  'pick-other-uses': (page) => toPick(page, 'other-uses'),
+  'pick-other-uses-details': async (page) => {
+    await toPick(page, 'other-uses');
+    await expect(page.locator('main')).not.toContainText('saved settings');
+    await press(page, 'Details');
+    // Behind Details it is said with what it means for the result.
+    await expect(page.locator('.more')).toContainText("Our checker can't run" + 'saved settings, changes to Jira.' + 'If this code needs one, the result is not proven.');
+  },
   'pick-backend-failed': (page) => toPick(page, 'backend-failed'),
   'pick-empty-site': (page) => toPick(page, 'empty-site'),
   'pick-empty-site-no-space': (page) => toPick(page, 'empty-site', '&no-space'),
+  'pick-a-space': async (page) => {
+    await toPick(page, 'pick-a-space', '&no-space');
+    await press(page, 'Add 60 practice items');
+    await expect(page.getByRole('radio')).toHaveCount(2);
+    await expect(page.locator('.acts')).toContainText('Jira may send notices to people in this space.');
+  },
+  'pick-practice-not-counted': async (page) => {
+    await toPick(page, 'practice-not-counted');
+    await press(page, 'Add 60 practice items');
+    await expect(page.locator('h1')).toHaveText('Jira has not counted all 60 yet. Wait a minute.');
+    await expect(page.getByRole('button', { name: 'Wait again' })).toBeVisible();
+  },
   'pick-one-page': (page) => toPick(page, 'one-page'),
   'pick-too-big': (page) => toPick(page, 'too-big'),
   'pick-practice-adding': async (page) => {
     await toPick(page, 'practice-adding');
     await press(page, 'Add 60 practice items');
     await expect(page.locator('h1')).toHaveText('Made 20 of 60 practice items.');
+  },
+  'pick-practice-lags': async (page) => {
+    await toPick(page, 'practice-lags');
+    await press(page, 'Add 60 practice items');
+    await expect(page.locator('h1')).toHaveText('Waiting until Jira counts them all.');
+    await expect(page.locator('.way')).toHaveCount(5);
   },
   'pick-practice-ready': async (page) => {
     await toPick(page, 'one-page');
@@ -94,6 +178,18 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('h1')).toContainText('The limit is 10,000.');
   },
   ...Object.fromEntries(REFUSALS.map((code): [string, Reach] => [`refused-${code}`, (page) => toPick(page, `refused-${code}`)])),
+  'calls-only-typed-first': async (page) => {
+    await toPick(page, 'refused-typed');
+    await page.getByLabel('Type the query that your code sends.').fill('project = DEMO ORDER BY created');
+    await expect(page.getByRole('button', { name: 'Compare the calls only' })).toBeVisible();
+  },
+  'calls-only-after-a-refusal': async (page) => {
+    await toPick(page, 'refused-X4');
+    await press(page, 'Compare the calls only');
+    await expect(page.locator('.verdict .mark').first()).toBeVisible();
+    // The label stands above the board, because the code itself was not run.
+    await expect(page.locator('main')).toHaveAttribute('data-place', 'prove');
+  },
   'prove-asking': withClock(async (page) => {
     await toPick(page, 'slow');
     await press(page, 'Ask my Jira');
@@ -114,7 +210,14 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Ask my Jira');
     await expect(page.locator('h1')).toContainText('Press Allow access.');
   },
-  'verdict-same': (page) => toVerdict(page, 'film'),
+  'verdict-same': async (page) => {
+    await toVerdict(page, 'film');
+    await expect(page.locator('[data-which="old"] .sent')).toHaveText('Jira sent: stops 30 January 2027');
+  },
+  'verdict-no-day-sent': async (page) => {
+    await toVerdict(page, 'no-day-sent');
+    await expect(page.locator('.sent')).toHaveCount(0);
+  },
   'verdict-same-details': async (page) => {
     await toVerdict(page, 'film');
     await press(page, 'Details');
@@ -123,6 +226,43 @@ const STATES: Record<string, Reach> = {
     await toVerdict(page, 'film');
     await press(page, 'Test it: hide one item');
     await expect(page.locator('.verdict')).toContainText('Caught.');
+  },
+  'verdict-lower-count': async (page) => {
+    await toVerdict(page, 'film');
+    await press(page, 'Test it: hide one item');
+    await press(page, 'Test it: lower the count');
+    await expect(page.locator('.verdict')).toContainText('We played the count back one lower.');
+  },
+  'broken-choices-details': async (page) => {
+    await open(page, 'film');
+    await sample(page);
+    await press(page, 'Details');
+    await expect(page.locator('.more')).toContainText('Can it catch a bad repair?');
+  },
+  'broken-lost-row': async (page) => {
+    await open(page, 'film');
+    await sample(page);
+    await press(page, 'Details');
+    await press(page, 'Lose one row');
+    await expect(page.locator('.verdict .mark')).toHaveText('Different answer');
+    await expect(page.locator('.where')).toHaveText('First item: DEMO-1 is missing');
+    await expect(page.getByRole('note')).toHaveText('We broke this repair on purpose.');
+  },
+  'broken-page-length': async (page) => {
+    await open(page, 'film');
+    await sample(page);
+    await press(page, 'Details');
+    await press(page, 'Show the page length as the total');
+    await expect(page.locator('.verdict .mark')).toHaveText('Different answer');
+    await expect(page.getByRole('note')).toHaveText('We broke this repair on purpose.');
+  },
+  'broken-other-board': async (page) => {
+    await open(page, 'film');
+    await sample(page);
+    await press(page, 'Details');
+    await press(page, 'Ask another board');
+    await expect(page.locator('.verdict .mark')).toHaveText('Not proven');
+    await expect(page.getByRole('note')).toHaveText('We broke this repair on purpose.');
   },
   'verdict-small-board': (page) => toVerdict(page, 'small-board'),
   'verdict-big-board': (page) => toVerdict(page, 'big-board'),
@@ -134,9 +274,31 @@ const STATES: Record<string, Reach> = {
   },
   'verdict-call-only': (page) => toVerdict(page, 'call-only'),
   'verdict-different': (page) => toVerdict(page, 'different'),
+  'verdict-different-item': async (page) => {
+    await toVerdict(page, 'different-item');
+    await expect(page.locator('.where')).toHaveText('First item');
+  },
+  'verdict-different-item-details': async (page) => {
+    await toVerdict(page, 'different-item');
+    await press(page, 'Details');
+    // The place as the engine names it, with both values word for word.
+    await expect(page.locator('.more')).toContainText('keys[0] "DEMO-1", "DEMO-2"');
+  },
   ...Object.fromEntries(REASONS.map((reason): [string, Reach] => [`not-proven-${reason}`, (page) => toVerdict(page, reason)])),
   'not-proven-board-not-open': (page) => toVerdict(page, 'no-access-to-board'),
   'not-proven-slow-down': (page) => toVerdict(page, 'slow-down'),
+  'not-proven-signed-before': async (page) => {
+    await toVerdict(page, 'signed-before');
+    await expect(page.locator('.earlier')).toHaveText('Signed on 11 December 2026: same answer.');
+  },
+  'played-the-day-it-stops': async (page) => {
+    await toVerdict(page, 'film');
+    await press(page, 'Details');
+    await press(page, 'Play the day it stops');
+    await expect(page.getByRole('note')).toHaveText('Simulated. No live request.');
+    await expect(page.locator('.verdict')).toContainText('On that day the old call answers 410.');
+    await expect(page.locator('[data-which="old"] .word')).toHaveText('Off');
+  },
   'change': (page) => toChange(page),
   'change-patch-saved': async (page) => {
     await toChange(page);
@@ -147,8 +309,43 @@ const STATES: Record<string, Reach> = {
     await press(page, 'See the change');
   },
   'receipt': (page) => toReceipt(page),
+  'receipt-from-the-verdict': async (page) => {
+    await toVerdict(page, 'film');
+    await press(page, 'Show the receipt');
+    await expect(page.locator('main[data-place="receipt"]')).toBeVisible();
+    await expect(page.locator('.square')).toBeVisible();
+    expect(await page.evaluate(() => window.pretendSaw.downloads)).toEqual([]);
+  },
   'hand': (page) => toHand(page),
-  'hand-no-space': (page) => toHand(page, 'film', '&no-space'),
+  'hand-no-space': async (page) => {
+    await toHand(page, 'film', '&no-space');
+    // The page was not opened from a space, so the person picks one by its name.
+    await expect(page.getByRole('radio')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeVisible();
+  },
+  'hand-from-agent': async (page) => {
+    await toHand(page, 'work-from-agent');
+    await expect(page.locator('.waits')).toContainText('From your agent. Not approved.');
+  },
+  'hand-from-agent-reviewed': async (page) => {
+    await toHand(page, 'work-from-agent');
+    await press(page, 'Review');
+    await expect(page.locator('.preview[data-by="agent"]')).toContainText('Proposed through Before It Breaks MCP');
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+  },
+  'hand-made-but-different': async (page) => {
+    await toHand(page, 'work-differs');
+    await press(page, 'Make a Jira work item');
+    await press(page, 'Approve');
+    await expect(page.locator('.outcome')).toHaveAttribute('data-tone', 'look');
+    await expect(page.locator('.outcome')).toContainText('Saved but different: title, due date.');
+  },
+  'hand-made-not-checked': async (page) => {
+    await toHand(page, 'work-not-checked');
+    await press(page, 'Make a Jira work item');
+    await press(page, 'Approve');
+    await expect(page.locator('.outcome')).toContainText('Could not check. Look in Jira before you try again.');
+  },
   'hand-proposed': async (page) => {
     await toHand(page);
     await press(page, 'Make a Jira work item');
@@ -159,12 +356,15 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Make a Jira work item');
     await press(page, 'Approve');
     await expect(page.locator('.answer')).toContainText('You close it after a new check.');
+    // The key is a link to the item in Jira.
+    await press(page, 'DEMO-4642');
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['/browse/DEMO-4642']);
   },
   'hand-rejected': async (page) => {
     await toHand(page);
     await press(page, 'Make a Jira work item');
-    await press(page, 'Reject');
-    await expect(page.locator('.answer')).toContainText('Rejected.');
+    await press(page, 'Cancel');
+    await expect(page.locator('.answer')).toContainText('Cancelled. Nothing was made.');
   },
   'hand-work-refused': async (page) => {
     await toHand(page, 'work-refused');
@@ -173,7 +373,7 @@ const STATES: Record<string, Reach> = {
     await expect(page.locator('.answer')).toContainText('already approved');
   },
   'hand-refused-repair': async (page) => {
-    await toPick(page, 'refused-X4');
+    await toPick(page, 'refused-X11');
     await press(page, 'Make a work item');
     await expect(page.locator('main[data-place^="hand"]')).toBeVisible();
   },

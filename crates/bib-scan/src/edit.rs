@@ -190,8 +190,9 @@ pub(crate) fn finish(
     report: &ScanReport,
     f: &CallFacts,
     level: Level,
-    recipe: RecipeId,
+    plan: recipes::Recipe,
 ) -> RepairOutcome {
+    let recipe = plan.id;
     let check = scan(&new, catalogue);
     let unchanged = |c: &CallFacts| (c.file.clone(), c.call.entry_id.clone(), c.call.path.clone());
     if check.files_read != report.files_read
@@ -219,19 +220,30 @@ pub(crate) fn finish(
         );
     }
     let mut needs = vec![Need::NotEmpty];
-    let holds_total = matches!(f.reads.total, Total::Number | Total::GuardedFallback);
+    let holds_total =
+        plan.old_shape || matches!(f.reads.total, Total::Number | Total::GuardedFallback);
     if holds_total && f.params.max_results.value != Some(0.into()) {
         needs.push(Need::TotalOverOnePage);
     }
-    if recipe == RecipeId::A4 {
+    if recipe == RecipeId::A4 || (recipe == RecipeId::A9 && f.r#loop.kind != LoopKind::None) {
         needs.push(Need::TwoPages);
+    }
+    if recipe == RecipeId::A6 {
+        needs.push(Need::ZeroAndSome);
     }
     if !f.reads.field_paths.is_empty() {
         needs.push(Need::FieldsPresent);
     }
-    let uses_approximate = recipe == RecipeId::A2;
+    if recipe == RecipeId::W1 {
+        needs.push(Need::ScopeSeen);
+    }
+    let uses_approximate = recipe == RecipeId::A2
+        || ((plan.old_shape || recipe == RecipeId::A5) && level == Level::Cheap);
     let mut must_catch = vec![];
-    if f.reads.issues != Issues::No || matches!(recipe, RecipeId::A3 | RecipeId::A10) {
+    if f.reads.issues != Issues::No
+        || matches!(recipe, RecipeId::A3 | RecipeId::A6 | RecipeId::A10)
+        || (recipe == RecipeId::A5 && !uses_approximate)
+    {
         must_catch.push(HidWhat::Item);
     }
     if uses_approximate {

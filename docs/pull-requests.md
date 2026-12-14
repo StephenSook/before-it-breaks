@@ -1,0 +1,34 @@
+# Open a repair for review
+
+Before It Breaks opens one pull request from a new `bib/` branch. It commits only the checked repair. It never updates an existing branch or merges a request.
+
+## Connect a public repository
+
+1. Open the GitHub App installation link from the app owner.
+2. Choose the account that owns the repository.
+3. Select **Only select repositories**, choose the repository and install the App.
+4. Commit `.before-it-breaks` at the root of the branch you want to repair. Put only your Jira site address on one line, such as `https://example.atlassian.net`. This file is public.
+5. Scan that branch in Jira. Run the whole repair on live Jira. The result must be **SAME ANSWER** with a signed receipt.
+6. Check the branch and patch in the preview. Approve once within 15 minutes. If the branch changes, scan it again.
+
+The public sample needs no setup. Its default branch must still match the bundled sample and its two supporting files.
+
+An agent can ask for review through `propose-work` with `items_json` set to `{"pull":"<proof id>"}`. Only a person on the Jira page can approve.
+
+The public request shows counts, the check time and a signed receipt without the maker's label. It contains no Jira item text or site address. A person must review the change.
+
+## GitHub permissions
+
+| Permission | Why the App needs it |
+| --- | --- |
+| Metadata, read | Read the repository ID and default branch. |
+| Contents, write | Check file hashes and create the repair commit on one new branch. |
+| Pull requests, write | Open the request and read its status. |
+
+Each token covers one repository. The App checks GitHub for an open request for the same Jira installation and patch. The sample allows up to 20 open requests from the App. At either limit, download the patch instead.
+
+If a reply is lost, check the request status first. An interrupted request can leave a branch without a pull request.
+
+## Remove access
+
+Remove `.before-it-breaks` from the branch to stop new requests for that site. To remove GitHub access, open the owning account's **Settings**, find **Installed GitHub Apps** and choose **Configure**. Remove the repository or uninstall the App. Existing branches and requests stay on GitHub.

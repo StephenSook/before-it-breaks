@@ -1,18 +1,13 @@
 use super::*;
 
-/// The old search returned navigable fields when the caller omitted fields.
-/// Preserve that choice without widening an explicit list.
+/// Keep the narrow default for known navigable fields. A dynamic field
+/// lookup or a whole issue needs all fields unless the caller chose them.
 pub(super) fn fields(p: &Parsed<'_>, call: &CallExpression<'_>, f: &CallFacts) -> Option<Edit> {
     if f.params.fields.kind != FieldsKind::None
         || f.reads.issues != Issues::Items
         || f.reads.body_escapes != Escape::No
         || f.reads.start_at
         || f.reads.max_results
-        || !f
-            .reads
-            .field_paths
-            .iter()
-            .any(|path| path.starts_with("fields."))
     {
         return None;
     }
@@ -34,6 +29,17 @@ pub(super) fn fields(p: &Parsed<'_>, call: &CallExpression<'_>, f: &CallFacts) -
     let at = tag.quasi.span.end - 1;
     Some(Edit {
         span: Span::new(at, at),
-        text: "&fields=*navigable".into(),
+        text: if !f.reads.field_paths.is_empty()
+            && f.reads.field_paths.iter().all(|s| {
+                matches!(
+                    s.as_str(),
+                    "id" | "key" | "fields.summary" | "fields.status.name"
+                )
+            }) {
+            "&fields=*navigable"
+        } else {
+            "&fields=*all"
+        }
+        .into(),
     })
 }

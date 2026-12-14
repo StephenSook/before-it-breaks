@@ -63,6 +63,10 @@ jobs:
       - name: Install packages
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Check our own code for retiring calls
+        if: env.MODE == 'light'
+        run: node scripts/check-ourselves.mjs
+
       - name: Install the browsers
         if: env.MODE == 'heavy'
         run: npx playwright install --with-deps chromium webkit

@@ -44,7 +44,7 @@ export const WHY: Record<NotProven, { say: string; next: Next }> = {
   'tried-to-change-jira': { say: 'This code tried to change Jira. We sent none of it.', next: 'work' },
   'reads-saved-settings': { say: "This code reads its own saved settings. We can't see those.", next: 'work' },
   'old-call-gone': { say: 'Atlassian has switched this call off here.', next: 'change' },
-  'wrong-question': { say: 'The old code and the new code asked different questions.', next: 'again' },
+  'wrong-question': { say: 'The old and the new code asked different questions.', next: 'again' },
   'not-comparable': { say: "The answer holds a value we can't compare.", next: 'work' },
   'data-moved': { say: 'The data moved while we were checking.', next: 'again' },
   'our-count-failed': { say: 'Our own count did not finish.', next: 'again' },
@@ -54,6 +54,9 @@ export const WHY: Record<NotProven, { say: string; next: Next }> = {
   'difference-not-repeated': { say: 'The new code differed once, then not again.', next: 'again' },
   'not-finished': { say: 'One step gave no reply in 30 seconds.', next: 'again' },
 };
+
+/** Said when the old call answers nothing but 404 or 401 while the new call brings items. Only then is it shown as off. */
+export const OLD_SILENT = 'This old call no longer answers.';
 
 const failedWith = (reads: StepResult[], status: number): StepResult | undefined =>
   reads.find(({ run }) => run.failures.some((failure) => failure.status === status));
@@ -83,7 +86,7 @@ export function why(reason: NotProven, reads: (StepResult & { origin?: Origin })
   if (oldIsSilent(reads)) {
     // Only items from the new call show that this person can open the board. Then it is the old call that is silent.
     const news = reads.filter(({ run }) => run.which === 'new' || run.which === 'new2');
-    if (news.some(({ run }) => run.state === 'ok' && run.failures.length === 0 && run.items > 0)) return { say: 'This old call no longer answers.', next: 'change' };
+    if (news.some(({ run }) => run.state === 'ok' && run.failures.length === 0 && run.items > 0)) return { say: OLD_SILENT, next: 'change' };
     if (news.some(({ run }) => run.failures.some(({ role, status }) => role === 'new-call' && status === 404))) return { say: "You can't open this board.", next: 'again' };
   }
   if (failedWith(reads, 403)) return { say: "You can't open this board.", next: 'again' };
@@ -118,6 +121,19 @@ export const PLAY = {
   noWork: 'This was only played. No work item is made from it.',
 } as const;
 
+/**
+ * A repair of our own sample that a person broke on purpose, to see a live check catch it. The first line stands on
+ * every screen of that check and its result.
+ */
+export const PLANT = {
+  label: 'We broke this repair on purpose.',
+  ask: 'Can it catch a bad repair?',
+  go: { 'lost-row': 'Lose one row', 'page-length': 'Show the page length as the total', 'other-board': 'Ask another board' },
+  /** After the name of the item that the broken repair lost. */
+  missing: 'is missing',
+  noWork: 'This repair was broken on purpose. No work item is made from it.',
+} as const;
+
 /** The way on for code that our checker can't run. */
 export const CALLS = {
   go: 'Compare the calls only',
@@ -136,7 +152,7 @@ export const OPEN = {
   badAddress: 'Type the address of a public repository.',
   check: 'Check',
   folder: 'Pick a folder',
-  folderSays: 'The files go to our app inside Atlassian. We delete our copy after 24 hours.',
+  folderSays: 'The files go to our app inside Atlassian. Our copy is gone within 3 days.',
   choose: 'Choose the folder',
   back: 'Back',
   tooBig: 'That folder is over 500 KB of code. Pick a smaller one.',
@@ -193,12 +209,11 @@ export const PICK = {
   every: 'Counts every item. Slower',
   go: 'Ask my Jira',
   asYou: 'We ask as you, so we see only what you can see.',
-  uses: 'Also uses:',
   refused: 'Not changed',
   writing: 'Writing the repair.',
 } as const;
 
-/** Things the code does that our checker can't follow. Shown before the proof. */
+/** Things the code does that our checker can't follow. Named in Details before the proof, with what that means. */
 export const USES: Record<OtherUse, string> = {
   storage: 'saved settings',
   writes: 'changes to Jira',
@@ -234,6 +249,7 @@ export const PRACTICE = {
   notices: 'Jira may send notices to people in this space.',
   space: (board: string, items: number): string => `${board}: ${number(items)} ${plural(items, 'item', 'items')} now`,
   waiting: 'Waiting until Jira counts them all.',
+  before: 'Before',
   ways: { old: 'Old call', new: 'New call', count: "Jira's count", walk: PROVE_OURS },
   wait: 'Wait again',
   finish: 'Finish the practice items',
@@ -242,7 +258,15 @@ export const PRACTICE = {
     left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. We left ${number(left)}, and here is why.`,
 } as const;
 
+/** In the status line of a check: the day this call stops, or that the day has passed. */
+export const stopsOn = (isoDay: string, passed: boolean): string => (passed ? `past its date, ${day(isoDay)}` : `stops ${day(isoDay)}`);
+
 export const PROVE = {
+  /** The day that this person's own Jira sent with the old answer. */
+  sent: (on: string): string => `Jira sent: stops ${on}`,
+  /** What the check will use, shown while it runs, beside the way out. */
+  cost: (points: number): string => `about ${number(points)} Jira points`,
+  stop: 'Stop',
   askTotal: 'How many items are in this backlog?',
   askPlain: 'Do the old code and the new code agree?',
   /** The time of the first read, with its label. One status fact, like `50 rows`. */
@@ -262,18 +286,41 @@ export const PROVE = {
   scale: (each: number): string => `1 square, ${number(each)} items`,
   hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
-  caught: 'We hid one item from the repaired code. Caught.',
-  notCaught: "We made Jira's answers one item short. The answer did not change. Not caught.",
+  lower: 'Test it: lower the count',
   putBack: 'Put it back',
   firstDifference: 'First difference',
+  /** Which item of a list differs, said the way a person counts. */
+  firstItem: 'First item',
+  item: 'Item',
   was: 'Old',
   is: 'New',
 } as const;
+
+/**
+ * The two tests that must fail, each said for what it did. Both are a replay of answers we already have: Jira is
+ * never asked again and never changed.
+ */
+export const TEST = {
+  item: 'We hid one item from the repaired code.',
+  /** The row is gone and the total did not move, so a look at the number alone would have passed. */
+  itemSameTotal: 'Both totals still match. One item is gone.',
+  count: 'We played the count back one lower.',
+  caught: 'Caught.',
+  notCaught: 'The answer did not change. Not caught.',
+} as const;
+
+/** The sentence for one test with its last word, the way it is read out. */
+export const tested = ({ what, sameTotal, caught }: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean }): [string, string] => [
+  what === 'count' ? TEST.count : sameTotal ? TEST.itemSameTotal : TEST.item,
+  caught ? TEST.caught : TEST.notCaught,
+];
 
 export const CHANGE = {
   ask: 'What changes in your code?',
   today: 'Today',
   fixed: 'Repaired',
+  added: 'Added',
+  removed: 'Removed',
   approximate: 'Atlassian calls this count approximate.',
   get: 'Get the patch',
   saved: 'Patch saved.',
@@ -295,9 +342,15 @@ export const HAND = {
   ask: 'Where should this go?',
   work: 'Make a Jira work item',
   approve: 'Approve',
-  reject: 'Reject',
+  reject: 'Cancel',
   made: ['Made', 'You close it after a new check.'],
-  rejected: 'Rejected. Nothing was made.',
+  rejected: 'Cancelled. Nothing was made.',
+  /** Asked when the page was not opened from a space. */
+  space: 'Which space gets the work item?',
+  noSpaces: 'You can make work items in no space here.',
+  /** A call that an agent found. It is only a proposal until a person approves it. */
+  agent: 'From your agent. Not approved.',
+  review: 'Review',
   patch: CHANGE.get,
   noSpace: 'Open this page from a space to make a work item.',
   again: 'Start again',
@@ -330,8 +383,30 @@ export const DETAILS = {
   cost: 'Cost',
   points: 'Jira points, estimated',
   playback: 'Same answers, played back with 1 item hidden. Jira was not asked again.',
+  /** What the code does that our checker has no way to run. If the checked code needs it, the result is NOT PROVEN. */
+  cantFollow: "Our checker can't run",
+  thenNotProven: 'If this code needs one, the result is not proven.',
   patch: 'Patch',
   recipe: 'Recipe',
+} as const;
+
+/**
+ * The daily read of Atlassian's own pages. It never says that nothing changed: it says what we read, and when.
+ */
+export const WATCH = {
+  go: 'What changed at Atlassian',
+  ask: 'What changed at Atlassian?',
+  what: 'Which call',
+  was: 'Was',
+  now: 'Now',
+  words: DETAILS.source,
+  saw: 'We saw it',
+  seen: 'Seen',
+  sources: 'Pages we read',
+  lastRead: 'Last read',
+  failed: 'Not read on',
+  old: 'This page was not read for two days.',
+  back: OPEN.back,
 } as const;
 
 /** Refusals come from the engine with their fixed sentence. The page adds only where to go next. */

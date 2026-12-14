@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { press, toVerdict } from './helpers.ts';
+import { press, toPick, toVerdict } from './helpers.ts';
 
 /** The frame a real Jira page gave us, and the laptop sizes of the plan. */
 const LAPTOPS = [
@@ -111,6 +111,41 @@ for (const ratio of [1.25, 1.5, 2]) {
   });
 }
 
+test('the missing row is the first square of the first page, and the lower count is the last square', async ({ page }) => {
+  await toVerdict(page, 'film');
+  /** Where the dark squares are in the repaired answer's picture, as parts of its width and height. */
+  const darkAt = (): Promise<{ x: number; y: number; n: number }> =>
+    page.locator('[data-which="new"] canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const probe = document.createElement('i');
+      canvas.parentElement!.append(probe);
+      probe.style.color = getComputedStyle(canvas).getPropertyValue('--square-dim');
+      const [r, g, b] = (getComputedStyle(probe).color.match(/\d+/g) ?? []).map(Number);
+      probe.remove();
+      const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let n = 0;
+      let x = 0;
+      let y = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] !== r || data[i + 1] !== g || data[i + 2] !== b || data[i + 3] !== 255) continue;
+        n += 1;
+        x += ((i / 4) % width) / width;
+        y += Math.floor(i / 4 / width) / height;
+      }
+      return { x: x / n, y: y / n, n };
+    });
+  await press(page, 'Test it: hide one item');
+  await expect(page.locator('.verdict')).toContainText('One item is gone.');
+  const row = await darkAt();
+  expect(row.n).toBe(4);
+  expect(row.x).toBeLessThan(0.1);
+  expect(row.y).toBeLessThan(0.1);
+  await press(page, 'Test it: lower the count');
+  await expect(page.locator('.verdict')).toContainText('one lower.');
+  const last = await darkAt();
+  expect(last.n).toBe(4);
+  expect(last.y).toBeGreaterThan(0.9);
+});
+
 test('hiding one item puts out exactly one square and marks its place', async ({ page }) => {
   await toVerdict(page, 'film');
   const total = await totalOf(page);
@@ -167,4 +202,28 @@ test('a phone says how many items one square stands for, and keeps the note in i
   await expect(page.locator('.aside')).toHaveText(/^1 square, \d+ items$/);
   const [note, first] = await Promise.all([page.locator('.aside').boundingBox(), page.locator('.answer-box').first().boundingBox()]);
   expect(note!.y + note!.height).toBeLessThanOrEqual(first!.y);
+});
+
+test('before the check the board is drawn with a square for each item and none of them lit', async ({ page }) => {
+  await toPick(page, 'film');
+  const seen = await page.locator('.plot-ahead canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    const colours = new Map<string, number>();
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] !== 0) colours.set(`${data[i]},${data[i + 1]},${data[i + 2]}`, (colours.get(`${data[i]},${data[i + 1]},${data[i + 2]}`) ?? 0) + 1);
+    const box = canvas.getBoundingClientRect();
+    return { colours: [...colours], height: box.height, width: box.width };
+  });
+  // One colour only: every square is dark. Each is a whole number of pixels, so their count comes out even.
+  expect(seen.colours).toHaveLength(1);
+  const [colour, pixels] = seen.colours[0]!;
+  expect(colour).toBe('58,51,49');
+  const sides = [2, 3, 4, 5, 6, 7, 8].filter((side) => pixels === 4641 * side * side);
+  expect(sides).toHaveLength(1);
+  // The picture fills the lower half of the screen and the screen does not scroll.
+  expect(seen.height).toBeGreaterThan(150);
+  for (const size of LAPTOPS) {
+    await page.setViewportSize(size);
+    expect(await page.locator('#root').evaluate((root) => root.scrollHeight - root.clientHeight), `${size.width}x${size.height}`).toBe(0);
+    await expect(page.locator('.plot-ahead')).toBeInViewport({ ratio: 1 });
+  }
 });
