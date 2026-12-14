@@ -54,6 +54,7 @@ export class FileList {
   }
 
   finish(): LoadedFiles {
+    if (this.prefix && !this.asked && !this.seen.size) throw new InputError('not-found');
     if (!this.files.some(file => isCode(file.path))) throw new InputError(this.oversized ? 'too-big' : 'no-code');
     return { files: this.files, found: this.seen.size, skipped: this.skipped };
   }

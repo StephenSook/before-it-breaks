@@ -74,6 +74,30 @@ describe('public repository input', () => {
     expect(addresses()).toEqual([bit + '.git/info/refs?service=git-upload-pack', bit + '/get/' + tag + '.tar.gz']);
   });
 
+  it.each([
+    [git + '/tree/fix/one/apps/build/', undefined],
+    [git + '/blob/fix/one/apps/build/a.ts', undefined],
+    [git, 'fix/one/apps/build'],
+    [bit + '/src/fix/one/apps/build', undefined],
+  ])('reads only the requested folder of %s and keeps patch paths', async (url, ref) => {
+    read.mockResolvedValueOnce(refs()).mockResolvedValueOnce(archive({
+      'apps/build/a.ts': '1', 'apps/build/src/b.js': '2', 'apps/build/dist/out.js': '3',
+      'apps/builder/wrong.js': '4', 'other.ts': '5',
+    }));
+    const repo = await loadRepo(url, ref);
+    expect(repo.commit).toBe(branch);
+    expect(repo.files.map(file => file.path)).toEqual(['apps/build/a.ts', 'apps/build/src/b.js']);
+    expect(repo.skipped).toContainEqual({ path: 'apps/build/dist/out.js', why: 'A tool folder' });
+    expect(repo.found).toBe(repo.files.length + repo.skipped.length);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not scan a sibling or the root if the folder is missing', async () => {
+    read.mockResolvedValueOnce(archive({ 'ab/a.ts': '1', 'b.js': '2' }));
+    await expect(loadRepo(git + '/tree/' + branch + '/a')).rejects.toMatchObject({ code: 'not-found' });
+    expect(addresses()).toEqual([download(branch)]);
+  });
+
   it('uses one request for a full hash and preserves the version when picking an app', async () => {
     read.mockResolvedValueOnce(archive({
       'manifest.yml': '', 'a.ts': '1', 'nested/manifest.yaml': '', 'nested/b.ts': '2',
