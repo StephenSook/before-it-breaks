@@ -1,6 +1,6 @@
 /// <reference lib="es2024.string" />
 import { createHash } from 'node:crypto';
-import type { Refusal } from '@bib/contracts';
+import type { Limits, Refusal } from '@bib/contracts';
 
 // The door is the only way out of the box. This file holds the rule for what may go through it.
 
@@ -28,6 +28,17 @@ export class Refused extends Error {
     super(`The box refused ${refusal.method} ${refusal.path}: ${refusal.detail}`);
     this.name = 'Refused';
     this.refusal = refusal;
+  }
+}
+
+/** A door throws this to end the whole run, for example when the points are used up. The run then says which limit it was. */
+export class StopRun extends Error {
+  readonly limit: keyof Limits;
+
+  constructor(limit: keyof Limits) {
+    super(`The run ends here: ${limit}`);
+    this.name = 'StopRun';
+    this.limit = limit;
   }
 }
 

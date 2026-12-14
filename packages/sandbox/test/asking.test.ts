@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sha256, type DoorAnswer } from '../src/index.ts';
+import { sha256, StopRun, type DoorAnswer } from '../src/index.ts';
 import { answer, box, fn } from './helpers.ts';
 
 describe('asking Jira', () => {
@@ -134,6 +134,30 @@ describe('asking Jira', () => {
     });
     expect(run).toMatchObject({ state: 'threw', errorMessage: 'The call to Jira failed.' });
     expect(JSON.stringify(run)).not.toContain('abc123');
+  });
+
+  it('lets the error that asks a person for access out untouched, even when the code catches everything', async () => {
+    const needsAccess = Object.assign(new Error('Authentication Required'), { name: 'NEEDS_AUTHENTICATION_ERR', status: 401, serviceKey: 'atlassian-token-service-key' });
+    const code = fn('try { return await api.asUser().requestJira(route`/rest/api/3/myself`); } catch { return 0; }');
+    const door = async (): Promise<DoorAnswer> => {
+      throw needsAccess;
+    };
+    const thrown: unknown = await box(code, { door }).then(() => null, (error: unknown) => error);
+    expect(thrown).toBe(needsAccess);
+    // The control: any other error stays inside the run.
+    expect((await box(code, { door: async () => Promise.reject(new Error('other')) })).value).toBe(0);
+  });
+
+  it('ends the run when the door says a limit is reached, and the code can not catch it', async () => {
+    let n = 0;
+    const { run } = await box(fn('for (;;) { try { await api.asUser().requestJira(route`/rest/api/3/myself`); } catch {} }'), {
+      door: async () => {
+        if (++n === 3) throw new StopRun('maxCalls');
+        return answer({});
+      },
+    });
+    expect(run).toMatchObject({ state: 'stopped', stoppedBy: 'maxCalls' });
+    expect(run.tape).toHaveLength(2);
   });
 
   it('does not show the code a header that signs somebody in', async () => {

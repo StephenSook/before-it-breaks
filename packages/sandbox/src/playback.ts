@@ -1,5 +1,5 @@
 import type { CallRole, Hid } from '@bib/contracts';
-import { sha256, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
+import { plainText, Refused, sha256, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
 
 // The doors behind the test that must fail: remember what Jira said, then say it again with one thing missing.
 
@@ -103,11 +103,47 @@ export function countHideable(recorded: readonly Recorded[], what: Hid['what'], 
   return what === 'item' ? items.length : count ? 1 : 0;
 }
 
-const question = ({ method, path, as, body }: DoorRequest): string => JSON.stringify([method, path, as, body ?? null]);
+/** The parts of a question that only say which page, not what is asked. */
+const PAGE_PARTS = ['nextPageToken', 'maxResults'];
+
+/** One text for one question. The names in the query may come in any order. With `noPage`, every page of a list is one question. */
+function question({ method, path, as, body }: DoorRequest, noPage = false): string {
+  const [place = '', query = ''] = path.split(/\?(.*)/s);
+  const params = [...new URLSearchParams(query)].filter(([name]) => !noPage || !PAGE_PARTS.includes(name));
+  params.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify([method, place, params, as, noPage ? withoutPage(body) : (body ?? null)]);
+}
+
+function withoutPage(body: string | undefined): unknown {
+  if (body === undefined) return null;
+  try {
+    const value: unknown = JSON.parse(body);
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return body;
+    return Object.entries(value).filter(([name]) => !PAGE_PARTS.includes(name)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  } catch {
+    return body;
+  }
+}
+
+/** The page token in a question, if it has one. */
+function tokenOf({ path, body }: DoorRequest): string | null {
+  const inQuery = new URLSearchParams(path.split(/\?(.*)/s)[1] ?? '').get('nextPageToken');
+  if (inQuery !== null || body === undefined) return inQuery;
+  try {
+    const value = (JSON.parse(body) as Json | null)?.nextPageToken;
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Plays recorded answers back and never asks Jira. With `hide`, one thing is missing from them.
- * A question that was not recorded is an error, because we would have to guess the answer.
+ * A question that was not recorded is refused, because we would have to guess the answer.
+ *
+ * There is one exception, for a hidden item only. Code that fills a page of 50 gets 49 and asks for the next page, which
+ * was never recorded. When that is the same question as a recorded one but for the page, and the token is the one the last
+ * recorded page gave, the answer is an empty last page.
  */
 export function playbackDoor(recorded: readonly Recorded[], hide?: Hide, roleOf: RoleOf = () => 'other'): PlaybackDoor {
   const { items, count, roles, known } = findHideable(recorded, roleOf);
@@ -135,10 +171,25 @@ export function playbackDoor(recorded: readonly Recorded[], hide?: Hide, roleOf:
     waiting.set(key, [...(waiting.get(key) ?? []), change(answer, n)]);
   });
 
+  const pageAfterTheLast = (request: DoorRequest): DoorAnswer | undefined => {
+    const token = tokenOf(request);
+    if (!item || token === null) return undefined;
+    const list = question(request, true);
+    const pages = recorded.filter((one, n) => (!known || roles[n] === 'new-call') && question(one.request, true) === list);
+    if (pages.some((one) => tokenOf(one.request) === token)) return undefined;
+    const last = pages.at(-1);
+    const body = last ? readBody(last.answer) : null;
+    const name = body ? listsIn(body)[0]?.[0] : undefined;
+    if (!last || !body || name === undefined || body.nextPageToken !== token) return undefined;
+    return { status: 200, headers: last.answer.headers, body: JSON.stringify({ [name]: [], isLast: true }) };
+  };
+
   let hid: Hid | undefined;
   const door: Door = async (request) => {
-    const next = waiting.get(question(request))?.shift();
-    if (!next) throw new Error(`${request.method} ${request.path} was not asked in the recorded run.`);
+    const next = waiting.get(question(request))?.shift() ?? { answer: pageAfterTheLast(request), changed: false };
+    if (!next.answer) {
+      throw new Refused({ method: request.method, path: plainText(request.path, 300), reason: 'bad-path', detail: 'This call was not recorded.' });
+    }
     if (next.changed) {
       hid = item
         ? { what: 'item', inCall: item.path, role: item.role, position: item.position, tried: 1, itemSha256: sha256(item.text) }

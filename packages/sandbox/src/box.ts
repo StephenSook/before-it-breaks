@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import type { BoxRun, EntryPoint, Limits, Refusal, SourceFile, TapeEntry } from '@bib/contracts';
-import { checkRequest, plainText, Refused, sha256, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
+import { checkRequest, plainText, Refused, sha256, StopRun, type Door, type DoorAnswer, type DoorRequest } from './door.ts';
 import type { AnswerMessage, AskMessage, Ending, Job } from './engine.ts';
 import { MAX_ANSWER_BYTES, MAX_ANSWERS_BYTES, tighten } from './limits.ts';
 import { loadParts } from './parts.ts';
@@ -117,12 +117,12 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
       clearTimeout(wall);
       resolve(end);
     };
-    const fail = (message: string): void => {
+    const fail = (error: Error): void => {
       if (over) return;
       over = true;
       clearInterval(watch);
       clearTimeout(wall);
-      reject(new Error(message));
+      reject(error);
     };
     const stop = (stoppedBy: keyof Limits): void => finish({ state: 'stopped', stoppedBy });
 
@@ -179,6 +179,9 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
         }
       } catch (error) {
         if (error instanceof Refused) return deny(error.refusal);
+        if (error instanceof StopRun) return stop(error.limit);
+        // Forge shows its "Allow access" button only when this error reaches it, so it leaves here as it came.
+        if (error instanceof Error && error.name === 'NEEDS_AUTHENTICATION_ERR') return fail(error);
         log(`FAILED ${request.method} ${request.path}`);
       }
       const ms = Math.round(performance.now() - started);
@@ -195,7 +198,7 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
         try {
           notes = describe(request, answer);
         } catch (error) {
-          return fail(`describe() failed: ${String(error)}`);
+          return fail(new Error(`describe() failed: ${String(error)}`));
         }
         tape.push({
           n: tape.length + 1,
@@ -225,7 +228,7 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
           ready = true;
           break;
         case 'ask':
-          ask(message.ask).catch((error: unknown) => fail(`The door broke: ${String(error)}`));
+          ask(message.ask).catch((error: unknown) => fail(new Error(`The door broke: ${String(error)}`)));
           break;
         case 'refuse':
           refuse(message.refusal);
@@ -238,15 +241,15 @@ export async function runInBox(input: BoxInput): Promise<BoxRun> {
           else finish(message.ending);
           break;
         case 'failed':
-          fail(`The sealed box could not start. ${message.message}`);
+          fail(new Error(`The sealed box could not start. ${message.message}`));
       }
     });
     worker.on('error', (error: NodeJS.ErrnoException) => {
       if (error.code === 'ERR_WORKER_OUT_OF_MEMORY') stop('memBytes');
       else if (ready) finish({ state: 'threw', errorName: 'BoxBroke', errorMessage: 'The sealed box broke while this code ran.' });
-      else fail(`The sealed box could not start. ${error.message}`);
+      else fail(new Error(`The sealed box could not start. ${error.message}`));
     });
-    worker.on('exit', () => fail('The sealed box ended without an answer.'));
+    worker.on('exit', () => fail(new Error('The sealed box ended without an answer.')));
   }).finally(() => worker.terminate());
 
   if (lines > limits.maxLog) log(`PRINTED ${lines - limits.maxLog} more lines that we did not keep`);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CallRole } from '@bib/contracts';
-import { sha256, type Door, type DoorRequest } from '../src/door.ts';
+import { Refused, sha256, type Door, type DoorRequest } from '../src/door.ts';
 import { countHideable, playbackDoor, recordingDoor, type Recorded } from '../src/playback.ts';
 
 const LIST = '/rest/software/1.0/board/1/backlog';
@@ -57,10 +57,26 @@ describe('playbackDoor', () => {
     const door = playbackDoor(recorded);
     for (const { request, answer } of recorded) expect(await door(request)).toEqual(answer);
     expect(door.hid).toBeUndefined();
-    await expect(playbackDoor(recorded)(get(`${LIST}?maxResults=1`))).rejects.toThrow('was not asked in the recorded run');
+    const refused = async (request: DoorRequest) => {
+      const error: unknown = await playbackDoor(recorded)(request).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Refused);
+      expect((error as Refused).refusal).toEqual({ method: request.method, path: request.path, reason: 'bad-path', detail: 'This call was not recorded.' });
+    };
+    await refused(get(`${LIST}?maxResults=1`));
     // Another person, another verb and another body are other questions.
-    await expect(playbackDoor(recorded)({ ...get(LIST), as: 'app' })).rejects.toThrow('was not asked');
-    await expect(playbackDoor(recorded)({ ...get(LIST), body: '' })).rejects.toThrow('was not asked');
+    await refused({ ...get(LIST), as: 'app' });
+    await refused({ ...get(LIST), method: 'POST' });
+    await refused({ ...get(LIST), body: '' });
+  });
+
+  it('finds an answer by its question, not by its place, whatever the order of the query', async () => {
+    const two: Recorded[] = [
+      { request: get('/rest/api/3/search/jql?jql=a&fields=id'), answer: json({ n: 1 }) },
+      { request: get('/rest/api/3/search/jql?jql=b&fields=id'), answer: json({ n: 2 }) },
+    ];
+    const door = playbackDoor(two);
+    expect((await door(get('/rest/api/3/search/jql?fields=id&jql=b'))).body).toBe('{"n":2}');
+    expect((await door(get('/rest/api/3/search/jql?jql=a&fields=id'))).body).toBe('{"n":1}');
   });
 
   it('answers a repeated question in the recorded order, and never more often than it was recorded', async () => {
@@ -68,7 +84,7 @@ describe('playbackDoor', () => {
     const door = playbackDoor(twice);
     expect((await door(get(LIST))).body).toBe('{"n":1}');
     expect((await door(get(LIST))).body).toBe('{"n":2}');
-    await expect(door(get(LIST))).rejects.toThrow('was not asked');
+    await expect(door(get(LIST))).rejects.toThrow('not recorded');
   });
 
   it('takes one item out of every page that holds it, and leaves the counts alone', async () => {
@@ -123,6 +139,48 @@ describe('playbackDoor', () => {
     // The first item of the other list has the same id, but it is another kind of thing.
     expect(ids((await door(get(LIST))).body)).toBe('1,2,3');
     expect(door.hid).toMatchObject({ role: 'other', inCall: SPRINTS });
+  });
+
+  describe('the page after the last one, for code that fills its page', () => {
+    const first = json({ expand: 'names', issues: ['1', '2'].map(issue), isLast: false, nextPageToken: 'x2' });
+    const jql = (extra: object): DoorRequest => ({ method: 'POST', path: '/rest/api/3/search/jql', as: 'user', body: JSON.stringify({ jql: 'a', ...extra }) });
+    const role = (): CallRole => 'new-call';
+    const hide = { what: 'item', position: 1 } as const;
+
+    it.each([
+      ['in the query', get(`${LIST}?fields=id&maxResults=2`), get(`${LIST}?nextPageToken=x2&fields=id&maxResults=1`)],
+      ['in the body', jql({ maxResults: 2 }), jql({ nextPageToken: 'x2', maxResults: 1 })],
+    ])('is empty and the last, with the token %s', async (_name, asked, more) => {
+      const door = playbackDoor([{ request: asked, answer: first }], hide, role);
+      await door(asked);
+      expect(await door(more)).toEqual({ status: 200, headers: first.headers, body: '{"issues":[],"isLast":true}' });
+    });
+
+    const asked = get(`${LIST}?fields=id`);
+    const only: Recorded[] = [{ request: asked, answer: first }];
+    it.each([
+      ['another token', only, get(`${LIST}?fields=id&nextPageToken=x9`)],
+      ['no token', only, get(`${LIST}?fields=id&maxResults=9`)],
+      ['other fields', only, get(`${LIST}?fields=key&nextPageToken=x2`)],
+      ['another board', only, get('/rest/software/1.0/board/2/backlog?fields=id&nextPageToken=x2')],
+      ['a page that was recorded, asked twice', [...only, { request: get(`${LIST}?fields=id&nextPageToken=x2`), answer: json({ issues: [], isLast: true }) }], get(`${LIST}?fields=id&nextPageToken=x2`)],
+      ['a token from a page that was not the last', [...only, { request: get(`${LIST}?fields=id`), answer: json({ issues: [issue('3')], nextPageToken: 'x3' }) }], get(`${LIST}?fields=id&nextPageToken=x2`)],
+    ])('is refused for %s', async (_name, answers, more) => {
+      const door = playbackDoor(answers, hide, role);
+      if (answers.length === 2) await door(more).catch(() => {});
+      await expect(door(more)).rejects.toThrow('not recorded');
+    });
+
+    it('is refused when nothing is hidden, when a count is hidden, and for a call that is not the new one', async () => {
+      const more = get(`${LIST}?fields=id&nextPageToken=x2`);
+      const counted: Recorded[] = [...only, { request: get(COUNT), answer: json({ count: 2 }) }];
+      await expect(playbackDoor(only, undefined, role)(more)).rejects.toThrow('not recorded');
+      await expect(playbackDoor(counted, { what: 'count' }, roleOf)(more)).rejects.toThrow('not recorded');
+      const other: Recorded[] = [...only, { request: get('/rest/agile/1.0/board?a=1'), answer: json({ values: [{ id: '9' }], nextPageToken: 'x2' }) }];
+      await expect(playbackDoor(other, hide, roleOf)(get('/rest/agile/1.0/board?a=1&nextPageToken=x2'))).rejects.toThrow('not recorded');
+      // The control: the same question goes through when an item is hidden.
+      expect((await playbackDoor(only, hide, role)(more)).status).toBe(200);
+    });
   });
 
   it('does not change the recorded answers', async () => {
