@@ -308,6 +308,39 @@ describe.concurrent('the check script', () => {
     const sha = await git(root, 'rev-parse', 'HEAD');
     expect(fs.existsSync(path.join(root, '.gate', `${sha}.json`))).toBe(false);
   });
+
+  it('blocks a bad push from any worktree and lets the repaired one through', { timeout: ROOM }, async () => {
+    const root = fixture();
+    // The hook runs the pushed worktree's own script. Here that is a link to the real one.
+    write(root, 'scripts/lib/pre-push.mjs', `import ${JSON.stringify(new URL('./lib/pre-push.mjs', import.meta.url).href)};\n`);
+    await commit(root, 'Add the check script');
+    const remote = path.join(top, `remote-${made}.git`);
+    await git(root, 'init', '-q', '--bare', remote);
+    await git(root, 'remote', 'add', 'origin', remote);
+    const side = path.join(top, `side-${made}`);
+    await git(root, 'worktree', 'add', '-q', '-b', 'work/two', side);
+    fs.symlinkSync(modules, path.join(side, 'node_modules'), 'junction');
+    fs.cpSync(path.join(root, '.private'), path.join(side, '.private'), { recursive: true });
+    expect((await run(process.execPath, [path.join(scripts, 'install-hooks.mjs')], side)).code).toBe(0);
+
+    write(side, 'side.md', `a ${DASH} b\n`);
+    await commit(side, 'Add a side page');
+    const blocked = await slot(() => run('git', ['push', '-q', 'origin', 'work/two'], side));
+    expect(blocked.out).toMatch(/banned-characters +FAIL.*side\.md:1/);
+    expect(blocked.code).not.toBe(0);
+    expect((await run('git', ['rev-parse', '--verify', '-q', 'work/two'], remote)).code).not.toBe(0);
+
+    write(side, 'side.md', 'a, b\n');
+    const unsaved = await slot(() => run('git', ['push', '-q', 'origin', 'work/two'], side));
+    expect(unsaved.out).toMatch(/not committed/);
+    expect(unsaved.code).not.toBe(0);
+
+    await commit(side, 'Use a comma');
+    const sent = await slot(() => run('git', ['push', '-q', 'origin', 'work/two'], side));
+    expect(sent.out).toContain('PASSED');
+    expect(sent.code).toBe(0);
+    expect(await git(remote, 'rev-parse', 'work/two')).toBe(await git(side, 'rev-parse', 'HEAD'));
+  });
 });
 
 describe('the parts', () => {
