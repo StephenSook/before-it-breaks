@@ -4,7 +4,13 @@ import type { CheckWord, Receipt } from '../../packages/contracts/src/index.ts';
 
 // Drive the same UTF-8 interface that the app uses. The key only lives in this process.
 export function engine(bytes = readFileSync(new URL('../../app/assets/bib.wasm', import.meta.url))) {
-  const exports = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+  const module = new WebAssembly.Module(bytes);
+  // The app's engine names host functions that it never calls. The small checker has none.
+  const imports: WebAssembly.Imports = {};
+  for (const { module: space, name } of WebAssembly.Module.imports(module)) {
+    (imports[space] ??= {})[name] = () => { throw Error('Unexpected host call ' + name); };
+  }
+  const exports = new WebAssembly.Instance(module, imports).exports;
   const memory = exports.memory as WebAssembly.Memory;
   const alloc = exports.bib_alloc as (n: number) => number;
   const free = exports.bib_free as (p: number, n: number) => void;
