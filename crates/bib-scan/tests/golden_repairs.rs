@@ -93,8 +93,13 @@ fn breadth() {
         assert!(f.unread.is_empty(), "{} {:?}", row["id"], f.unread);
         if let bib_scan::RepairOutcome::Patched(p) = result {
             assert!(scan(&p.files, &cat).calls.is_empty());
-            if row["recipe"] == "A10" {
+            if row["recipe"] == "A11" {
                 assert!(p.holds_total);
+                let only_count = f.params.max_results.value == Some(0.into());
+                assert_eq!(
+                    p.must_catch.contains(&bib_core::types::HidWhat::Item),
+                    !only_count || level == Level::Fallback
+                );
                 assert_eq!(p.uses_approximate, level == Level::Cheap);
                 assert!(
                     p.diff.contains("withOldShape") && p.diff.contains("developer.atlassian.com")

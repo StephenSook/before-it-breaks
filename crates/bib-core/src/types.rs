@@ -455,6 +455,8 @@ pub enum RecipeId {
     A9,
     #[serde(rename = "A10")]
     A10,
+    #[serde(rename = "A11")]
+    A11,
     #[serde(rename = "W1")]
     W1,
 }

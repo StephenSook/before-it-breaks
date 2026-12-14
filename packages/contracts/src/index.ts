@@ -103,7 +103,7 @@ export interface ScanReport {
 export type Need = 'not-empty' | 'total-over-one-page' | 'two-pages' | 'zero-and-some' | 'fields-present' | 'scope-seen';
 
 export type Level = 'cheap' | 'fallback';
-export type RecipeId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'W1';
+export type RecipeId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'W1';
 export type RefusalId = 'X1' | 'X2' | 'X3' | 'X4' | 'X5' | 'X6' | 'X7' | 'X8' | 'X9' | 'X10' | 'X11' | 'X12';
 
 export interface Patched {

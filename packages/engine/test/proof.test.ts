@@ -173,7 +173,8 @@ it.each([...examples, ...added])('$id $level in the box', async ({ id, recipe, f
     expect(new URL(request.path, 'https://jira.invalid').searchParams.get('maxResults')).not.toBe('0');
     if (request.body) expect(JSON.parse(request.body).maxResults).not.toBe(0);
   }
-  if (recipe === 'A5') {
+  const countOnly = recipe === 'A5' || (recipe === 'A11' && facts.params.maxResults.value === 0);
+  if (countOnly) {
     expect(fresh.run.usedCount).toBe(level === 'cheap');
     expect(patch.usesApproximate).toBe(level === 'cheap');
     if (level === 'fallback') expect(fresh.tape.length).toBeGreaterThanOrEqual(3);
@@ -246,14 +247,15 @@ it.each([...examples, ...added])('$id $level in the box', async ({ id, recipe, f
   const again = await fault('new2');
   expect(decide([lost.run, again.run])).toMatchObject({ result: 'DIFFERENT', reason: 'different-twice' });
 
-  if (recipe === 'A10' || recipe === 'A4' || recipe === 'A9' || (recipe === 'A8' && level === 'fallback')) {
+  const fullPage = recipe === 'A10' || (recipe === 'A11' && !countOnly);
+  if (fullPage || recipe === 'A4' || recipe === 'A9' || (recipe === 'A8' && level === 'fallback')) {
     // A short page with a token is still partway through the same list.
     jira.set('short-page');
     const short = await readOnce(input('new', repaired, patch.patchSha256));
     expect(short.run).toMatchObject({ state: 'ok', failures: [], answerSha256: first.run.answerSha256 });
     expect(short.tape.length).toBeGreaterThan(1);
   }
-  if (recipe === 'A10') {
+  if (fullPage) {
     jira.set('forbidden');
     const before = await original('old');
     const denied = await readOnce(input('new', repaired, patch.patchSha256));
