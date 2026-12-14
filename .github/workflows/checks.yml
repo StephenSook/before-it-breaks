@@ -1,4 +1,4 @@
-# Runs the same check script that every push runs on a builder's computer.
+# Runs the check script in full. A push from a builder's computer runs only its quick part first.
 # Light on pull requests, heavy on main. It needs no secret and can't write.
 name: checks
 
