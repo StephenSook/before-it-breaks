@@ -1,8 +1,11 @@
 //! Static analysis and local source edits for Jira apps.
 mod calls;
+mod diff;
+mod edit;
 mod entry;
 mod needs;
 mod parse;
+mod recipes;
 mod refuse;
 mod types;
 
@@ -60,7 +63,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
 pub fn repair(
     files: &[SourceFile],
     call_id: &str,
-    _level: Level,
+    level: Level,
     catalogue: &Catalogue,
 ) -> RepairOutcome {
     let report = scan(files, catalogue);
@@ -70,5 +73,11 @@ pub fn repair(
     if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {
         return stop;
     }
-    refuse::unsupported()
+    let Some(entry) = catalogue.entries.iter().find(|e| e.id == f.call.entry_id) else {
+        return refuse::unsupported();
+    };
+    let Some((new, recipe)) = recipes::build(files, f, level, entry) else {
+        return refuse::unsupported();
+    };
+    edit::finish(files, new, catalogue, &report, f, level, recipe)
 }

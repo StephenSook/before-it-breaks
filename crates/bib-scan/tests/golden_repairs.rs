@@ -28,3 +28,81 @@ fn refusal_words() {
         }
     }
 }
+
+fn golden(id: &str, level: Level, recipe: &str) {
+    let cat = catalogue();
+    let (files, row) = fixture(id);
+    let report = scan(&files, &cat);
+    let call = &report.calls[0].id;
+    let result = repair(&files, call, level, &cat);
+    let out = serde_json::to_value(&result).expect("repair JSON");
+    let key = if level == Level::Cheap {
+        "cheap"
+    } else {
+        "fallback"
+    };
+    assert_eq!(out["kind"], "patched", "{id} {key}: {}", out["message"]);
+    assert_eq!(out["level"], key);
+    assert_eq!(out["recipe"], recipe);
+    assert_eq!(out["usesApproximate"], recipe == "A2");
+    assert_eq!(out["needs"], row["needs"]);
+    assert_eq!(out["files"], row[key], "{id} {key}");
+    let new: Vec<_> = serde_json::from_value(out["files"].clone()).expect("output files");
+    let after = scan(&new, &cat);
+    assert!(after.calls.is_empty() && after.skipped.is_empty());
+    assert!(matches!(
+        repair(&new, call, level, &cat),
+        bib_scan::RepairOutcome::Refused { .. }
+    ));
+}
+
+#[test]
+fn cheap() {
+    golden("S01", Level::Cheap, "A1");
+    for id in ["S02", "S03", "S09"] {
+        golden(id, Level::Cheap, "A2");
+    }
+}
+
+#[test]
+fn do_not_guess() {
+    let cat = catalogue();
+    for id in [
+        "S04", "S05", "S06", "S07", "S08", "S10", "S11", "S12", "S13", "S14",
+    ] {
+        let (files, _) = fixture(id);
+        let r = scan(&files, &cat);
+        for level in [Level::Cheap, Level::Fallback] {
+            assert!(
+                matches!(
+                    repair(&files, &r.calls[0].id, level, &cat),
+                    bib_scan::RepairOutcome::Refused { .. }
+                ),
+                "{id}"
+            );
+        }
+    }
+    let (mut files, _) = fixture("S02");
+    files[0].text = files[0]
+        .text
+        .replace("expand?: string;", "newField: string;");
+    let r = scan(&files, &cat);
+    assert!(matches!(
+        repair(&files, &r.calls[0].id, Level::Cheap, &cat),
+        bib_scan::RepairOutcome::Refused { .. }
+    ));
+}
+
+#[test]
+fn new_permission() {
+    let cat = catalogue();
+    let (mut files, _) = fixture("S03");
+    files[0].text = files[0].text.replace("    - read:jira-work\n", "");
+    let r = scan(&files, &cat);
+    let result = repair(&files, &r.calls[0].id, Level::Cheap, &cat);
+    let bib_scan::RepairOutcome::Patched { files, diff, .. } = result else {
+        panic!("{result:?}")
+    };
+    assert!(diff.contains("read:jira-work") && diff.contains("approve"));
+    assert!(scan(&files, &cat).calls.is_empty());
+}
