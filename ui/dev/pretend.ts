@@ -13,7 +13,7 @@ export interface Case {
   row?: (row: PlayRow) => boolean;
   /** The golden shapes that the scan finds. The first one is the call that gets repaired. */
   shapes?: string[];
-  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string };
+  scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string; /** Catalogue ids of calls that stop and have no repair. */ reportOnly?: string[] };
   refuse?: RefusalId;
   input?: { none: 'empty-site' | 'one-page' | 'too-big' };
   tooManyPoints?: boolean;
@@ -114,7 +114,10 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
       filesRead,
       skipped,
       calls,
-      reportOnly: [],
+      reportOnly: (play.scan?.reportOnly ?? []).map((entryId, i) => {
+        const [method = '', path = ''] = entryId.split(' ');
+        return { id: `named-${i}`, file: 'src/rules.ts', line: 12 + i, method, path, entryId };
+      }),
       unreadable: play.scan?.unreadable ?? [],
       entries: Object.fromEntries(calls.map((call, i) => [call.id, shapes[i]?.entry ?? { file: call.file, fn: 'unknown', exported: true, params: [] }])),
       otherAtlassianCalls: play.scan?.otherAtlassianCalls ?? 2,
