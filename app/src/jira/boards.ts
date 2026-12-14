@@ -68,6 +68,10 @@ async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: n
 export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: Pick<Patched, 'usesApproximate' | 'holdsTotal'>): Promise<Picked> {
   const endsAt = tools.clock() + PICK_MS;
   const kinds = entry.params.map(({ kind }) => kind);
+  // No input to select. The code supplies the whole query. Only the walk can tell us the size.
+  if (facts.alreadyMoved && kinds.length === 0 && entry.exported) {
+    return { args: [], label: 'The list in your code', items: 0, pointsEstimate: costOf(facts, repair, 0).points, passedOver: 0, notAsked: 0 };
+  }
   const kind = kinds.length === 1 && (kinds[0] === 'board' || kinds[0] === 'sprint' || kinds[0] === 'jql') ? kinds[0] : null;
   if (kind === null) throw new Plain('We can not choose what to ask for this function. It needs inputs that only you know.');
 
@@ -93,8 +97,9 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
 
   const rest = { passedOver, notAsked: all.length - asked };
   const none = (why: 'empty-site' | 'one-page' | 'too-big'): Picked => ({ none: why, ...rest });
-  const long = sized.filter(({ items }) => items > pageOf(facts));
-  if (sized.every(({ items }) => items === 0)) return none('empty-site');
+  // A small approximate count must not decide whether the moved code is correct.
+  const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
+  if (!sized.length || (!facts.alreadyMoved && sized.every(({ items }) => items === 0))) return none('empty-site');
   if (long.length === 0) return none('one-page');
   const fits = long
     .map((one) => ({ ...one, cost: costOf(facts, repair, one.items) }))

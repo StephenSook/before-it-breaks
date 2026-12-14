@@ -116,13 +116,13 @@ export function Pick({ state, flow, site }: StepProps) {
           </label>
         </fieldset>
       ) : null}
-      <p>
+      {call?.alreadyMoved && !state.input.args.length ? <p>{PICK.asYou}</p> : <p>
         {lead}{' '}
         <strong>
           <Yours>{label}</Yours>
         </strong>
         : {size}
-      </p>
+      </p>}
       {/* The board we will ask, a square for each item. None is lit, because nothing has been asked yet. */}
       {state.input.items > 0 ? (
         <div className="frame plot plot-ahead">
