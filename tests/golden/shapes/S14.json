@@ -82,6 +82,16 @@
     "two-pages",
     "fields-present"
   ],
+  "mustCatch": {
+    "cheap": [
+      "item"
+    ],
+    "fallback": null
+  },
+  "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
   "swap": [
     {
       "path": "src/archive.ts",
@@ -91,7 +101,7 @@
   "cheap": [
     {
       "path": "src/archive.ts",
-      "text": "import api, { route } from '@forge/api';\n\ninterface SearchAnswer {\n  issues: { key: string }[];\n  isLast?: boolean;\n  nextPageToken?: string;\n}\n\nexport async function archiveKeys(jql: string): Promise<string[]> {\n  const keys: string[] = [];\n  let nextPageToken: string | undefined;\n  let more = true;\n  while (more) {\n    const res = await api.asUser().requestJira(nextPageToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary&nextPageToken=${nextPageToken}&maxResults=50`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=50`);\n    const answer = (await res.json()) as SearchAnswer;\n    for (const issue of answer.issues) keys.push(issue.key);\n    if (answer.isLast !== false || !answer.nextPageToken) more = false;\n    else nextPageToken = answer.nextPageToken;\n  }\n  return keys;\n}\n"
+      "text": "import api, { route } from '@forge/api';\n\ninterface SearchAnswer {\n  issues: { key: string }[];\n  isLast?: boolean;\n  nextPageToken?: string;\n}\n\nexport async function archiveKeys(jql: string): Promise<string[]> {\n  const keys: string[] = [];\n  let nextPageToken: string | undefined;\n  let more = true;\n  while (more) {\n    const res = await api.asUser().requestJira(nextPageToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary&nextPageToken=${nextPageToken}&maxResults=50`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=50`);\n    const answer = (await res.json()) as SearchAnswer;\n    for (const issue of answer.issues) keys.push(issue.key);\n    if (answer.isLast === false && !answer.nextPageToken) throw new Error('Jira stopped before the last page');\n    if (answer.isLast !== false || !answer.nextPageToken) more = false;\n    else nextPageToken = answer.nextPageToken;\n  }\n  return keys;\n}\n"
     }
   ],
   "fallback": null,

@@ -98,10 +98,10 @@ function readMissing({ pins, reads }) {
   if (reads.some((run) => run.state === 'ok' && !answerStands(run))) return say('We can no longer be sure of one of the answers.');
 }
 
-/** There must be a hash or a reason why there is none, and the text, when we still have it, must give that hash. */
+/** There must be a whole hash or a reason why there is none, and the text, when we still have it, must give that hash. */
 function answerStands(run) {
   if (run.notComparable) return true;
-  if (!run.answerSha256) return false;
+  if (!/^[0-9a-f]{64}$/.test(run.answerSha256 ?? '')) return false;
   if (run.answerText === undefined) return true; // too big to keep, so the hash our own step wrote stands
   const found = canonical(run.answerText);
   return found.ok && hashOf(found.text) === run.answerSha256;
@@ -181,8 +181,18 @@ const newAgrees = ({ news, first }) => news.every((run) => run.answerSha256 === 
 function needNotTested(facts) {
   if (!newAgrees(facts)) return;
   const missing = facts.needs.filter((need) => !facts.olds.every((run) => run.covers.includes(need)));
-  if (!missing.includes('not-empty') && !facts.news.every((run) => run.covers.includes('not-empty'))) missing.unshift('not-empty');
+  if (!missing.includes('not-empty') && !notEmpty(facts)) missing.unshift('not-empty');
   if (missing.length > 0) return notProven('need-not-tested', `The answers match, but this data never tested ${missing.map((need) => NEED_WORDS[need]).join(' or ')}. Pick a bigger one.`);
+}
+
+/**
+ * Every read must have seen something: an item, or a number of 1 or more from Jira. A code that only asks for a number
+ * gets no items, and that is fine. But new code that uses the list or counts pages must have got items.
+ */
+function notEmpty({ pins, olds, news }) {
+  const some = (run) => run.items > 0 || run.jiraTotal >= 1;
+  const enough = pins.mustCatch.includes('item') ? (run) => run.items > 0 : some;
+  return olds.every(some) && news.every((run) => run.covers.includes('not-empty') && enough(run));
 }
 
 const NEED_WORDS = {
@@ -209,20 +219,42 @@ function controlNotCaught(facts) {
 }
 
 /** The one read that hid this kind of thing, if it really is the new code again with only that thing hidden. */
-function hiddenRead({ controls, first }, kind) {
+function hiddenRead({ pins, controls, first }, kind) {
   const [run, another] = controls.filter((one) => one.hid?.what === kind);
   const changed = first('new');
   if (!run || another || !changed) return undefined;
   const sameRun = ['attemptId', 'who', 'argsSha256', 'now', 'seed', 'executedSha256', 'patchSha256'].every((name) => run[name] === changed[name]);
-  const clean = run.state === 'ok' && !run.notComparable && answerStands(run) && run.failures.length === 0 && run.refusals.length === 0 && run.wantedWrites.length === 0 && !run.readStorage;
   const { inCall, role, position, tried } = run.hid;
   const hidSomething = inCall !== '' && tried >= 1 && position >= 1 && (role === 'new-call' || role === 'count-call');
-  return sameRun && clean && hidSomething ? run : undefined;
+  return sameRun && sound(run, pins) && hidSomething && tookAway(kind, run, changed) ? run : undefined;
+}
+
+/** A read that stands on its own: it finished, it has a real answer, and it did nothing that the rules above refuse. */
+function sound(run, pins) {
+  return (
+    run.state === 'ok' &&
+    !run.notComparable &&
+    answerStands(run) &&
+    run.failures.length === 0 &&
+    run.refusals.length === 0 &&
+    run.wantedWrites.length === 0 &&
+    !run.readStorage &&
+    run.usedNew &&
+    !run.usedOld &&
+    run.targetsSha256.length > 0 &&
+    run.targetsSha256.every((target) => target === pins.targetSha256)
+  );
+}
+
+/** Another answer is not enough. The read itself must have got one item less, or a lower count from Jira. */
+function tookAway(kind, run, changed) {
+  if (kind === 'item') return run.items < changed.items;
+  return changed.jiraTotal > 0 && run.jiraTotal < changed.jiraTotal;
 }
 
 function caught(facts, kind) {
-  const run = hiddenRead(facts, kind);
-  return run !== undefined && facts.first('new').answerSha256 !== undefined && run.answerSha256 !== facts.first('new').answerSha256;
+  const [run, changed] = [hiddenRead(facts, kind), facts.first('new')];
+  return run !== undefined && sound(changed, facts.pins) && run.answerSha256 !== changed.answerSha256;
 }
 
 function controlState(facts) {
@@ -249,11 +281,11 @@ function differenceNotRepeated() {
   return notProven('difference-not-repeated', 'We saw a difference, but it did not come back the same way twice. Check again.');
 }
 
-/** In the order of the type. Only a count call can give a new read a number from Jira, so `jiraTotal` shows it was there. */
+/** In the order of the type. */
 function cautions({ pins, reads, news }) {
   const out = [];
   if (reads.some((run) => run.codeAskedAs !== 'user')) out.push('asked-as-you-not-as-the-app');
-  if (news.some((run) => run.jiraTotal !== undefined || run.failures.some((failure) => failure.role === 'count-call'))) out.push('count-is-approximate');
+  if (news.some((run) => run.usedCount)) out.push('count-is-approximate');
   if (pins.scope === 'call') out.push('call-only');
   return out;
 }

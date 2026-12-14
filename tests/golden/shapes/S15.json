@@ -1,0 +1,108 @@
+{
+  "id": "S15",
+  "name": "New call first, the old call in the catch",
+  "recipe": "A9",
+  "family": "board-issues",
+  "files": [
+    {
+      "path": "src/sprint-list.js",
+      "text": "import api, { route } from '@forge/api';\n\nasync function keysOf(res) {\n  if (!res.ok) throw new Error(`Jira answered ${res.status}`);\n  const { issues } = await res.json();\n  return issues.map((issue) => issue.key);\n}\n\nexport async function sprintList(sprintId) {\n  try {\n    return await keysOf(await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=50`));\n  } catch (error) {\n    console.error('Could not list the sprint', error.message);\n    return await keysOf(await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue?maxResults=50`));\n  }\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/sprint-list.js",
+    "line": 14,
+    "call": {
+      "method": "GET",
+      "family": "board-issues",
+      "path": "/rest/agile/1.0/sprint/{sprintId}/issue",
+      "entryId": "GET /rest/agile/1.0/sprint/{sprintId}/issue",
+      "which": "8"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "none"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 50
+      },
+      "jql": {
+        "kind": "none"
+      },
+      "fields": {
+        "kind": "none"
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "no",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/sprint-list.js",
+    "fn": "sprintList",
+    "exported": true,
+    "params": [
+      {
+        "name": "sprintId",
+        "kind": "sprint"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "fields-present"
+  ],
+  "mustCatch": {
+    "cheap": [
+      "item"
+    ],
+    "fallback": null
+  },
+  "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
+  "swap": [
+    {
+      "path": "src/sprint-list.js",
+      "text": "import api, { route } from '@forge/api';\n\nasync function keysOf(res) {\n  if (!res.ok) throw new Error(`Jira answered ${res.status}`);\n  const { issues } = await res.json();\n  return issues.map((issue) => issue.key);\n}\n\nexport async function sprintList(sprintId) {\n  try {\n    return await keysOf(await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=50`));\n  } catch (error) {\n    console.error('Could not list the sprint', error.message);\n    return await keysOf(await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=50`));\n  }\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/sprint-list.js",
+      "text": "import api, { route } from '@forge/api';\n\nasync function keysOf(res) {\n  if (!res.ok) throw new Error(`Jira answered ${res.status}`);\n  const { issues } = await res.json();\n  return issues.map((issue) => issue.key);\n}\n\nexport async function sprintList(sprintId) {\n  try {\n    return await keysOf(await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?maxResults=50`));\n  } catch (error) {\n    console.error('Could not list the sprint', error.message);\n    throw error;\n  }\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    1
+  ],
+  "mock": {
+    "dataset": "sprint-231",
+    "pageSize": 50
+  }
+}
