@@ -24,14 +24,15 @@ export interface Delivery {
 }
 
 export const PREVIEW_MS = 15 * 60_000;
-type ScanInput = Parameters<PageCalls['proposeWork']>[0] & { level?: Level };
-type Review = { requestId: string; index: number; projectId: string };
+type ScanInput = Parameters<PageCalls['proposeWork']>[0];
+type Review = Parameters<PageCalls['reviewWork']>[0];
 type Input = ScanInput | Review;
 export type Source = Revision & { url?: string };
 export const invalid = () => new Plain('Open the preview again. Check the text and space before you approve.');
 export function just(input: unknown, allowed: string[]) {
   const value = asInput(input);
-  if (Object.keys(value).some(key => !allowed.includes(key))) throw invalid();
+  const extra = Object.keys(value).find(key => !allowed.includes(key));
+  if (extra !== undefined) throw new Plain('Remove the extra field ' + JSON.stringify(oneLine(extra).slice(0, 80)) + '.');
   return value;
 }
 

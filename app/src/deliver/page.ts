@@ -1,8 +1,10 @@
+import type { PageCalls } from '@bib/contracts';
 import { makeResolver, type Request } from '@forge/resolver';
 import { COMMIT } from '../engine.ts';
 import { loadRepo } from '../input/index.ts';
 import { repository } from '../input/refs.ts';
 import { wantsAccess } from '../jira/ask.ts';
+import { waiting } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
 import { openScan } from '../proof/check.ts';
 import { filesSha256 } from '../proof/hash.ts';
@@ -12,12 +14,17 @@ import { page as other } from '../resolvers/index.ts';
 import { liveTools, personOf, sample } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
 import { checkShipped, closeWork, openWork } from './close.ts';
-import { uncertain } from './jira.ts';
+import { read, spaceDetails, uncertain } from './jira.ts';
 import { patchFile } from './patch.ts';
-import { approveWork, proposeWork, rejectWork, reviewWork, revisionOf, saveRevision, type Delivery, type Source } from './work-item.ts';
+import { approveWork, just, proposeWork, rejectWork, reviewWork, revisionOf, saveRevision, type Delivery, type Source } from './work-item.ts';
 
 /** Keep the resolved commit alongside the scan. Never resolve a moving branch twice. */
 export async function startScan(env: Delivery, input: unknown) {
+  const source = asInput(just(input, ['source']).source);
+  just(source, source.kind === 'repo' ? ['kind', 'ref', 'url'] : source.kind === 'files' ? ['kind', 'files'] : ['kind']);
+  if (source.kind === 'files' && Array.isArray(source.files)) {
+    for (const file of source.files) just(file, ['path', 'text']);
+  }
   let revision: Source | undefined;
   const calls = makeCalls({
     tools: () => env.tools, sample,
@@ -35,12 +42,29 @@ export async function startScan(env: Delivery, input: unknown) {
 }
 
 export async function getPatch(env: Delivery, raw: unknown) {
-  const input = asInput(raw);
+  const input = just(raw, ['scanId', 'callId', 'level']);
   const scanId = scanIdIn(input);
   const { files } = await openScan(env.tools, await env.tools.store.salt(), env.person, scanId);
   const repair = env.tools.engine.repair(files, callIdIn(input), levelIn(input));
   if (repair.kind === 'refused') throw new Plain(repair.message);
   return patchFile(files, repair, await revisionOf(env, scanId, filesSha256(files)));
+}
+
+export async function pendingWork(env: Delivery, raw: unknown) {
+  just(raw, []);
+  return waiting(env);
+}
+
+export async function listSpaces(env: Delivery, raw: unknown) {
+  const { search } = just(raw, ['search']);
+  if (typeof search !== 'string' || !search.isWellFormed() || search.length > 200) {
+    throw new Plain('Use up to 200 characters for the space search.');
+  }
+  const query = search.trim();
+  const path = '/rest/api/3/project/search?maxResults=50&action=create' + (query ? '&query=' + encodeURIComponent(query) : '');
+  const { values } = await read<{ values: ReturnType<typeof spaceDetails>[] }>(env.tools, path);
+  if (!Array.isArray(values)) throw new Plain('Could not read the spaces. Try again.');
+  return values.slice(0, 50).map(spaceDetails);
 }
 
 function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
@@ -61,11 +85,22 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
 
 const calls = {
   startScan: pageCall(startScan), getPatch: pageCall(getPatch),
-  reviewWork: pageCall(reviewWork),
+  listSpaces: pageCall(listSpaces), pendingWork: pageCall(pendingWork), reviewWork: pageCall(reviewWork),
   proposeWork: pageCall(proposeWork), approveWork: pageCall(approveWork), rejectWork: pageCall(rejectWork),
   openWork: pageCall(openWork), checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
-};
+} satisfies Partial<{ [K in keyof PageCalls]: (request: Request<Parameters<PageCalls[K]>[0]>) => ReturnType<PageCalls[K]> }>;
 const deliver = makeResolver(calls);
 
-export const page: typeof other = (...args) =>
-  Object.hasOwn(calls, args[0].call.functionKey) ? deliver(...args) : other(...args);
+// Check the remaining page calls before forwarding them to their own handlers.
+const fields = {
+  getRepair: ['scanId', 'callId', 'level'], bestInput: ['scanId', 'callId'],
+  startProof: ['scanId', 'callId', 'args', 'level', 'app'], runStep: ['proofId', 'which'],
+  walkStep: ['proofId'], finishProof: ['proofId'], makePractice: ['projectId', 'batchId'], removePractice: ['batchId'],
+} satisfies { [K in Exclude<keyof PageCalls, keyof typeof calls>]: (keyof Parameters<PageCalls[K]>[0])[] };
+
+export const page: typeof other = async (...args) => {
+  const { functionKey, payload } = args[0].call;
+  if (Object.hasOwn(calls, functionKey)) return deliver(...args);
+  if (Object.hasOwn(fields, functionKey)) just(payload, fields[functionKey as keyof typeof fields]);
+  return other(...args);
+};

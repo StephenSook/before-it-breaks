@@ -51,7 +51,7 @@ export async function openWork(env: Delivery, raw: unknown) {
   return {
     key, approvedAt, checked,
     ...('agent' in binding ? { ...binding.agent, approvedBy: env.person.account, forAccount: env.person.account } :
-      { originalProofId: binding.proofId }),
+      binding.proofId ? { originalProofId: binding.proofId } : {}),
     ...(checked ? { proofId: closed.proofId, commit: closed.commit } : {}),
     ...(openId ? { openId } : {}),
     say: checked ? 'Checked before closing.' : done ? 'Not checked since it was closed.' : guidance ?? 'Run a new check. Enter the commit you shipped.',

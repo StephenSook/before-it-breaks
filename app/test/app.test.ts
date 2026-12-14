@@ -77,7 +77,11 @@ describe('the built app', () => {
         out[functionKey] = await app.page({ call: { functionKey, payload: {} }, context: {} }).then((answer) => JSON.stringify(answer), (error) => error.message);
       }
       return out;`) as Record<string, string>;
-    const built = ['startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof', 'proposeWork', 'approveWork', 'rejectWork'];
+    const built = [
+      'startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof',
+      'getPatch', 'listSpaces', 'pendingWork', 'reviewWork', 'proposeWork', 'approveWork', 'rejectWork',
+      'openWork', 'checkShipped', 'closeWork',
+    ];
     expect(names).toEqual(expect.arrayContaining(built));
     for (const name of names) expect(answers[name]).toBe(built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`);
     expect(answers['noSuchCall']).toContain('no definition');
