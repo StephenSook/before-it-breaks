@@ -103,3 +103,37 @@ axios.get(url);"#,
     );
     assert!(r.calls.is_empty());
 }
+
+#[test]
+fn partial_jira_addresses_stay_out_of_repairs() {
+    let (files, cat) = input(
+        r#"requestJira(host + '/rest/api/3/search' + suffix);
+requestJira(route`/rest/api/3/search${suffix}`);
+requestJira(route('/rest/api/3/search?jql=' + query));
+requestJira(useNew ? '/rest/api/3/search/jql' : '/rest/api/3/search');
+requestJira('/rest/api/2/search');
+requestJira(route`${base}/rest/agile/1.0/board/${id}/issue`);
+requestJira('/rest/api/3/search', options);
+requestJira(route`/rest/api/3/${resource}`);
+requestJira(route`/rest/api/3/search/${resource}`);
+requestJira('/rest/api/3/searching');
+requestJira(route`/rest/api/3/search/jql${suffix}`);
+requestJira(route`/rest/api/3/search?jql=${q}`);"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(r.calls.iter().map(|c| c.line).collect::<Vec<_>>(), [12]);
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [1, 2, 3, 4, 5, 6, 7]
+    );
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [8, 9, 11]
+    );
+    for c in r.report_only {
+        let reason = c.reason.expect("reason");
+        assert_eq!(reason.message, "We can't read the whole address here.");
+        assert!(reason.plan_for.is_some());
+        assert!(offer(&files, &c.id, &cat).is_empty());
+    }
+}

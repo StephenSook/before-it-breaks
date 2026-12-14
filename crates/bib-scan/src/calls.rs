@@ -486,8 +486,19 @@ pub(crate) fn collect(
             report.other_uses.push(OtherUse::Writes);
             writes.insert(scope);
         }
+        let partial = || {
+            if product != "requestJira" {
+                return None;
+            }
+            let target = c.arguments.get(index)?.as_expression()?;
+            http::partial(p, c, cat, &bindings, target, &verb)
+        };
         if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
-            links.unknown.push((c.span.start, unreadable()));
+            if let Some(found) = partial() {
+                report.report_only.push(found);
+            } else {
+                links.unknown.push((c.span.start, unreadable()));
+            }
             continue;
         }
         let path = product_path(product, path);
@@ -509,6 +520,10 @@ pub(crate) fn collect(
             .min_by_key(|e| e.path.matches('{').count())
             .filter(|e| e.status != EntryStatus::Withdrawn);
         let Some(entry) = entry else {
+            if let Some(found) = partial() {
+                report.report_only.push(found);
+                continue;
+            }
             // A template for an unknown resource may select a retiring route.
             // A recognized replacement with a variable id is still readable.
             let known = matches_path("/rest/api/3/issue/{id}", path)

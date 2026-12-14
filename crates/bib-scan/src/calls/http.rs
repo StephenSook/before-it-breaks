@@ -4,6 +4,7 @@ use super::*;
 use bib_core::types::ReportedCallReason;
 
 const OUTSIDE: &str = "This call doesn't go through Forge, so we can't check it on your Jira.";
+const PARTIAL: &str = "We can't read the whole address here.";
 
 fn property<'a>(
     p: &Parsed<'a>,
@@ -43,6 +44,11 @@ fn address<'a>(
         }
         Expression::CallExpression(c) if name(&c.callee) == "toString" => {
             read(c.callee.get_member_expr()?.object())
+        }
+        Expression::CallExpression(c)
+            if matches!(name(&c.callee), "route" | "assumeTrustedRoute") =>
+        {
+            read(arg(&c.arguments, 0)?)
         }
         Expression::StaticMemberExpression(m) if m.property.name == "href" => read(&m.object),
         Expression::BinaryExpression(b) if b.operator.as_str() == "+" => {
@@ -165,6 +171,20 @@ pub(super) fn external<'a>(
     }
     let verb =
         verb.unwrap_or_else(|| options.map_or_else(|| "GET".into(), |o| options_method(p, o)));
+    if let Expression::ConditionalExpression(choice) = p.resolve(target) {
+        return [&choice.consequent, &choice.alternate]
+            .into_iter()
+            .find_map(|branch| {
+                report(
+                    p,
+                    c,
+                    cat,
+                    &verb,
+                    &address(p, branch, bindings, 10)?,
+                    OUTSIDE,
+                )
+            });
+    }
     let mut url = address(p, target, bindings, 10)?;
     if !url.contains("://")
         && !url.contains("/rest/")
@@ -182,6 +202,23 @@ pub(super) fn external<'a>(
     report(p, c, cat, &verb, &url, OUTSIDE)
 }
 
+pub(super) fn partial<'a>(
+    p: &Parsed<'a>,
+    c: &'a CallExpression<'a>,
+    cat: &Catalogue,
+    bindings: &Bindings,
+    target: &'a Expression<'a>,
+    verb: &str,
+) -> Option<ReportedCall> {
+    let check = |e| report(p, c, cat, verb, &address(p, e, bindings, 10)?, PARTIAL);
+    match p.resolve(target) {
+        Expression::ConditionalExpression(choice) => {
+            check(&choice.consequent).or_else(|| check(&choice.alternate))
+        }
+        e => check(e),
+    }
+}
+
 fn report(
     p: &Parsed<'_>,
     c: &CallExpression<'_>,
@@ -197,6 +234,12 @@ fn report(
         .unwrap_or_else(|| path.to_owned());
     let start = path.find("/rest/")?;
     let original = &path[start..];
+    // A trailing expression can supply a query. Keep a slash before a
+    // hole, since /search/{resource} can be a different endpoint.
+    let original = match original.rsplit_once('{') {
+        Some((prefix, tail)) if tail.ends_with('}') && !prefix.ends_with('/') => prefix,
+        _ => original,
+    };
     let lookup = match original {
         "/rest/api/2/search" | "/rest/api/latest/search" => "/rest/api/3/search",
         _ => original,
@@ -205,9 +248,11 @@ fn report(
         .entries
         .iter()
         .filter(|e| {
-            e.method == verb && e.status != EntryStatus::Withdrawn && matches_path(&e.path, lookup)
+            (e.method == verb || (verb == "?" && e.family.is_some()))
+                && e.status != EntryStatus::Withdrawn
+                && matches_path(&e.path, lookup)
         })
-        .min_by_key(|e| e.path.matches('{').count())?;
+        .min_by_key(|e| (e.path.matches('{').count(), e.method != "GET"))?;
     Some(ReportedCall {
         id: id(p, c),
         file: p.file.path.clone(),
