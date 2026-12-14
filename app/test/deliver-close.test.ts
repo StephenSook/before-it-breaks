@@ -1,0 +1,57 @@
+import { expect, it } from 'vitest';
+import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
+import { approveWork, proposeWork, saveRevision } from '../src/deliver/work-item.ts';
+import { BEN, prove, rust, sample } from './help/app.ts';
+import { desk, key } from './deliver-help.ts';
+
+const commit = 'a'.repeat(40);
+const url = 'https://github.com/example/sample';
+const press = { key };
+
+it('requires an open item, a fresh proof of the same change, shipped bytes and a separate Close press', { timeout: 90_000 }, async () => {
+  const { env, tools, input, as, mode, posts, owner } = await desk();
+  const old = await prove(tools, { files: sample, args: ['1'] });
+  const proof = await tools.store.openProof(owner, old.proofId);
+  const scanId = proof!.scanId;
+  await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url });
+  const draft = await proposeWork(env, { ...input, scanId, proofId: old.proofId });
+  expect(await approveWork(env, { proposalId: draft.proposalId })).toMatchObject({ key });
+  const repair = rust.repair(sample, input.callId, 'cheap');
+  if (repair.kind !== 'patched') throw new Error('No repair');
+  let shipped = repair.files;
+  env.repo = async (address, ref) => {
+    expect([address, ref]).toEqual([url, commit]);
+    return { commit, label: 'test', files: shipped, skipped: [], found: shipped.length };
+  };
+  await expect(openWork(as(BEN), press)).rejects.toThrow();
+  await expect(openWork(env, { key: 'OTHER-2' })).rejects.toThrow();
+  mode.done = true;
+  expect(await openWork(env, press)).toMatchObject({ checked: false, say: 'Not checked since it was closed.' });
+  mode.done = false;
+  const { openId } = await openWork(env, press);
+  const check = { openId, commit, proofId: old.proofId };
+  await expect(checkShipped(env, check)).rejects.toThrow();
+  const other = await prove(tools, { files: sample, args: ['2'] });
+  await expect(checkShipped(env, { ...check, proofId: other.proofId })).rejects.toThrow();
+  const fresh = await prove(tools, { files: sample, args: ['1'] });
+  const request = { ...check, proofId: fresh.proofId };
+  await expect(checkShipped(env, { ...request, commit: 'draft' })).rejects.toThrow();
+  shipped = sample;
+  await expect(checkShipped(env, request)).rejects.toThrow();
+  shipped = [...repair.files, { path: 'new.ts', text: 'export const n = 1;' }];
+  await expect(checkShipped(env, request)).rejects.toThrow();
+  shipped = repair.files;
+  const { closeId } = await checkShipped(env, request);
+  expect(posts).toHaveLength(1);
+  await expect(closeWork(as(BEN), { closeId })).rejects.toThrow();
+  await expect(closeWork(env, { closeId, key: 'OTHER-2' })).rejects.toThrow();
+  mode.done = true;
+  await expect(closeWork(env, { closeId })).rejects.toThrow();
+  mode.done = false;
+  const two = await Promise.allSettled([closeWork(env, { closeId }), closeWork(env, { closeId })]);
+  expect(two.filter(one => one.status === 'fulfilled')).toEqual([{ status: 'fulfilled', value: { key, say: 'Saved as approved.' } }]);
+  expect(posts).toHaveLength(2);
+  expect(await openWork(env, press)).toMatchObject({ checked: true, proofId: fresh.proofId, commit });
+  mode.updated = '2026-12-14T12:01:00Z';
+  expect(await openWork(env, press)).toMatchObject({ checked: false });
+});

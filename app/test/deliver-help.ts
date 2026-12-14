@@ -19,7 +19,7 @@ export async function desk(files = sample) {
   const fields: Record<string, unknown> = {};
   const env: Delivery = { tools, person: ANNA, kv: tools.kv, version: 'test' };
   const as = (person: Person) => ({ ...env, person });
-  const mode = { lost: false, failed: false, changed: false, done: false, missing: false };
+  const mode = { lost: false, failed: false, changed: false, done: false, updated: '2026-12-14T12:00:00Z' };
   tools.jira.before = ({ method, path, body }) => {
     if (path.includes('/createmeta/')) return reply(200, path.endsWith('/issuetypes')
       ? { issueTypes: [{ name: 'Task', id: '9', subtask: false }] }
@@ -43,7 +43,7 @@ export async function desk(files = sample) {
       if (mode.failed) return reply(403, { message: mail + token });
       const status = { id: mode.done ? '7' : '1', statusCategory: { key: mode.done ? 'done' : 'new' } };
       const changes = mode.changed ? { summary: mail, assignee: null, description: { text: token } } : {};
-      return reply(200, { key, fields: { ...fields, status, ...changes }, properties: { checked: true } });
+      return reply(200, { key, fields: { ...fields, status, updated: mode.updated, ...changes }, properties: { checked: true } });
     }
   };
   return { env, tools, posts, events, fields, mode, as, owner, input: { ...scan, projectId } };
