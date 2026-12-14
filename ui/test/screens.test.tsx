@@ -60,6 +60,49 @@ it('shows the scan headline on the way to the first answer without asking for a 
   expect(getting).not.toContain('Choose the repair');
 });
 
+it('keeps thirteen verdicts beside the right files in a personal app', async () => {
+  const { flow, site } = await reach('many-calls', 'find');
+  const scan = flow.state.scan!;
+  const first = scan.report.calls[0]!;
+  const calls = [...scan.report.calls, { ...first, id: 'last', file: 'src/last.ts' }];
+  expect(calls).toHaveLength(13);
+  const results = new Map(calls.map(({ id }, i) => [id, i === 0 ? 'DIFFERENT' : i === 12 ? 'NOT PROVEN' : 'SAME'] as const));
+  const state = { ...flow.state, sample: false, results, scan: { ...scan, report: { ...scan.report, calls } } };
+  const page = renderToStaticMarkup(<View state={state} flow={flow} site={site} />);
+  const rows = page.match(/<label class="call">.*?<\/label>/gs)!;
+  expect(rows).toHaveLength(13);
+  expect(rows[0]).toContain('Different answer');
+  expect(rows.slice(1, 12).every((row) => row.includes('Same answer'))).toBe(true);
+  expect(rows[12]).toContain('src/last.ts');
+  expect(rows[12]).toContain('Not proven');
+  expect(countWords(ourText(page))).toBeLessThanOrEqual(40);
+});
+
+it('offers the next check on the verdict, handover and made screens, until both calls have a result', async () => {
+  const run = await reach('two-calls', 'verdict');
+  const { flow } = run;
+  const check = () => {
+    const page = html(run);
+    expect(page.match(/>Check the next call</g)).toHaveLength(1);
+    expect(countWords(ourText(page))).toBeLessThanOrEqual(40);
+  };
+  check();
+  flow.go('hand');
+  check();
+  await flow.proposeWork();
+  expect(html(run)).not.toContain('Check the next call');
+  await flow.approveWork();
+  expect(html(run)).toContain('Made');
+  check();
+  await flow.nextCall();
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  expect(html(run)).not.toContain('Check the next call');
+  flow.go('hand');
+  expect(html(run)).not.toContain('Check the next call');
+  flow.go('find');
+  expect(html(run).match(/>Same answer</g)).toHaveLength(2);
+});
+
 it.each([24, 31, 0])('says what the short filter counted in this run (%i)', async (shown) => {
   const { flow, site } = await reach('film', 'verdict', { sample: true });
   await flow.plant('page-length');

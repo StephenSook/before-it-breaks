@@ -34,6 +34,30 @@ function twoQuestions() {
   return { tools, flow, noEpic };
 }
 
+it('checks the backlog in one press, then checks work without an epic on the same board', async () => {
+  const { flow, noEpic } = twoQuestions();
+  const heard = new Set<string>();
+  flow.subscribe(() => heard.add(flow.state.said.text));
+  await flow.sample();
+  expect(heard).toContain('2 of 4 Jira calls stop working on 30 January 2027. 6 files read.');
+  expect(flow.state.stage).toBe('prove');
+  const first = flow.state.proof!;
+  expect([first.reads.old?.shown, first.reads.swap?.shown, first.reads.new?.shown, first.counted]).toEqual([4641, null, 4641, 4641]);
+  expect(first.verdict?.result).toBe('SAME');
+  expect(noEpic.log).toHaveLength(0);
+
+  await flow.nextCall();
+  expect(flow.state).toMatchObject({ stage: 'prove', level: 'fallback', input: { items: 1086 } });
+  const second = flow.state.proof!;
+  expect(second.proofId).not.toBe(first.proofId);
+  expect([second.reads.old?.shown, second.reads.swap?.shown, second.reads.new?.shown, second.counted]).toEqual([1086, null, 1086, 1086]);
+  expect(second.verdict?.result).toBe('SAME');
+  expect(second.swap?.result).toBe('DIFFERENT');
+  await flow.plant('parent-null');
+  expect(heard).toContain('parent = null: 24.');
+  expect(flow.state.proof).toMatchObject({ planted: 'parent-null', verdict: { result: 'DIFFERENT' }, reads: { new: { shown: 24 }, new2: { shown: 24 } }, counted: 1086 });
+});
+
 it('offers just the working repair for each sample question in the finder', async () => {
   const { flow, tools, noEpic } = twoQuestions();
   await flow.scan({ kind: 'sample' });

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
-import { callOf, countsTotal, faultsOf, headline, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
+import { callOf, countsTotal, faultsOf, headline, nextCallOf, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
@@ -372,7 +372,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const noEpic = call?.call.which === '4';
   const question = noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
   const report = state.scan?.report;
-  const finding = getting && report;
+  const finding = getting && report && !state.results.size;
 
   return (
     <Screen
@@ -419,10 +419,14 @@ export function Prove({ state, flow, site }: StepProps) {
           {done && plants && noEpic && proof.planted === null ? (
             <Act onPress={() => void flow.plant('parent-null')} disabled={state.busy !== null}>{PLANT.break}</Act>
           ) : null}
+          {done && nextCallOf(state) ? (
+            <Act onPress={() => void flow.nextCall()} disabled={state.busy !== null}>{FIND.next}</Act>
+          ) : null}
         </>
       }
       details={
         <dl>
+          {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}
           {/* Code that our checker can't run: the calls alone can still be compared. Offered here, behind one press. */}
           <CallsOnly state={state} flow={flow} site={site} />
           {plants ? (

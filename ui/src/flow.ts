@@ -133,10 +133,7 @@ export interface State {
   stage: Stage;
   busy: { what: Busy; slow: boolean } | null;
   stop: Stop | null;
-  /**
-   * True from the press on the sample app until its check starts or something stops it. The page then goes from the
-   * scan to the three answers by itself, on the board we would have offered, with the fast repair.
-   */
+  /** The sample goes straight to its answers, both on the first press and on the next call. */
   auto: boolean;
   appName: string;
   /** True for our own sample app. Only its repair may be broken on purpose. */
@@ -149,6 +146,8 @@ export interface State {
   /** Paths among them that the person can still send after reading the reason. */
   held: string[];
   callId: string | null;
+  /** Only the last live verdict for each call in this scan. Never carry a test into the list. */
+  results: ReadonlyMap<string, Verdict['result']>;
   level: Level;
   repair: RepairOutcome | null;
   options: Record<Level, RepairOutcome> | null;
@@ -233,6 +232,7 @@ const START: State = {
   left: [],
   held: [],
   callId: null,
+  results: new Map(),
   level: 'cheap',
   repair: null,
   options: null,
@@ -295,9 +295,21 @@ export function offersCalls(state: State): boolean {
   return !(params.length === 1 && ['board', 'sprint', 'jql'].includes(params[0]?.kind ?? ''));
 }
 
+/** Continue in file order, wrapping once if the person started partway down the list. */
+export function nextCallOf({ scan, callId, results }: State): CallFacts | undefined {
+  if (!scan) return undefined;
+  const { calls } = scan.report;
+  const at = calls.findIndex((call) => call.id === callId);
+  if (at < 0) return undefined;
+  for (let step = 1; step < calls.length; step += 1) {
+    const call = calls[(at + step) % calls.length];
+    if (call && !results.has(call.id)) return call;
+  }
+  return undefined;
+}
+
 export const faultsOf = (state: State): Plant[] => callOf(state)?.call.which === '4' ? ['parent-null'] : ['lost-row', 'page-length', 'other-board'];
 
-/** True when the choice between the fast count and counting every item means something for this call. */
 export const countsTotal = (call: CallFacts | undefined): boolean => call?.reads.total === 'number';
 
 export const readsOf = (proof: Proof): StepResult[] => [...Object.values(proof.reads), ...proof.controls];
@@ -458,8 +470,8 @@ export class Flow {
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null });
     const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
     this.say(`${line} ${counted(report.filesRead, report.skipped.length + left.length, report.unreadable.length)}`);
-    // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.
     if (!auto) return;
+    // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.
     if (report.calls.length === 0) return this.set({ auto: false });
     await this.toPick();
   };
@@ -487,6 +499,14 @@ export class Flow {
       callId, level: 'cheap', options: null, repair: null, input: null, proof: null, patchSaved: false,
       work: null, pull: null, space: null, targets: null, picking: false, spaceAsked: false, pending: [],
     });
+  };
+
+  nextCall = async (): Promise<void> => {
+    const call = nextCallOf(this.state);
+    if (!call || this.state.busy) return;
+    this.choose(call.id);
+    this.set({ auto: this.state.sample });
+    await this.toPick();
   };
 
   setLevel = (level: Level): void => {
@@ -689,6 +709,9 @@ export class Flow {
     const { verdict } = finished.value;
     const broken = (finished.value as More['planted']).planted;
     if (broken !== undefined) this.setProof({ planted: broken });
+    if (origin === 'live' && this.state.proof?.planted === null) {
+      this.set({ results: new Map(this.state.results).set(callId, verdict.result) });
+    }
     this.setProof({ verdict, swap: finished.value.swap, receipt: finished.value.receipt ?? null, before: (finished.value as More['finishProof']).before ?? null });
     // Only Jira itself can say that this site has switched a call off.
     if (verdict.reason === 'old-call-gone' && origin === 'live') this.set({ gone: true });
@@ -770,6 +793,7 @@ export class Flow {
   };
 
   go = (stage: Stage): void => {
+    if (stage === 'find' && this.state.callId !== null) this.choose(this.state.callId);
     this.set({ stage, stop: null });
     if (stage !== 'hand') return;
     // Practice items of an earlier visit can be taken away from here.

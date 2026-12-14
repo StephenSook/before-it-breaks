@@ -2,11 +2,11 @@ import { CHECKER_URL } from '@bib/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Target } from '../calls.ts';
 import { changedLines } from '../diff.ts';
-import { callOf, type Pull, type State, type Work } from '../flow.ts';
+import { callOf, nextCallOf, type Pull, type State, type Work } from '../flow.ts';
 import { Act, Screen, Yours, soft } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { PageSite, StepProps } from '../site.ts';
-import { CHANGE, HAND, PRACTICE, PROVE, STOP, clock, number, stopsOn } from '../words.ts';
+import { CHANGE, FIND, HAND, PRACTICE, PROVE, STOP, clock, number, stopsOn } from '../words.ts';
 import { Square } from './Receipt.tsx';
 
 /** A Jira key such as `DEMO-12`. Only such a key becomes a link to the work item. */
@@ -328,6 +328,7 @@ export function Hand({ state, flow, site }: StepProps) {
   const opened = pull?.at === 'open' && pull.fresh;
   const choosing = !reviewing && !opened && (work === null || work.at === 'rejected' || work.at === 'refused');
   const made = work?.at === 'made' && !reviewing && !opened;
+  const more = (choosing || made || opened) && nextCallOf(state);
   const diff = repair?.diff ?? null;
   const save = (): void => {
     if (repair === null) return;
@@ -361,8 +362,13 @@ export function Hand({ state, flow, site }: StepProps) {
               </Act>
             </>
           ) : null}
+          {more ? (
+            <Act main={made || opened} onPress={() => void flow.nextCall()} disabled={state.busy !== null}>
+              {FIND.next}
+            </Act>
+          ) : null}
           {made || opened ? (
-            <Act main onPress={flow.startAgain}>
+            <Act main={!more} onPress={flow.startAgain}>
               {HAND.again}
             </Act>
           ) : null}

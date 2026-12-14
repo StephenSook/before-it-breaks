@@ -182,6 +182,8 @@ export const FIND = {
   noCodeWhy: 'We read JavaScript and TypeScript only.',
   notClean: "So we can't say this app is fine.",
   pick: 'Calls that stop',
+  next: 'Check the next call',
+  list: 'All calls',
   backlog: 'How much work is in the backlog?',
   noEpic: 'How much work has no epic?',
   noRepair: ['We have no repair for this one yet.', 'We have no repair for these yet.'],

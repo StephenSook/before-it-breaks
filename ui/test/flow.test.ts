@@ -456,6 +456,41 @@ describe('the sample app in one press', () => {
     expect(levels).toHaveLength(2);
   });
 
+  it('skips checked calls in order, wraps around and asks before proving a personal app', async () => {
+    const { flow } = start({ ...CASES.film, shapes: ['S02', 'S01', 'S03'], scan: { reportOnly: ['GET /rest/api/3/workflow'] } });
+    const source = { kind: 'files' as const, files: [{ path: 'src/app.ts', text: '' }] };
+    await flow.scan(source);
+    const calls = flow.state.scan!.report.calls;
+    flow.choose(calls[1]!.id);
+    await flow.toPick();
+    await flow.prove();
+    flow.patchWasSaved();
+    for (const call of [calls[2]!, calls[0]!]) {
+      await flow.nextCall();
+      expect(flow.state).toMatchObject({ stage: 'pick', callId: call.id, auto: false, input: { items: 4641 }, proof: null, work: null, pull: null, patchSaved: false });
+      await flow.prove();
+    }
+    const last = flow.state;
+    await flow.nextCall();
+    expect(flow.state).toBe(last);
+    await flow.scan(source);
+    expect(flow.state.results.size).toBe(0);
+  });
+
+  it('keeps a real result when a planted or simulated check follows it', async () => {
+    const { flow } = start('two-calls');
+    await flow.sample();
+    const first = flow.state.callId!;
+    await flow.plant('lost-row');
+    expect(flow.state.proof?.verdict?.result).toBe('DIFFERENT');
+    expect(flow.state.results.get(first)).toBe('SAME');
+    await flow.playSwitchOff();
+    expect(flow.state.proof?.verdict?.result).toBe('NOT PROVEN');
+    expect(flow.state.results.get(first)).toBe('SAME');
+    flow.startAgain();
+    expect(flow.state.results.size).toBe(0);
+  });
+
   it('goes from the press to the verdict by itself, on the board we would have offered', async () => {
     const { flow, said } = start('film');
     await flow.sample();
