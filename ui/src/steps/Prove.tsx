@@ -1,39 +1,57 @@
+import { useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
+import { DotField } from '../DotField.tsx';
 import { callOf, countsTotal, readsOf, reasonOf, type Proof } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, NEXT, PICK, PROVE, VERDICT, callOnly, clock, number, why } from '../words.ts';
+import { ASKED, DETAILS, DIFFERENT, NEXT, PICK, PROVE, VERDICT, callOnly, clock, number, why } from '../words.ts';
 
-interface AnswerProps {
-  label: string;
-  which: Which;
-  proof: Proof;
-  now: () => number;
-  /** A small word beside the label, for example that a count is approximate. */
-  tag?: string | undefined;
-  /** A number to show in place of the read's own, while one item is hidden. */
-  instead?: number | null | undefined;
-  /** True when this code is meant to give a total, so an answer without one has lost it. */
-  wantsTotal: boolean;
+/** What one frame of the board has to show. Worked out in one place, so the frame, its colour and the line that joins always agree. */
+interface Seen {
+  /** `waiting` has not been asked yet, `asking` is being read now, `back` has its answer or its failure. */
+  state: 'waiting' | 'asking' | 'back';
+  /** The number or the word under the frame. */
+  value: ReactNode;
+  /** How many squares are lit, or null when there is no picture to draw. */
+  lit: number | null;
+  /** True for an answer that is not the right one: a lost total, another answer, or the answer with one item hidden. */
+  wrong: boolean;
+  /** True when one item is hidden from this answer, so its place is marked on the board. */
+  marked: boolean;
+  /** True when this answer came back whole, so it can stand beside the others. */
+  right: boolean;
+  /** The value takes more room than a short number. */
+  long: boolean;
 }
 
-/** One of the answers. Before the read comes back it shows a dash or the wait, never a number. */
-function Answer({ label, which, proof, now, tag, instead, wantsTotal }: AnswerProps) {
+function Asking({ proof, now }: { proof: Proof; now: () => number }) {
+  return <p className="wait">{PROVE.asking} <Seconds since={proof.since} now={now} /></p>;
+}
+
+const dash = <p className="none" aria-hidden="true">-</p>;
+
+/** One of Jira's answers. Before the read comes back it has a dash or the wait, never a number. */
+function seenOf(proof: Proof, which: Which, wantsTotal: boolean, instead: number | null | undefined): Seen {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
   const off = read?.run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410) ?? false;
-  let value;
-  if (proof.asking === which) {
-    value = (
-      <p className="wait">
-        {PROVE.asking} <Seconds since={proof.since} now={now} />
-      </p>
-    );
-  } else if (read === undefined) {
+  const shown = instead ?? read?.shown;
+  const valid = read?.run.state === 'ok' && !off;
+  const picture = valid ? shown ?? read.run.items : null;
+  const lit = picture !== null && Number.isSafeInteger(picture) && picture >= 0 ? picture : null;
+  const missing = valid && wantsTotal && shown === null;
+  // Wrong: the total is gone, one item is hidden, or the check found that this version gives another answer.
+  const other = (which === 'new' ? proof.verdict : which === 'swap' ? proof.swap : null)?.result === 'DIFFERENT';
+  const base = { lit, wrong: missing || instead != null || (valid && other), marked: instead != null, right: valid, long: shown != null && number(shown).length > 5 };
+  if (proof.asking === which) return { ...base, state: 'asking', value: dash };
+  if (read === undefined) {
     // A read that failed outright, or one the proof never reached. A dash while there is still hope.
-    value = proof.missing.includes(which) || over ? <p className="word">{PROVE.failed}</p> : <p className="none" aria-hidden="true">-</p>;
-  } else if (off) {
+    const failed = proof.missing.includes(which) || over;
+    return { ...base, state: failed ? 'back' : 'waiting', value: failed ? <p className="word">{PROVE.failed}</p> : dash };
+  }
+  let value;
+  if (off) {
     value = (
       <>
         <p className="word">{PROVE.off}</p>
@@ -44,10 +62,8 @@ function Answer({ label, which, proof, now, tag, instead, wantsTotal }: AnswerPr
     );
   } else if (read.run.state !== 'ok') {
     value = <p className="word">{PROVE.failed}</p>;
-  } else if (instead !== undefined && instead !== null) {
-    value = <p className="num">{number(instead)}</p>;
-  } else if (read.shown !== null) {
-    value = <p className="num">{number(read.shown)}</p>;
+  } else if (shown != null) {
+    value = <p className="num">{number(shown)}</p>;
   } else {
     // No number to show. When a total was meant to be there, say that it is gone.
     // The row count is small on purpose, so it can never be read as a total.
@@ -60,19 +76,54 @@ function Answer({ label, which, proof, now, tag, instead, wantsTotal }: AnswerPr
       </>
     );
   }
+  return { ...base, state: 'back', value };
+}
+
+/** Our own count. One square is lit for each item we read, and the number rises with it. */
+function countOf(proof: Proof): Seen {
+  const counted = proof.counted;
+  return {
+    state: counted !== null ? 'back' : proof.asking === 'walk' ? 'asking' : 'waiting',
+    value: counted === null ? dash : <p className="num">{number(counted)}</p>,
+    lit: counted,
+    wrong: false,
+    marked: false,
+    right: counted !== null && proof.countDone,
+    long: counted !== null && number(counted).length > 5,
+  };
+}
+
+interface FrameProps {
+  name: Which | 'walk';
+  label: string;
+  seen: Seen;
+  /** How many items the board holds. The same in every frame, so the pictures can be compared. */
+  total: number;
+  /** True when this answer is one of those that agree. */
+  joined: boolean;
+  proof: Proof;
+  now: () => number;
+  onScale: (each: number) => void;
+}
+
+/** One frame of the board: its name, its picture and its number. It keeps its size and its place in every state. */
+function Frame({ name, label, seen, total, joined, proof, now, onScale }: FrameProps) {
   return (
-    <figure className="frame answer-box" data-which={which}>
-      <figcaption>
-        {label}
-        {tag ? <span className="tag">{tag}</span> : null}
-      </figcaption>
-      {value}
+    <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-joined={joined} data-long={seen.long}>
+      <figcaption>{label}</figcaption>
+      <div className="frame plot">
+        {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
+        {seen.state !== 'asking' && seen.lit !== null ? <DotField total={Math.max(total, seen.lit)} lit={seen.lit} marked={seen.marked} onScale={onScale} /> : null}
+      </div>
+      <div className="value">{seen.value}</div>
     </figure>
   );
 }
 
 /** The proof: three answers, our own count, then the verdict. Everything on it comes from a read that really ran. */
 export function Prove({ state, flow, site }: StepProps) {
+  // How many items one square stands for. The board says so itself once it is drawn, and only when it is more than one.
+  const [each, setEach] = useState(1);
   const proof = state.proof;
   if (proof === null) return null;
   const call = callOf(state);
@@ -86,11 +137,41 @@ export function Prove({ state, flow, site }: StepProps) {
   const entry = call ? entryOf(site.entries, call) : undefined;
   const asApp = verdict?.cautions.includes('asked-as-you-not-as-the-app') ?? false;
   const wantsTotal = countsTotal(call);
+  const previous = proof.reads.old;
+  const baseline = previous?.run.state === 'ok' ? previous.shown : null;
+  const total = wantsTotal && baseline !== null && Number.isSafeInteger(baseline) ? Math.max(0, baseline) : 0;
+
+  const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
+    { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null) },
+    { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
+    { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, hidden?.short) },
+    ...(repair?.holdsTotal ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
+  ];
+  // A read waits inside its own frame. Every wait that has no frame of its own to wait in is said under the board,
+  // in room that is always there, so no frame moves.
+  const below = proof.asking !== null && !frames.some(({ name, seen }) => name === proof.asking && seen.state === 'asking');
+
+  // The answers that agree are joined by one line that runs into the verdict. It skips an answer that is wrong,
+  // and there is no line at all unless the verdict is that they agree.
+  const agree = verdict?.result === 'SAME' && !hidden && !line;
+  const joined = frames.map(({ seen }) => agree && seen.right && !seen.wrong);
+  const from = joined.indexOf(true);
+  const upto = joined.lastIndexOf(true);
 
   let result = null;
   let next = null;
   if (hidden) {
-    result = <p className="say">{hidden.caught ? PROVE.caught(hidden.short) : PROVE.notCaught}</p>;
+    if (hidden.caught) {
+      const message = PROVE.caught;
+      const boundary = message.lastIndexOf(' ') + 1;
+      result = (
+        <p className="say">
+          {message.slice(0, boundary)}<strong className="mark caught">{message.slice(boundary)}</strong>
+        </p>
+      );
+    } else {
+      result = <p className="say">{PROVE.notCaught}</p>;
+    }
     next = (
       <Act main onPress={flow.putBack}>
         {PROVE.putBack}
@@ -173,14 +254,15 @@ export function Prove({ state, flow, site }: StepProps) {
         <>
           <Yours>{state.appName}</Yours>
           {state.input ? <Yours>{state.input.label}</Yours> : null}
-          {first ? <Yours>{clock(first.run.startedAt)}</Yours> : null}
+          {first ? <Yours>{PROVE.checked(clock(first.run.startedAt))}</Yours> : null}
         </>
       }
       ask={wantsTotal ? PROVE.askTotal : PROVE.askPlain}
+      aside={each > 1 ? PROVE.scale(each) : ''}
       actions={next}
       details={
         <dl>
-          {verdict?.cautions.includes('count-is-approximate') ? <p>{CHANGE.approximate}</p> : null}
+          {verdict?.cautions.includes('count-is-approximate') ? <p>{DETAILS.approximate}</p> : null}
           <p>{PICK.asYou}</p>
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}
           <Fact name={DETAILS.question}>{state.input ? <Yours>{state.input.label}</Yours> : null}</Fact>
@@ -229,29 +311,19 @@ export function Prove({ state, flow, site }: StepProps) {
         </dl>
       }
     >
-      <div className="answers">
-        <Answer label={PROVE.old} which="old" proof={proof} now={site.now} wantsTotal={wantsTotal} />
-        <Answer label={PROVE.swap} which="swap" proof={proof} now={site.now} wantsTotal={wantsTotal} />
-        <Answer label={PROVE.fixed} which="new" proof={proof} now={site.now} wantsTotal={wantsTotal} tag={repair?.usesApproximate ? PROVE.approximate : undefined} instead={hidden?.short} />
-        {repair?.holdsTotal ? (
-          <figure className="frame answer-box ours" data-which="walk">
-            <figcaption>{PROVE.ours}</figcaption>
-            {proof.counted !== null ? (
-              <p className="num">{number(proof.counted)}</p>
-            ) : proof.asking === 'walk' ? (
-              <p className="wait">
-                <Seconds since={proof.since} now={site.now} />
-              </p>
-            ) : (
-              <p className="none" aria-hidden="true">
-                -
-              </p>
-            )}
-          </figure>
-        ) : null}
+      <div className="answers" key={proof.attempt}>
+        {frames.map(({ name, label, seen }, i) => (
+          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} />
+        ))}
       </div>
-      {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}
-      <div className="verdict">
+      <div className="join" aria-hidden="true" data-on={from === 0}>
+        {frames.map(({ name }, i) => (
+          <i key={name} data-pin={from === 0 && joined[i]} data-rail={from === 0 && i < upto} />
+        ))}
+      </div>
+      <div className="verdict" data-joined={from === 0}>
+        {below ? <Asking proof={proof} now={site.now} /> : null}
+        {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}
         {result}
         {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
       </div>

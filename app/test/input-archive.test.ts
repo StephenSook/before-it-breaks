@@ -163,6 +163,27 @@ describe('repository archives', () => {
     }
   });
 
+  it('keeps the visitor refusal when the download still has bytes to send', async () => {
+    const data = Buffer.concat([good, entry('root/later.ts', 'x'.repeat(120_000)), end]);
+    const packed = gzipSync(data, { level: 0 });
+    const error = new InputError('too-big');
+    let sent = 0;
+    async function* download() {
+      for await (const chunk of chunks(packed, 2048)) {
+        sent += chunk.length;
+        yield chunk;
+      }
+    }
+    let at = 0;
+    await expect(unpack(download(), () => {
+      at = sent;
+      throw error;
+    }, signal)).rejects.toBe(error);
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(packed.length);
+    expect((await files(data)).map(([path]) => path)).toEqual(['a.ts', 'later.ts']);
+  });
+
   it('preserves a refusal from either side of the stream and honors cancellation', async () => {
     const error = new InputError('too-big');
     async function* failed() {

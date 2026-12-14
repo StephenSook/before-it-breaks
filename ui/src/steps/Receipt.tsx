@@ -1,18 +1,25 @@
 import { CHECKER_URL } from '@bib/contracts';
-import QRCode from 'qrcode';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Act, Screen, Yours } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
+import { loadSquare, squareOf } from '../square.ts';
 import { RECEIPT } from '../words.ts';
 
 /** The square as plain blocks: dark on a white tile with a quiet border, so any phone can read it. */
 function Square({ text }: { text: string }) {
-  const { size, path } = useMemo(() => {
-    const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' });
-    let d = '';
-    for (let y = 0; y < modules.size; y += 1) for (let x = 0; x < modules.size; x += 1) if (modules.get(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
-    return { size: modules.size + 8, path: d };
-  }, [text]);
+  const [loads, setLoads] = useState(0);
+  // `loads` is there so that the square is tried again as soon as the part that draws it has come.
+  const square = useMemo(() => squareOf(text), [text, loads]);
+  useEffect(() => {
+    let here = true;
+    if (!square) void loadSquare().then(() => here && setLoads((n) => n + 1));
+    return () => {
+      here = false;
+    };
+  }, [square]);
+  // An empty tile of the same size holds the place, so nothing jumps.
+  if (!square) return <svg className="square" viewBox="0 0 1 1" aria-hidden="true" />;
+  const { size, path } = square;
   return (
     <svg className="square" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={RECEIPT.square} shapeRendering="crispEdges">
       <rect className="square-tile" width={size} height={size} />

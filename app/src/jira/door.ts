@@ -29,6 +29,8 @@ export interface Guard {
   readonly failure: { role: CallRole; path: string; status: number; kind: 'status' } | undefined;
   /** What this read has cost so far. */
   readonly spent: number;
+  /** The first question to the old call. The tape has it only when Jira answered. */
+  readonly firstOld: { method: string; path: string; targetSha256: string } | undefined;
   /** After this, nothing goes out any more, also when a question is still waiting. */
   close(): void;
 }
@@ -94,6 +96,7 @@ export function guardJira(input: GuardInput): Guard {
   let allowed = false;
   let cut: RunRecord['cutWhy'];
   let failure: Guard['failure'];
+  let firstOld: Guard['firstOld'];
   /** For each list: which addresses gave which page. */
   const pages = new Map<string, Map<string, number>>();
 
@@ -127,6 +130,8 @@ export function guardJira(input: GuardInput): Guard {
   const door: Door = async (request) => {
     if (spent >= points) return end('points');
     const { method, path, body } = request;
+    const asking = about(request);
+    if (asking.role === 'old-call') firstOld ??= { method, path, targetSha256: asking.targetSha256 };
     let given: Awaited<ReturnType<typeof askPatiently>>;
     try {
       given = await askPatiently({ method, path, ...(body === undefined ? {} : { body }) }, { ...input, ask, wait });
@@ -137,7 +142,6 @@ export function guardJira(input: GuardInput): Guard {
     const { answer, busy } = given;
     allowed ||= answer.status === 200;
     spent += pointsOf(answer);
-    const asking = about(request);
     if (busy) {
       failure = { role: asking.role, path, status: answer.status, kind: 'status' };
       return end('rate');
@@ -165,6 +169,9 @@ export function guardJira(input: GuardInput): Guard {
     },
     get spent() {
       return spent;
+    },
+    get firstOld() {
+      return firstOld;
     },
     close() {
       open = false;
