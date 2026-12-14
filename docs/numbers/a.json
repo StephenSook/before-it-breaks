@@ -1,0 +1,93 @@
+{
+  "lane": "a",
+  "measuredAt": "2026-12-14T06:43:15.379Z",
+  "commit": "45b9c2f062283ee28da0aa37238729d7d7089971",
+  "script": "node packages/sandbox/measure.mjs",
+  "machine": {
+    "processor": "Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz",
+    "threads": 8,
+    "memoryGb": 16,
+    "system": "win32 10.0.26300",
+    "node": "v22.24.0"
+  },
+  "note": "Measured on a desktop computer, not in Forge. Other work ran on it at the same time. Forge functions have a slower processor, so measure there again before any of these is shown.",
+  "numbers": [
+    {
+      "id": "box-first-run-ms",
+      "value": 79,
+      "unit": "ms",
+      "runs": 9,
+      "how": "Middle of 9 fresh Node processes. From the call to the answer of a function that returns 1: read and compile the engine, start the thread, make the machine, run."
+    },
+    {
+      "id": "box-first-run-slowest-ms",
+      "value": 84.5,
+      "unit": "ms",
+      "runs": 9,
+      "how": "The slowest of the same 9."
+    },
+    {
+      "id": "box-start-ms",
+      "value": 48.5,
+      "unit": "ms",
+      "runs": 30,
+      "how": "Middle of 30 runs of the same function in one warm process. Every run starts a new thread and a new machine, so this is what each run costs before the code does anything."
+    },
+    {
+      "id": "box-start-slowest-ms",
+      "value": 56.7,
+      "unit": "ms",
+      "runs": 30,
+      "how": "The slowest of the same 30."
+    },
+    {
+      "id": "box-repair-run-ms",
+      "value": 57.7,
+      "unit": "ms",
+      "runs": 20,
+      "how": "Middle of 20 runs of the repaired backlog function (golden shape S02) on the pretend Jira with 4,641 items, which answers at once."
+    },
+    {
+      "id": "box-repair-run-inside-ms",
+      "value": 8,
+      "unit": "ms",
+      "runs": 20,
+      "how": "Time inside the engine in the same 20 runs."
+    },
+    {
+      "id": "box-controls-ms",
+      "value": 175.4,
+      "unit": "ms",
+      "runs": 20,
+      "how": "Middle of 20. The same answers played back three times: nothing hidden, one item hidden, the count one less."
+    },
+    {
+      "id": "box-loop-ms",
+      "value": 116,
+      "unit": "ms",
+      "runs": 10,
+      "how": "Time inside the engine for a loop of 2,000,000 steps. Middle of 10."
+    },
+    {
+      "id": "box-memory-mb",
+      "value": 2,
+      "unit": "MB",
+      "runs": 20,
+      "how": "The most memory the engine held in the 20 repair runs."
+    },
+    {
+      "id": "process-memory-mb",
+      "value": 154,
+      "unit": "MB",
+      "runs": 1,
+      "how": "The most memory the whole measuring process ever used, after about 140 runs. The TypeScript compiler is in that process too, and the app does not load it."
+    },
+    {
+      "id": "process-memory-largest-answers-mb",
+      "value": 214,
+      "unit": "MB",
+      "runs": 1,
+      "how": "The most memory of a whole process that runs the box with the largest answers we allow: 4 answers of 10 MB, asked together and all kept by the code. 78 MB before the run."
+    }
+  ]
+}
