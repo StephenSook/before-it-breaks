@@ -98,6 +98,13 @@ export const CASES = {
   'other-uses': { shows: 'Code that also saves settings and writes', row: film, scan: { uses: ['storage', 'writes'] } },
   'odd-names': { shows: "A file name that looks like page code, and other people's letters", row: film, scan: { rename: 'src/<img src=x onerror=alert(1)>/Zazółć гесла バックログ 📦.ts' } },
   'refused-typed': { shows: 'A repair we refuse, for a call whose query only its maker knows', row: film, refuse: 'X4', shapes: ['S08'] },
+  'work-differs': { shows: 'Jira saved the work item with another title and due date', row: film, workSays: 'Saved but different: title, due date.' },
+  'work-not-checked': { shows: 'The work item was made and could not be read back', row: film, workSays: 'Could not check. Look in Jira before you try again.' },
+  'work-from-agent': {
+    shows: 'A call that an agent proposed waits for a yes or a no',
+    row: film,
+    pending: [{ requestId: '0a1b2c3d-0000-4000-8000-000000000001', index: 0, until: Date.parse('2026-12-14T15:20:00Z'), file: 'src/search.ts', line: 40, method: 'GET', path: '/rest/api/3/search', reads: ['total', 'issues'] }],
+  },
   'work-refused': { shows: 'The work item is refused', row: film, workRefused: true },
   ...(Object.fromEntries(REFUSALS.map((code) => [`refused-${code}`, { shows: `A repair we refuse, ${code}`, row: film, refuse: code }])) as Record<`refused-${(typeof REFUSALS)[number]}`, Case>),
 } satisfies Record<string, Case>;

@@ -1405,6 +1405,60 @@ label.call {
   margin-top: var(--space-2);
 }
 
+/*
+ * The work item before it is made: the exact text, in its own order. The first line names the space. A warning about
+ * the count stands above it with a mark of its own.
+ */
+.preview {
+  --rail: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  padding-block: var(--space-3);
+}
+
+.draft {
+  white-space: pre-line;
+}
+
+.warn {
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--edge-mark) solid var(--go);
+  color: var(--stop);
+}
+
+/* A proposal from an agent: a dashed line and its own first line, so it is never taken for an approved item. */
+.preview[data-by='agent'] {
+  --rail: var(--ink-quiet);
+  border-style: dashed;
+}
+
+.by {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
+}
+
+.waits {
+  max-width: none;
+}
+
+.waits .call .act {
+  margin-inline-start: auto;
+}
+
+/* What Jira confirmed about the new item. Only "Saved as approved." gets the plain line. */
+.outcome {
+  --rail: var(--ink);
+  max-width: var(--measure);
+}
+
+.outcome[data-tone='look'] {
+  --rail: var(--go);
+  border-style: dashed;
+}
+
 /* Details: true, and not needed to act. */
 .more {
   padding: var(--space-4);

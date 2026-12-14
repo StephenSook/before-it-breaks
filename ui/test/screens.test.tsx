@@ -691,3 +691,63 @@ describe('practice items that we left', () => {
     expect(html(run)).toMatch(/<bdi>DEMO-7<\/bdi><\/strong><bdi>changed<\/bdi>/);
   });
 });
+
+describe('the work item', () => {
+  const text = (markup: string): string => markup.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");
+
+  it('shows the exact text before it is made, with the space by name and the warning about the count set apart', async () => {
+    const run = await reach('film', 'proposed');
+    const work = run.flow.state.work;
+    if (work?.at !== 'proposed') throw new Error('The film has a proposal.');
+    const markup = html(run);
+    const preview = /<div class="frame preview" data-by="you">(.*?)<\/div>/s.exec(markup)?.[1] ?? '';
+    expect(preview).toContain('<p class="warn"><bdi>You just counted this space. Its count may change.</bdi></p>');
+    expect(preview).toContain('<strong>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</strong>');
+    // Word for word, in its own order: the lines of the preview are the lines on the screen.
+    expect(text(preview.replace(/<\/p>/g, '\n')).trim()).toBe(work.preview);
+    expect(markup).toContain('>Approve</button><button type="button" class="act">Cancel</button>');
+    expect(preview).not.toContain('From your agent');
+  });
+
+  it('shows what Jira confirmed word for word, and calls only one line a plain success', async () => {
+    const made = html(await reach('film', 'made'));
+    expect(made).toContain('<p class="frame outcome lead" data-tone="ok">Made <button type="button" class="link"><bdi>DEMO-4642</bdi></button>. <bdi>Saved as approved.</bdi> You close it after a new check.</p>');
+    const differs = html(await reach('work-differs', 'made'));
+    expect(differs).toContain('data-tone="look"');
+    expect(differs).toContain('<bdi>Saved but different: title, due date.</bdi>');
+    const unsure = html(await reach('work-not-checked', 'made'));
+    expect(unsure).toContain('data-tone="look"');
+    expect(unsure).toContain('<bdi>Could not check. Look in Jira before you try again.</bdi>');
+    // Without a saved note of the item we can't promise that a check closes it.
+    expect(unsure).not.toContain('You close it after a new check.');
+  });
+
+  it("draws an agent's proposal as one that waits, in the list and in its preview, and never as approved", async () => {
+    const run = await reach('work-from-agent', 'hand');
+    const list = html(run);
+    expect(list).toContain('<div class="frame preview waits" data-by="agent"><p class="by">From your agent. Not approved.</p>');
+    expect(list).toContain('<bdi>src/search.ts:40</bdi></strong><code>GET /rest/api/3/search</code><bdi>15:20 UTC</bdi><button type="button" class="act">Review</button>');
+    await run.flow.reviewWork(run.flow.state.pending[0]!);
+    expect(run.flow.state.work).toMatchObject({ at: 'proposed', by: 'agent' });
+    const preview = html(run);
+    expect(preview).toContain('<div class="frame preview" data-by="agent"><p class="by">From your agent. Not approved.</p>');
+    expect(preview).toContain('Proposed through Before It Breaks MCP (client name unknown) for the assignee.');
+    expect(preview).not.toMatch(/data-tone|Saved as approved|data-by="you"/);
+    expect(html(await reach('film', 'hand'))).not.toContain('From your agent');
+  });
+
+  it('asks which space gets it when the page was not opened from one', async () => {
+    const run = await reach('film', 'hand', { noSpace: true });
+    const markup = html(run);
+    expect(markup).toContain('<legend class="sr">Which space gets the work item?</legend>');
+    expect(markup).toMatch(/<input type="radio" name="target" checked=""\/><strong><bdi>Demo<\/bdi><\/strong><bdi>DEMO<\/bdi>/);
+    expect(markup).toContain('>Make a Jira work item</button>');
+    run.flow.chooseTarget('10002');
+    await run.flow.proposeWork();
+    expect(run.flow.state.work).toMatchObject({ at: 'proposed', by: 'you' });
+    // A Jira with no space that takes work items says so and offers no button that would do nothing.
+    const none = renderToStaticMarkup(<View state={{ ...run.flow.state, work: null, targets: [], target: null }} flow={run.flow} site={run.site} />);
+    expect(none).toContain('You can make work items in no space here.');
+    expect(none).not.toContain('Make a Jira work item');
+  });
+});

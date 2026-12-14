@@ -293,7 +293,35 @@ const STATES: Record<string, Reach> = {
     expect(await page.evaluate(() => window.pretendSaw.downloads)).toEqual([]);
   },
   'hand': (page) => toHand(page),
-  'hand-no-space': (page) => toHand(page, 'film', '&no-space'),
+  'hand-no-space': async (page) => {
+    await toHand(page, 'film', '&no-space');
+    // The page was not opened from a space, so the person picks one by its name.
+    await expect(page.getByRole('radio')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeVisible();
+  },
+  'hand-from-agent': async (page) => {
+    await toHand(page, 'work-from-agent');
+    await expect(page.locator('.waits')).toContainText('From your agent. Not approved.');
+  },
+  'hand-from-agent-reviewed': async (page) => {
+    await toHand(page, 'work-from-agent');
+    await press(page, 'Review');
+    await expect(page.locator('.preview[data-by="agent"]')).toContainText('Proposed through Before It Breaks MCP');
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+  },
+  'hand-made-but-different': async (page) => {
+    await toHand(page, 'work-differs');
+    await press(page, 'Make a Jira work item');
+    await press(page, 'Approve');
+    await expect(page.locator('.outcome')).toHaveAttribute('data-tone', 'look');
+    await expect(page.locator('.outcome')).toContainText('Saved but different: title, due date.');
+  },
+  'hand-made-not-checked': async (page) => {
+    await toHand(page, 'work-not-checked');
+    await press(page, 'Make a Jira work item');
+    await press(page, 'Approve');
+    await expect(page.locator('.outcome')).toContainText('Could not check. Look in Jira before you try again.');
+  },
   'hand-proposed': async (page) => {
     await toHand(page);
     await press(page, 'Make a Jira work item');
@@ -304,12 +332,15 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Make a Jira work item');
     await press(page, 'Approve');
     await expect(page.locator('.answer')).toContainText('You close it after a new check.');
+    // The key is a link to the item in Jira.
+    await press(page, 'DEMO-4642');
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['/browse/DEMO-4642']);
   },
   'hand-rejected': async (page) => {
     await toHand(page);
     await press(page, 'Make a Jira work item');
-    await press(page, 'Reject');
-    await expect(page.locator('.answer')).toContainText('Rejected.');
+    await press(page, 'Cancel');
+    await expect(page.locator('.answer')).toContainText('Cancelled. Nothing was made.');
   },
   'hand-work-refused': async (page) => {
     await toHand(page, 'work-refused');

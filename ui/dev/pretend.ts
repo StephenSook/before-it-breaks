@@ -22,6 +22,10 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  /** What Jira confirmed about the new work item, when it is not the plain success. */
+  workSays?: string;
+  /** Calls that the person's agent proposed and that wait for a decision. */
+  pending?: Awaited<ReturnType<PageCalls['pendingWork']>>;
   /** A result of the same question that was signed on an earlier day. It comes back with a check that proves nothing. */
   before?: { result: 'SAME' | 'DIFFERENT'; madeAt: number };
   /** The spaces that can take practice items, for a page that was opened outside a space. */
@@ -130,10 +134,34 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     return facts;
   };
 
-  const proposal = () => ({
-    proposalId: 'proposal-1',
+  /** The preview the way the backend writes it: the warning first when a check is attached, then the space, the title and the text. */
+  const proposal = (checked: boolean) => {
+    const call = callsOf()[0];
+    const address = `${call?.call.method ?? 'GET'} ${call?.call.path ?? '/rest/agile/1.0/board/{boardId}/backlog'}`;
+    const lines = [
+      ...(checked ? ['You just counted this space. Its count may change.'] : []),
+      'Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.',
+      `Replace ${address}`,
+      `${call?.file ?? 'src/backlog.ts'}:${call?.line ?? 21}`,
+      address,
+      'Plan for 2027-01-30 UTC.',
+      checked ? 'SAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.' : 'NOT PROVEN. No finished check attached.',
+      'Ship this to each version your customers still use.',
+    ];
+    return { proposalId: 'proposal-1', until: 900_000, preview: lines.join('\n') };
+  };
+  const fromAgent = () => ({
+    proposalId: 'proposal-2',
     until: 900_000,
-    preview: `Repair ${shapes[0]?.facts.call.path ?? 'this call'} in ${callsOf()[0]?.file ?? 'the app'} before Atlassian retires it.`,
+    preview: [
+      'Space Demo (DEMO). Task. Assigned to you. No due date.',
+      'Replace GET /rest/api/3/search',
+      'src/search.ts:40',
+      'GET /rest/api/3/search',
+      'Proposed through Before It Breaks MCP (client name unknown) for the assignee.',
+      'Reported reads: total, issues.',
+      'NOT PROVEN. Only call facts supplied. No patch or receipt. Close this item in Jira.',
+    ].join('\n'),
   });
 
   const report = (): ScanReport => {
@@ -240,11 +268,11 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     getPatch: () => answer('getPatch', undefined, (): never => {
       throw new Error('The pretend backend has no patch file of its own.');
     }),
-    listSpaces: () => answer('listSpaces', undefined, () => [{ id: '10001', name: 'Demo', key: 'DEMO' }]),
-    pendingWork: () => answer('pendingWork', undefined, () => []),
-    reviewWork: () => answer('reviewWork', undefined, proposal),
-    proposeWork: () => answer('proposeWork', undefined, proposal),
-    approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642', say: 'Saved as approved.' })),
+    listSpaces: () => answer('listSpaces', undefined, () => [{ id: '10001', name: 'Demo', key: 'DEMO' }, { id: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', key: 'ZK' }]),
+    pendingWork: () => answer('pendingWork', undefined, () => play.pending ?? []),
+    reviewWork: () => answer('reviewWork', undefined, fromAgent),
+    proposeWork: ({ proofId }) => answer('proposeWork', undefined, () => proposal(proofId !== undefined)),
+    approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642', say: play.workSays ?? 'Saved as approved.' })),
     openWork: ({ key }) => answer('openWork', undefined, () => ({ key, approvedAt: 0, checked: false, openId: 'open-1', say: 'Run a new check. Enter the commit you shipped.' })),
     checkShipped: ({ commit }) => answer('checkShipped', undefined, () => ({ closeId: 'close-1', until: 900_000, preview: `Close DEMO-4642 for commit ${commit}?` })),
     closeWork: () => answer('closeWork', undefined, () => ({ key: 'DEMO-4642', say: 'Saved as approved.' })),

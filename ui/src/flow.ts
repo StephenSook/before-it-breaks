@@ -81,8 +81,12 @@ export interface Proof {
   hidden: Hidden | 'asking' | null;
 }
 
+/** One call that the person's agent found and that waits for the person's own yes or no. */
+export type Pending = Awaited<ReturnType<Backend['pendingWork']>>[number];
+
 export type Work =
-  | { at: 'proposed'; proposalId: string; preview: string }
+  /** `by` is who asked for it. A proposal from an agent never looks like one the person made, and never looks approved. */
+  | { at: 'proposed'; proposalId: string; preview: string; by: 'you' | 'agent' }
   | { at: 'made'; key: string; say: string }
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
@@ -127,6 +131,12 @@ export interface State {
   /** The spaces that can take practice items, or why none can. Null until the person asks. */
   spaces: { list: Space[]; why: string | null } | null;
   work: Work | null;
+  /** The spaces that can take a work item, for a page that was not opened from one. Null until they are read. */
+  targets: { id: string; name: string; key: string }[] | null;
+  /** The space the person picked among them. */
+  target: string | null;
+  /** What the person's agent proposed and nobody has decided yet. */
+  pending: Pending[];
   /** A live 410 was seen on this site, so no screen may promise a date any more. */
   gone: boolean;
   /** What the live region reads out. `n` goes up with every new line, so the same words can be said twice. */
@@ -183,6 +193,9 @@ const START: State = {
   practice: null,
   spaces: null,
   work: null,
+  targets: null,
+  target: null,
+  pending: [],
   gone: false,
   said: { text: '', n: 0 },
 };
@@ -646,9 +659,33 @@ export class Flow {
 
   go = (stage: Stage): void => {
     this.set({ stage, stop: null });
+    if (stage !== 'hand') return;
     // Practice items of an earlier visit can be taken away from here.
-    if (stage === 'hand' && this.state.practice === null) void this.findPractice();
+    if (this.state.practice === null) void this.findPractice();
+    void this.findPending();
+    if (this.site.project === null && this.state.targets === null) void this.findTargets();
   };
+
+  /** What the person's agent proposed. Read quietly: a failure here must not stand in the way of the person's own work item. */
+  findPending = async (): Promise<void> => {
+    const round = this.round;
+    const answer = await ask(() => this.calls.pendingWork({}), this.timers);
+    if (answer.ok && round === this.round) this.set({ pending: answer.value });
+  };
+
+  /** The spaces that can take a work item. Only read, and only when the page was not opened from a space. */
+  findTargets = async (): Promise<void> => {
+    const round = this.round;
+    const answer = await ask(() => this.calls.listSpaces({ search: '' }), this.timers);
+    if (answer.ok && round === this.round) this.set({ targets: answer.value, target: this.state.target ?? answer.value[0]?.id ?? null });
+  };
+
+  chooseTarget = (target: string): void => this.set({ target });
+
+  /** The space a work item goes to: the one the page was opened from, or the one the person picked. */
+  private spaceId(): string | undefined {
+    return this.site.project?.id ?? this.state.target ?? undefined;
+  }
 
   patchWasSaved = (): void => {
     this.set({ patchSaved: true });
@@ -714,16 +751,25 @@ export class Flow {
 
   proposeWork = async (): Promise<void> => {
     const { scan, callId, proof } = this.state;
-    const project = this.site.project;
+    const projectId = this.spaceId();
     if (proof && (proof.origin !== 'live' || proof.planted !== null)) {
       const why = proof.planted === null ? PLAY.noWork : PLANT.noWork;
       this.set({ work: { at: 'refused', why } });
       return this.say(why);
     }
-    if (!scan || callId === null || !project) return;
+    if (!scan || callId === null || projectId === undefined) return;
     const proofId = proof?.verdict ? proof.proofId : undefined;
-    const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId: project.id, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork);
-    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview } });
+    const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork);
+    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, by: 'you' } });
+  };
+
+  /** Opens the preview of one call that the agent proposed, in the space the person picked. Nothing is made by that. */
+  reviewWork = async (pending: Pick<Pending, 'requestId' | 'index'>): Promise<void> => {
+    const projectId = this.spaceId();
+    if (projectId === undefined) return;
+    const again = (): Promise<void> => this.reviewWork(pending);
+    const proposal = await this.call('work', () => this.calls.reviewWork({ requestId: pending.requestId, index: pending.index, projectId }), again);
+    if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, by: 'agent' } });
   };
 
   approveWork = async (): Promise<void> => {
@@ -733,6 +779,8 @@ export class Flow {
     if (!made) return;
     this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say } : { at: 'refused', why: made.refused } });
     if ('key' in made) this.say(`${HAND.made[0]} ${made.key}. ${made.say}`);
+    // What was decided no longer waits.
+    if (work.by === 'agent') void this.findPending();
   };
 
   rejectWork = async (): Promise<void> => {
@@ -740,5 +788,6 @@ export class Flow {
     if (work?.at !== 'proposed') return;
     const done = await this.call('work', () => this.calls.rejectWork({ proposalId: work.proposalId }), this.rejectWork);
     if (done) this.set({ work: { at: 'rejected' } });
+    if (done && work.by === 'agent') void this.findPending();
   };
 }

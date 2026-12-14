@@ -75,6 +75,8 @@ export async function reach(play: CaseName, upto: Upto, options: { now?: string;
     return done;
   }
   await walking;
+  // What a screen reads quietly as it opens, such as the spaces that can take a work item, has come by now.
+  await settle();
   return done;
 }
 
@@ -157,6 +159,11 @@ export function everyState(): Promise<Reached>[] {
     reach('film', 'made'),
     reach('film', 'rejected'),
     reach('work-refused', 'made'),
+    reach('work-differs', 'made'),
+    reach('work-not-checked', 'made'),
+    reach('work-from-agent', 'hand'),
+    reach('work-from-agent', 'hand').then(async (run) => (await run.flow.reviewWork(run.flow.state.pending[0]!), { ...run, name: 'work-from-agent:reviewed' })),
+    reach('work-from-agent', 'hand', { noSpace: true }),
     reach('refused-X4', 'hand'),
   ];
 }

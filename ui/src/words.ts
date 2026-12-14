@@ -342,9 +342,15 @@ export const HAND = {
   ask: 'Where should this go?',
   work: 'Make a Jira work item',
   approve: 'Approve',
-  reject: 'Reject',
+  reject: 'Cancel',
   made: ['Made', 'You close it after a new check.'],
-  rejected: 'Rejected. Nothing was made.',
+  rejected: 'Cancelled. Nothing was made.',
+  /** Asked when the page was not opened from a space. */
+  space: 'Which space gets the work item?',
+  noSpaces: 'You can make work items in no space here.',
+  /** A call that an agent found. It is only a proposal until a person approves it. */
+  agent: 'From your agent. Not approved.',
+  review: 'Review',
   patch: CHANGE.get,
   noSpace: 'Open this page from a space to make a work item.',
   again: 'Start again',
