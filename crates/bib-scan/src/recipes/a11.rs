@@ -210,14 +210,22 @@ pub(super) fn rewrite(
     } else {
         "Math.max(1, Math.min(Number(query.get('maxResults') ?? 50), 5000))"
     };
-    let read = if only_count && post {
-        "const response = await read({ ...options, body: JSON.stringify({ ...query, fields: ['id'], maxResults: 5000 }) });"
-    } else if only_count {
-        "query.set('fields', 'id');\n    query.set('maxResults', '5000');\n    const response = await read(query, options);"
-    } else if post {
-        "query.maxResults = Math.max(1, maxResults);\n    const response = await read({ ...options, body: JSON.stringify(query) });"
+    let ids = if post {
+        "delete query.nextPageToken; query.fields = ['id']; query.maxResults = 5000;"
     } else {
-        "query.set('maxResults', String(Math.max(1, maxResults)));\n    const response = await read(query, options);"
+        "query.delete('nextPageToken'); query.set('fields', 'id'); query.set('maxResults', '5000');"
+    };
+    let limit = if only_count {
+        ids
+    } else if post {
+        "query.maxResults = Math.max(1, maxResults);"
+    } else {
+        "query.set('maxResults', String(Math.max(1, maxResults)));"
+    };
+    let read = if post {
+        "read({ ...options, body: JSON.stringify(query) })"
+    } else {
+        "read(query, options)"
     };
     let token = if post {
         "query.nextPageToken = page.nextPageToken;"
@@ -229,12 +237,21 @@ pub(super) fn rewrite(
     } else {
         ""
     };
-    let ids = if cheap {
-        ""
-    } else if post {
-        "\n    if (issues.length >= maxResults) query.fields = ['id'];"
+    // A token from the maker's query may not work with different fields or a larger page.
+    let (counting, restart) = if cheap || only_count {
+        ("", String::new())
     } else {
-        "\n    if (issues.length >= maxResults) query.set('fields', 'id');"
+        (
+            ", counting = false",
+            format!(
+                "
+    if (!counting && issues.length >= maxResults) {{
+      counting = true; total = 0; seen.clear();
+      {ids}
+      continue;
+    }}"
+            ),
+        )
     };
     let doc = if search { "CHANGE-2046" } else { "CHANGE-3193" };
     let expand = if search {
@@ -253,10 +270,11 @@ pub(super) fn rewrite(
     } else {
         format!("{setup}{fields}
   const maxResults = {size};
+  {limit}
   const issues{types} = [], seen = new Set();
-  let first, expand, total = 0;
+  let first, expand, total = 0{counting};
   for (;;) {{
-    {read}
+    const response = await {read};
     if (!response.ok) return response;
     first ??= response;
     const page = await response.json();
@@ -265,9 +283,9 @@ pub(super) fn rewrite(
     issues.push(...page.issues.slice(skip, skip + maxResults - issues.length));
     total += page.issues.length;
     if (page.isLast{stop}) break;
-    if (!page.nextPageToken || seen.has(page.nextPageToken)) throw new Error('Jira stopped before the last page');
+    if (!page.nextPageToken || seen.has(page.nextPageToken)) throw new Error('Jira stopped before the last page');{restart}
     seen.add(page.nextPageToken);
-    {token}{ids}
+    {token}
   }}{count}
   const body = {{ ...(issues.length && expand ? {{ expand }} : {{}}), startAt, maxResults, total, issues }};")
     };
