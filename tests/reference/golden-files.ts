@@ -9,6 +9,7 @@ import type {
   EntryPoint,
   Family,
   Hid,
+  Level,
   Need,
   Pins,
   ReasonId,
@@ -35,6 +36,8 @@ export interface GoldenShape {
   /** For each level, because the fallback counts pages where the cheap repair asks a count call. */
   mustCatch: { cheap: Hid['what'][]; fallback: Hid['what'][] | null };
   holdsTotal: boolean;
+  /** The repairs in the order in which we offer them. */
+  offer: Level[];
   swap: SourceFile[];
   cheap: SourceFile[];
   fallback: SourceFile[] | null;
@@ -159,6 +162,7 @@ export const shape = exactly<GoldenShape>({
   needs: list(need),
   mustCatch: exactly<GoldenShape['mustCatch']>({ cheap: list(hides), fallback: orNull(list(hides)) }),
   holdsTotal: flag,
+  offer: list(oneOf<Level>({ cheap: true, fallback: true })),
   swap: files,
   cheap: files,
   fallback: orNull(files),

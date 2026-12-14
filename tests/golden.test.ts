@@ -15,11 +15,14 @@
 //   that day the old call can still help out, so the change is never called proven: while the new call works, the old
 //   code never asks the old call, and the verdict is `wrong-question`. When a call fails, it is `read-failed`. This repair
 //   is only right when both calls ask the same question. If they do not, do not repair.
+// - `offer` is the order in which we offer the repairs. A repair that needs no new permission comes first, because a new
+//   permission makes every customer approve the app again. After that, `cheap` comes before `fallback`. S17 is S03 in an
+//   app without `read:jira-work`: its count call needs that permission, so there the fallback comes first.
 // - Inserted text copies the file: quotes, semicolons, indent, line endings and the maker's own way to ask Jira.
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
-import type { CallRole, Hid, Need, RunRecord, SourceFile, Tagged, Walk } from '@bib/contracts';
+import type { CallRole, Hid, Level, Need, RunRecord, SourceFile, Tagged, Walk } from '@bib/contracts';
 import { lookup } from '../packages/catalogue/src/index.ts';
 import { type MockOptions, mockDoor } from './mock-jira/index.ts';
 import { canonical, type Door, firstDifference, propertiesOf, RULES, runFiles, tag, untag, verdict } from './reference/index.mjs';
@@ -36,8 +39,8 @@ const syntaxErrors = (file: SourceFile) =>
   /\.(ts|js)$/.test(file.path) ? (ts.transpileModule(file.text, { fileName: file.path, reportDiagnostics: true, compilerOptions: { allowJs: true, target: ts.ScriptTarget.ES2023 } }).diagnostics ?? []) : [];
 
 describe('the golden files', () => {
-  test('there are 16 shapes, 12 refusals and 112 verdict rows, in order', () => {
-    expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 16, 2));
+  test('there are 17 shapes, 12 refusals and 112 verdict rows, in order', () => {
+    expect(shapes.map((one) => one.id)).toEqual(inOrder('S', 17, 2));
     expect(shapeFiles).toEqual(shapes.map((one) => `${one.id}.json`));
     expect(refusals.map((one) => one.id)).toEqual(inOrder('X', 12, 1));
     expect(refusalFiles).toEqual(refusals.map((one) => `${one.id}.json`));
@@ -102,6 +105,32 @@ describe('shapes', () => {
     expect(one.holdsTotal).toBe(holdsTotal(one.facts));
   });
 
+  test.each(shapes)('$id: a repair that needs no new permission is offered first', (one) => {
+    const levels = (['cheap', 'fallback'] as const).filter((level) => one[level]);
+    const asksMore = (level: Level) => scopesIn(one[level] ?? []).length > scopesIn(one.files).length;
+    expect(one.offer).toEqual([...levels.filter((level) => !asksMore(level)), ...levels.filter(asksMore)]);
+    for (const files of versions(one)) {
+      const code = files.map((file) => file.text).join('\n');
+      if (manifestOf(files) && code.includes('/rest/api/3/search/approximate-count`')) expect(scopesIn(files)).toContain('read:jira-work');
+    }
+    if (one.facts.scopes) expect(one.facts.scopes).toEqual(scopesIn(one.files));
+  });
+
+  test('S17: the patch adds one permission at the end of the list and changes no other line of the manifest', () => {
+    const one = shapes.find(({ id }) => id === 'S17') as GoldenShape;
+    const [before, after] = [manifestOf(one.files), manifestOf(one.cheap)];
+    const last = '    - read:jql:jira # the sprint call needs it too\n';
+    expect(after).toBe(before.replace(last, `${last}    - read:jira-work\n`));
+    expect(after).not.toBe(before);
+    expect(manifestOf(one.fallback ?? [])).toBe(before);
+    expect(one.offer).toEqual(['fallback', 'cheap']);
+    // It is S03 in every other way.
+    const other = shapes.find(({ id }) => id === 'S03') as GoldenShape;
+    const code = (files: SourceFile[] | null) => files?.filter((file) => !file.path.endsWith('.yml'));
+    for (const part of ['files', 'swap', 'cheap', 'fallback'] as const) expect(code(one[part])).toEqual(code(other[part]));
+    expect(other.offer).toEqual(['cheap', 'fallback']);
+  });
+
   test.each(shapes)('$id: no reason to refuse it', (one) => {
     expect(propertiesOf(one.files)).toEqual([]);
   });
@@ -122,7 +151,7 @@ describe('shapes', () => {
 
   test('a count call always has its own address, and a failed one is an error unless the maker hides it', () => {
     const counting = shapes.filter((one) => one.cheap.some((file) => file.text.includes('/approximate-count`')));
-    expect(counting.map((one) => [one.id, one.recipe])).toEqual([['S02', 'A2'], ['S03', 'A2'], ['S08', 'A5'], ['S09', 'A2']]);
+    expect(counting.map((one) => [one.id, one.recipe])).toEqual([['S02', 'A2'], ['S03', 'A2'], ['S08', 'A5'], ['S09', 'A2'], ['S17', 'A2']]);
     for (const one of counting.filter(({ recipe }) => recipe === 'A2')) {
       const text = one.cheap.map((file) => file.text).join('\n');
       expect(text.match(/route`/g)).toHaveLength(2);
@@ -174,6 +203,7 @@ describe('shapes on the mock Jira', () => {
     S12: { fallback: 1 },
     S13: { cheap: 1 },
     S14: { cheap: 1 },
+    S17: { fallback: 2 },
   };
 
   test('every repair that follows tokens has that line once for each loop', () => {
@@ -328,7 +358,7 @@ describe('a whole proof of a shape', () => {
   };
   const named = (id: string) => shapes.find((one) => one.id === id) as GoldenShape;
 
-  test.each(['S01', 'S02', 'S03'])('%s: the repair is SAME, so this proof can say it', async (id) => {
+  test.each(['S01', 'S02', 'S03', 'S17'])('%s: the repair is SAME, so this proof can say it', async (id) => {
     expect((await prove(named(id))).slice(0, 2)).toEqual(['SAME', 'same']);
   });
 
@@ -589,6 +619,9 @@ function hiding(what: Hid['what'], door: Door): Door {
     return { ...answer, body: JSON.stringify(body) };
   };
 }
+
+const manifestOf = (files: SourceFile[]) => files.find((file) => file.path === 'manifest.yml')?.text ?? '';
+const scopesIn = (files: SourceFile[]) => [...manifestOf(files).matchAll(/^ +- ((?:read|write|manage):\S+)/gm)].map((found) => found[1]);
 
 /** Lines taken out plus lines put in, as a patch would show them. */
 function changedLines(before: string, after: string): number {

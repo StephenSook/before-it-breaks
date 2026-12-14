@@ -87,6 +87,9 @@
     "fallback": null
   },
   "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
   "swap": [
     {
       "path": "src/next-up.js",

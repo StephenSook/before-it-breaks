@@ -83,6 +83,10 @@
     ]
   },
   "holdsTotal": false,
+  "offer": [
+    "cheap",
+    "fallback"
+  ],
   "swap": [
     {
       "path": "src/standup.js",

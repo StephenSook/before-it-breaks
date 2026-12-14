@@ -86,6 +86,10 @@
     ]
   },
   "holdsTotal": true,
+  "offer": [
+    "cheap",
+    "fallback"
+  ],
   "swap": [
     {
       "path": "src/backlog.ts",

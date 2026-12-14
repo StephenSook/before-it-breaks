@@ -88,6 +88,9 @@
     "fallback": null
   },
   "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
   "swap": [
     {
       "path": "src/sprint-keys.ts",

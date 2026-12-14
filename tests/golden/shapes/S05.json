@@ -93,6 +93,9 @@
     "fallback": null
   },
   "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
   "swap": [
     {
       "path": "src/report.js",

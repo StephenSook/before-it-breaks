@@ -80,6 +80,9 @@
     "fallback": null
   },
   "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
   "swap": [
     {
       "path": "src/badge.js",

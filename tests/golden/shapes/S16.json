@@ -85,6 +85,9 @@
     "fallback": null
   },
   "holdsTotal": false,
+  "offer": [
+    "cheap"
+  ],
   "swap": [
     {
       "path": "src/backlog-keys.ts",

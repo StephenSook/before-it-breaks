@@ -91,6 +91,10 @@
     ]
   },
   "holdsTotal": true,
+  "offer": [
+    "cheap",
+    "fallback"
+  ],
   "swap": [
     {
       "path": "src/search-box.js",
