@@ -5,7 +5,8 @@ import { CASES, type CaseName } from '../dev/cases.ts';
 import { loadGolden } from '../dev/golden.ts';
 import { pretend, type Case } from '../dev/pretend.ts';
 import { NO_REPLY_MS, SLOW_MS, type Timers } from '../src/calls.ts';
-import { Flow, reasonOf, type State } from '../src/flow.ts';
+import { Flow, headline, heldBack, reasonOf, type State } from '../src/flow.ts';
+import { KEY_REASON } from '../src/sendable.ts';
 import { PROVE, WHY, why, type NotProven } from '../src/words.ts';
 
 const golden = loadGolden();
@@ -245,6 +246,27 @@ describe('states before the proof', () => {
     const run = start('film');
     await run.flow.scan({ kind: 'repo', url: 'https://github.com/someone/missing', ref: 'main' });
     expect(run.flow.state.stop).toEqual({ kind: 'no-repo' });
+  });
+});
+
+describe('files that were not sent', () => {
+  const held = [{ path: 'src/credentials.ts', why: KEY_REASON }, { path: 'README.md', why: 'Not code we read' }];
+
+  it('are never hidden behind a clean result', async () => {
+    const run = start('nothing-found');
+    await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: '' }] }, held);
+    const { state } = run.flow;
+    expect(headline(state.scan!.report, site.entries, 0, false, heldBack(state.left))).toBe('We did not send 1 file that may hold a key.');
+    expect(run.said.at(-1)).toBe('We did not send 1 file that may hold a key. 14 files read, 2 skipped.');
+    // With every file sent, the same scan does say that nothing stops.
+    expect(headline(state.scan!.report, site.entries, 0, false, 0)).toBe('Nothing in this app stops working.');
+  });
+
+  it('are counted as skipped beside a call that was found', async () => {
+    const run = start('film');
+    await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: '' }] }, held);
+    expect(run.flow.state.left).toEqual(held);
+    expect(run.said.at(-1)).toBe('1 of 3 Jira calls stops working on 30 January 2027. 2 files read, 2 skipped.');
   });
 });
 

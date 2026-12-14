@@ -141,6 +141,9 @@ export function counted(read: number, skipped: number, unreadable: number): stri
   return `${parts.join(', ')}.`;
 }
 
+/** Files that stayed on the person's computer because they may hold a key. Said in the open, never only in Details. */
+export const notSent = (n: number): string => `We did not send ${number(n)} ${plural(n, 'file', 'files')} that may hold a key.`;
+
 export const couldNotRead = (n: number): string => `We could not read ${number(n)} Jira ${plural(n, 'call', 'calls')}.`;
 
 export const PICK = {

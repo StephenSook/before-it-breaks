@@ -2,7 +2,8 @@
 import type { BestInput, CallFacts, Entry, Level, PageCalls, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Timers } from './calls.ts';
 import { entryOf, hasPassed } from './schedule.ts';
-import { CHANGE, FIND, HAND, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, number, type Next, type NotProven } from './words.ts';
+import { KEY_REASON } from './sendable.ts';
+import { CHANGE, FIND, HAND, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
 
 export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand';
 
@@ -81,10 +82,20 @@ export interface Site {
   entries: Entry[];
 }
 
-/** The headline of a scan: how many calls stop, and when, from the catalogue and today's date. */
-export function headline(report: ScanReport, entries: Entry[], now: number, gone: boolean): string {
+/** How many files stayed on the computer because they may hold a key. Code in them was not checked. */
+export const heldBack = (left: { why: string }[]): number => left.filter(({ why }) => why === KEY_REASON).length;
+
+/**
+ * The headline of a scan: how many calls stop, and when, from the catalogue and today's date.
+ * It never says that nothing stops while a call could not be read or a file was not sent.
+ */
+export function headline(report: ScanReport, entries: Entry[], now: number, gone: boolean, held = 0): string {
   const first = report.calls[0];
-  if (first === undefined) return report.unreadable.length > 0 ? couldNotRead(report.unreadable.length) : report.filesRead === 0 ? FIND.noCode : FIND.nothing;
+  if (first === undefined) {
+    if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
+    if (held > 0) return notSent(held);
+    return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
+  }
   const date = entryOf(entries, first)?.planFor ?? null;
   return found(report.calls.length, report.calls.length + report.otherAtlassianCalls, date, gone || hasPassed(date, now));
 }
@@ -223,7 +234,7 @@ export class Flow {
     }
     const { report } = answer.value;
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null });
-    const line = headline(report, this.site.entries, this.timers.now(), this.state.gone);
+    const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
     this.say(`${line} ${counted(report.filesRead, report.skipped.length + left.length, report.unreadable.length)}`);
   };
 

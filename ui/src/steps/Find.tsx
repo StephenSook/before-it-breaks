@@ -1,8 +1,8 @@
-import { headline } from '../flow.ts';
+import { headline, heldBack } from '../flow.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { DETAILS, FIND, STOP, clock, counted, day } from '../words.ts';
+import { DETAILS, FIND, STOP, clock, counted, day, notSent } from '../words.ts';
 
 /** What the scan found: how many calls stop and where, with every file accounted for. */
 export function Find({ state, flow, site }: StepProps) {
@@ -13,12 +13,13 @@ export function Find({ state, flow, site }: StepProps) {
   const entry = chosen ? entryOf(site.entries, chosen) : undefined;
   const skipped = [...report.skipped, ...state.left];
   const clean = report.calls.length === 0;
+  const held = heldBack(state.left);
 
   return (
     <Screen
       place="find:found"
       status={<Yours>{state.appName}</Yours>}
-      ask={headline(report, site.entries, site.now(), state.gone)}
+      ask={headline(report, site.entries, site.now(), state.gone, held)}
       actions={
         clean ? (
           <Act main onPress={flow.startAgain}>
@@ -107,7 +108,8 @@ export function Find({ state, flow, site }: StepProps) {
           ))}
         </fieldset>
       ) : null}
-      {clean && report.unreadable.length > 0 ? <p>{FIND.notClean}</p> : null}
+      {held > 0 && !(clean && report.unreadable.length === 0) ? <p>{notSent(held)}</p> : null}
+      {clean && (report.unreadable.length > 0 || held > 0) ? <p>{FIND.notClean}</p> : null}
       {clean && report.filesRead === 0 ? <p>{FIND.noCodeWhy}</p> : null}
       <p className="quiet">{counted(report.filesRead, skipped.length, report.unreadable.length)}</p>
     </Screen>

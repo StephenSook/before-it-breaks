@@ -127,6 +127,22 @@ describe("text from a stranger's repo", () => {
   });
 });
 
+describe('a file that was not sent because it may hold a key', () => {
+  it('is said in the open, and the page never says that nothing stops', async () => {
+    const clean = html(await reach('nothing-found', 'find', { held: true }));
+    expect(clean).toContain('We did not send 1 file that may hold a key.');
+    expect(clean).toContain('So we can&#x27;t say this app is fine.');
+    expect(clean).not.toContain('Nothing in this app stops working.');
+    expect(html(await reach('nothing-found', 'find'))).toContain('Nothing in this app stops working.');
+  });
+
+  it('is said beside a call that was found, and counted as skipped', async () => {
+    const markup = html(await reach('film', 'find', { held: true }));
+    expect(markup).toContain('We did not send 1 file that may hold a key.');
+    expect(markup).toContain('2 files read, 1 skipped.');
+  });
+});
+
 describe('the first screen follows the calendar', () => {
   it.each([
     ['2027-01-29T23:59:59Z', '8 Jira calls stop working on 30 January 2027.'],
