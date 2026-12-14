@@ -13,6 +13,33 @@ fn read(path: &str, text: impl Into<String>) -> bib_scan::ScanReport {
 }
 
 #[test]
+fn test_code_is_read_without_naming_requests() {
+    let call = "requestJira('/rest/api/3/search'); fetch('/rest/api/3/workflow');";
+    for path in [
+        "app.test.js",
+        "a.spec.tsx",
+        "src/__tests__/a.ts",
+        "test/a.js",
+        "tests\\a.ts",
+    ] {
+        let r = read(path, call);
+        assert_eq!(r.files_read, 1);
+        assert!(r.calls.is_empty() && r.report_only.is_empty(), "{path}");
+    }
+    let r = read(
+        "a.ts",
+        format!("describe('search', () => {{ it('reads', () => {{ {call} }}); }});"),
+    );
+    assert!(r.calls.is_empty() && r.report_only.is_empty());
+    assert_eq!(
+        read("contest.ts", format!("/x/.test(input); {call}"))
+            .calls
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn long_shallow_functions_are_read() {
     let statements = (0..300)
         .map(|i| format!("  const v{i} = get().x\n"))

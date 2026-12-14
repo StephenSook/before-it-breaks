@@ -71,8 +71,10 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             Ok(())
         } else {
             parse::read_file(file, |p| {
-                links.index(p);
-                readable.push(file);
+                if !p.is_test() {
+                    links.index(p);
+                    readable.push(file);
+                }
             })
         };
         match result {

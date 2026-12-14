@@ -155,6 +155,51 @@ pub(crate) struct Parsed<'a> {
     starts: Vec<u32>,
 }
 impl<'a> Parsed<'a> {
+    pub fn is_test(&self) -> bool {
+        let path = self.file.path.to_ascii_lowercase();
+        let mut parts = path.rsplit(['/', '\\']);
+        let stem = parts
+            .next()
+            .and_then(|s| s.rsplit_once('.'))
+            .map_or("", |(s, _)| s);
+        if matches!(stem.rsplit('.').next(), Some("test" | "spec" | "e2e"))
+            || parts.any(|part| {
+                matches!(
+                    part,
+                    "test" | "tests" | "__tests__" | "__mocks__" | "fixtures" | "e2e" | "cypress"
+                )
+            })
+        {
+            return true;
+        }
+        // A pasted file may have lost its name. Look for test definitions,
+        // never a word in a comment, a string or a regular expression test.
+        self.sem.nodes().iter().any(|n| match n.kind() {
+            AstKind::ImportDeclaration(d) => matches!(
+                d.source.value.as_str(),
+                Some("vitest" | "node:test" | "@jest/globals" | "mocha" | "@playwright/test")
+            ),
+            AstKind::CallExpression(c)
+                if let Expression::Identifier(i) = &c.callee
+                    && matches!(i.name.as_str(), "it" | "test" | "describe")
+                    && self.symbol(i).is_none()
+                    && matches!(
+                        c.arguments.first(),
+                        Some(Argument::StringLiteral(_) | Argument::TemplateLiteral(_))
+                    )
+                    && matches!(
+                        c.arguments.last(),
+                        Some(
+                            Argument::ArrowFunctionExpression(_) | Argument::FunctionExpression(_)
+                        )
+                    ) =>
+            {
+                true
+            }
+            _ => false,
+        })
+    }
+
     pub fn src(&self, s: Span) -> &'a str {
         s.source_text(&self.file.text)
     }
