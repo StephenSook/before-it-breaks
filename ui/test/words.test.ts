@@ -52,7 +52,7 @@ describe('the words', () => {
 
   it('keep the word approximate wherever the count call is named', () => {
     expect(words.PICK.fast).toContain('approximate');
-    expect(words.PROVE.approximate).toBe('approximate');
+    expect(words.DETAILS.approximate).toBe('Jira calls this count approximate.');
     expect(words.CHANGE.approximate).toContain('approximate');
   });
 

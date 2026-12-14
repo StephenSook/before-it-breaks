@@ -199,7 +199,6 @@ export const PROVE = {
   old: 'App today',
   swap: 'New address, no repair',
   fixed: 'Repaired',
-  approximate: 'approximate',
   noTotal: 'No total',
   rows: (n: number): string => `${number(n)} ${plural(n, 'row', 'rows')}`,
   noNumber: 'Answered',
@@ -262,6 +261,7 @@ export const STOP = {
 
 export const DETAILS = {
   open: 'Details',
+  approximate: 'Jira calls this count approximate.',
   again: HAND.again,
   question: 'The question',
   oldAddress: 'Old address',

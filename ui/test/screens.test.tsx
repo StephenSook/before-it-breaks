@@ -92,9 +92,12 @@ describe('the three answers', () => {
     expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="word">Off</p>');
   });
 
-  it('says approximate on the repaired answer when the repair asks the count call', async () => {
-    const markup = html(await reach('film', 'verdict'));
-    expect(/<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0]).toContain('approximate');
+  it('keeps the word approximate off the board, because Details and the change say it with its reason', async () => {
+    const run = await reach('film', 'verdict');
+    expect(run.flow.state.proof?.verdict?.cautions).toContain('count-is-approximate');
+    expect(html(run)).not.toContain('approximate');
+    // The change screen of the same run does say it, so the search above is not blind.
+    expect(html(await reach('film', 'change'))).toContain('Atlassian calls this count approximate.');
   });
 
   it('shows both lines for code that asks as the app', async () => {

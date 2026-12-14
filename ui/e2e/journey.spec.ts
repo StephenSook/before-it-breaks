@@ -144,6 +144,7 @@ test('Details opens with one press, closes with Escape, and gives the focus back
   await page.getByRole('button', { name: 'Details' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.more')).toContainText('Same answers, played back with 1 item hidden. Jira was not asked again.');
+  await expect(page.locator('.more')).toContainText('Jira calls this count approximate.');
   await expect(page.locator('.more')).toContainText('GET /rest/software/1.0/board/{boardId}/backlog');
   expect((await ourWords(page)).length).toBeGreaterThan(before);
   await page.locator('.more button').last().focus();

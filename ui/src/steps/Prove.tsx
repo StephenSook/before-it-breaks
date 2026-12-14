@@ -4,15 +4,13 @@ import { callOf, countsTotal, readsOf, reasonOf, type Proof } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, NEXT, PICK, PROVE, VERDICT, callOnly, clock, number, why } from '../words.ts';
+import { ASKED, DETAILS, DIFFERENT, NEXT, PICK, PROVE, VERDICT, callOnly, clock, number, why } from '../words.ts';
 
 interface AnswerProps {
   label: string;
   which: Which;
   proof: Proof;
   now: () => number;
-  /** A small word beside the label, for example that a count is approximate. */
-  tag?: string | undefined;
   /** A number to show in place of the read's own, while one item is hidden. */
   instead?: number | null | undefined;
   /** True when this code is meant to give a total, so an answer without one has lost it. */
@@ -25,7 +23,7 @@ function Asking({ proof, now }: Pick<AnswerProps, 'proof' | 'now'>) {
 }
 
 /** One of the answers. Before the read comes back it shows a dash or the wait, never a number. */
-function Answer({ label, which, proof, now, tag, instead, wantsTotal, reference }: AnswerProps) {
+function Answer({ label, which, proof, now, instead, wantsTotal, reference }: AnswerProps) {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
   const off = read?.run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410) ?? false;
@@ -66,10 +64,7 @@ function Answer({ label, which, proof, now, tag, instead, wantsTotal, reference 
   }
   return (
     <figure className="answer-box" data-which={which} data-loss={missing || instead != null} data-long={shown != null && number(shown).length > 5}>
-      <figcaption>
-        {label}
-        {tag ? <span className="tag">{tag}</span> : null}
-      </figcaption>
+      <figcaption>{label}</figcaption>
       <div className="frame plot">
         {proof.asking === which ? <Asking proof={proof} now={now} /> : null}
         {picture !== null && Number.isSafeInteger(picture) && picture >= 0 ? (
@@ -205,7 +200,7 @@ export function Prove({ state, flow, site }: StepProps) {
       actions={next}
       details={
         <dl>
-          {verdict?.cautions.includes('count-is-approximate') ? <p>{CHANGE.approximate}</p> : null}
+          {verdict?.cautions.includes('count-is-approximate') ? <p>{DETAILS.approximate}</p> : null}
           <p>{PICK.asYou}</p>
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}
           <Fact name={DETAILS.question}>{state.input ? <Yours>{state.input.label}</Yours> : null}</Fact>
@@ -257,7 +252,7 @@ export function Prove({ state, flow, site }: StepProps) {
       <div className="answers" key={proof.attempt}>
         <Answer label={PROVE.old} which="old" {...common} />
         <Answer label={PROVE.swap} which="swap" {...common} />
-        <Answer label={PROVE.fixed} which="new" {...common} tag={repair?.usesApproximate ? PROVE.approximate : undefined} instead={hidden?.short} />
+        <Answer label={PROVE.fixed} which="new" {...common} instead={hidden?.short} />
         {repair?.holdsTotal ? (
           <figure className="answer-box ours" data-which="walk" data-long={proof.counted !== null && number(proof.counted).length > 5}>
             <figcaption>{PROVE.ours}</figcaption>
