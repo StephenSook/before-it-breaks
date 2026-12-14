@@ -604,7 +604,22 @@ fn item_and_count_must_each_change_the_answer() {
 }
 
 #[test]
-fn only_counting_can_use_a_positive_total_without_list_items() {
+fn an_old_total_can_be_checked_by_reading_items() {
+    let mut c = Case::good();
+    c.needs = vec![Need::NotEmpty];
+    for which in OLDS {
+        c.run(which).items = 0;
+        c.run(which).covers = vec![Need::NotEmpty];
+    }
+    c.repeat();
+    c.check(Why::Same);
+    c.run(Which::New2).jira_total = Some(51);
+    c.run(Which::New2).items = 0;
+    c.check(Why::NeedNotTested);
+}
+
+#[test]
+fn a_count_only_repair_needs_a_positive_total() {
     let mut c = Case::both();
     c.runs.remove(4);
     c.pins.must_catch = vec![HidWhat::Count];
@@ -613,6 +628,11 @@ fn only_counting_can_use_a_positive_total_without_list_items() {
         r.items = 0;
     }
     assert_eq!(c.check(Why::Same).cautions, [CautionId::CountIsApproximate]);
+    c.repeat();
+    c.run(Which::New2).items = 1;
+    c.run(Which::New2).jira_total = None;
+    c.check(Why::NeedNotTested);
+    c.run(Which::New2).jira_total = Some(51);
     c.run(Which::Control)
         .hid
         .as_mut()

@@ -170,9 +170,16 @@ fn count_disagrees(p: &Pins, reads: &[&RunRecord], walk: Option<&Walk>) -> bool 
 fn need_not_tested(p: &Pins, needs: &[Need], reads: &[&RunRecord]) -> bool {
     needs.contains(&Need::ZeroAndSome)
         || reads.iter().any(|r| {
+            let positive_total = r.jira_total.is_some_and(|n| n > 0);
+            let not_empty = if old(r.which) {
+                r.items > 0 || positive_total
+            } else if p.must_catch.contains(&HidWhat::Item) {
+                r.items > 0
+            } else {
+                positive_total
+            };
             !r.covers.contains(&Need::NotEmpty)
-                || (r.items == 0
-                    && !(p.must_catch == [HidWhat::Count] && r.jira_total.is_some_and(|n| n > 0)))
+                || !not_empty
                 || (old(r.which) && needs.iter().any(|need| !r.covers.contains(need)))
         })
 }
