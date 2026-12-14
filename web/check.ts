@@ -14,11 +14,10 @@ async function load() {
   const [wasm, list] = await Promise.all([fetch('/check.wasm', options), fetch('/keys.json', options)]);
   if (!wasm.ok || !list.ok) throw Error();
   const keys = await list.json();
-  if (!Object.keys(keys).length) return null;
   const { instance } = await WebAssembly.instantiate(await wasm.arrayBuffer());
   const rust = instance.exports as unknown as Checker;
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  return (receipt: string, changeNumber: boolean): Report => {
+  const check = (receipt: string, changeNumber: boolean): Report => {
     const input = new TextEncoder().encode(JSON.stringify({ receipt, keys, now: Date.now(), changeNumber }));
     const ptr = rust.bib_alloc(input.byteLength);
     try {
@@ -35,6 +34,7 @@ async function load() {
       rust.bib_free(ptr, input.byteLength);
     }
   };
+  return { check, hasKeys: Object.keys(keys).length > 0 };
 }
 
 const output = document.querySelector<HTMLElement>('#result')!;
@@ -74,11 +74,7 @@ async function start() {
     output.textContent = 'This browser needs WebAssembly to check a receipt.';
     return;
   }
-  const check = await load();
-  if (!check) {
-    output.textContent = 'No public keys are available to check this receipt.';
-    return;
-  }
+  const { check, hasKeys } = await load();
   const render = (changeNumber = false) => {
     output.replaceChildren();
     try {
@@ -86,6 +82,10 @@ async function start() {
       const hash = location.hash;
       const record = check(hash.length > 535 ? '' : hash.slice(1), changeNumber);
       if (!record?.word) throw Error();
+      if (!hasKeys && record.word === 'NOT SIGNED BY US') {
+        output.textContent = 'No public keys are available to check this receipt.';
+        return;
+      }
       show(record);
       if (changeNumber) {
         add('p', 'You changed one number in a copy.');

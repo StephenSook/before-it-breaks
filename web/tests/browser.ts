@@ -101,6 +101,11 @@ try {
       await page.reload();
       await expect(body).toContainText('No public keys');
       await expect(word).toHaveCount(0);
+      await page.goto(prefix + good.slice(0, -1));
+      await expect(body).toContainText('broken or cut short');
+      await page.goto(prefix + good);
+      await expect(body).toContainText('No public keys');
+      await page.unroute('**/keys.json');
       await page.addInitScript(() => Object.defineProperty(window, 'WebAssembly', { value: undefined }));
       await page.reload();
       await expect(body).toContainText('WebAssembly');
