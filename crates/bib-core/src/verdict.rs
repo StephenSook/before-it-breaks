@@ -175,12 +175,14 @@ fn need_not_tested(p: &Pins, needs: &[Need], reads: &[&RunRecord]) -> bool {
 
 fn caught(p: &Pins, new: &RunRecord, r: &RunRecord, kind: HidWhat) -> bool {
     let Some(hid) = &r.hid else { return false };
-    let right_call = match kind {
-        HidWhat::Item => hid.role == CallRole::NewCall && hid.tried <= 100,
-        HidWhat::Count => hid.role == CallRole::CountCall && new.jira_total != Some(0),
+    let lost = match kind {
+        HidWhat::Item => hid.role == CallRole::NewCall && hid.tried <= 100 && r.items < new.items,
+        HidWhat::Count => {
+            hid.role == CallRole::CountCall
+                && matches!((new.jira_total, r.jira_total), (Some(n), Some(m)) if n > 0 && m < n)
+        }
     };
-    right_call
-        && hid.position > 0
+    lost && hid.position > 0
         && hid.tried > 0
         && !hid.in_call.trim().is_empty()
         && !hid.item_sha256.trim().is_empty()

@@ -74,7 +74,7 @@ fn read(which: Which) -> RunRecord {
             vec![Need::NotEmpty]
         },
         requests: if control { 0 } else { 1 },
-        items: 50,
+        items: if control { 49 } else { 50 },
         jira_total: old.then_some(51),
         points_estimate: 0.into(),
         ms: 1.into(),
@@ -143,6 +143,7 @@ impl Case {
         case.run(Which::Control).used_count = true;
         let mut count = read(Which::Control);
         count.used_count = true;
+        count.items = case.run(Which::New).items;
         count.hid = Some(Hid {
             what: HidWhat::Count,
             in_call: "/count".into(),
@@ -541,6 +542,22 @@ fn old_totals_come_from_the_call_even_for_renamed_or_filtered_results() {
     c.pins.holds_total = false;
     c.walk = None;
     c.check(Why::Same);
+}
+
+#[test]
+fn a_changed_answer_must_follow_a_real_loss() {
+    let mut c = Case::both();
+    c.run(Which::New).jira_total = Some(1);
+    let count = c.runs.last_mut().expect("count control");
+    count.hid.as_mut().expect("hidden count").position = 1;
+    count.jira_total = Some(0);
+    assert_eq!(c.check(Why::Same).control, ControlState::Caught);
+
+    c.run(Which::Control).items = 51;
+    c.check(Why::ControlNotCaught);
+    c.run(Which::Control).items = 49;
+    c.runs.last_mut().expect("count control").jira_total = Some(2);
+    c.check(Why::ControlNotCaught);
 }
 
 #[test]
