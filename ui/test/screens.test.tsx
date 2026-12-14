@@ -306,7 +306,7 @@ describe('the sample app in one press', () => {
 
   it('carries the file, the line and the day the call stops in the status line', async () => {
     const markup = html(await reach('film', 'verdict', { sample: true }));
-    expect(markup).toContain('<bdi>src/backlog.ts:21</bdi><bdi>stops 30 January 2027</bdi>');
+    expect(markup).toMatch(/<bdi>src\/backlog\.ts:21<\/bdi><span[^>]*><bdi>stops 30 January 2027<\/bdi><\/span>/);
     expect(html(await reach('film', 'verdict', { now: '2027-02-03T00:00:00Z' }))).toContain('<bdi>past its date, 30 January 2027</bdi>');
     // Once this site has switched the call off, no date is promised.
     expect(html(await reach('old-call-gone', 'verdict'))).not.toContain('<bdi>stops ');
@@ -322,5 +322,25 @@ describe('the sample app in one press', () => {
 
   it('stops on the same screen as before when there is no board', async () => {
     expect(html(await reach('empty-site', 'verdict', { sample: true }))).toContain('This Jira has no backlog with work in it.');
+  });
+});
+
+describe('the day that Jira itself sent', () => {
+  it('stands as one quiet line under the first frame, and only there', async () => {
+    const markup = html(await reach('film', 'verdict'));
+    expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="sent"><bdi>Jira sent: stops 30 January 2027</bdi></p>');
+    expect(markup.match(/class="sent"/g)).toHaveLength(1);
+    // A narrow window shows it in the status line, in the place of the catalogue's day.
+    expect(markup).toContain('<span class="if-wide"><bdi>stops 30 January 2027</bdi></span><span class="if-narrow"><bdi>Jira sent: stops 30 January 2027</bdi></span>');
+    expect(html(await reach('no-day-sent', 'verdict'))).toContain('<span><bdi>stops 30 January 2027</bdi></span>');
+  });
+
+  it('has no line when Jira sent no day, or sent something that is not a day', async () => {
+    for (const play of ['no-day-sent', 'odd-day-sent'] as const) {
+      const run = await reach(play, 'verdict');
+      expect(run.flow.state.proof?.sunset, play).toBeNull();
+      expect(html(run), play).not.toContain('Jira sent');
+    }
+    expect((await reach('film', 'verdict')).flow.state.proof?.sunset).toBe('2027-01-30');
   });
 });

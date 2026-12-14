@@ -5,11 +5,11 @@ import { callOf, countsTotal, readsOf, reasonOf, testOf, testsOf, type Proof, ty
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { ASKED, DETAILS, DIFFERENT, FIND, NEXT, PICK, PROVE, STOP, TEST, VERDICT, callOnly, clock, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, DETAILS, DIFFERENT, FIND, NEXT, PICK, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
-  proofId: '', origin: 'live', scope: 'code', before: null, pointsEstimate: 0, attempt: 0, reads: {}, controls: [], asking: null, since: 0,
+  proofId: '', origin: 'live', scope: 'code', before: null, pointsEstimate: 0, attempt: 0, reads: {}, sunset: null, controls: [], asking: null, since: 0,
   slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null,
 };
 
@@ -121,10 +121,12 @@ interface FrameProps {
   proof: Proof;
   now: () => number;
   onScale: (each: number) => void;
+  /** One quiet line under this frame. It takes no room, so nothing moves when it comes. */
+  note?: string | null;
 }
 
 /** One frame of the board: its name, its picture and its number. It keeps its size and its place in every state. */
-function Frame({ name, label, seen, total, joined, proof, now, onScale }: FrameProps) {
+function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null }: FrameProps) {
   return (
     <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long}>
       <figcaption>{label}</figcaption>
@@ -133,6 +135,11 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale }: FrameP
         {seen.state !== 'asking' && seen.lit !== null ? <DotField total={Math.max(total, seen.lit)} lit={seen.lit} marked={seen.marked} out={seen.out} onScale={onScale} /> : null}
       </div>
       <div className="value">{seen.value}</div>
+      {note === null ? null : (
+        <p className="sent">
+          <Yours>{note}</Yours>
+        </p>
+      )}
     </figure>
   );
 }
@@ -171,6 +178,7 @@ export function Prove({ state, flow, site }: StepProps) {
     { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test) },
     ...((getting && !repair ? !call || wantsTotal : repair?.holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
   ];
+  const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
   const stops = entry?.planFor ?? null;
   const passed = hasPassed(stops, site.now());
   const points = getting ? (state.input?.pointsEstimate ?? 0) : proof.pointsEstimate;
@@ -302,9 +310,28 @@ export function Prove({ state, flow, site }: StepProps) {
             </Yours>
           ) : null}
           {/* Once this site has switched a call off, no date is promised any more. */}
-          {stops !== null && (passed || !state.gone) ? <Yours>{stopsOn(stops, passed)}</Yours> : null}
-          {state.input ? <Yours>{state.input.label}</Yours> : null}
-          {first ? <Yours>{PROVE.checked(clock(first.run.startedAt))}</Yours> : null}
+          {stops !== null && (passed || !state.gone) ? (
+            <span className={sent === null ? undefined : 'if-wide'}>
+              <Yours>{stopsOn(stops, passed)}</Yours>
+            </span>
+          ) : null}
+          {/* A narrow window has no room under the first frame, so there the day that Jira sent stands here. */}
+          {sent === null ? null : (
+            <span className="if-narrow">
+              <Yours>{sent}</Yours>
+            </span>
+          )}
+          {/* The board and the time are in Details too, so a narrow window leaves them there. */}
+          {state.input ? (
+            <span className="if-wide">
+              <Yours>{state.input.label}</Yours>
+            </span>
+          ) : null}
+          {first ? (
+            <span className="if-wide">
+              <Yours>{PROVE.checked(clock(first.run.startedAt))}</Yours>
+            </span>
+          ) : null}
         </>
       }
       ask={getting && !call ? FIND.reading : wantsTotal ? PROVE.askTotal : PROVE.askPlain}
@@ -363,7 +390,7 @@ export function Prove({ state, flow, site }: StepProps) {
     >
       <div className="answers" key={proof.attempt}>
         {frames.map(({ name, label, seen }, i) => (
-          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} />
+          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} />
         ))}
       </div>
       <div className="join" aria-hidden="true" data-on={from === 0}>

@@ -144,7 +144,14 @@ const STATES: Record<string, Reach> = {
     await press(page, 'Ask my Jira');
     await expect(page.locator('h1')).toContainText('Press Allow access.');
   },
-  'verdict-same': (page) => toVerdict(page, 'film'),
+  'verdict-same': async (page) => {
+    await toVerdict(page, 'film');
+    await expect(page.locator('[data-which="old"] .sent')).toHaveText('Jira sent: stops 30 January 2027');
+  },
+  'verdict-no-day-sent': async (page) => {
+    await toVerdict(page, 'no-day-sent');
+    await expect(page.locator('.sent')).toHaveCount(0);
+  },
   'verdict-same-details': async (page) => {
     await toVerdict(page, 'film');
     await press(page, 'Details');

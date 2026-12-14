@@ -57,6 +57,8 @@ export interface Proof {
   pointsEstimate: number;
   attempt: number;
   reads: Partial<Record<Which, StepResult>>;
+  /** The day the old call stops, as this person's own Jira sent it with the old answer. Null when it sent none. */
+  sunset: string | null;
   controls: StepResult[];
   /** What we are waiting for now, and since when. */
   asking: Which | 'walk' | 'finish' | null;
@@ -491,7 +493,7 @@ export class Flow {
       auto: false,
       patchSaved: false,
       work: null,
-      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, scope, before: null, attempt, reads: {}, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
+      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null },
     });
     if (origin !== 'live') this.say(ORIGIN[origin]);
     const { proofId } = started;
@@ -522,8 +524,10 @@ export class Flow {
         this.setProof({ missing: [...(this.state.proof?.missing ?? []), which] });
         return 'failed';
       }
-      const { controls, ...one } = result.value;
-      this.setProof({ reads: { ...this.state.proof?.reads, [which]: one }, ...(controls ? { controls } : {}) });
+      const { controls, sunset, ...one } = result.value as typeof result.value & More['runStep'];
+      // Only a whole day from the first old read is shown, word for word. Anything else is left out.
+      const day = which === 'old' && typeof sunset === 'string' && /^\d{4}-\d\d-\d\d$/.test(sunset) && !Number.isNaN(Date.parse(sunset)) ? sunset : null;
+      this.setProof({ reads: { ...this.state.proof?.reads, [which]: one }, ...(controls ? { controls } : {}), ...(day === null ? {} : { sunset: day }) });
       return one;
     };
     const shownAs = (one: StepResult | 'failed'): string =>

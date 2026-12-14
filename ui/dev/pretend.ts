@@ -21,6 +21,8 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  /** The day that Jira sends with the old answer. `false` sends none, the way a site with no such header does. */
+  sunset?: string | false;
 }
 
 const plain = (row: PlayRow): boolean => row.reads.every(({ run }) => run.codeAskedAs === 'user') && row.verdict.scope === 'code';
@@ -163,6 +165,8 @@ export function pretend(golden: Golden, play: Case, speed = 0): PageCalls {
       answer('runStep', which, () => {
         const read = which === 'control' ? reads.new : reads[which];
         if (!read) throw new Error(`The golden row ${row.id} has no ${which} read.`);
+        const sunset = play.sunset ?? '2027-01-30';
+        if (which === 'old' && sunset !== false) return { ...read, sunset };
         return which === 'new' || which === 'control' ? { ...read, controls } : read;
       }),
     walkStep: () =>

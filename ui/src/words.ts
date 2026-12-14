@@ -246,6 +246,8 @@ export const PRACTICE = {
 export const stopsOn = (isoDay: string, passed: boolean): string => (passed ? `past its date, ${day(isoDay)}` : `stops ${day(isoDay)}`);
 
 export const PROVE = {
+  /** The day that this person's own Jira sent with the old answer. */
+  sent: (on: string): string => `Jira sent: stops ${on}`,
   /** What the check will use, shown while it runs, beside the way out. */
   cost: (points: number): string => `about ${number(points)} Jira points`,
   stop: 'Stop',

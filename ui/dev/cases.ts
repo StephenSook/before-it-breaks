@@ -12,6 +12,8 @@ const REFUSALS = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', '
 
 export const CASES = {
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
+  'no-day-sent': { shows: 'A Jira that sends no day with the old answer', row: film, sunset: false },
+  'odd-day-sent': { shows: 'A Jira that sends something that is not a day', row: film, sunset: 'soon <b>' },
   'small-board': { shows: 'The same proof on a practice board of 60 items', row: film, board: 60 },
   'big-board': { shows: 'The same proof on a board too big for one square each', row: film, board: 40_000 },
   'asks-as-app': {

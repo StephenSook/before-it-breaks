@@ -101,6 +101,8 @@ export interface Space {
 /** What our backend gives and takes beyond the shared types. It moves there as soon as they can change. */
 export interface More {
   startProof: { origin?: Origin };
+  /** `sunset` is the day that this person's own Jira sent with the old answer, when it sent one. */
+  runStep: { sunset?: string };
   finishProof: { before?: { receipt: string; result: 'SAME' | 'DIFFERENT'; madeAt: number } };
   makePractice: { before?: number; seen?: Record<'old' | 'new' | 'count' | 'walk', number | null> | null; stop?: string };
   removePractice: { again?: boolean; stop?: string };
