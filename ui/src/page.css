@@ -239,15 +239,9 @@ pre {
   background-size: 100% var(--edge-strong), 0;
 }
 
-.act:not(:disabled):is(:hover, :focus-visible) {
-  color: var(--ink);
-  background-color: var(--field);
-}
-
-.act-main:not(:disabled):is(:hover, :focus-visible) {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--page);
+.act:not(.act-main, :disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
 }
 
 .act:disabled {
@@ -1026,7 +1020,7 @@ label.call {
   }
 
   .act-main::after {
-    transition: transform var(--time-tick) var(--ease-in);
+    transition: transform var(--time-tick) var(--ease-in) var(--time-tick);
   }
 
   .act-main:not(:disabled):is(:hover, :focus-visible)::after {
