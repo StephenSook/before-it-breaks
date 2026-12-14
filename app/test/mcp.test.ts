@@ -175,6 +175,14 @@ it('takes the guide examples through the five raw handlers using the manifest ap
   const tools = bench(rust);
   const id = await start(tools, { files: sample, args: ['1'] });
   install(tools);
+  const expected = [
+    { complete: true, calls: [{ planFor: expect.any(String), dates: expect.any(Array), lost: ['total', 'startAt'] }] },
+    { complete: true, steps: expect.arrayContaining([expect.stringContaining('approximate')]),
+      template: { before: 'GET ' + facts.path, after: 'GET ' + after.path } },
+    { complete: false, kept: ['issues'], lost: ['total'] },
+    { complete: false, step: 'old', say: expect.stringContaining('still running') },
+    { complete: true, requestId: expect.any(String), items: 1, until: expect.any(Number) },
+  ];
   const questions = guide.split('\n').filter(row => row.startsWith('> '));
   expect(questions).toHaveLength(6);
   for (const [i, [run, field]] of cases.entries()) {
@@ -184,9 +192,13 @@ it('takes the guide examples through the five raw handlers using the manifest ap
     expect(question).toContain(String(result.tool));
     expect(question).toContain(field);
     expect(result.known).toBe(true);
+    expect(result).toMatchObject(expected[i]!);
   }
   const refusal = await proposeWork({ items_json: questions[5]!.split('`')[1] }, context);
-  expect(refusal).toMatchObject({ known: false, say: expect.stringContaining('approved') });
+  expect(refusal).toMatchObject({ known: false, complete: false, say: expect.stringContaining('approved') });
+  expect(guide).toContain('GET, POST, PUT or DELETE');
+  expect(guide).toContain('empty `reads`');
+  expect(guide).toContain('`complete: false`');
   expect(tools.ask).not.toHaveBeenCalled();
 });
 
