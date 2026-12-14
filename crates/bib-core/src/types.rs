@@ -838,6 +838,8 @@ pub struct RunRecord {
     pub used_old: bool,
     #[serde(rename = "usedNew")]
     pub used_new: bool,
+    #[serde(rename = "usedCount")]
+    pub used_count: bool,
     pub failures: Vec<RunRecordFailures>,
     #[serde(rename = "wantedWrites")]
     pub wanted_writes: Vec<RunRecordWantedWrites>,
@@ -1255,6 +1257,8 @@ pub struct StepResultRun {
     pub used_old: bool,
     #[serde(rename = "usedNew")]
     pub used_new: bool,
+    #[serde(rename = "usedCount")]
+    pub used_count: bool,
     pub failures: Vec<RunRecordFailures>,
     #[serde(rename = "wantedWrites")]
     pub wanted_writes: Vec<RunRecordWantedWrites>,

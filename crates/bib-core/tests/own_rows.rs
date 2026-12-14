@@ -59,6 +59,7 @@ fn read(which: Which) -> RunRecord {
         not_comparable: None,
         used_old: old,
         used_new: !old,
+        used_count: false,
         targets_sha256: vec!["board".into()],
         failures: vec![],
         wanted_writes: vec![],
@@ -138,7 +139,10 @@ impl Case {
         let mut case = Self::good();
         case.pins.must_catch.push(HidWhat::Count);
         case.run(Which::New).jira_total = Some(51);
+        case.run(Which::New).used_count = true;
+        case.run(Which::Control).used_count = true;
         let mut count = read(Which::Control);
+        count.used_count = true;
         count.hid = Some(Hid {
             what: HidWhat::Count,
             in_call: "/count".into(),
@@ -369,10 +373,24 @@ fn a_hash_can_stand_alone_but_must_match_available_text() {
 }
 
 #[test]
+fn only_a_count_call_in_a_new_read_warns_about_approximation() {
+    let mut c = Case::good();
+    c.run(Which::Old).used_count = true;
+    c.run(Which::Control).used_count = true;
+    c.run(Which::New).jira_total = Some(51);
+    assert!(c.check(Why::Same).cautions.is_empty());
+    c.run(Which::New).jira_total = None;
+    c.repeat();
+    c.run(Which::New2).used_count = true;
+    assert_eq!(c.check(Why::Same).cautions, [CautionId::CountIsApproximate]);
+}
+
+#[test]
 fn only_a_gone_old_call_means_the_old_call_is_gone() {
     let mut c = Case::good();
     c.check(Why::Same);
     for role in [CallRole::Other, CallRole::CountCall, CallRole::NewCall] {
+        c.run(Which::New).used_count = role == CallRole::CountCall;
         c.run(Which::New).failures = vec![RunRecordFailures {
             role,
             ..failure(410)

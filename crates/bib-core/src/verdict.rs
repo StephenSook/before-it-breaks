@@ -385,10 +385,7 @@ pub fn verdict(pins: &Pins, needs: &[Need], runs: &[RunRecord], walk: Option<&Wa
     {
         cautions.push(CautionId::AskedAsYouNotAsTheApp);
     }
-    if reads.iter().any(|r| {
-        new_code(r.which)
-            && (r.jira_total.is_some() || r.failures.iter().any(|f| f.role == CallRole::CountCall))
-    }) {
+    if reads.iter().any(|r| new_code(r.which) && r.used_count) {
         cautions.push(CautionId::CountIsApproximate);
     }
     if pins.scope == Scope::Call {

@@ -29,7 +29,7 @@ fn proof_records_are_closed_and_keep_their_exact_names() {
     }));
     let run = json!({
         "which":"old2","attemptId":"id","executedSha256":"o","argsSha256":"a","who":"u",
-        "now":123,"seed":0,"state":"ok","usedOld":true,"usedNew":false,"wantedWrites":[],
+        "now":123,"seed":0,"state":"ok","usedOld":true,"usedNew":false,"usedCount":false,"wantedWrites":[],
         "failures":[{"role":"other","path":"/items","status":200,"kind":"bad-body"}],
         "jiraTotal":2,"notComparable":"Map",
         "refusals":[],"targetsSha256":["t"],"readStorage":false,"codeAskedAs":"user",
