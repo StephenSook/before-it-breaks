@@ -41,6 +41,7 @@ it('shows the exact target and history first, stores the key before reading back
     return set(k, v, opts);
   });
   const press = { proposalId: draft.proposalId };
+  expect(await approveWork({ ...env, person: { ...ANNA, scopes: [] } }, press)).toHaveProperty('refused');
   const results = await Promise.all([approveWork(env, press), approveWork(env, press)]);
   expect(results.filter(r => 'key' in r)).toHaveLength(1);
   expect(results).toContainEqual(expect.objectContaining({ key, say: 'Saved as approved.' }));
@@ -74,7 +75,7 @@ it('refuses another person, site, space, text, old or cancelled approval and any
   await expect(proposeWork(as(BEN), input)).rejects.toThrow();
   const { proposalId } = await proposeWork(env, input);
   const press = { proposalId };
-  for (const other of [BEN, { ...ANNA, scopes: [] }, { ...ANNA, site: 'other' }]) {
+  for (const other of [BEN, { ...ANNA, site: 'other' }]) {
     expect(await approveWork(as(other), press)).toHaveProperty('refused');
   }
   for (const extra of [{ preview: 'changed' }, { projectId: '98' }, { patch: 'other' }, { account: BEN.account }]) {

@@ -167,7 +167,7 @@ async function prepare(env: Delivery, salt: string, input: Input) {
 type Prepared = Awaited<ReturnType<typeof prepare>>;
 type Proposal = { input: Input; owner: string; until: number; seal: string };
 const seal = (env: Delivery, salt: string, id: string, until: number, input: Input, item: Prepared) =>
-  hashParts(['create', id, String(until), who(salt, env.person), env.version, JSON.stringify(input), JSON.stringify(item)]);
+  hashParts(['create', id, String(until), ownerOf(salt, env.person), env.version, JSON.stringify(input), JSON.stringify(item)]);
 
 async function warning(tools: Tools, board: string | undefined, projectId: string) {
   if (board) {

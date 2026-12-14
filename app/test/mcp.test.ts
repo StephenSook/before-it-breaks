@@ -218,3 +218,15 @@ it('identifies every catalogue entry by method and path without issuing any call
   expect(tools.ask).not.toHaveBeenCalled();
   expect(forgeKv.set).not.toHaveBeenCalled();
 });
+
+it('keeps a proposal for the same account across tool and page scope changes', async () => {
+  const { env, as, tools, posts } = await desk();
+  install(tools);
+  const saved = await proposeWork({ items_json: JSON.stringify([facts]) }, context);
+  const input = { requestId: saved.requestId, index: 0, projectId };
+  await expect(reviewWork(as(BEN), input)).rejects.toThrow();
+  await expect(reviewWork(as({ ...ANNA, site: 'other' }), input)).rejects.toThrow();
+  const draft = await reviewWork(as({ ...ANNA, scopes: ['page'] }), input);
+  expect(await approveWork(env, { proposalId: draft.proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+});
