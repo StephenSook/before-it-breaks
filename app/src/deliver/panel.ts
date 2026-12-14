@@ -6,6 +6,7 @@ import { Plain } from '../plain.ts';
 import { ownerOf } from '../proof/check.ts';
 import { ANSWER_MS } from '../store/index.ts';
 import { put, take } from '../store/pack.ts';
+import { closeGuidance } from './close.ts';
 import { historyOf, who } from './history.ts';
 import { issue, issueKey, oneLine } from './jira.ts';
 import { just, type Delivery, type Saved } from './work-item.ts';
@@ -194,9 +195,7 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
   const done = current.fields!.status?.statusCategory?.key === 'done';
   const agent = 'agent' in binding ? binding.agent : undefined;
   const bound = 'agent' in binding ? undefined : binding;
-  // The same words as `openWork`, in the same order.
-  const guidance = !bound?.revision.url || !bound.after ? "Close it in Jira yourself. We can't check this one."
-    : !bound.target || !bound.args ? 'Run a check of this call on the page first' : undefined;
+  const guidance = closeGuidance(binding);
   const [closed, check, openId] = await Promise.all([
     take(kv, 'work:closed:' + key, now) as Promise<{ commit?: unknown; updated?: unknown } | undefined>,
     bound?.proofId ? checkOf(env, bound) : undefined,
