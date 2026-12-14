@@ -1,5 +1,6 @@
 import { CHECKER_URL } from '@bib/contracts';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Target } from '../calls.ts';
 import { callOf, type State, type Work } from '../flow.ts';
 import { Act, Screen, Yours, soft } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
@@ -36,6 +37,9 @@ function Preview({ work }: { work: Extract<Work, { at: 'proposed' }> }) {
     </div>
   );
 }
+
+/** How long the search for a space waits after the last key. */
+const SEARCH_WAIT_MS = 250;
 
 /** No more lines of the patch than this are drawn. The picture shows how the file starts, not all of it. */
 const PATCH_LINES = 14;
@@ -122,12 +126,60 @@ function PatchArt({ diff }: { diff: string }) {
   );
 }
 
+/**
+ * The spaces to pick from, behind one press. A search field first, because a site can have many. What is typed goes
+ * to Jira's own search a moment after the last key, so a fast typist asks once.
+ */
+function Spaces({ targets, chosen, onSearch, onPick }: { targets: Target[] | null; chosen: string | null; onSearch: (text: string) => void; onPick: (id: string, close: boolean) => void }) {
+  const [text, setText] = useState('');
+  const typed = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    if (!typed.current) return undefined;
+    const wait = setTimeout(() => onSearch(text), SEARCH_WAIT_MS);
+    return () => clearTimeout(wait);
+    // Only what is typed starts a search. A new `onSearch` with the same text does not.
+  }, [text]);
+  return (
+    <fieldset className="frame calls spaces">
+      <legend className="sr">{HAND.space}</legend>
+      <input
+        ref={field}
+        type="search"
+        className="find-space"
+        value={text}
+        aria-label={HAND.search}
+        placeholder={HAND.search}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(event) => {
+          typed.current = true;
+          setText(event.currentTarget.value);
+        }}
+      />
+      {(targets ?? []).map(({ id, name, key }) => (
+        <label key={id} className="call">
+          {/* A press with the pointer picks and closes the list. The arrow keys only move the choice, so a keyboard can walk it. */}
+          <input type="radio" name="target" checked={id === chosen} onChange={() => onPick(id, false)} onClick={(event) => event.detail > 0 && onPick(id, true)} />
+          <strong>
+            <Yours>{name}</Yours>
+          </strong>
+          <Yours>{key}</Yours>
+        </label>
+      ))}
+      {targets !== null && targets.length === 0 ? <p className="quiet">{HAND.noSpaces}</p> : null}
+    </fieldset>
+  );
+}
+
 /** Where the result goes next: a Jira work item that a person approves, and the patch file. */
 export function Hand({ state, flow, site }: StepProps) {
-  const { work, practice, targets, pending } = state;
+  const { work, practice, targets, pending, space } = state;
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
-  // The space the page was opened from, or one the person picks from the spaces that can take a work item.
-  const hasSpace = site.project !== null || (targets !== null && targets.length > 0);
+  // The space the page was opened from, or the one that is chosen: the checked board's own, until the person picks another.
+  const hasSpace = site.project !== null || space !== null;
+  const elsewhere = site.project === null;
   const choosing = work === null || work.at === 'rejected' || work.at === 'refused';
   // "Saved as approved." is the one line that is a plain success. Anything else is shown as a thing to look at.
   const tone = work?.at === 'made' ? (work.say === 'Saved as approved.' ? 'ok' : 'look') : null;
@@ -181,22 +233,27 @@ export function Hand({ state, flow, site }: StepProps) {
         </div>
       ) : null}
       {choosing && state.patchSaved ? <p className="quiet">{CHANGE.saved}</p> : null}
-      {choosing && site.project === null && targets !== null && targets.length > 0 ? (
-        <fieldset className="frame calls">
-          <legend className="sr">{HAND.space}</legend>
-          {targets.map(({ id, name, key }) => (
-            <label key={id} className="call">
-              <input type="radio" name="target" checked={id === state.target} onChange={() => flow.chooseTarget(id)} />
-              <strong>
-                <Yours>{name}</Yours>
-              </strong>
-              <Yours>{key}</Yours>
-            </label>
-          ))}
-        </fieldset>
+      {work?.at === 'rejected' ? <p className="lead">{HAND.rejected}</p> : null}
+      {work?.at === 'refused' ? (
+        <p className="lead">
+          <Yours>{work.why}</Yours>
+        </p>
       ) : null}
-      {choosing && site.project === null && targets === null ? <p>{HAND.noSpace}</p> : null}
-      {choosing && site.project === null && targets !== null && targets.length === 0 ? <p>{HAND.noSpaces}</p> : null}
+      {/* One quiet line names the space. The list opens only when the person asks for another one. */}
+      {choosing && elsewhere && space !== null && !state.picking ? (
+        <p className="quiet goes">
+          {HAND.in}{' '}
+          <strong>
+            <Yours>{space.name}</Yours>
+          </strong>
+          .{' '}
+          <button type="button" className="link" onClick={flow.changeSpace}>
+            {HAND.change}
+          </button>
+        </p>
+      ) : null}
+      {choosing && elsewhere && state.picking ? <Spaces targets={targets} chosen={space?.id ?? null} onSearch={(text) => void flow.findTargets(text)} onPick={flow.chooseTarget} /> : null}
+      {choosing && elsewhere && space === null && !state.picking && state.spaceAsked ? <p>{targets === null ? HAND.noSpace : HAND.noSpaces}</p> : null}
       {/* What the person's agent found. Each one is a proposal that waits, and is drawn as one. */}
       {choosing && hasSpace && pending.length > 0 ? (
         <div className="frame preview waits" data-by="agent">
@@ -235,12 +292,6 @@ export function Hand({ state, flow, site }: StepProps) {
           . <Yours>{work.say}</Yours>
           {/* Without our own note of the item, a check can't close it, so then this line would not be true. */}
           {work.say.startsWith('Saved') ? ` ${HAND.made[1]}` : null}
-        </p>
-      ) : null}
-      {work?.at === 'rejected' ? <p className="lead">{HAND.rejected}</p> : null}
-      {work?.at === 'refused' ? (
-        <p className="lead">
-          <Yours>{work.why}</Yours>
         </p>
       ) : null}
       {practice?.removed ? <p className="quiet">{PRACTICE.removed(practice.removed.removed, practice.removed.left)}</p> : null}

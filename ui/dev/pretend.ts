@@ -36,6 +36,10 @@ export interface Case {
   practiceStops?: string;
   /** Jira does not count the practice items at once: the 60 are made and the ways to count them lag behind. */
   lags?: boolean;
+  /** The spaces that can take a work item, in Jira's own order by name. Each may be a service desk. */
+  workSpaces?: { id: string; name: string; key: string; desk?: boolean }[];
+  /** The key of the space that the checked board lies in. `null` is a board whose space takes no work item from this person. */
+  home?: string | null;
   /** The day that Jira sends with the old answer. `false` sends none, the way a site with no such header does. */
   sunset?: string | false;
 }
@@ -68,6 +72,9 @@ function moved(read: StepResult, by: number): StepResult {
   const most = total ?? shown ?? read.run.items;
   return { ...read, shown, run: { ...read.run, items: Math.min(read.run.items, most), ...(total === undefined ? {} : { jiraTotal: total }) } };
 }
+
+/** The spaces of the pretend site: the one our sample board lies in, and one with other people's letters. */
+const SPACES = [{ id: '10001', name: 'Demo', key: 'DEMO' }, { id: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', key: 'ZK' }];
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const never = (): Promise<never> => new Promise(() => {});
@@ -273,10 +280,18 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         const spaces = play.spaces ?? [];
         return spaces.length > 0 ? { spaces } : { spaces, why: 'You can add work items in no space of this Jira.' };
       }),
+    workSpaces: (asked) =>
+      answer('listSpaces', undefined, () => {
+        const all: NonNullable<Case['workSpaces']> = play.workSpaces ?? SPACES;
+        const plain = ({ id, name, key }: (typeof all)[number]) => ({ id, name, key });
+        if ('boardId' in asked) return { home: all.filter(({ key }) => key === (play.home === undefined ? 'DEMO' : play.home)).map(plain)[0] ?? null, spaces: [] };
+        const found = all.filter(({ name }) => name.toLowerCase().includes(asked.search.trim().toLowerCase()));
+        return { home: null, spaces: [...found.filter(({ desk }) => !desk), ...found.filter(({ desk }) => desk)].slice(0, 50).map(plain) };
+      }),
     getPatch: () => answer('getPatch', undefined, (): never => {
       throw new Error('The pretend backend has no patch file of its own.');
     }),
-    listSpaces: () => answer('listSpaces', undefined, () => [{ id: '10001', name: 'Demo', key: 'DEMO' }, { id: '10002', name: 'Za\u017c\u00f3\u0142\u0107 \u958b\u767a', key: 'ZK' }]),
+    listSpaces: () => answer('listSpaces', undefined, () => (play.workSpaces ?? SPACES).map(({ id, name, key }) => ({ id, name, key }))),
     pendingWork: () => answer('pendingWork', undefined, () => play.pending ?? []),
     reviewWork: () => answer('reviewWork', undefined, fromAgent),
     proposeWork: ({ proofId }) => answer('proposeWork', undefined, () => proposal(proofId !== undefined)),

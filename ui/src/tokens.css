@@ -75,7 +75,7 @@
   --mat: 6px;
   --size-question: clamp(1.5rem, 3cqw, 2.5rem);
   /* The pictures of where a result can go: how low and how tall one may be, and what stands in it. */
-  --pick-min: 13rem;
+  --pick-min: 21rem;
   --pick-max: 30rem;
   --pick-narrow: 13rem;
   --pick-square: clamp(3.5rem, 24cqw, 5.5rem);

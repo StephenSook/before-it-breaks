@@ -338,10 +338,41 @@ const STATES: Record<string, Reach> = {
   },
   'hand': (page) => toHand(page),
   'hand-no-space': async (page) => {
-    await toHand(page, 'film', '&no-space');
-    // The page was not opened from a space, so the person picks one by its name.
+    await toHand(page, 'many-spaces', '&no-space');
+    // The page was not opened from a space, so it takes the space of the board that was checked, in one quiet line.
+    await expect(page.locator('.goes')).toHaveText('In Platform Development. Change');
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeEnabled();
+  },
+  'hand-space-list': async (page) => {
+    await toHand(page, 'many-spaces', '&no-space');
+    await press(page, 'Change');
+    // The list opens with the search field in focus. No service desk comes first, and the board's space stays chosen.
+    await expect(page.getByRole('searchbox', { name: 'Search for a space' })).toBeFocused();
+    await expect(page.getByRole('radio')).toHaveCount(15);
+    await expect(page.locator('.spaces .call').first()).toContainText('Design System');
+    await expect(page.locator('.spaces .call').last()).toContainText('Customer Support');
+    await expect(page.getByRole('radio', { name: 'Platform Development PD' })).toBeChecked();
+  },
+  'hand-space-searched': async (page) => {
+    await toHand(page, 'many-spaces', '&no-space');
+    await press(page, 'Change');
+    await page.getByRole('searchbox').fill('op');
     await expect(page.getByRole('radio')).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeVisible();
+    // One press on a space picks it and closes the list.
+    await page.getByRole('radio', { name: 'Finance Operations FO' }).click();
+    await expect(page.locator('.goes')).toHaveText('In Finance Operations. Change');
+    await press(page, 'Change');
+    await page.getByRole('searchbox').fill('op');
+    await expect(page.getByRole('radio')).toHaveCount(2);
+  },
+  'hand-space-none-fits': async (page) => {
+    await toHand(page, 'many-spaces', '&no-space');
+    await press(page, 'Change');
+    await page.getByRole('searchbox').fill('zzz');
+    await expect(page.locator('.spaces')).toContainText('You can make work items in no space here.');
+    // The space that was chosen before stays chosen, so the way on is still open.
+    await expect(page.getByRole('button', { name: 'Make a Jira work item' })).toBeEnabled();
   },
   'hand-from-agent': async (page) => {
     await toHand(page, 'work-from-agent');

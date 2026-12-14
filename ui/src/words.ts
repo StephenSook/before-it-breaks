@@ -347,6 +347,10 @@ export const HAND = {
   rejected: 'Cancelled. Nothing was made.',
   /** Asked when the page was not opened from a space. */
   space: 'Which space gets the work item?',
+  /** Before the name of the space that is chosen, and the way to another one. */
+  in: 'In',
+  change: 'Change',
+  search: 'Search for a space',
   noSpaces: 'You can make work items in no space here.',
   /** A call that an agent found. It is only a proposal until a person approves it. */
   agent: 'From your agent. Not approved.',

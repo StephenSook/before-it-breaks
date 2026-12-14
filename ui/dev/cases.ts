@@ -63,7 +63,20 @@ const MANY = {
   ],
 };
 
+/** A site with many spaces. By letter a service desk comes first, and the board that was checked lies further down. */
+const MANY_SPACES = [
+  { id: '10004', name: 'Commercial Legal Service Desk', key: 'CLS', desk: true },
+  { id: '10005', name: 'Customer Support', key: 'CS', desk: true },
+  ...['Design System', 'Finance Operations', 'Growth', 'Hiring', 'Infrastructure', 'Marketing', 'Mobile Apps', 'Payments', 'Platform Development', 'Quality', 'Research', 'Sales Tools', 'Web'].map((name, n) => ({
+    id: String(10010 + n),
+    name,
+    key: name.split(' ').map((word) => word[0]).join('').toUpperCase() + (name.includes(' ') ? '' : name.slice(1, 3).toUpperCase()),
+  })),
+];
+
 export const CASES = {
+  'many-spaces': { shows: 'A site with many spaces, where a service desk comes first by letter', row: film, workSpaces: MANY_SPACES, home: 'PD' },
+  'no-home': { shows: 'A checked board whose space takes no work item from this person', row: film, workSpaces: MANY_SPACES, home: null },
   watch: { shows: 'The daily read saw Atlassian change three things', row: film, watch: WATCHED },
   'watch-many': { shows: 'The daily read holds more changes than one screen, with long words and a change that has no day', row: film, watch: MANY },
   'watch-nothing-new': { shows: 'The daily read has no change to show, only the pages it read', row: film, watch: { sources: SOURCES, changes: [] } },

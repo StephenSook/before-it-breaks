@@ -800,21 +800,93 @@ describe('the work item', () => {
     expect(preview).not.toMatch(/data-tone|Saved as approved|data-by="you"/);
     expect(html(await reach('film', 'hand'))).not.toContain('From your agent');
   });
+});
 
-  it('asks which space gets it when the page was not opened from one', async () => {
-    const run = await reach('film', 'hand', { noSpace: true });
+describe('the space a work item goes to', () => {
+  const line = (name: string): string => `<p class="quiet goes">In <strong><bdi>${name}</bdi></strong>. <button type="button" class="link">Change</button></p>`;
+  const names = (markup: string): string[] => [...markup.matchAll(/<input type="radio" name="target"[^>]*\/><strong><bdi>(.*?)<\/bdi>/g)].map((found) => found[1] ?? '');
+
+  it('is the space of the board that was just checked, named in one quiet line with no list', async () => {
+    const run = await reach('many-spaces', 'hand', { noSpace: true });
+    expect(run.flow.state.space).toEqual({ id: '10018', name: 'Platform Development', key: 'PD' });
     const markup = html(run);
-    expect(markup).toContain('<legend class="sr">Which space gets the work item?</legend>');
-    expect(markup).toMatch(/<input type="radio" name="target" checked=""\/><strong><bdi>Demo<\/bdi><\/strong><bdi>DEMO<\/bdi>/);
+    expect(markup).toContain(line('Platform Development'));
+    expect(markup).not.toMatch(/type="radio"|type="search"|Commercial Legal/);
     expect(markup).toContain('<button type="button" class="pick" aria-label="Make a Jira work item">');
-    run.flow.chooseTarget('10002');
+    // A page that was opened from a space has its space already and shows no line.
+    expect(html(await reach('many-spaces', 'hand'))).not.toContain('class="quiet goes"');
+  });
+
+  it('opens the list only when the person asks to change it, with a search field and no service desk first', async () => {
+    const run = await reach('many-spaces', 'hand', { noSpace: true });
+    run.flow.changeSpace();
+    await run.flow.findTargets('');
+    const markup = html(run);
+    expect(markup).toContain('<legend class="sr">Which space gets the work item?</legend><input type="search" class="find-space" aria-label="Search for a space" placeholder="Search for a space"');
+    const listed = names(markup);
+    expect(listed).toHaveLength(15);
+    expect(listed.slice(0, 2)).toEqual(['Design System', 'Finance Operations']);
+    expect(listed.slice(-2)).toEqual(['Commercial Legal Service Desk', 'Customer Support']);
+    // The space of the board stays chosen in the open list.
+    expect(markup).toMatch(/<input type="radio" name="target" checked=""\/><strong><bdi>Platform Development<\/bdi>/);
+    expect(markup).not.toContain('class="quiet goes"');
+  });
+
+  it('searches with what is typed, never picks from a search by itself, and shows only the answer to the last search', async () => {
+    const run = await reach('many-spaces', 'hand', { noSpace: true });
+    run.flow.changeSpace();
+    const [slow, fast] = [run.flow.findTargets('s'), run.flow.findTargets('plat')];
+    await Promise.all([slow, fast]);
+    expect(run.flow.state.targets).toEqual([{ id: '10018', name: 'Platform Development', key: 'PD' }]);
+    await run.flow.findTargets('desk');
+    expect(names(html(run))).toEqual(['Commercial Legal Service Desk']);
+    expect(run.flow.state.space?.key).toBe('PD');
+    await run.flow.findTargets('no such space');
+    expect(html(run)).toContain('<p class="quiet">You can make work items in no space here.</p>');
+  });
+
+  it('goes to the space the person picks, and the list closes again', async () => {
+    const run = await reach('many-spaces', 'hand', { noSpace: true });
+    run.flow.changeSpace();
+    await run.flow.findTargets('');
+    // The arrow keys move the choice and leave the list open.
+    run.flow.chooseTarget('10015', false);
+    expect([run.flow.state.space?.name, run.flow.state.picking]).toEqual(['Marketing', true]);
+    run.flow.chooseTarget('10010');
+    expect(run.flow.state.picking).toBe(false);
+    expect(html(run)).toContain(line('Design System'));
     await run.flow.proposeWork();
     expect(run.flow.state.work).toMatchObject({ at: 'proposed', by: 'you' });
-    // A Jira with no space that takes work items says so, and the way to a work item is closed.
-    const none = renderToStaticMarkup(<View state={{ ...run.flow.state, work: null, targets: [], target: null }} flow={run.flow} site={run.site} />);
-    expect(none).toContain('You can make work items in no space here.');
+  });
+
+  it('takes the first space that is no service desk when the board has no space for this person', async () => {
+    const run = await reach('no-home', 'hand', { noSpace: true });
+    expect(run.flow.state.space?.name).toBe('Design System');
+    expect(html(run)).toContain(line('Design System'));
+  });
+
+  it('still finds a space on a backend that only has the first list of spaces', async () => {
+    const run = await reach('film', 'receipt', { noSpace: true });
+    const old = (run.flow as unknown as { calls: { workSpaces?: unknown } }).calls;
+    delete old.workSpaces;
+    run.flow.go('hand');
+    await run.flow.findSpace();
+    expect(run.flow.state.space).toEqual({ id: '10001', name: 'Demo', key: 'DEMO' });
+    expect(html(run)).toContain(line('Demo'));
+  });
+
+  it('closes the way to a work item on a Jira with no space that takes one, and says so', async () => {
+    const run = await reach('film', 'hand', { noSpace: true });
+    const none = renderToStaticMarkup(<View state={{ ...run.flow.state, work: null, targets: [], space: null }} flow={run.flow} site={run.site} />);
+    expect(none).toContain('<p>You can make work items in no space here.</p>');
     expect(none).toContain('aria-label="Make a Jira work item" disabled=""');
     expect(none).not.toContain('act act-main');
+    // While we have not asked yet, the page says nothing about spaces.
+    const early = renderToStaticMarkup(<View state={{ ...run.flow.state, work: null, targets: null, space: null, spaceAsked: false }} flow={run.flow} site={run.site} />);
+    expect(early).not.toMatch(/no space|Open this page from a space/);
+    // When the list could not be read, it does not claim that there is no space.
+    const unread = renderToStaticMarkup(<View state={{ ...run.flow.state, work: null, targets: null, space: null }} flow={run.flow} site={run.site} />);
+    expect(unread).toContain('<p>Open this page from a space to make a work item.</p>');
   });
 });
 

@@ -1,6 +1,6 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
 import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
-import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type Space, type Timers, type Watch } from './calls.ts';
+import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryNamed, entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
@@ -131,10 +131,17 @@ export interface State {
   /** The spaces that can take practice items, or why none can. Null until the person asks. */
   spaces: { list: Space[]; why: string | null } | null;
   work: Work | null;
-  /** The spaces that can take a work item, for a page that was not opened from one. Null until they are read. */
-  targets: { id: string; name: string; key: string }[] | null;
-  /** The space the person picked among them. */
-  target: string | null;
+  /**
+   * The space a work item goes to, for a page that was not opened from one. It starts as the space of the board that
+   * was just checked, because that is where a maker's work is. Null until we know one.
+   */
+  space: Target | null;
+  /** The spaces the person can pick instead, as the last search gave them. Null until the list was read. */
+  targets: Target[] | null;
+  /** True while the list is open, after the person asked to change the space. */
+  picking: boolean;
+  /** True once we have asked for a space, whatever came back. Until then the page says nothing about spaces. */
+  spaceAsked: boolean;
   /** What the person's agent proposed and nobody has decided yet. */
   pending: Pending[];
   /** What the daily read of Atlassian's pages holds. Null until our backend has given it, and when it can't. */
@@ -195,8 +202,10 @@ const START: State = {
   practice: null,
   spaces: null,
   work: null,
+  space: null,
   targets: null,
-  target: null,
+  picking: false,
+  spaceAsked: false,
   pending: [],
   watch: null,
   gone: false,
@@ -304,6 +313,8 @@ export class Flow {
   private round = 0;
   /** What "Check again" does again. */
   private mode: Mode = { scope: 'code', play410: false };
+  /** Goes up with every search for a space, so only the answer to the last one is shown. */
+  private searches = 0;
 
   constructor(
     private calls: Backend,
@@ -688,7 +699,31 @@ export class Flow {
     // Practice items of an earlier visit can be taken away from here.
     if (this.state.practice === null) void this.findPractice();
     void this.findPending();
-    if (this.site.project === null && this.state.targets === null) void this.findTargets();
+    if (this.site.project === null && !this.state.spaceAsked) void this.findSpace();
+  };
+
+  /** The board that was just checked, by Jira's own number. Null when the check asked for something else. */
+  private boardId(): string | null {
+    const { scan, callId, input } = this.state;
+    const params = scan?.report.entries[callId ?? '']?.params ?? [];
+    const [id] = input?.args ?? [];
+    return params.length === 1 && params[0]?.kind === 'board' && typeof id === 'string' && /^\d{1,19}$/.test(id) ? id : null;
+  }
+
+  /**
+   * Where the work item goes when the page was not opened from a space: the space of the board that was just checked.
+   * When we can't tell, the first space of the list. Read quietly, and nothing is made by it.
+   */
+  findSpace = async (): Promise<void> => {
+    const round = this.round;
+    const boardId = this.boardId();
+    const spaces = this.calls.workSpaces;
+    if (boardId !== null && spaces !== undefined) {
+      const answer = await ask(() => spaces({ boardId }), this.timers);
+      if (round !== this.round) return;
+      if (answer.ok && answer.value.home) return this.set({ space: this.state.space ?? answer.value.home, spaceAsked: true });
+    }
+    await this.findTargets('');
   };
 
   /** What the person's agent proposed. Read quietly: a failure here must not stand in the way of the person's own work item. */
@@ -698,18 +733,38 @@ export class Flow {
     if (answer.ok && round === this.round) this.set({ pending: answer.value });
   };
 
-  /** The spaces that can take a work item. Only read, and only when the page was not opened from a space. */
-  findTargets = async (): Promise<void> => {
+  /**
+   * The spaces that can take a work item and whose name holds `search`. Only read. Our own call puts every service
+   * desk after the other spaces. A backend that does not have it yet gives Jira's own order.
+   */
+  findTargets = async (search = ''): Promise<void> => {
     const round = this.round;
-    const answer = await ask(() => this.calls.listSpaces({ search: '' }), this.timers);
-    if (answer.ok && round === this.round) this.set({ targets: answer.value, target: this.state.target ?? answer.value[0]?.id ?? null });
+    const turn = (this.searches += 1);
+    const ours = this.calls.workSpaces;
+    let answer: Asked<Target[]> = ours === undefined ? { ok: false, why: 'failed' } : await ask(() => ours({ search }).then(({ spaces }) => spaces), this.timers);
+    if (!answer.ok && answer.why === 'failed') answer = await ask(() => this.calls.listSpaces({ search }), this.timers);
+    // An answer to an older search, or to a result that is gone, changes nothing.
+    if (round !== this.round || turn !== this.searches) return;
+    if (!answer.ok) return this.set({ spaceAsked: true });
+    // Only the whole list may choose for the person. A search never does.
+    this.set({ targets: answer.value, spaceAsked: true, space: this.state.space ?? (search === '' ? (answer.value[0] ?? null) : null) });
   };
 
-  chooseTarget = (target: string): void => this.set({ target });
+  /** Opens the list of spaces. The space that is chosen stays chosen until the person picks another one. */
+  changeSpace = (): void => {
+    this.set({ picking: true });
+    void this.findTargets('');
+  };
 
-  /** The space a work item goes to: the one the page was opened from, or the one the person picked. */
+  /** Picks one space of the list. `close` shuts the list again, the way a press with the pointer does. */
+  chooseTarget = (id: string, close = true): void => {
+    const space = this.state.targets?.find((one) => one.id === id);
+    if (space) this.set({ space, picking: this.state.picking && !close });
+  };
+
+  /** The space a work item goes to: the one the page was opened from, or the one that is chosen. */
   private spaceId(): string | undefined {
-    return this.site.project?.id ?? this.state.target ?? undefined;
+    return this.site.project?.id ?? this.state.space?.id;
   }
 
   patchWasSaved = (): void => {

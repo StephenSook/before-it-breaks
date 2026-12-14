@@ -499,6 +499,7 @@ pre {
 }
 
 .typed input,
+.find-space,
 .own input[type='url'] {
   flex: 1 1 var(--field-min);
   min-width: 0;
@@ -512,9 +513,14 @@ pre {
   font-size: var(--size-body);
 }
 
-.typed input {
+.typed input,
+.find-space {
   flex: none;
   width: 100%;
+}
+
+.find-space::placeholder {
+  color: var(--ink-quiet);
 }
 
 .problem {
@@ -1605,6 +1611,48 @@ label.call {
     width: 100%;
     justify-content: space-between;
   }
+}
+
+/* The space a work item goes to: one quiet line with its name. The way to another space is a word in that line. */
+.goes strong {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.goes .link {
+  color: var(--ink);
+}
+
+/* The list of spaces, behind that word: light, like every choice here, with the search field as its first row. */
+.spaces {
+  --rail: var(--ink);
+  gap: var(--space-1);
+  max-width: var(--measure);
+  padding-block: var(--space-3);
+}
+
+.spaces .find-space {
+  border-color: var(--ink-quiet);
+}
+
+.spaces .call + .call {
+  border-top-color: var(--line-faint);
+}
+
+.spaces .call:has(:checked) {
+  color: var(--ink);
+}
+
+.spaces .call:not(:has(:checked)) strong {
+  font-weight: var(--weight-text);
+}
+
+.spaces .call > bdi {
+  color: var(--ink-quiet);
+}
+
+.spaces .call input {
+  accent-color: var(--ink);
 }
 
 /*
