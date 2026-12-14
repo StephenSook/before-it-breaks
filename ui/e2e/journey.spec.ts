@@ -228,9 +228,13 @@ test('the page is still once it has settled, with and without reduced motion', a
   for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await toVerdict(page, 'film');
     await page.emulateMedia({ reducedMotion });
-    await page.waitForTimeout(600);
-    const moving = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
-    expect(moving, reducedMotion).toBe(0);
+    const moving = () => page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
+    // A slow machine needs longer for the last movement. After that nothing may move again.
+    await expect.poll(moving, { message: reducedMotion, timeout: 5_000 }).toBe(0);
+    for (let look = 0; look < 5; look++) {
+      await page.waitForTimeout(150);
+      expect(await moving(), reducedMotion).toBe(0);
+    }
   }
 });
 
