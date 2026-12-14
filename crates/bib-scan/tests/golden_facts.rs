@@ -1,3 +1,6 @@
+use bib_core::types::{
+    CallFactsReadsBodyEscapes as Escape, CallFactsReadsTotal as Total, EntryPointParamsKind as Kind,
+};
 mod common;
 use bib_scan::{SourceFile, scan};
 use common::{catalogue, fixture};
@@ -46,7 +49,7 @@ async function list(board) {
     };
     let report = scan(std::slice::from_ref(&file), &catalogue());
     let f = &report.calls[0];
-    assert_eq!(f.reads.total, "number");
+    assert_eq!(f.reads.total, Total::Number);
     assert_eq!(f.reads.field_paths, ["fields.summary"]);
     assert!(f.unread.is_empty());
     let deep = SourceFile {
@@ -76,12 +79,14 @@ fn entry_points() {
     assert_eq!(entry.r#fn, "inner");
     assert!(!entry.exported);
     assert_eq!(
-        entry
-            .params
-            .iter()
-            .map(|p| p.kind.as_str())
-            .collect::<Vec<_>>(),
-        ["board", "sprint", "epic", "number", "text"]
+        entry.params.iter().map(|p| p.kind).collect::<Vec<_>>(),
+        [
+            Kind::Board,
+            Kind::Sprint,
+            Kind::Epic,
+            Kind::Number,
+            Kind::Text
+        ]
     );
 }
 
@@ -104,7 +109,7 @@ function other(answer){return answer.total;}
     let f = &r.calls[0];
     assert_eq!(f.reads.field_paths, ["fields.summary"]);
     assert!(f.unread.is_empty());
-    assert_eq!(f.reads.total, "no");
+    assert_eq!(f.reads.total, Total::No);
 }
 
 #[test]
@@ -114,8 +119,8 @@ fn follow_a_named_consumer_one_file_away() {
     let files = [source, view];
     let r = scan(&files, &catalogue());
     let f = &r.calls[0];
-    assert_eq!(f.reads.total, "number");
-    assert_eq!(f.reads.body_escapes, "returned");
+    assert_eq!(f.reads.total, Total::Number);
+    assert_eq!(f.reads.body_escapes, Escape::Returned);
     assert!(
         !f.unread.is_empty(),
         "a consumer is not a full return contract"
@@ -128,7 +133,7 @@ fn follow_a_named_consumer_one_file_away() {
     );
     other.reverse();
     other[1].text = other[1].text.replace("../read.js", "../other.js");
-    assert_eq!(scan(&other, &catalogue()).calls[0].reads.total, "no");
+    assert_eq!(scan(&other, &catalogue()).calls[0].reads.total, Total::No);
 }
 
 #[test]
@@ -145,7 +150,7 @@ fn computed_reads_must_resolve_to_a_real_key() {
         if !known {
             assert!(matches!(
                 bib_scan::repair(&files, &f.id, bib_scan::Level::Cheap, &cat),
-                bib_scan::RepairOutcome::Refused { .. }
+                bib_scan::RepairOutcome::Refused(_)
             ));
         }
     }

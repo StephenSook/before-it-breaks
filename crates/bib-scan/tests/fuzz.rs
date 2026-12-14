@@ -21,7 +21,7 @@ fn arbitrary_source_on_a_bounded_stack() {
             let files=[SourceFile{path:format!("in.{ext}"),text},SourceFile{path:"control.js".into(),text:"requestJira('/rest/api/3/search')".into()}];
             let report=scan(&files,&cat);
             prop_assert_eq!(report.files_found,2);
-            prop_assert_eq!(report.files_read+report.skipped.len(),2);
+            prop_assert_eq!(report.files_read+report.skipped.len() as u64,2);
             prop_assert!(report.calls.iter().any(|c|c.file=="control.js"));
             Ok(())
         });

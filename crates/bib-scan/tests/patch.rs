@@ -27,12 +27,12 @@ fn verify(dir: &Path, files: &[SourceFile], level: Level) -> Vec<SourceFile> {
         serde_json::to_vec(&a).expect("serialized repair"),
         serde_json::to_vec(&b).expect("serialized repair")
     );
-    let RepairOutcome::Patched {
+    let RepairOutcome::Patched(bib_core::types::Patched {
         files: changed,
         diff,
         patch_sha256,
         ..
-    } = a
+    }) = a
     else {
         panic!("{a:?}")
     };
@@ -110,8 +110,8 @@ fn large_edits_are_refused() {
         );
         let id = &scan(&files, &cat).calls[0].id;
         match repair(&files, id, Level::Fallback, &cat) {
-            RepairOutcome::Patched { .. } => assert_eq!(size, 1),
-            RepairOutcome::Refused { message, .. } => {
+            RepairOutcome::Patched(_) => assert_eq!(size, 1),
+            RepairOutcome::Refused(bib_core::types::Refused { message, .. }) => {
                 assert_eq!(size, 45);
                 assert!(message.contains("40"));
             }

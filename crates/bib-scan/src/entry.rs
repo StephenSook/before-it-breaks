@@ -1,4 +1,5 @@
-use crate::{EntryPoint, Input, parse::Parsed};
+use crate::{EntryPoint, parse::Parsed};
+use bib_core::types::{EntryPointParams as Input, EntryPointParamsKind as Kind};
 use oxc::{
     ast::{AstKind, ast::*},
     semantic::NodeId,
@@ -15,18 +16,15 @@ fn input(p: &Parsed<'_>, param: &FormalParameter<'_>) -> Input {
         .as_ref()
         .map(|t| p.src(t.type_annotation.span()));
     let kind = match name.to_ascii_lowercase().as_str() {
-        "board" | "boardid" | "rapidviewid" => "board",
-        "sprint" | "sprintid" => "sprint",
-        "epic" | "epicid" | "epickey" | "epicidorkey" => "epic",
-        "jql" => "jql",
-        _ if ty == Some("number") => "number",
-        _ if ty == Some("string") => "text",
-        _ => "unknown",
+        "board" | "boardid" | "rapidviewid" => Kind::Board,
+        "sprint" | "sprintid" => Kind::Sprint,
+        "epic" | "epicid" | "epickey" | "epicidorkey" => Kind::Epic,
+        "jql" => Kind::Jql,
+        _ if ty == Some("number") => Kind::Number,
+        _ if ty == Some("string") => Kind::Text,
+        _ => Kind::Unknown,
     };
-    Input {
-        name,
-        kind: kind.into(),
-    }
+    Input { name, kind }
 }
 
 pub(crate) fn find(p: &Parsed<'_>, call: NodeId, recursive: bool) -> EntryPoint {

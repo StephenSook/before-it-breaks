@@ -1,4 +1,9 @@
 use crate::{parse::Parsed, *};
+use bib_core::types::{
+    CallFactsCall, CallFactsCaller as Caller, CallFactsLoop, CallFactsParams,
+    CallFactsParamsFields, CallFactsParamsJql, CallFactsParamsMaxResults, CallFactsParamsStartAt,
+    CallFactsReads, CallFactsRefusalFacts, EntryStatus, OtherUse,
+};
 use oxc::{
     ast::{AstKind, ast::*},
     span::GetSpan,
@@ -42,17 +47,17 @@ fn method(p: &Parsed<'_>, c: &CallExpression<'_>) -> String {
     "GET".into()
 }
 
-fn identity(p: &Parsed<'_>, e: &Expression<'_>, depth: u8) -> &'static str {
+fn identity(p: &Parsed<'_>, e: &Expression<'_>, depth: u8) -> Identity {
     if depth > 4 {
-        return "unknown";
+        return Identity::Unknown;
     }
     match p.resolve(e) {
         Expression::CallExpression(c) => match name(&c.callee) {
-            "asUser" => "user",
-            "asApp" => "app",
+            "asUser" => Identity::User,
+            "asApp" => Identity::App,
             _ => {
                 let Expression::Identifier(id) = c.callee.get_inner_expression() else {
-                    return "unknown";
+                    return Identity::Unknown;
                 };
                 let body = match p.decl(id) {
                     Some(AstKind::Function(f)) => f.body.as_deref(),
@@ -62,7 +67,7 @@ fn identity(p: &Parsed<'_>, e: &Expression<'_>, depth: u8) -> &'static str {
                             e => {
                                 return e
                                     .as_expression()
-                                    .map_or("unknown", |x| identity(p, x, depth + 1));
+                                    .map_or(Identity::Unknown, |x| identity(p, x, depth + 1));
                             }
                         },
                         _ => None,
@@ -73,22 +78,22 @@ fn identity(p: &Parsed<'_>, e: &Expression<'_>, depth: u8) -> &'static str {
                     Some(Statement::ReturnStatement(r)) => r
                         .argument
                         .as_ref()
-                        .map_or("unknown", |x| identity(p, x, depth + 1)),
+                        .map_or(Identity::Unknown, |x| identity(p, x, depth + 1)),
                     Some(Statement::ExpressionStatement(s)) => {
                         identity(p, &s.expression, depth + 1)
                     }
-                    _ => "unknown",
+                    _ => Identity::Unknown,
                 }
             }
         },
         Expression::AwaitExpression(a) => identity(p, &a.argument, depth + 1),
-        _ => "unknown",
+        _ => Identity::Unknown,
     }
 }
 
-fn route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (&'static str, String) {
+fn route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route, String) {
     let Some(e) = arg.map(|e| p.resolve(e)) else {
-        return ("not-readable", String::new());
+        return (Route::NotReadable, String::new());
     };
     if let Expression::ConditionalExpression(c) = e {
         let a = literal_route(p, Some(&c.consequent));
@@ -101,31 +106,31 @@ fn route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (&'static str, 
         {
             return b;
         }
-        return ("not-readable", String::new());
+        return (Route::NotReadable, String::new());
     }
     literal_route(p, Some(e))
 }
 
-fn literal_route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (&'static str, String) {
+fn literal_route<'a>(p: &Parsed<'a>, arg: Option<&'a Expression<'a>>) -> (Route, String) {
     let Some(mut e) = arg.map(|e| p.resolve(e)) else {
-        return ("not-readable", String::new());
+        return (Route::NotReadable, String::new());
     };
-    let mut kind = "string";
+    let mut kind = Route::String;
     if let Expression::CallExpression(c) = e
         && name(&c.callee) == "assumeTrustedRoute"
         && let Some(a) = c.arguments.first().and_then(Argument::as_expression)
     {
-        kind = "trusted-route";
+        kind = Route::TrustedRoute;
         e = p.resolve(a);
     }
     let t = match e {
         Expression::TaggedTemplateExpression(t) => {
-            kind = "route-tag";
+            kind = Route::RouteTag;
             &t.quasi
         }
         Expression::TemplateLiteral(t) => t.as_ref(),
         Expression::StringLiteral(s) => return (kind, s.value.as_str().unwrap_or_default().into()),
-        _ => return ("not-readable", String::new()),
+        _ => return (Route::NotReadable, String::new()),
     };
     let mut url = String::new();
     for (i, q) in t.quasis.iter().enumerate() {
@@ -148,19 +153,19 @@ fn matches_path(pattern: &str, path: &str) -> bool {
     }) && parts.next().is_none()
 }
 
-fn which(entry: &Entry) -> &'static str {
+fn which(entry: &Entry) -> Endpoint {
     let rest = entry.path.trim_start_matches("/rest/agile/1.0/");
     match rest.split('/').collect::<Vec<_>>().as_slice() {
-        ["board", _, "issue"] => "1",
-        ["board", _, "backlog"] => "2",
-        ["board", _, "epic", "none", "issue"] => "4",
-        ["board", _, "epic", _, "issue"] => "3",
-        ["board", _, "sprint", _, "issue"] => "5",
-        ["epic", "none", "issue"] => "7",
-        ["epic", _, "issue"] => "6",
-        ["sprint", _, "issue"] => "8",
-        _ if entry.family.as_deref() == Some("workflow-search") => "workflow-search",
-        _ => "search",
+        ["board", _, "issue"] => Endpoint::V1,
+        ["board", _, "backlog"] => Endpoint::V2,
+        ["board", _, "epic", "none", "issue"] => Endpoint::V4,
+        ["board", _, "epic", _, "issue"] => Endpoint::V3,
+        ["board", _, "sprint", _, "issue"] => Endpoint::V5,
+        ["epic", "none", "issue"] => Endpoint::V7,
+        ["epic", _, "issue"] => Endpoint::V6,
+        ["sprint", _, "issue"] => Endpoint::V8,
+        _ if entry.family == Some(Family::WorkflowSearch) => Endpoint::WorkflowSearch,
+        _ => Endpoint::Search,
     }
 }
 
@@ -183,11 +188,11 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
         if let AstKind::ImportDeclaration(i) = node.kind() {
             let pkg = i.source.value.as_str().unwrap_or_default();
             match pkg {
-                "@forge/sql" => report.other_uses.push("sql".into()),
-                "@forge/llm" => report.other_uses.push("llm".into()),
-                "@forge/kvs" | "@forge/storage" => report.other_uses.push("storage".into()),
+                "@forge/sql" => report.other_uses.push(OtherUse::Sql),
+                "@forge/llm" => report.other_uses.push(OtherUse::Llm),
+                "@forge/kvs" | "@forge/storage" => report.other_uses.push(OtherUse::Storage),
                 _ if !pkg.starts_with(['.', '/']) && !pkg.starts_with("@forge/") => {
-                    report.other_uses.push("unknown-package".into())
+                    report.other_uses.push(OtherUse::UnknownPackage)
                 }
                 _ => {}
             }
@@ -204,7 +209,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             product = s.imported.name().as_str();
         }
         if receiver.is_some_and(|r| name(r) == "storage") {
-            report.other_uses.push("storage".into());
+            report.other_uses.push(OtherUse::Storage);
         }
         match product {
             "requestConfluence" | "requestBitbucket" | "requestGraph" => {
@@ -222,7 +227,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             .unwrap_or(address);
         if product == "fetch" && !path.starts_with("/rest/") {
             if !address.contains(".atlassian.net/") {
-                report.other_uses.push("other-sites".into());
+                report.other_uses.push(OtherUse::OtherSites);
                 continue;
             }
             report.other_atlassian_calls += 1;
@@ -239,7 +244,7 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             && verb != "?"
             && !(verb == "POST" && path.starts_with("/rest/api/3/search"))
         {
-            report.other_uses.push("writes".into());
+            report.other_uses.push(OtherUse::Writes);
             writes.insert(scope);
         }
         let unreadable = !path.starts_with('/') || verb == "?" || address.starts_with('{');
@@ -248,8 +253,8 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
             .iter()
             .filter(|e| {
                 e.family.is_some()
-                    && e.status != "withdrawn"
-                    && e.status != "unknown"
+                    && e.status != EntryStatus::Withdrawn
+                    && e.status != EntryStatus::Unknown
                     && (e.method == verb || verb == "?")
                     && (matches_path(&e.path, path)
                         || (e
@@ -265,46 +270,80 @@ pub(crate) fn collect(p: &Parsed<'_>, cat: &Catalogue, report: &mut ScanReport) 
         }
         let mut unread = Vec::new();
         if unreadable {
-            kind = "not-readable";
+            kind = Route::NotReadable;
             unread.push("address".into());
         }
         let (caller, who) = match (product, receiver) {
-            ("fetch", _) => ("fetch", "unknown"),
-            (_, None) => ("bridge.requestJira", "user"),
-            (_, Some(r)) if name(r) == "bridge" => ("bridge.requestJira", "user"),
-            (_, Some(r)) => ("requestJira", identity(p, r, 0)),
+            ("fetch", _) => (Caller::Fetch, Identity::Unknown),
+            (_, None) => (Caller::BridgeRequestJira, Identity::User),
+            (_, Some(r)) if name(r) == "bridge" => (Caller::BridgeRequestJira, Identity::User),
+            (_, Some(r)) => (Caller::RequestJira, identity(p, r, 0)),
         };
         let mut facts = CallFacts {
             id: id(p, c),
             file: p.file.path.clone(),
-            line: p.line(c.span.start),
-            call: Call {
-                method: if verb == "POST" { "POST" } else { "GET" }.into(),
-                family: entry
-                    .and_then(|e| e.family.clone())
-                    .unwrap_or_else(|| "board-issues".into()),
+            line: p.line(c.span.start) as u64,
+            call: CallFactsCall {
+                method: if verb == "POST" {
+                    Method::Post
+                } else {
+                    Method::Get
+                },
+                family: entry.and_then(|e| e.family).unwrap_or(Family::BoardIssues),
                 path: path.into(),
                 entry_id: entry.map(|e| e.id.clone()).unwrap_or_default(),
-                which: entry.map_or("search", which).into(),
+                which: entry.map_or(Endpoint::Search, which),
             },
-            caller: caller.into(),
-            r#as: who.into(),
-            route: kind.into(),
-            params: Params::default(),
-            reads: Reads::default(),
-            r#loop: Loop::default(),
+            caller,
+            r#as: who,
+            route: kind,
+            params: CallFactsParams {
+                start_at: CallFactsParamsStartAt {
+                    kind: StartKind::None,
+                    value: None,
+                },
+                max_results: CallFactsParamsMaxResults {
+                    kind: MaxKind::None,
+                    value: None,
+                },
+                jql: CallFactsParamsJql {
+                    kind: JqlKind::None,
+                    bounded: Bounded::Unknown,
+                },
+                fields: CallFactsParamsFields {
+                    kind: FieldsKind::None,
+                    names: None,
+                },
+                expand: vec![],
+                validate_query: None,
+                properties: None,
+            },
+            reads: CallFactsReads {
+                total: Total::No,
+                start_at: false,
+                max_results: false,
+                is_last: false,
+                issues: Issues::No,
+                field_paths: vec![],
+                body_escapes: Escape::No,
+            },
+            r#loop: CallFactsLoop {
+                kind: LoopKind::None,
+                stops: vec![],
+                cap: None,
+            },
             fallback_value: None,
             scopes: vec![],
-            refusal_facts: RefusalFacts::default(),
             unread,
-        };
-        facts.refusal_facts = RefusalFacts {
-            writes_then_searches: facts.call.family == "search" && writes.contains(&scope),
-            also_data_center: server,
-            connect_sign_in: connect,
+            refusal_facts: CallFactsRefusalFacts {
+                writes_then_searches: entry.is_some_and(|e| e.family == Some(Family::Search))
+                    && writes.contains(&scope),
+                also_data_center: server,
+                connect_sign_in: connect,
+            },
         };
         needs::analyze(p, c, query, &mut facts);
-        let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == "recursion");
+        let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == LoopKind::Recursion);
         report.entries.insert(facts.id.clone(), entry);
         report.calls.push(facts);
     }

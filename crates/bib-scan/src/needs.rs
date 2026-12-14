@@ -1,6 +1,7 @@
 //! Track request parameters and uses of a response by binding, never by spelling.
 mod flow;
 use crate::{calls::name, parse::Parsed, *};
+use bib_core::types::CallFactsLoopStops as Stop;
 use oxc::{
     ast::{AstKind, ast::*},
     span::GetSpan,
@@ -58,54 +59,54 @@ fn object_value<'a>(obj: &'a Expression<'a>, key: &str) -> Option<&'a Expression
     })
 }
 
-fn parameter(f: &mut CallFacts, key: &str, value: &str, source: &str) {
+fn parameter(f: &mut CallFacts, key: &str, value: &str, source: JqlKind) {
     let values = || value.split(',').map(|s| s.trim().to_string()).collect();
-    let dynamic = source != "fixed";
+    let dynamic = source != JqlKind::Fixed;
     match key {
-        "startAt" if dynamic => {
-            f.params.start_at.kind = if f.r#loop.kind == "none" {
-                "from-caller"
-            } else {
-                "moves-in-loop"
-            }
-            .into()
-        }
-        "startAt" | "maxResults" => {
-            let arg = if key == "startAt" {
-                &mut f.params.start_at
-            } else {
-                &mut f.params.max_results
-            };
-            if let Ok(n) = value.parse::<u32>() {
-                if n == 0 && key == "startAt" {
-                    arg.kind = "zero".into();
-                } else {
-                    arg.kind = "fixed".into();
-                    arg.value = Some(n);
+        "startAt" => {
+            let arg = &mut f.params.start_at;
+            arg.kind = match value.parse::<u32>() {
+                _ if dynamic && f.r#loop.kind != LoopKind::None => StartKind::MovesInLoop,
+                Ok(0) => StartKind::Zero,
+                Ok(n) => {
+                    arg.value = Some(n.into());
+                    StartKind::Fixed
                 }
+                Err(_) => StartKind::FromCaller,
+            };
+        }
+        "maxResults" => {
+            let arg = &mut f.params.max_results;
+            if let Ok(n) = value.parse::<u32>() {
+                arg.kind = MaxKind::Fixed;
+                arg.value = Some(n.into());
             } else {
-                arg.kind = "from-caller".into();
+                arg.kind = MaxKind::FromCaller;
             }
         }
         "jql" => {
-            f.params.jql.kind = source.into();
+            f.params.jql.kind = source;
             let normalized = value
                 .replace(['+'], " ")
                 .replace("%20", " ")
                 .to_ascii_lowercase();
             let bounded = if dynamic {
-                "unknown"
+                Bounded::Unknown
             } else if normalized.trim().is_empty()
                 || normalized.trim_start().starts_with("order by")
             {
-                "no"
+                Bounded::No
             } else {
-                "yes"
+                Bounded::Yes
             };
-            f.params.jql.bounded = Some(bounded.into());
+            f.params.jql.bounded = bounded;
         }
         "fields" => {
-            f.params.fields.kind = if dynamic { "built" } else { "fixed" }.into();
+            f.params.fields.kind = if dynamic {
+                FieldsKind::Built
+            } else {
+                FieldsKind::Fixed
+            };
             f.params.fields.names = (!dynamic).then(values);
         }
         "properties" => f.params.properties = Some(values()),
@@ -118,9 +119,12 @@ fn parameter(f: &mut CallFacts, key: &str, value: &str, source: &str) {
 fn from_expr(p: &Parsed<'_>, f: &mut CallFacts, k: &str, e: &Expression<'_>) {
     let e = p.resolve(e);
     let (value, source) = match e {
-        Expression::StringLiteral(s) => (s.value.as_str().unwrap_or_default().to_string(), "fixed"),
+        Expression::StringLiteral(s) => (
+            s.value.as_str().unwrap_or_default().to_string(),
+            JqlKind::Fixed,
+        ),
         Expression::NumericLiteral(_) | Expression::BooleanLiteral(_) => {
-            (p.src(e.span()).into(), "fixed")
+            (p.src(e.span()).into(), JqlKind::Fixed)
         }
         Expression::ArrayExpression(a) => {
             let strings: Option<Vec<_>> = a
@@ -132,13 +136,13 @@ fn from_expr(p: &Parsed<'_>, f: &mut CallFacts, k: &str, e: &Expression<'_>) {
                 })
                 .collect();
             if let Some(v) = strings {
-                (v.join(","), "fixed")
+                (v.join(","), JqlKind::Fixed)
             } else {
-                (String::new(), "built")
+                (String::new(), JqlKind::Built)
             }
         }
-        Expression::Identifier(_) => (p.src(e.span()).into(), "from-caller"),
-        _ => (p.src(e.span()).into(), "built"),
+        Expression::Identifier(_) => (p.src(e.span()).into(), JqlKind::FromCaller),
+        _ => (p.src(e.span()).into(), JqlKind::Built),
     };
     parameter(f, k, &value, source);
 }
@@ -169,14 +173,14 @@ fn params(p: &Parsed<'_>, c: &CallExpression<'_>, query: &str, f: &mut CallFacts
                 key,
                 value,
                 if value.contains('{') {
-                    "built"
+                    JqlKind::Built
                 } else {
-                    "fixed"
+                    JqlKind::Fixed
                 },
             );
         }
     }
-    if f.call.method == "POST" {
+    if f.call.method == Method::Post {
         if let Some(Expression::CallExpression(json)) = c
             .arguments
             .get(1)
@@ -205,11 +209,11 @@ fn loop_facts(p: &Parsed<'_>, c: &CallExpression<'_>, f: &mut CallFacts) {
     let nodes = p.sem.nodes();
     for a in nodes.ancestor_kinds(c.node_id.get()) {
         let kind = match a {
-            AstKind::WhileStatement(_) => "while",
-            AstKind::DoWhileStatement(_) => "do",
-            AstKind::ForStatement(_) | AstKind::ForOfStatement(_) => "for",
+            AstKind::WhileStatement(_) => LoopKind::While,
+            AstKind::DoWhileStatement(_) => LoopKind::Do,
+            AstKind::ForStatement(_) | AstKind::ForOfStatement(_) => LoopKind::For,
             AstKind::CallExpression(call) if matches!(name(&call.callee), "all" | "allSettled") => {
-                "parallel"
+                LoopKind::Parallel
             }
             AstKind::VariableDeclarator(v)
                 if matches!(v.init, Some(Expression::ArrowFunctionExpression(_)))
@@ -220,11 +224,11 @@ fn loop_facts(p: &Parsed<'_>, c: &CallExpression<'_>, f: &mut CallFacts) {
                         .get_resolved_references(s)
                         .any(|x| v.span.contains_inclusive(nodes.kind(x.node_id()).span())) =>
             {
-                "recursion"
+                LoopKind::Recursion
             }
             _ => continue,
         };
-        f.r#loop.kind = kind.into();
+        f.r#loop.kind = kind;
         if let Some(span) = match a {
             AstKind::WhileStatement(v) => Some(v.span),
             AstKind::DoWhileStatement(v) => Some(v.span),
@@ -239,7 +243,7 @@ fn loop_facts(p: &Parsed<'_>, c: &CallExpression<'_>, f: &mut CallFacts) {
                     && limit.value > 0.0
                     && matches!(b.left, Expression::Identifier(_))
                 {
-                    f.r#loop.cap = Some(limit.value as u32);
+                    f.r#loop.cap = Some(limit.value as u64);
                 }
             }
         }
@@ -251,15 +255,15 @@ pub(crate) fn analyze(p: &Parsed<'_>, c: &CallExpression<'_>, query: &str, f: &m
     loop_facts(p, c, f);
     params(p, c, query, f);
     flow::trace(p, c.node_id.get(), f);
-    if f.r#loop.kind != "none" {
-        if f.reads.total == "loop-end-only" {
-            f.r#loop.stops.insert(0, "total".into());
+    if f.r#loop.kind != LoopKind::None {
+        if f.reads.total == Total::LoopEndOnly {
+            f.r#loop.stops.insert(0, Stop::Total);
         }
         if f.reads.is_last {
-            f.r#loop.stops.push("isLast".into());
+            f.r#loop.stops.push(Stop::IsLast);
         }
         if f.r#loop.cap.is_some() {
-            f.r#loop.stops.push("cap".into());
+            f.r#loop.stops.push(Stop::Cap);
         }
     }
     normalize(f);
@@ -297,7 +301,7 @@ pub(crate) fn imported<'a, 'f>(
 pub(crate) fn consumers(files: &[SourceFile], report: &mut ScanReport) {
     let mut producers = std::collections::HashMap::new();
     for (index, f) in report.calls.iter().enumerate() {
-        if f.reads.body_escapes == "returned"
+        if f.reads.body_escapes == Escape::Returned
             && !f.unread.is_empty()
             && let Some(entry) = report.entries.get(&f.id)
             && entry.exported

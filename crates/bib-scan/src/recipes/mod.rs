@@ -14,13 +14,13 @@ pub(super) fn build(
     f: &CallFacts,
     level: Level,
     entry: &Entry,
-) -> Option<(Vec<SourceFile>, &'static str)> {
-    if f.r#loop.kind != "none"
-        || f.call.method != "GET"
-        || f.params.start_at.kind != "none"
+) -> Option<(Vec<SourceFile>, RecipeId)> {
+    if f.r#loop.kind != LoopKind::None
+        || f.call.method != Method::Get
+        || f.params.start_at.kind != StartKind::None
         || f.reads.is_last
-        || f.params.max_results.kind == "from-caller"
-        || f.params.max_results.value == Some(0)
+        || f.params.max_results.kind == MaxKind::FromCaller
+        || f.params.max_results.value == Some(0.into())
         || files.iter().filter(|x| x.path == f.file).count() != 1
     {
         return None;
@@ -29,8 +29,8 @@ pub(super) fn build(
     let file = result.iter_mut().find(|x| x.path == f.file)?;
     let (text, recipe) = parse::with_file(file, |p| plan(p, f, level, entry))??;
     file.text = text;
-    if recipe == "A2"
-        && matches!(f.call.which.as_str(), "8" | "search")
+    if recipe == RecipeId::A2
+        && matches!(f.call.which, Endpoint::V8 | Endpoint::Search)
         && !f.scopes.iter().any(|s| s == "read:jira-work")
         && let Some(manifest) = result.iter_mut().find(|x| parse::is_manifest(x))
     {
@@ -39,33 +39,28 @@ pub(super) fn build(
     Some((result, recipe))
 }
 
-fn plan(
-    p: &Parsed<'_>,
-    f: &CallFacts,
-    level: Level,
-    entry: &Entry,
-) -> Option<(String, &'static str)> {
+fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(String, RecipeId)> {
     let call = edit::target(p, &f.id)?;
     let address = edit::address(p, call, entry)?;
     let mut edits = vec![];
-    let recipe = match (level, f.reads.total.as_str()) {
-        (Level::Cheap, "no") if a1::eligible(f) => "A1",
-        (Level::Cheap, "number" | "guarded-fallback") => {
+    let recipe = match (level, f.reads.total) {
+        (Level::Cheap, Total::No) if a1::eligible(f) => RecipeId::A1,
+        (Level::Cheap, Total::Number | Total::GuardedFallback) => {
             let mut ctx = Context::new(p, call, f, &address)?;
             a2::count(&mut ctx, entry)?;
             edits.extend(ctx.edits);
-            "A2"
+            RecipeId::A2
         }
-        (Level::Fallback, "no" | "number" | "guarded-fallback")
-            if a1::eligible(f) || f.reads.total != "no" =>
+        (Level::Fallback, Total::No | Total::Number | Total::GuardedFallback)
+            if a1::eligible(f) || f.reads.total != Total::No =>
         {
             let mut ctx = Context::new(p, call, f, &address)?;
             a10::fill(&mut ctx, call)?;
-            let id = if f.reads.total == "no" {
-                "A10"
+            let id = if f.reads.total == Total::No {
+                RecipeId::A10
             } else {
                 a3::count(&mut ctx);
-                "A3"
+                RecipeId::A3
             };
             edits.extend(ctx.edits);
             id
@@ -86,12 +81,12 @@ fn plan(
         })
         .map(|n| n.span());
     let conflicts = |name: &str| match name {
-        "count" | "total" => matches!(recipe, "A2" | "A3"),
-        "page" | "countToken" => recipe == "A3",
-        "nextPageToken" | "more" | "next" => matches!(recipe, "A10" | "A3"),
+        "count" | "total" => matches!(recipe, RecipeId::A2 | RecipeId::A3),
+        "page" | "countToken" => recipe == RecipeId::A3,
+        "nextPageToken" | "more" | "next" => matches!(recipe, RecipeId::A10 | RecipeId::A3),
         _ => false,
     };
-    if recipe != "A1"
+    if recipe != RecipeId::A1
         && p.sem.nodes().iter().any(|node| {
             if function.is_some_and(|s| !s.contains_inclusive(node.kind().span())) {
                 return false;
@@ -131,10 +126,13 @@ impl<'a> Context<'a> {
         f: &'a CallFacts,
         address: &Edit,
     ) -> Option<Self> {
-        if f.route != "route-tag"
-            || f.r#as == "unknown"
-            || !matches!(f.call.which.as_str(), "1" | "2" | "8" | "search")
-            || (f.call.family == "search" && f.params.fields.kind != "fixed")
+        if f.route != Route::RouteTag
+            || f.r#as == Identity::Unknown
+            || !matches!(
+                f.call.which,
+                Endpoint::V1 | Endpoint::V2 | Endpoint::V8 | Endpoint::Search
+            )
+            || (f.call.family == Family::Search && f.params.fields.kind != FieldsKind::Fixed)
         {
             return None;
         }
@@ -239,7 +237,7 @@ impl<'a> Context<'a> {
             quote,
             edits: vec![],
         };
-        if f.reads.total != "no" {
+        if f.reads.total != Total::No {
             let mut replaced = false;
             for reference in p.sem.scoping().get_resolved_references(b.symbol_id.get()?) {
                 let parent = nodes.parent_id(reference.node_id());
@@ -273,7 +271,7 @@ impl<'a> Context<'a> {
                         });
                         replaced = true;
                     }
-                    AstKind::ReturnStatement(_) if f.reads.body_escapes == "returned" => {
+                    AstKind::ReturnStatement(_) if f.reads.body_escapes == Escape::Returned => {
                         let n = ctx.size();
                         let body = &ctx.body;
                         ctx.edits.push(Edit{span:nodes.kind(reference.node_id()).span(),text:format!("{{ ...({body}.expand && {{ expand: {body}.expand }}), startAt: 0, maxResults: {n}, total, issues: {body}.issues }}")});
@@ -296,11 +294,17 @@ impl<'a> Context<'a> {
             ""
         }
     }
-    fn size(&self) -> u32 {
-        self.f.params.max_results.value.unwrap_or(50)
+    fn size(&self) -> u64 {
+        self.f
+            .params
+            .max_results
+            .value
+            .as_ref()
+            .and_then(serde_json::Number::as_u64)
+            .unwrap_or(50)
     }
     fn label(&self) -> &'static str {
-        if self.f.call.which == "2" {
+        if self.f.call.which == Endpoint::V2 {
             "Backlog"
         } else {
             "Issue"

@@ -38,7 +38,7 @@ api.asApp().requestJira(route`/rest/api/3/myself`);"#
         report
             .calls
             .iter()
-            .all(|c| c.call.which == "2" && c.line == 3)
+            .all(|c| c.call.which == bib_core::types::CallFactsCallWhich::V2 && c.line == 3)
     );
     let mut empty = cat;
     empty.entries.clear();

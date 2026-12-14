@@ -5,7 +5,7 @@ pub(super) fn count(ctx: &mut Context<'_>) {
     let label = ctx.label();
     let callee = ctx.callee;
     let ty = ctx.token_type();
-    let field = if ctx.f.call.family == "search" {
+    let field = if ctx.f.call.family == crate::Family::Search {
         "id"
     } else {
         "status"

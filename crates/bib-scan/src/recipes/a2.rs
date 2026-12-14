@@ -1,4 +1,5 @@
 use super::Context;
+use crate::Endpoint;
 use crate::Entry;
 
 pub(super) fn count(ctx: &mut Context<'_>, entry: &Entry) -> Option<()> {
@@ -8,12 +9,14 @@ pub(super) fn count(ctx: &mut Context<'_>, entry: &Entry) -> Option<()> {
     let end = ctx.semi;
     let count = entry.count_call.as_ref()?;
     let query = ctx.query.split('&').find(|a| a.starts_with("jql="));
-    let request = match ctx.f.call.which.as_str() {
-        "1" | "2" if count.starts_with("GET ") && query.is_none() => {
+    let request = match ctx.f.call.which {
+        Endpoint::V1 | Endpoint::V2 if count.starts_with("GET ") && query.is_none() => {
             format!("route`{}/approximate-count`", ctx.path)
         }
-        "8" | "search" if count.starts_with("POST /rest/api/3/search/approximate-count") => {
-            let filter = if ctx.f.call.which == "8" {
+        Endpoint::V8 | Endpoint::Search
+            if count.starts_with("POST /rest/api/3/search/approximate-count") =>
+        {
+            let filter = if ctx.f.call.which == Endpoint::V8 {
                 if query.is_some() {
                     return None;
                 }

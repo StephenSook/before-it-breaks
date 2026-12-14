@@ -1,5 +1,6 @@
 //! All offsets refer to the original UTF-8 bytes, including any BOM.
 use crate::{parse::Parsed, *};
+use bib_core::types::{HidWhat, Need, Patched, PatchedKind};
 use oxc::{
     ast::{AstKind, ast::*},
     span::{GetSpan, Span},
@@ -173,7 +174,7 @@ pub(crate) fn finish(
     report: &ScanReport,
     f: &CallFacts,
     level: Level,
-    recipe: &str,
+    recipe: RecipeId,
 ) -> RepairOutcome {
     let check = scan(&new, catalogue);
     let unchanged = |c: &CallFacts| (c.file.clone(), c.call.entry_id.clone(), c.call.path.clone());
@@ -185,30 +186,37 @@ pub(crate) fn finish(
             .map(unchanged))
     {
         return refuse::no(
-            "X12",
+            RefusalId::X12,
             "The changed code did not pass a second scan. We did not change it.",
         );
     }
     let Some(diff) = diff::unified(files, &new) else {
         return refuse::no(
-            "X5",
+            RefusalId::X5,
             "This repair needs more than 40 changed lines or an unreadable file name. We did not change it.",
         );
     };
-    let mut needs = vec!["not-empty".into()];
-    if f.reads.total != "no" {
-        needs.push("total-over-one-page".into());
+    let mut needs = vec![Need::NotEmpty];
+    if f.reads.total != Total::No {
+        needs.push(Need::TotalOverOnePage);
     }
     if !f.reads.field_paths.is_empty() {
-        needs.push("fields-present".into());
+        needs.push(Need::FieldsPresent);
     }
-    RepairOutcome::Patched {
-        recipe: recipe.into(),
+    RepairOutcome::Patched(Patched {
+        kind: PatchedKind::Patched,
+        recipe,
         level,
         files: new,
         patch_sha256: hash(&diff),
         diff,
         needs,
-        uses_approximate: recipe == "A2",
-    }
+        uses_approximate: recipe == RecipeId::A2,
+        must_catch: if recipe == RecipeId::A2 {
+            vec![HidWhat::Item, HidWhat::Count]
+        } else {
+            vec![HidWhat::Item]
+        },
+        holds_total: matches!(f.reads.total, Total::Number | Total::GuardedFallback),
+    })
 }

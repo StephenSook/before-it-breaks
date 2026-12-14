@@ -6,7 +6,7 @@ use common::{catalogue, fixture};
 fn same_json_at_both_boundaries() {
     let (files, _) = fixture("S02");
     let cat = catalogue();
-    let report = scan(&files, &cat);
+    let report: bib_core::types::ScanReport = scan(&files, &cat);
     let request = serde_json::json!({"files":files,"catalogue":cat});
     assert_eq!(
         run_json("scan", &request.to_string()).unwrap(),

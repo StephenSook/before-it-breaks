@@ -8,13 +8,23 @@ mod parse;
 mod recipes;
 mod refuse;
 mod to_js;
-mod types;
 mod wire;
 pub use to_js::to_js;
 pub use wire::run_json;
 
+pub use bib_core::types::{
+    CallFacts, Catalogue, Entry, EntryPoint, Level, RepairOutcome, ScanReport, SourceFile,
+};
+use bib_core::types::{
+    CallFactsAs as Identity, CallFactsCallMethod as Method, CallFactsCallWhich as Endpoint,
+    CallFactsLoopKind as LoopKind, CallFactsParamsFieldsKind as FieldsKind,
+    CallFactsParamsJqlBounded as Bounded, CallFactsParamsJqlKind as JqlKind,
+    CallFactsParamsMaxResultsKind as MaxKind, CallFactsParamsStartAtKind as StartKind,
+    CallFactsReadsBodyEscapes as Escape, CallFactsReadsIssues as Issues,
+    CallFactsReadsTotal as Total, CallFactsRoute as Route, Family, RecipeId, RefusalId,
+    ScanReportSkipped,
+};
 use sha2::{Digest, Sha256};
-pub use types::*;
 
 fn hash(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
@@ -24,8 +34,14 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     let mut sorted: Vec<_> = files.iter().collect();
     sorted.sort_by_key(|f| (&f.path, &f.text));
     let mut report = ScanReport {
-        files_found: files.len(),
-        ..Default::default()
+        files_found: files.len() as u64,
+        files_read: 0,
+        skipped: vec![],
+        calls: vec![],
+        unreadable: vec![],
+        entries: Default::default(),
+        other_atlassian_calls: 0,
+        other_uses: vec![],
     };
     let scopes = sorted
         .iter()
@@ -51,7 +67,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         } else {
             "X12: We read JavaScript and TypeScript only. This file was not checked."
         };
-        report.skipped.push(Skipped {
+        report.skipped.push(ScanReportSkipped {
             path: file.path.clone(),
             why: why.into(),
         });
@@ -61,7 +77,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         c.refusal_facts.connect_sign_in |= connect;
         c.scopes.clone_from(&scopes);
     }
-    report.other_uses.sort();
+    report.other_uses.sort_by_key(|kind| *kind as u8);
     report.other_uses.dedup();
     report
 }

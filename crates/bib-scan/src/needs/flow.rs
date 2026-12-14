@@ -1,4 +1,6 @@
 use crate::{CallFacts, calls::name, parse::Parsed};
+use crate::{Escape, Issues, LoopKind, Total};
+use bib_core::types::CallFactsLoopStops as Stop;
 use oxc::{
     ast::{AstKind, ast::*},
     semantic::{NodeId, SymbolId},
@@ -57,7 +59,7 @@ impl<'a> Flow<'_, 'a> {
         self.f.unread.push(format!("{}:{line}", self.p.file.path));
     }
     fn item(&mut self) {
-        self.f.reads.issues = "items".into();
+        self.f.reads.issues = Issues::Items;
     }
     fn fallback(&mut self, member: NodeId, key: &str) {
         let nodes = self.p.sem.nodes();
@@ -132,8 +134,8 @@ impl<'a> Flow<'_, 'a> {
                 }
             },
             Value::Issues if key == "length" => {
-                if self.f.reads.issues == "no" {
-                    self.f.reads.issues = "length".into();
+                if self.f.reads.issues == Issues::No {
+                    self.f.reads.issues = Issues::Length;
                 }
                 Some(Value::Length)
             }
@@ -173,7 +175,7 @@ impl<'a> Flow<'_, 'a> {
                         self.work.push((reference.node_id(), v.clone(), helper));
                     }
                     if !used && v == Value::Total {
-                        self.total("number");
+                        self.total(Total::Number);
                     }
                 }
             }
@@ -240,16 +242,16 @@ impl<'a> Flow<'_, 'a> {
             self.unknown(id);
         }
     }
-    fn total(&mut self, how: &str) {
-        let current = self.f.reads.total.as_str();
-        if current == "no" || current == how {
-            self.f.reads.total = how.into();
-        } else if current != "guarded-fallback" {
-            self.f.reads.total = "number".into();
+    fn total(&mut self, how: Total) {
+        let current = self.f.reads.total;
+        if current == Total::No || current == how {
+            self.f.reads.total = how;
+        } else if current != Total::GuardedFallback {
+            self.f.reads.total = Total::Number;
         }
     }
     fn returned(&mut self, id: NodeId) {
-        self.f.reads.body_escapes = "returned".into();
+        self.f.reads.body_escapes = Escape::Returned;
         let ty = self.p.sem.nodes().ancestor_kinds(id).find_map(|k| match k {
             AstKind::Function(f) => f.return_type.as_ref(),
             AstKind::ArrowFunctionExpression(f) => f.return_type.as_ref(),
@@ -278,7 +280,7 @@ impl<'a> Flow<'_, 'a> {
                 && let Some(key) = prop.key.static_name()
             {
                 match key.as_str().unwrap_or_default() {
-                    "total" => self.total("number"),
+                    "total" => self.total(Total::Number),
                     "startAt" => self.f.reads.start_at = true,
                     "maxResults" => self.f.reads.max_results = true,
                     "issues" => self.item(),
@@ -322,42 +324,42 @@ impl<'a> Flow<'_, 'a> {
             _ if v == Value::Total => {
                 let how = match kind {
                     AstKind::LogicalExpression(_) | AstKind::UnaryExpression(_) => {
-                        "guarded-fallback"
+                        Total::GuardedFallback
                     }
                     AstKind::ConditionalExpression(c)
                         if !c.test.span().contains_inclusive(span) =>
                     {
-                        "guarded-fallback"
+                        Total::GuardedFallback
                     }
                     AstKind::BinaryExpression(b)
-                        if self.f.r#loop.kind == "none"
+                        if self.f.r#loop.kind == LoopKind::None
                             && (self.p.src(b.right.span()) == "0"
                                 || self.p.src(b.left.span()) == "0") =>
                     {
-                        "zero-check-only"
+                        Total::ZeroCheckOnly
                     }
                     AstKind::BinaryExpression(_) | AstKind::AssignmentExpression(_)
-                        if self.f.r#loop.kind != "none" =>
+                        if self.f.r#loop.kind != LoopKind::None =>
                     {
-                        "loop-end-only"
+                        Total::LoopEndOnly
                     }
-                    _ => "number",
+                    _ => Total::Number,
                 };
                 self.total(how);
             }
             _ if v == Value::Length => {
-                if self.f.r#loop.kind != "none"
+                if self.f.r#loop.kind != LoopKind::None
                     && let AstKind::BinaryExpression(b) = kind
                 {
                     let stop = if self.p.src(b.right.span()) == "0" {
-                        "empty-page"
+                        Stop::EmptyPage
                     } else if b.operator.as_str() == "<" {
-                        "short-page"
+                        Stop::ShortPage
                     } else {
                         return;
                     };
-                    if !self.f.r#loop.stops.iter().any(|s| s == stop) {
-                        self.f.r#loop.stops.push(stop.into());
+                    if !self.f.r#loop.stops.contains(&stop) {
+                        self.f.r#loop.stops.push(stop);
                     }
                 }
             }
@@ -422,7 +424,7 @@ impl<'a> Flow<'_, 'a> {
                 if c.callee.span() != span && !matches!(&v,Value::Item(s) if !s.is_empty()) =>
             {
                 if name(&c.callee) == "stringify" {
-                    self.f.reads.body_escapes = "stringified".into();
+                    self.f.reads.body_escapes = Escape::Stringified;
                     self.unknown(id);
                 } else if let Some(i) = c.arguments.iter().position(|a| a.span() == span) {
                     self.helper(&c.callee, i, v, helper, id);
@@ -436,7 +438,7 @@ impl<'a> Flow<'_, 'a> {
                 self.returned(id)
             }
             AstKind::SpreadElement(_) if v == Value::Body => {
-                self.f.reads.body_escapes = "spread".into();
+                self.f.reads.body_escapes = Escape::Spread;
                 self.unknown(id);
             }
             _ => match v {

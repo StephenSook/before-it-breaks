@@ -52,7 +52,7 @@ fn golden(id: &str, level: Level, recipe: &str) {
     assert!(after.calls.is_empty() && after.skipped.is_empty());
     assert!(matches!(
         repair(&new, call, level, &cat),
-        bib_scan::RepairOutcome::Refused { .. }
+        bib_scan::RepairOutcome::Refused(_)
     ));
 }
 
@@ -76,7 +76,7 @@ fn do_not_guess() {
             assert!(
                 matches!(
                     repair(&files, &r.calls[0].id, level, &cat),
-                    bib_scan::RepairOutcome::Refused { .. }
+                    bib_scan::RepairOutcome::Refused(_)
                 ),
                 "{id}"
             );
@@ -89,7 +89,7 @@ fn do_not_guess() {
     let r = scan(&files, &cat);
     assert!(matches!(
         repair(&files, &r.calls[0].id, Level::Cheap, &cat),
-        bib_scan::RepairOutcome::Refused { .. }
+        bib_scan::RepairOutcome::Refused(_)
     ));
 }
 
@@ -100,7 +100,8 @@ fn new_permission() {
     files[0].text = files[0].text.replace("    - read:jira-work\n", "");
     let r = scan(&files, &cat);
     let result = repair(&files, &r.calls[0].id, Level::Cheap, &cat);
-    let bib_scan::RepairOutcome::Patched { files, diff, .. } = result else {
+    let bib_scan::RepairOutcome::Patched(bib_core::types::Patched { files, diff, .. }) = result
+    else {
         panic!("{result:?}")
     };
     assert!(diff.contains("read:jira-work") && diff.contains("approve"));
@@ -134,7 +135,7 @@ fn avoid_shadowing_existing_names() {
     for level in [Level::Cheap, Level::Fallback] {
         assert!(matches!(
             repair(&files, &id(&files), level, &cat),
-            bib_scan::RepairOutcome::Patched { .. }
+            bib_scan::RepairOutcome::Patched(_)
         ));
     }
     files[1].text = String::from("const total = 7\n")
@@ -145,7 +146,7 @@ fn avoid_shadowing_existing_names() {
     for level in [Level::Cheap, Level::Fallback] {
         assert!(matches!(
             repair(&files, &id(&files), level, &cat),
-            bib_scan::RepairOutcome::Refused { .. }
+            bib_scan::RepairOutcome::Refused(_)
         ));
     }
 }
@@ -164,7 +165,8 @@ fn insert_a_missing_scope_in_existing_manifests() {
         files[0].text = before.replace('\n', "\r\n");
         let r = scan(&files, &cat);
         let result = repair(&files, &r.calls[0].id, Level::Cheap, &cat);
-        let bib_scan::RepairOutcome::Patched { files: next, .. } = result else {
+        let bib_scan::RepairOutcome::Patched(bib_core::types::Patched { files: next, .. }) = result
+        else {
             panic!("{before}: {result:?}")
         };
         let manifest = &next[0].text;
