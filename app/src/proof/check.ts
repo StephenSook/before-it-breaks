@@ -421,8 +421,11 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     const read = await readOnce(input);
     const controls = which === 'new' || which === 'control' ? await hideAndRead(input, read) : undefined;
     const sunset = which === 'old' ? sunsetOf(read.recorded, describer) : undefined;
+    const pages = moved ? read.tape.filter(({ role }) => role === 'new-call') : [];
+    const page = pages.length === 1 ? pages[0] : undefined;
     const result = (place: readonly string[] | null): Kept => ({
       ...seen(read.run, place),
+      ...(page && page.items === page.newItems ? { page: { ids: hashParts([salt, page.idsSha256]), last: page.ended } } : {}),
       ...(controls ? { controls: controls.map((run) => seen(run, place)) } : {}),
       ...(sunset === undefined ? {} : { sunset }),
     });

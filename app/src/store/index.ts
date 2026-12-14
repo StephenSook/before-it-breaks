@@ -102,6 +102,8 @@ export const READ_NAMES: readonly ReadName[] = ['old', 'swap', 'new', 'old2', 'o
 export type Reads = Partial<Record<ReadName, RunRecord>>;
 /** A read and the one number that a person saw for it. The number stays when the answer is gone. */
 export interface Kept {
+  /** The first page of a moved call. A salted hash lets us compare the IDs without keeping them. */
+  page?: { ids: string; last: boolean };
   run: RunRecord;
   shown: number | null;
   /**
@@ -240,7 +242,12 @@ export function makeStore(kv: Kv, now: () => number) {
       const salt = asked || read.controls?.some(({ run }) => hasPaths(run)) ? await this.salt() : '';
       const lasting = (one: Kept): Kept => ({ ...withoutTexts(one), run: withoutPaths(withoutTexts(one).run, salt) });
       const controls = read.controls?.map(lasting);
-      const first = await put(kv, keys.read(id, name), { ...lasting(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
+      const first = await put(kv, keys.read(id, name), {
+        ...lasting(read),
+        ...(read.page && { page: read.page }),
+        ...(controls ? { controls } : {}),
+        ...(read.sunset === undefined ? {} : { sunset: read.sunset }),
+      }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
       if (answerText !== undefined || error !== undefined || asked) {
         const squeezed = squeeze({ answerText, error, ...(asked ? { failures, wantedWrites, refusals } : {}) } as Texts);

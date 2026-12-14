@@ -39,16 +39,18 @@ export function compareMoved(
   const valid = (run: RunRecord, which: 'old' | 'new' | 'control') =>
     run.which === which && run.state === 'ok' && run.answerSha256 && !run.notComparable &&
     run.who === pins.who && run.attemptId === pins.attemptId && run.now === pins.now && run.seed === pins.seed &&
-    run.argsSha256 === pins.argsSha256 && run.codeAskedAs === 'user' &&
+    run.argsSha256 === pins.argsSha256 && run.codeAskedAs === old.run.codeAskedAs &&
     run.executedSha256 === (which === 'old' ? pins.oldExecutedSha256 : pins.newExecutedSha256) &&
     run.patchSha256 === (which === 'old' ? undefined : pins.patchSha256) &&
     run.usedNew && !run.usedOld && run.usedCount === (which !== 'old') &&
     !run.readStorage && !run.refusals.length && !run.wantedWrites.length && !run.failures.length &&
     run.targetsSha256.length === 1 && run.targetsSha256[0] === asked.targetSha256;
-  if (!valid(old.run, 'old') || !valid(fixed.run, 'new') || old.run.items !== fixed.run.items || old.run.items > walk.uniqueIds) {
+  if (!valid(old.run, 'old') || !valid(fixed.run, 'new') || !old.page || !fixed.page || old.page.ids !== fixed.page.ids ||
+      old.page.last !== fixed.page.last || old.run.items !== fixed.run.items || old.run.items > walk.uniqueIds) {
     return failed('The two reads did not give us the same list as you.');
   }
   if (walk.uniqueIds === old.run.items) return failed('Try a list with more than one page.');
+  if (old.page.last) return failed('The list changed while we counted it. Try again.');
   const app = old.shown;
   const repaired = fixed.shown;
   if (old.run.items < 1 || !asked.totalAt || app === null || repaired === null || repaired !== fixed.run.jiraTotal ||

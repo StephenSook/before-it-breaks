@@ -181,7 +181,7 @@ export function Prove({ state, flow, site }: StepProps) {
         {numbers ? <div className="frame">
           <p>{MOVED[numbers.result]}</p>
           <p className="num">{MOVED.repaired(numbers.repaired)}</p>
-          <p>{CHANGE.approximate}</p>
+          <p>{ASKED.you}. {CHANGE.approximate}</p>
         </div> : null}
         {failed ? <p>{result?.result === 'NOT PROVEN' ? result.why : STOP.noReply}</p> : null}
       </Screen>
