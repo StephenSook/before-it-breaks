@@ -33,7 +33,9 @@ it('carries the resolved commit from the real scan call to the patch and item', 
   const patch = await getPatch(env, { scanId, callId: input.callId, level: 'cheap' });
   expect(patch.note).toContain('commit ' + commit);
   expect(patch.note).toContain('refs/tags/v2');
-  expect((await proposeWork(env, { ...input, scanId })).preview).toContain(patch.note);
+  const { preview } = await proposeWork(env, { ...input, scanId });
+  expect(preview).toContain('commit ' + commit + ' (refs/tags/v2)');
+  expect(preview).toContain('We did not run a type check.');
   await expect(getPatch(as(BEN), { scanId, callId: input.callId, level: 'cheap' })).rejects.toThrow();
 });
 

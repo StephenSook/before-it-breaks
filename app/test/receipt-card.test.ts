@@ -24,8 +24,8 @@ it('checks six links in order, putting only the result and counts in the title',
     expect(cards.map(c => c.identifier.url)).toEqual(urls);
     const titles = cards.map(c => c.entity?.displayName);
     expect(titles).toEqual([
-      'SAME ANSWER: 4,641 before, 4,641 after.', 'CHANGED AFTER SIGNING', 'NOT SIGNED BY US',
-      'NOT PROVEN', 'SAME ANSWER: 4,641 before, 4,641 after.', 'Open the receipt to check it',
+      'SAME ANSWER: 4,641 = 4,641', 'CHANGED AFTER SIGNING', 'NOT SIGNED BY US',
+      'NOT PROVEN', 'SAME ANSWER: 4,641 = 4,641', 'Open the receipt to check it',
     ]);
     for (const [i, card] of cards.entries()) {
       expect(card.meta).toEqual({ access: 'granted', visibility: 'public' });
@@ -57,6 +57,19 @@ it('uses every Rust word, preserves limits and never cuts a number in half', () 
   const card = resolve(request([CHECKER_URL + huge])).entities[0]!.entity!;
   expect(card.displayName.length).toBeLessThan(50);
   expect(card.description).toContain('12,345,678 before, 12,345,678 after.');
+});
+
+it('uses the receipt mark on the Jira panel', () => {
+  const icon = readFileSync(new URL('../icons/icon.svg', import.meta.url), 'utf8');
+  const receipt = readFileSync(new URL('../../web/receipt.html', import.meta.url), 'utf8');
+  const mark = /<svg class="stamp"[^>]*>\s*<path d="([^"]+)"/.exec(receipt)?.[1];
+  expect(mark).toBeTruthy();
+  expect(icon).toContain('d="' + mark + '"');
+});
+
+it('names the icon resource on the Jira global page', () => {
+  const { modules } = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
+  expect(modules['jira:globalPage'][0].icon).toBe('resource:icons;icon.svg');
 });
 
 it('matches only the public receipt route, including a missing fragment', () => {

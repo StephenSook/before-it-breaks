@@ -4,6 +4,7 @@ modules:
   jira:globalPage:
     - key: main-page
       title: Before It Breaks
+      icon: resource:icons;icon.svg
       layout: blank
       resource: page
       resolver:
@@ -42,6 +43,7 @@ modules:
   rovo:agent:
     - key: calls-agent
       name: Before It Breaks
+      icon: resource:icons;icon.svg
       description: Shows the next retiring Jira call in your last scan and the result of your check.
       prompt: >-
         Use only the retiring-calls skill. Run next-breaks for the next call.
@@ -81,8 +83,11 @@ modules:
           title: Calls
           type: string
           required: true
-          description: A JSON list. Each call has method, path pattern, file, line, and
-            what the code reads from the answer.
+          description: >-
+            A JSON list of calls with exactly these five fields and no others, for example
+            [{"method":"GET","path":"/rest/agile/1.0/board/{boardId}/backlog","file":"src/a.js","line":5,"reads":["total","issues"]}].
+            Leave the host and the query out of path. In reads use only these words: issues, total, isLast,
+            startAt, maxResults, nextPageToken, default-fields, values, scope.
     - key: get-repair
       name: Get repair
       function: mcp-get-repair
@@ -94,7 +99,9 @@ modules:
           title: Facts
           type: string
           required: true
-          description: JSON facts about one call, in the form check-calls gives back.
+          description: >-
+            One call as a JSON object with exactly method, path, file, line and reads, for example
+            {"method":"GET","path":"/rest/agile/1.0/board/{boardId}/backlog","file":"src/a.js","line":5,"reads":["total","issues"]}.
     - key: check-repair
       name: Check repair
       function: mcp-check-repair
@@ -106,7 +113,8 @@ modules:
           title: Facts after the repair
           type: string
           required: true
-          description: JSON facts about the same call, read again from the repaired code.
+          description: >-
+            The same five fields as in get-repair (method, path, file, line, reads), read again from the repaired code.
     - key: get-proof
       name: Get proof
       function: mcp-get-proof
@@ -130,7 +138,9 @@ modules:
           title: Items
           type: string
           required: true
-          description: A JSON list of calls, in the form check-calls gives back.
+          description: >-
+            The same JSON list as in check-calls, with method, path, file, line and reads for each call.
+            Or {"pull":"PROOF_ID"} to ask a person for a pull request of a proof that says SAME ANSWER.
     - key: next-breaks
       name: What breaks next
       function: mcp-next-breaks

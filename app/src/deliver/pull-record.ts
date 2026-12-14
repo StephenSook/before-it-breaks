@@ -70,10 +70,30 @@ export async function currentPull(env: Delivery, owner: string, proofId: string)
     }
   }
   if (!saved) throw new Plain('No pull request saved for this check.');
-  const { record, target } = saved;
+  const row = await readSaved(saved);
+  const state = row.merged ? 'merged' : row.state === 'open' ? 'open' : 'closed';
+  return { ...saved.record, state } as const;
+}
+
+async function readSaved({ record, target }: { record: PullRecord; target: Target }) {
   const git = await connect(target.project);
   const row = verifyPull(git, await git.get<Pull>('/pulls/' + record.number), target, record.commit, record.number);
   if (row.html_url !== record.url || typeof row.merged !== 'boolean') throw new Plain('Could not check the pull request.');
-  const state = row.merged ? 'merged' : row.state === 'open' ? 'open' : 'closed';
-  return { ...record, state } as const;
+  return row;
+}
+
+/** Only a hint. An open request can have a test merge SHA too. */
+export async function mergeCommitOf(env: Delivery, owner: string, proofId: string, patch: string, url: string) {
+  try {
+    const saved = await savedPull(env, owner, proofId);
+    if (!saved || saved.record.patchSha256 !== patch ||
+        ('https://github.com/' + saved.target.project).toLowerCase() !== url.toLowerCase()) return;
+    const row = await readSaved(saved);
+    const sha = row.merge_commit_sha;
+    if (row.state === 'closed' && row.merged && row.head.sha === saved.record.commit &&
+        typeof sha === 'string' && /^[a-f0-9]{40}$/.test(sha)) return sha;
+  } catch {
+    // GitHub may be unavailable. The person can still enter a commit for the full check.
+    return;
+  }
 }
