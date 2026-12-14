@@ -1,3 +1,4 @@
+/// <reference lib="es2024.string" />
 import { createHash } from 'node:crypto';
 import type { Refusal } from '@bib/contracts';
 
