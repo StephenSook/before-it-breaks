@@ -1,0 +1,58 @@
+import { CHECKER_URL, type CautionId, type ReasonId, type Result } from '@bib/contracts';
+import { Plain } from '../plain.ts';
+import { ownerOf, type Person, type Tools } from '../proof/check.ts';
+import { nextStep } from '../proof/choose.ts';
+import { argsSha256, hashParts } from '../proof/hash.ts';
+import { ANSWER_MS, runsOf } from '../store/index.ts';
+import type { Kv } from '../store/kv.ts';
+
+const reasons: Record<ReasonId, Result> = {
+  same: 'SAME', 'different-twice': 'DIFFERENT',
+  'not-pinned': 'NOT PROVEN', 'read-missing': 'NOT PROVEN', 'read-failed': 'NOT PROVEN',
+  'tried-to-change-jira': 'NOT PROVEN', 'reads-saved-settings': 'NOT PROVEN',
+  'old-call-gone': 'NOT PROVEN', 'wrong-question': 'NOT PROVEN', 'not-comparable': 'NOT PROVEN',
+  'data-moved': 'NOT PROVEN', 'our-count-failed': 'NOT PROVEN', 'our-count-disagrees': 'NOT PROVEN',
+  'need-not-tested': 'NOT PROVEN', 'control-not-caught': 'NOT PROVEN', 'difference-not-repeated': 'NOT PROVEN',
+};
+const cautions: CautionId[] = ['asked-as-you-not-as-the-app', 'count-is-approximate', 'call-only'];
+export const changed = () => new Plain('This check changed. Start a new check.');
+
+export const who = (salt: string, person: Person) =>
+  hashParts(['who', salt, person.site, person.account, ...[...person.scopes].sort()]);
+
+/** This path is also a GET tool. Even the first read on a new install must not create a salt. */
+export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; person: Person }, id: string) {
+  const salt = await kv.get('salt');
+  if (typeof salt !== 'string') return;
+  const { store } = tools;
+  const proof = await store.openProof(ownerOf(salt, person), id);
+  if (!proof) return;
+  const { pins } = proof;
+  if (proof.id !== id || pins.attemptId !== id || pins.who !== who(salt, person) || pins.argsSha256 !== argsSha256(proof.args)) throw changed();
+  const [end, kept, walk, asked] = await Promise.all([store.openEnd(id), store.openReads(id), store.openWalk(id), store.openAsked(id)]);
+  if (!end) return {
+    proof, running: true as const, expired: tools.clock() - proof.madeAt > ANSWER_MS,
+    step: nextStep(runsOf(kept), !!walk, pins),
+  };
+  const { result, reason, control, scope, cautions: flags } = end.verdict;
+  if (!Object.hasOwn(reasons, reason) || reasons[reason] !== result || !['code', 'call'].includes(scope) ||
+      !['not-run', 'not-caught', 'caught'].includes(control) || !flags.every(c => cautions.includes(c)) ||
+      (result === 'SAME' && (control !== 'caught' || !asked || !kept.new || !kept.old))) throw changed();
+  const receipt = end.receipt;
+  if (receipt !== undefined && (!/^[A-Za-z0-9_-]{390,540}$/.test(receipt) || Buffer.from(receipt, 'base64url')[0] !== 1)) throw changed();
+  const approximate = flags.includes('count-is-approximate') || kept.new?.run.usedCount === true;
+  const word = result === 'NOT PROVEN' ? result : result + ' ANSWER';
+  const counts = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: kept.old?.shown == null ? null : walk?.uniqueIds ?? null };
+  const notes = [
+    flags.includes('asked-as-you-not-as-the-app') && 'Asked as you: ' + word + '\nAsked as the app: NOT PROVEN',
+    scope === 'call' && 'Only the call was checked. Your code was not run.',
+    approximate && 'The Jira count is approximate.',
+    counts.old !== null && 'Before: ' + counts.old + '. After: ' + (counts.new ?? 'missing') + '.',
+    counts.counted !== null && 'Counted one by one: ' + counts.counted + '.',
+  ].filter(Boolean).join('\n');
+  // Project into a small public record. In particular, never spread a verdict or a read into a reply.
+  return {
+    proof, running: false as const, target: asked?.targetSha256, board: asked?.walkPath?.match(/^\/rest\/software\/1\.0\/board\/(\d+)\//)?.[1],
+    summary: { proofId: id, result, word, reason, control, scope, cautions: flags, counts, notes, at: end.at, receipt: receipt ? CHECKER_URL + receipt : null },
+  };
+}

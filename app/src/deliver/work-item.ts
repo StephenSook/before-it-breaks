@@ -1,0 +1,236 @@
+import { randomUUID } from 'node:crypto';
+import type { Entry, Level, PageCalls } from '@bib/contracts';
+import { loadRepo } from '../input/index.ts';
+import { wantsAccess } from '../jira/ask.ts';
+import { Plain } from '../plain.ts';
+import { openScan, outOfDate, ownerOf, type Person, type Tools } from '../proof/check.ts';
+import { filesSha256, hashParts } from '../proof/hash.ts';
+import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn } from '../resolvers/edge.ts';
+import { PROOF_MS, SCAN_MS } from '../store/index.ts';
+import type { Kv } from '../store/kv.ts';
+import { put, take } from '../store/pack.ts';
+import { changed, historyOf, who } from './history.ts';
+import { contentOf, issue, issueKey, read, taskType, uncertain, verify, type Fields } from './jira.ts';
+import { describeRevision, patchFile, type Revision } from './patch.ts';
+
+export interface Delivery {
+  person: Person;
+  tools: Tools;
+  kv: Kv;
+  version: string;
+  repo?: typeof loadRepo;
+}
+
+export const PREVIEW_MS = 15 * 60_000;
+type Input = Parameters<PageCalls['proposeWork']>[0] & { level?: Level };
+export type Source = Revision & { url?: string };
+export const invalid = () => new Plain('Open the preview again. Check the text and space before you approve.');
+export function just(input: unknown, allowed: string[]) {
+  const value = asInput(input);
+  if (Object.keys(value).some(key => !allowed.includes(key))) throw invalid();
+  return value;
+}
+
+export function space(value: unknown): string {
+  if (typeof value !== 'string' || !/^[1-9]\d{0,18}$/.test(value)) throw new Plain('Pick a Jira space.');
+  return value;
+}
+
+export async function saveRevision({ kv, tools }: Delivery, scanId: string, revision: Source) {
+  await put(kv, 'work:source:' + scanId, revision, { now: tools.clock(), ttlMs: SCAN_MS, once: true });
+}
+
+export async function revisionOf({ kv, tools }: Delivery, scanId: string, source: string): Promise<Source> {
+  return (await take(kv, 'work:source:' + scanId, tools.clock()) as Source | undefined) ?? { kind: 'snapshot', name: source.slice(0, 12) };
+}
+
+const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
+const day = (time: number) => new Date(time).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+
+function dates(entry: Entry, permission: boolean, now: number) {
+  const date = entry.planFor;
+  const exact = date && /^\d{4}-\d\d-\d\d$/.test(date) && iso(Date.parse(date)) === date;
+  const due = permission ? iso(now) : exact ? iso(Date.parse(date) - 7 * SCAN_MS) : undefined;
+  const lines = ['Plan for ' + (date ? date + ' UTC.' : 'a date Jira has not given yet.')];
+  for (const d of entry.dates) {
+    lines.push(d.source + ', ' + d.date + ' (read ' + d.readAt.slice(0, 10) + '): ' + (d.words || 'No wording available.'), d.url);
+  }
+  if (!entry.dates.length) lines.push('No source text available.');
+  if (permission) lines.push('Due today because this repair adds a permission.');
+  return { due, lines };
+}
+
+async function finding(env: Delivery, salt: string, input: Input) {
+  const { tools, person } = env;
+  const { scanId, callId, proofId } = input;
+  const { files, report } = await openScan(tools, salt, person, scanId);
+  const facts = report.calls.find(c => c.id === callId);
+  const entry = tools.catalogue.entries.find(e => e.id === facts?.call.entryId);
+  if (!facts || !entry || /[\p{Cc}\p{Cf}]/u.test(facts.file)) throw changed();
+  const history = proofId ? await historyOf(env, proofId) : undefined;
+  if (proofId && !history) throw changed();
+  if (history?.running) throw new Plain('Finish the check on the page first.');
+  const proof = history?.proof;
+  const engine = tools.engine;
+  const level = proof?.level ?? input.level ?? ('offer' in engine && typeof engine.offer === 'function' ? engine.offer(files, callId)[0] as Level : undefined) ?? 'cheap';
+  const repair = engine.repair(files, callId, level);
+  const source = filesSha256(files);
+  const revision = await revisionOf(env, scanId, source);
+  const patch = repair.kind === 'patched' ? patchFile(files, repair, revision) : undefined;
+  if (proof && (proof.scanId !== scanId || proof.callId !== callId || input.level && input.level !== level ||
+      !patch || outOfDate(proof, { files, patchSha256: patch.patchSha256, args: proof.args, who: who(salt, person) }) ||
+      filesSha256(engine.toJs(files)) !== proof.pins.oldExecutedSha256 ||
+      repair.kind !== 'patched' || filesSha256(engine.toJs(repair.files)) !== proof.pins.newExecutedSha256)) throw changed();
+  const summary = history?.summary;
+  const result = summary
+    ? summary.word + ' on ' + day(summary.at) + ' UTC for ' + describeRevision(revision) + '.'
+    : 'NOT PROVEN. No finished check attached.';
+  const lines = [
+    result, summary?.notes ?? '', summary?.receipt ?? 'No receipt available.',
+    patch?.note ?? (repair.kind === 'refused' ? repair.code + ': ' + repair.message : ''),
+  ];
+  const binding = {
+    source, revision, level, patch: patch?.patchSha256, recipe: repair.kind === 'patched' ? repair.recipe : repair.code,
+    after: repair.kind === 'patched' ? filesSha256(repair.files) : undefined,
+    target: history?.target, args: proof?.pins.argsSha256, proofId, callId, file: facts.file, entryId: entry.id,
+  };
+  return { entry, lines, file: facts.file, line: facts.line, addsPermission: patch?.addsPermission ?? false, binding, board: history?.board };
+}
+
+type Binding = Awaited<ReturnType<typeof finding>>['binding'];
+export interface Saved {
+  key: string;
+  owner: string;
+  binding: Binding;
+  projectId: string;
+  approvedAt: number;
+  proposalId: string;
+}
+
+async function prepare(env: Delivery, salt: string, input: Input) {
+  const { tools, person } = env;
+  const data = await finding(env, salt, input);
+  const { projectId } = input;
+  const { due, lines } = dates(data.entry, data.addsPermission, tools.clock());
+  const typeId = await taskType(tools, projectId, !!due);
+  const fields: Fields = {
+    project: { id: projectId }, issuetype: { id: typeId }, assignee: { id: person.account },
+    ...(due ? { duedate: due } : {}),
+    summary: ('Replace ' + data.entry.method + ' ' + data.entry.path).slice(0, 240),
+    description: contentOf([
+      data.file + ':' + data.line, data.entry.method + ' ' + data.entry.path,
+      ...lines, ...data.lines, 'Ship this to each version your customers still use.',
+    ]),
+  };
+  const preview = [
+    'Space ' + projectId + '. Task. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
+    fields.summary, ...fields.description.content.map(p => p.content[0]!.text),
+  ].join('\n');
+  const { binding } = data;
+  const operation = hashParts(['work', salt, person.site, binding.revision.url ?? binding.source, binding.callId]);
+  return { fields, preview, operation, binding, board: data.board };
+}
+
+type Prepared = Awaited<ReturnType<typeof prepare>>;
+type Proposal = { input: Input; owner: string; until: number; seal: string };
+const seal = (env: Delivery, salt: string, id: string, until: number, input: Input, item: Prepared) =>
+  hashParts(['create', id, String(until), who(salt, env.person), env.version, JSON.stringify(input), JSON.stringify(item)]);
+
+async function warning(tools: Tools, board: string | undefined, projectId: string) {
+  if (board) {
+    try {
+      const where = await read<{ location?: { projectId?: number } }>(tools, '/rest/agile/1.0/board/' + board);
+      if (String(where.location?.projectId) === projectId) return 'You just counted this space. Its count may change.';
+    } catch (error) {
+      if (wantsAccess(error)) throw error;
+    }
+  }
+  return 'If this space feeds the board you counted, its count may change.';
+}
+
+export async function proposeWork(env: Delivery, raw: unknown) {
+  const value = just(raw, ['scanId', 'callId', 'proofId', 'projectId', 'level']);
+  const input: Input = {
+    scanId: scanIdIn(value), callId: callIdIn(value), projectId: space(value.projectId),
+    ...(value.proofId !== undefined ? { proofId: proofIdIn(value) } : {}),
+    ...(value.level !== undefined ? { level: levelIn(value) } : {}),
+  };
+  const salt = await env.tools.store.salt();
+  const item = await prepare(env, salt, input);
+  const alert = input.proofId ? await warning(env.tools, item.board, input.projectId) : '';
+  const now = env.tools.clock();
+  const until = now + PREVIEW_MS;
+  const proposalId = randomUUID();
+  const proposal: Proposal = { input, owner: ownerOf(salt, env.person), until, seal: seal(env, salt, proposalId, until, input, item) };
+  if (!await put(env.kv, 'work:draft:' + proposalId, proposal, { ttlMs: PREVIEW_MS, now, once: true })) throw invalid();
+  return { proposalId, preview: [alert, item.preview].filter(Boolean).join('\n'), until };
+}
+
+async function open(env: Delivery, raw: unknown) {
+  const { proposalId } = just(raw, ['proposalId']);
+  if (typeof proposalId !== 'string' || !/^[a-f0-9-]{36}$/.test(proposalId)) throw invalid();
+  const salt = await env.kv.get('salt');
+  const draft = await take(env.kv, 'work:draft:' + proposalId, env.tools.clock()) as Proposal | undefined;
+  if (!draft || typeof salt !== 'string' || draft.owner !== ownerOf(salt, env.person)) throw invalid();
+  return { draft, proposalId, salt };
+}
+
+async function consume(env: Delivery, id: string, until: number, action: 'approve' | 'reject') {
+  const now = env.tools.clock();
+  if (until <= now || !await put(env.kv, 'work:decision:' + id, { action, at: now }, { now, ttlMs: PROOF_MS, once: true })) throw invalid();
+}
+
+export async function rejectWork(env: Delivery, raw: unknown) {
+  const { draft, proposalId } = await open(env, raw);
+  await consume(env, proposalId, draft.until, 'reject');
+  return { rejected: true as const };
+}
+
+const lease = 60_000;
+const busy = 'Work is in progress. Check again in a minute.';
+
+async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) {
+  const { kv, tools } = env;
+  const { operation, fields } = item;
+  const now = tools.clock();
+  const keep = { now, ttlMs: PROOF_MS, once: true };
+  const doneKey = 'work:done:' + operation;
+  const done = await take(kv, doneKey, now) as Saved | undefined;
+  if (done) {
+    if (done.owner !== draft.owner || done.projectId !== draft.input.projectId) throw new Plain('There is earlier work for this call. Check with its owner.');
+    return verify(tools, done.key, fields);
+  }
+  // Expiry never deletes a successor. Separate the short claim from a durable fence at dispatch:
+  // after a timeout with no returned key, Jira may have saved the item. Never repeat that POST.
+  const sent = 'work:sent:' + operation;
+  if (await kv.get(sent) !== undefined) throw new Plain(uncertain);
+  const bucket = Math.floor(now / lease);
+  const claim = 'work:claim:' + operation + ':';
+  if (await take(kv, claim + (bucket - 1), now) ||
+      !await put(kv, claim + bucket, { state: 'in progress', id }, { now, ttlMs: lease, once: true })) throw new Plain(busy);
+  const approvedAt = tools.clock();
+  if (draft.until <= approvedAt || approvedAt >= now + lease) throw invalid();
+  if (!await put(kv, sent, { id, approvedAt }, keep)) throw new Plain(uncertain);
+  if (tools.clock() >= draft.until) throw invalid();
+  const reply = await tools.ask({ method: 'POST', path: issue, body: JSON.stringify({ fields }) });
+  if (reply.status !== 201) throw new Plain(uncertain);
+  const { key } = JSON.parse(reply.body) as { key: string };
+  if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
+  const record: Saved = { key, owner: draft.owner, binding: item.binding, projectId: draft.input.projectId, approvedAt, proposalId: id };
+  if (!await put(kv, doneKey, record, keep)) throw new Plain(uncertain);
+  await put(kv, 'work:item:' + key, operation, keep);
+  return verify(tools, key, fields);
+}
+
+export async function approveWork(env: Delivery, raw: unknown) {
+  try {
+    const { draft, proposalId, salt } = await open(env, raw);
+    const item = await prepare(env, salt, draft.input);
+    if (draft.seal !== seal(env, salt, proposalId, draft.until, draft.input, item)) throw invalid();
+    await consume(env, proposalId, draft.until, 'approve');
+    return await send(env, proposalId, draft, item);
+  } catch (error) {
+    if (wantsAccess(error)) throw error;
+    return { refused: error instanceof Plain ? error.message : uncertain };
+  }
+}
