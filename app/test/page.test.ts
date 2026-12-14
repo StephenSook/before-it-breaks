@@ -6,17 +6,20 @@ import { why } from '../../ui/src/words.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
+import { pretendSpaces, type PretendSpace } from './help/spaces.ts';
 
 // The real page's own journey, without a browser, on our real page calls. Only Jira and storage are pretend.
 
 vi.setConfig({ testTimeout: 60_000 });
 
-function open() {
-  const tools = bench(rust, { boards: [{ id: 1, name: 'Board one', items: 4641 }, { id: 2, name: 'Board two', items: 7 }, { id: 3, name: 'Board three', items: 'none' }] });
-  const calls = makeCalls({ tools: () => tools, sample: () => structuredClone(sample) });
+function open({ files = sample, spaces }: { files?: typeof sample; spaces?: PretendSpace[] } = {}) {
+  const usual = bench(rust, { boards: [{ id: 1, name: 'Board one', items: 4641 }, { id: 2, name: 'Board two', items: 7 }, { id: 3, name: 'Board three', items: 'none' }] });
+  const shops = spaces && pretendSpaces(spaces, usual.clock);
+  const tools = { ...usual, receipt: async () => 'a-receipt', ...(shops ? { ask: shops.ask, wait: async (ms: number) => usual.later(ms) } : {}) };
+  const calls = makeCalls({ tools: () => tools, sample: () => structuredClone(files) });
   // What the bridge does: JSON goes over, JSON comes back.
   const invoke = async (name: string, input: unknown) => JSON.parse(JSON.stringify(await (calls[name as keyof Calls] as (person: () => typeof ANNA, input: unknown) => Promise<unknown>)(() => ANNA, JSON.parse(JSON.stringify(input)))));
-  return { tools, flow: new Flow(bridgeCalls(invoke), { project: null, entries: catalogue.entries }) };
+  return { tools, shops, flow: new Flow(bridgeCalls(invoke), { project: null, entries: catalogue.entries }) };
 }
 
 it('finds, picks the board, proves, and hides one item again', async () => {
@@ -73,4 +76,51 @@ it.each([
   const claim = /switched this call off here|no longer answers/;
   expect(claim.exec(proof.verdict!.say)?.[0]).toBe(claim.exec(say)?.[0]);
   expect(flow.state.gone).toBe(status === 410);
+});
+
+it('shows the spaces first, adds only after the press, and takes the items away again', async () => {
+  const { tools, shops, flow } = open({ spaces: [{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 3 }] }, { id: '10002', name: 'Help', type: 'service_desk', boards: [{ id: 2, name: 'Desk', items: 0 }] }] });
+  const writes = () => shops!.log.filter(({ method }) => method !== 'GET').length;
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  expect(flow.state.stop).toEqual({ kind: 'no-input', none: 'one-page' });
+  // This page was not opened from a space, so the first press only looks.
+  await flow.addPractice();
+  expect(flow.state.spaces).toEqual({ list: [{ projectId: '10001', name: 'Shop', board: 'Shop board', items: 3 }], why: null });
+  expect([writes(), flow.state.stop, flow.state.said.text]).toEqual([0, { kind: 'no-input', none: 'one-page' }, 'Which space gets the 60 practice items? Jira may send notices to people in this space.']);
+
+  Object.assign(shops!.late, { count: 10_000 });
+  const seen: unknown[] = [];
+  flow.subscribe(() => seen.push(flow.state.practice?.seen?.count));
+  await flow.addPractice('10001');
+  expect(flow.state.practice).toMatchObject({ made: 60, ready: true, before: 3, projectId: '10001' });
+  expect(seen).toEqual(expect.arrayContaining([3, 63]));
+  expect([flow.state.stop, flow.state.input?.items]).toEqual([null, 63]);
+  await flow.prove();
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+
+  // The page is closed. Another one finds the items again and takes them away.
+  const later = new Flow((flow as unknown as { calls: ConstructorParameters<typeof Flow>[0] }).calls, { project: null, entries: catalogue.entries });
+  await later.findPractice();
+  expect(later.state.practice).toMatchObject({ made: 60, name: 'Shop' });
+  const [touched = ''] = shops!.made.keys();
+  shops!.touch(touched, { comment: 1 });
+  await later.removePractice();
+  expect(later.state.practice).toMatchObject({ kept: [{ why: 'Somebody changed it.' }], removed: { removed: 59, left: 1 } });
+  expect(later.state.said.text).toBe('Removed 59. We left 1, and here is why.');
+  expect(shops!.made.size).toBe(1);
+  expect(tools.kv.keys().filter((key) => key.startsWith('own:') && key.includes('practice'))).toEqual([]);
+});
+
+it('stops with the exact sentence when Jira is late, and waits again after the press', async () => {
+  const { shops, flow } = open({ spaces: [{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 0 }] }] });
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  shops!.late.count = 150_000;
+  await flow.addPractice('10001');
+  expect(flow.state.stop).toEqual({ kind: 'failed', say: "Two minutes are over. Still late: Jira's count call (0). We wait for 60. Wait again, or remove the practice items." });
+  expect(flow.state.practice).toMatchObject({ made: 60, ready: false, seen: { old: 60, count: 0 } });
+  await flow.retry();
+  expect([flow.state.stop, flow.state.practice?.ready, flow.state.input?.items]).toEqual([null, true, 60]);
+  expect(shops!.made.size).toBe(60);
 });

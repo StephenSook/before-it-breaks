@@ -1,10 +1,10 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
-import type { BestInput, CallFacts, Entry, Level, PageCalls, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
-import { SLOW_MS, ask, type Asked, type Timers } from './calls.ts';
+import type { BestInput, CallFacts, Entry, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
+import { SLOW_MS, ask, type Asked, type Backend, type More, type Space, type Timers } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { entryOf, hasPassed } from './schedule.ts';
 import { KEY_REASON } from './sendable.ts';
-import { CHANGE, FIND, HAND, OPEN, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
+import { CHANGE, FIND, HAND, OPEN, PRACTICE, PROVE, STOP, VERDICT, callOnly, couldNotRead, counted, found, notSent, number, type Next, type NotProven } from './words.ts';
 
 export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand';
 
@@ -12,7 +12,8 @@ export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 
 export type Stop =
   | { kind: 'allow' }
   | { kind: 'no-reply' }
-  | { kind: 'failed' }
+  /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
+  | { kind: 'failed'; say?: string }
   | { kind: 'no-repo' }
   | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
@@ -54,6 +55,19 @@ export type Work =
   | { at: 'refused'; why: string }
   | { at: 'rejected' };
 
+export interface Practice {
+  batchId: string;
+  projectId?: string;
+  made: number;
+  ready: boolean;
+  /** What the board's list held before, and what each way to count says now. The page shows both while it waits. */
+  before?: number;
+  seen?: More['makePractice']['seen'];
+  /** The items that were left, each with the reason. */
+  kept?: { key: string; why: string }[];
+  removed?: { removed: number; left: number };
+}
+
 export interface State {
   stage: Stage;
   busy: { what: Busy; slow: boolean } | null;
@@ -70,7 +84,9 @@ export interface State {
   input: Extract<BestInput, { args: unknown[] }> | null;
   proof: Proof | null;
   patchSaved: boolean;
-  practice: { batchId: string; made: number; ready: boolean; removed?: { removed: number; left: number } } | null;
+  practice: Practice | null;
+  /** The spaces that can take practice items, or why none can. Null until the person asks. */
+  spaces: { list: Space[]; why: string | null } | null;
   work: Work | null;
   /** A live 410 was seen on this site, so no screen may promise a date any more. */
   gone: boolean;
@@ -122,6 +138,7 @@ const START: State = {
   proof: null,
   patchSaved: false,
   practice: null,
+  spaces: null,
   work: null,
   gone: false,
   said: { text: '', n: 0 },
@@ -165,7 +182,7 @@ export class Flow {
   private round = 0;
 
   constructor(
-    private calls: PageCalls,
+    private calls: Backend,
     private site: Site,
     private timers: Timers = { now: () => Date.now(), set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>) },
   ) {}
@@ -435,23 +452,57 @@ export class Flow {
     this.startAgain();
   };
 
-  go = (stage: Stage): void => this.set({ stage, stop: null });
+  go = (stage: Stage): void => {
+    this.set({ stage, stop: null });
+    // Practice items of an earlier visit can be taken away from here.
+    if (stage === 'hand' && this.state.practice === null) void this.findPractice();
+  };
 
   patchWasSaved = (): void => {
     this.set({ patchSaved: true });
     this.say(CHANGE.saved);
   };
 
-  /** Adds the 60 practice items, step by step, then looks for a board again. */
-  addPractice = async (): Promise<void> => {
+  /** A setup of this person that is already there, from an earlier visit or from a page that was closed. Asks Jira nothing. */
+  findPractice = async (): Promise<void> => {
+    const round = this.round;
+    const answer = this.calls.practiceSpaces && (await ask(() => this.calls.practiceSpaces!({ mineOnly: true }), this.timers));
+    if (answer?.ok && answer.value.mine && this.state.practice === null && round === this.round) this.set({ practice: answer.value.mine });
+  };
+
+  /**
+   * Reads which spaces can take the practice items. Nothing is made here. The person sees the space, the board, the number
+   * of items there and that Jira may send notices, and only then presses.
+   */
+  findSpaces = async (): Promise<void> => {
+    const stop = this.state.stop;
     const project = this.site.project;
-    if (!project) return;
+    const found = await this.call('board', () => this.calls.practiceSpaces?.(project ? { projectId: project.id } : {}) ?? Promise.resolve({ spaces: [] as Space[] }), this.findSpaces);
+    if (!found) return;
+    const { spaces, why = null, mine } = found as More['practiceSpaces'];
+    this.set({ spaces: { list: spaces, why }, stop, ...(mine && !this.state.practice ? { practice: mine } : {}) });
+    this.say(spaces.length > 0 ? `${PRACTICE.pick} ${PRACTICE.notices}` : (why ?? PRACTICE.noSpace));
+  };
+
+  /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
+  addPractice = async (projectId = this.state.practice?.projectId ?? this.site.project?.id): Promise<void> => {
+    if (projectId === undefined) return this.findSpaces();
+    const again = (): Promise<void> => this.addPractice(projectId);
     this.set({ stage: 'pick', stop: null, proof: null });
+    // Items that were taken away belong to a setup that is over.
+    if (this.state.practice?.removed) this.set({ practice: null });
     for (;;) {
       const batchId = this.state.practice?.batchId;
-      const made = await this.call('practice', () => this.calls.makePractice({ projectId: project.id, ...(batchId === undefined ? {} : { batchId }) }), this.addPractice);
+      const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again);
       if (!made) return;
-      this.set({ practice: made });
+      const { stop } = made as More['makePractice'];
+      // An empty id means that nothing was made.
+      this.set({ practice: made.batchId === '' ? null : { ...made, projectId } });
+      if (stop !== undefined) {
+        this.again = again;
+        this.set({ stop: { kind: 'failed', say: stop } });
+        return this.say(stop);
+      }
       if (made.ready) break;
     }
     await this.findBoard();
@@ -462,7 +513,11 @@ export class Flow {
     if (batchId === undefined) return;
     const gone = await this.call('practice', () => this.calls.removePractice({ batchId }), this.removePractice);
     if (!gone || !this.state.practice) return;
-    this.set({ practice: { ...this.state.practice, removed: { removed: gone.removed, left: gone.left.length } } });
+    const { again = false, stop } = gone as More['removePractice'];
+    const line = stop ?? PRACTICE.removed(gone.removed, gone.left.length);
+    // While one more press can take more away, the button stays.
+    this.set({ practice: { ...this.state.practice, kept: gone.left, ...(again ? {} : { removed: { removed: gone.removed, left: gone.left.length } }) } });
+    this.say(line);
   };
 
   proposeWork = async (): Promise<void> => {

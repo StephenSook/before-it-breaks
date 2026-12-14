@@ -198,12 +198,22 @@ export const NO_INPUT = {
 export const tooManyPoints = (estimate: number, limit: number): string =>
   `This check would use about ${number(estimate)} Jira points. The limit is ${number(limit)}.`;
 
+const PROVE_OURS = 'Counted one by one';
+
 export const PRACTICE = {
   making: (made: number): string => `Made ${number(made)} of 60 practice items.`,
   noSpace: 'Open this page from a space to add practice items.',
+  pick: 'Which space gets the 60 practice items?',
+  /** Stands beside the button, before the press. */
+  notices: 'Jira may send notices to people in this space.',
+  space: (board: string, items: number): string => `${board}: ${number(items)} ${plural(items, 'item', 'items')} now`,
+  waiting: 'Waiting until Jira counts them all.',
+  ways: { old: 'Old call', new: 'New call', count: "Jira's count", walk: PROVE_OURS },
+  wait: 'Wait again',
+  finish: 'Finish the practice items',
   remove: 'Remove the practice items',
   removed: (removed: number, left: number): string =>
-    left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. ${number(left)} were changed by somebody, so we left them.`,
+    left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. We left ${number(left)}, and here is why.`,
 } as const;
 
 export const PROVE = {
@@ -220,7 +230,7 @@ export const PROVE = {
   off: 'Off',
   asking: 'Asking your Jira',
   slow: 'Still asking. Jira can be slow.',
-  ours: 'Counted one by one',
+  ours: PROVE_OURS,
   hide: 'Hide one item',
   hiding: 'Hiding one item',
   caught: (short: number | null): string =>
