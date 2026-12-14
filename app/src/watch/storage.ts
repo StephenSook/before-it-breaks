@@ -1,4 +1,5 @@
-import { gzipSync, gunzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
+import { encode, fitChanges, OPEN_LIMIT } from './size.ts';
 import { forgeKv } from '../store/forge.ts';
 import { lock } from '../store/pack.ts';
 import baseline from './baseline.json' with { type: 'json' };
@@ -10,13 +11,13 @@ export function initialState(): WatchState {
 
 // Publish the index and the pending changes together. A failed write leaves the previous pair intact.
 export function pack(state: WatchState) {
-  const encoded = gzipSync(JSON.stringify(state)).toString('base64');
-  if (encoded.length > 220 * 1024) throw Error('The watch is too large to save.');
+  const encoded = encode(fitChanges(state));
+  if (!encoded) throw Error('The watch is too large to save.');
   return encoded;
 }
 
 export function unpack(value: string): WatchState {
-  const state: WatchState = JSON.parse(gunzipSync(Buffer.from(value, 'base64'), { maxOutputLength: 8 * 1024 * 1024 }).toString());
+  const state: WatchState = JSON.parse(gunzipSync(Buffer.from(value, 'base64'), { maxOutputLength: OPEN_LIMIT }).toString());
   if (!Array.isArray(state.changes) || Object.keys(baseline).some(key => !Object.hasOwn(state.sources, key))) {
     throw Error('Incomplete watch state.');
   }

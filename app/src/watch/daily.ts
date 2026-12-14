@@ -1,4 +1,5 @@
 import { compare, feedIndex, feedUrl, hash, object, specIndex, specifications } from './sources.ts';
+import { fitChanges, fitIndex } from './size.ts';
 import type { Change, Index, Source } from './sources.ts';
 
 interface Reading {
@@ -11,6 +12,7 @@ interface Reading {
 export interface WatchState {
   sources: Partial<Record<Source, Reading>>;
   changes: Change[];
+  dropped?: number;
   lastScheduled?: string;
   lastManual?: string;
   lastAttempt?: string;
@@ -34,6 +36,7 @@ export function page(state: WatchState, now = new Date().toISOString()) {
     lastManual: state.lastManual ?? null,
     missed: !!state.lastScheduled && age(state.lastScheduled) > day,
     changes: state.changes,
+    dropped: state.dropped ?? 0,
     sources: names(state).map(name => {
       const { lastRead, failedAt } = state.sources[name]!;
       const stale = age(lastRead) >= 2 * day;
@@ -68,6 +71,8 @@ export async function daily(old: WatchState, request: RequestPublic, at = new Da
   if (old.lastAttempt && Date.parse(at) < Date.parse(old.lastAttempt)) return { state: old, requests };
   const state: WatchState = { ...old, lastAttempt: at, sources: { ...old.sources },
     changes: old.changes.filter(c => c.status !== 'seen' || Date.parse(at) - Date.parse(c.observedAt) < 30 * day) };
+  const expired = old.changes.length - state.changes.length;
+  if (expired) state.dropped = (old.dropped ?? 0) + expired;
   const fetchPublic = async (url: string, etag?: string) => {
     // Leave time for processing and storage before Forge stops the function at 300 seconds.
     if (requests >= 90 || clock() - start >= 250000) throw Error('Daily read limit reached.');
@@ -111,18 +116,21 @@ export async function daily(old: WatchState, request: RequestPublic, at = new Da
   }
 
   let complete = true;
-  for (const name of names(old)) {
+  // A long paged feed cannot take the request allowance from the single reads.
+  for (const name of names(old).sort((a, b) => Number(a === 'feed') - Number(b === 'feed'))) {
     const previous = old.sources[name]!;
     try {
       const next = name === 'feed' ? await feed() : await spec(name, previous);
       if (next.index.count * 10 <= previous.index.count * 9) throw Error('Source shrank.');
+      const sources = fitIndex({ ...state.sources, [name]: next });
+      if (!sources) throw Error('Source too large to save.');
       state.changes.push(...compare(name, previous.index, next.index, at));
-      state.sources[name] = next;
+      state.sources = sources;
     } catch {
       complete = false;
       state.sources[name] = { ...previous, failedAt: at };
     }
   }
   if (complete && names(old).length) state[mode === 'scheduled' ? 'lastScheduled' : 'lastManual'] = at;
-  return { state, requests };
+  return { state: fitChanges(state), requests };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { feedUrl, groups, specifications, specIndex, feedIndex } from './sources.ts';
+import { initialState, pack, unpack } from './storage.ts';
+import { hash, feedUrl, groups, specifications, specIndex, feedIndex } from './sources.ts';
 import { daily, page, markSeen, type WatchState, type RequestPublic } from './daily.ts';
 
 const date = '2026-12-13T00:00:00.000Z';
@@ -82,6 +83,38 @@ describe('one daily read', () => {
     expect(next.state.sources['jira-software']?.etag).toBe('"new tag"');
     expect(next.state.changes).toEqual(state.changes);
     expect(page(next.state, later)).toMatchObject({ missed: true, lastScheduled: date, lastManual: later });
+  });
+
+  it('saves the newest screen of 200 unseen changes and counts those dropped', async () => {
+    const old = initialState();
+    old.sources.feed!.index = { count: 0, items: {} };
+    const notices = Array.from({ length: 200 }, (_, i) => ({
+      ...change(i), summary: Array.from({ length: 32 }, (_, j) => hash(JSON.stringify([i, j]))).join(''),
+    }));
+    const { state } = await daily(old, async url => {
+      if (!url.startsWith(feedUrl)) return new Response('', { status: 403 });
+      const offset = Number(url.slice(feedUrl.length));
+      return ok({ changes: notices.slice(offset, offset + 50), totalCount: notices.length, offset });
+    }, later);
+    const saved = pack(state);
+    expect(saved.length).toBeLessThanOrEqual(220 * 1024);
+    const result = unpack(saved);
+    expect(result.sources.feed?.index.count).toBe(200);
+    expect(page(result)).toMatchObject({ dropped: 188 });
+    expect(result.changes.map(c => c.key)).toEqual(notices.slice(-12).map(c => c.key));
+    expect(result.changes.every(c => c.status !== 'seen')).toBe(true);
+  });
+
+  it('isolates an index too big to save while advancing the other sources', async () => {
+    const old = initial();
+    const huge = body('14 March 2027');
+    huge.paths['/' + Array.from({ length: 6000 }, (_, i) => hash(String(i))).join('')] = huge.paths['/test/0']!;
+    const { state } = await daily(old, async (url, options) =>
+      url.startsWith(feedUrl) ? get(url, options) : ok(huge), later);
+    expect(state.sources.feed?.lastRead).toBe(later);
+    expect(state.sources['jira-software']).toEqual({ ...old.sources['jira-software'], failedAt: later });
+    expect(state.changes.map(c => c.key)).toEqual(['CHANGE-2']);
+    expect(pack(state).length).toBeLessThanOrEqual(220 * 1024);
   });
 
   it('stops before the outside call limit and rejects a deadline overrun', async () => {
