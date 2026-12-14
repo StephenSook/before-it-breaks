@@ -75,6 +75,13 @@ describe('the built page', () => {
     }
   });
 
+  it('retains the animation license in the compressed script', () => {
+    const scripts = files(out).filter((file) => file.endsWith('.js')).map((file) => readFileSync(file, 'utf8')).join('');
+    expect(scripts.includes('GSAP 3.15.1')).toBe(true);
+    expect(scripts.includes('@gsap/react 2.1.2')).toBe(true);
+    expect(scripts.includes('gsap.com/standard-license')).toBe(true);
+  });
+
   it('keeps the first script under 160 KB when packed', async () => {
     const { gzipSync } = await import('node:zlib');
     const scripts = files(out).filter((file) => file.endsWith('.js'));

@@ -1,10 +1,7 @@
 // Development and tests only. The same page as in Jira, on a pretend backend. `vite build` never reads this file.
 import { catalogue } from '@bib/catalogue';
 import golden from 'virtual:golden';
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { App } from '../src/App.tsx';
-import { frameHasSize } from '../src/frame.ts';
+import { startPage } from '../src/start.tsx';
 import type { PageSite } from '../src/site.ts';
 import '../src/tokens.css';
 import '../src/page.css';
@@ -37,9 +34,4 @@ const site: PageSite = {
   download: (file, text) => void window.pretendSaw.downloads.push({ name: file, text }),
 };
 
-await frameHasSize();
-createRoot(root).render(
-  <StrictMode>
-    <App calls={pretend(golden, play, Number(query.get('speed') ?? 400))} site={site} />
-  </StrictMode>,
-);
+await startPage(root, pretend(golden, play, Number(query.get('speed') ?? 400)), site, Promise.resolve(site.project));

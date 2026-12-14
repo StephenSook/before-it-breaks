@@ -95,5 +95,12 @@
 
   --time-tick: 100ms;
   --time-state: 240ms;
+  --time-open: 360ms;
+  --time-pause: 120ms;
+  --time-grow: 640ms;
+  --time-limit: 1200ms;
+  --time-reveal: 420ms;
+  --loader-width: min(66cqw, 48rem);
+  --block-height: clamp(1rem, 3cqw, 2.5rem);
   --ease-in: cubic-bezier(0.33, 1, 0.68, 1);
 }
