@@ -126,7 +126,8 @@ type Bound = Exclude<Saved['binding'], { agent: unknown }>;
 
 /**
  * The check that the item was made with, when it is still the one that the item names: live, finished, and pinned to
- * the same code, repair, call and input. A simulated check or a check of another repair gives nothing here.
+ * the same code, repair, call and input. A simulated check, a check of a repair that we broke on purpose and a check
+ * of another repair give nothing here.
  */
 async function checkOf(env: Delivery, binding: Bound): Promise<{ result: PanelResult; line: number | null } | undefined> {
   let history;
@@ -139,7 +140,7 @@ async function checkOf(env: Delivery, binding: Bound): Promise<{ result: PanelRe
   if (!history || history.running) return undefined;
   const { proof, summary } = history;
   const { pins, facts } = proof;
-  if (proof.origin !== 'live' || proof.callId !== binding.callId || pins.sourceSha256 !== binding.source ||
+  if (proof.origin !== 'live' || proof.planted || proof.callId !== binding.callId || pins.sourceSha256 !== binding.source ||
       pins.patchSha256 !== binding.patch || pins.argsSha256 !== binding.args) return undefined;
   const { old, new: after, counted } = summary.counts;
   return {

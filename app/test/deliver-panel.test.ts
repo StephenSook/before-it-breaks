@@ -166,8 +166,8 @@ it('hands on the request for access, so that Jira can show its own button', asyn
   expect((await panelOf(env, {}, here)).is).toBe('ours');
 });
 
-it('never shows a simulated check, a check of another repair or a check of another input', async () => {
-  const { env, tools, first } = await made();
+it('never shows a simulated check, a repair that we broke on purpose, another repair or another input', async () => {
+  const { env, tools, first, owner } = await made();
   const { saved, save } = await record(env);
   expect(saved.binding.proofId).toBe(first.proofId);
   expect(ours(await panelOf(env, {}, here)).result).toMatchObject({ result: 'SAME' });
@@ -175,7 +175,13 @@ it('never shows a simulated check, a check of another repair or a check of anoth
   const played = await prove(tools, { files: sample, args: ['1'], play410: true });
   await save({ ...saved.binding, proofId: played.proofId });
   expect(ours(await panelOf(env, {}, here))).toMatchObject(hidden);
-  // A repair that was changed on purpose has other bytes, so its check is pinned to another patch.
+  // A check of a repair that we broke on purpose is live and finished. Even a note that names its own patch hides it.
+  const broken = await prove(tools, { files: sample, args: ['1'], planted: 'lost-row' });
+  const { planted, pins } = (await tools.store.openProof(owner, broken.proofId))!;
+  expect([planted, broken.ended.origin, broken.verdict.result]).toEqual(['lost-row', 'live', 'DIFFERENT']);
+  await save({ ...saved.binding, proofId: broken.proofId, patch: pins.patchSha256 });
+  expect(ours(await panelOf(env, {}, here))).toMatchObject(hidden);
+  // A check of any other repair, code, input or call is pinned to other bytes.
   for (const pin of ['patch', 'source', 'args', 'callId']) {
     await save({ ...saved.binding, [pin]: 'f'.repeat(64) });
     expect(ours(await panelOf(env, {}, here))).toMatchObject(hidden);
