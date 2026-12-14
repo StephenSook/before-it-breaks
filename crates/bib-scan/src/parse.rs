@@ -40,9 +40,21 @@ pub(crate) fn within_limits(text: &str) -> bool {
     let mut depth = 0usize;
     let mut operations = 0;
     let mut unary = 0;
-    let mut bytes = text.bytes().peekable();
+    // Count punctuation even inside comments and literals. Only the full
+    // parser can decide whether a slash starts a comment, string or regex.
+    // Ignore only decorative rule lines. Their hyphens cannot be operators.
+    let bytes = text
+        .split_inclusive('\n')
+        .filter(|line| {
+            !line.trim().strip_prefix("//").is_some_and(|s| {
+                s.trim()
+                    .bytes()
+                    .all(|b| matches!(b, b'-' | b'=' | b'/' | b'*'))
+            })
+        })
+        .flat_map(str::bytes);
     let mut word = String::new();
-    while let Some(b) = bytes.next() {
+    for b in bytes {
         if b.is_ascii_alphabetic() || b == b'_' || b == b'$' {
             if word.len() < 16 {
                 word.push(b as char);
@@ -68,21 +80,13 @@ pub(crate) fn within_limits(text: &str) -> bool {
                 | "infer"
                 | "extends"
                 | "using"
+                | "in"
+                | "instanceof"
         ) {
             unary += 1;
         }
         word.clear();
         match b {
-            b'/' if bytes.next_if_eq(&b'/').is_some() => {
-                bytes.find(|&c| c == b'\n');
-            }
-            b'/' if bytes.next_if_eq(&b'*').is_some() => {
-                while bytes.find(|&c| c == b'*').is_some() {
-                    if bytes.next_if_eq(&b'/').is_some() {
-                        break;
-                    }
-                }
-            }
             b'(' | b'{' | b'[' => {
                 depth += 1;
                 operations += 1;
@@ -175,8 +179,25 @@ pub(crate) fn with_file<T>(file: &SourceFile, run: impl FnOnce(&Parsed<'_>) -> T
 #[test]
 fn reject_recursive_syntax_before_parsing() {
     assert!(within_limits("new Date().getTime();"));
+    // A URL or a comment marker inside a string cannot hide the rest of a line.
+    for prefix in ["const url='https://example.org';", "const start='/*';"] {
+        assert!(!within_limits(
+            &(String::from(prefix) + &"!".repeat(2048) + "x")
+        ));
+    }
     for fragment in [
-        "(\n", "new ", "void ", "!\n", "a +\n", "().x", "if(x)\n", "[]", "a:\n", "a => ",
+        "(\n",
+        "new ",
+        "void ",
+        "!\n",
+        "a +\n",
+        "().x",
+        "if(x)\n",
+        "[]",
+        "a:\n",
+        "a => ",
+        "x in ",
+        "x instanceof ",
     ] {
         assert!(!within_limits(&fragment.repeat(1000)), "{fragment}");
     }
