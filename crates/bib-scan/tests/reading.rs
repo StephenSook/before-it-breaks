@@ -1,8 +1,8 @@
 use bib_scan::{SourceFile, scan};
 
 fn read(path: &str, text: impl Into<String>) -> bib_scan::ScanReport {
-    let cat =
-        serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json")).unwrap();
+    let cat = serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
+        .expect("core catalogue");
     scan(
         &[SourceFile {
             path: path.into(),

@@ -175,7 +175,10 @@ fn golden(id: &str, level: Level, recipe: &str) {
     assert_eq!(out["level"], key);
     assert_eq!(out["recipe"], recipe);
     assert_eq!(
-        out["diff"].as_str().unwrap().starts_with("NOT PROVEN."),
+        out["diff"]
+            .as_str()
+            .expect("patch text")
+            .starts_with("NOT PROVEN."),
         recipe == "A6"
     );
     assert_eq!(

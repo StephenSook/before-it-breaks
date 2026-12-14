@@ -6,7 +6,8 @@ fn input(text: &str) -> ([SourceFile; 1], Catalogue) {
             path: "src/read.ts".into(),
             text: text.into(),
         }],
-        serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json")).unwrap(),
+        serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
+            .expect("core catalogue"),
     )
 }
 
@@ -213,7 +214,7 @@ run('/rest/api/3/search');"#,
         r.report_only[0]
             .reason
             .as_ref()
-            .unwrap()
+            .expect("client reason")
             .message
             .contains("Forge")
     );
@@ -221,7 +222,7 @@ run('/rest/api/3/search');"#,
         r.report_only[1]
             .reason
             .as_ref()
-            .unwrap()
+            .expect("partial address reason")
             .message
             .contains("whole address")
     );
