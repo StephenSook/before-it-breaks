@@ -184,6 +184,20 @@ describe('asking Jira', () => {
     expect(sent).toEqual([]);
   });
 
+  it.each([
+    ['a plain object', "{ Accept: 'mine' }"],
+    ['an object like Headers', "{ get: () => 'mine', *[Symbol.iterator]() { yield ['accept', 'mine']; } }"],
+    ['a Map', "new Map([['Accept', 'mine']])"],
+    ['a list that walks itself another way', "Object.assign([['accept', 'mine']], { *[Symbol.iterator]() { yield ['accept-language', 'mine']; } })"],
+    ['a kind of list of its own', "(() => { class Mine extends Array { *[Symbol.iterator]() { yield ['authorization', 'mine']; } } return Mine.from([['accept', 'mine']]); })()"],
+  ])('never lets a header out of the box: %s', async (_name, headers) => {
+    const { run, sent } = await box(fn(`const headers = ${headers}; const r = await api.asUser().requestJira(route\`/rest/api/3/myself\`, { headers }); return r.status;`));
+    expect(run).toMatchObject({ state: 'ok', refusals: [] });
+    // The door gets the verb, the path and who asks. There is no place for a header.
+    expect(sent).toEqual([{ method: 'GET', path: '/rest/api/3/myself', as: 'user' }]);
+    expect(JSON.stringify([sent, run.tape])).not.toContain('mine');
+  });
+
   it('refuses another person, another product and another site by name', async () => {
     const refused = async (body: string) => (await box(fn(body))).run.refusals;
     expect(await refused("await api.asUser('5b10').requestJira(route`/rest/api/3/myself`)")).toMatchObject([
