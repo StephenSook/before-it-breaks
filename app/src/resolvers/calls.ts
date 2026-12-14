@@ -1,4 +1,5 @@
-import type { PageCalls, RepairOutcome, SourceFile } from '@bib/contracts';
+import type { PageCalls, RepairOutcome, ScanSource, SourceFile } from '@bib/contracts';
+import { loadFolder, loadRepo, requireJiraCalls, type LoadedFiles } from '../input/index.ts';
 import { bestInput } from '../jira/boards.ts';
 import { Plain } from '../plain.ts';
 import { finishProof, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
@@ -14,9 +15,11 @@ export interface CallTools {
   /** Made for each call, so nothing of one person can stay for the next one. */
   tools: () => Tools;
   sample: () => SourceFile[];
+  /** Reads a public repository. A test puts its own in here. */
+  repo?: typeof loadRepo;
 }
 
-export function makeCalls({ tools: make, sample }: CallTools): Calls {
+export function makeCalls({ tools: make, sample, repo = loadRepo }: CallTools): Calls {
   const answer = <Name extends Mine>(run: (tools: Tools, person: Person, input: Record<string, unknown>) => ReturnType<PageCalls[Name]>) =>
     (person: () => Person, input: unknown): ReturnType<PageCalls[Name]> => {
       const tools = make();
@@ -33,15 +36,24 @@ export function makeCalls({ tools: make, sample }: CallTools): Calls {
     return { scan, callId, facts, entry, known };
   };
 
+  const load = async (source: ScanSource): Promise<LoadedFiles> => {
+    if (source.kind === 'repo') return repo(source.url, source.ref || undefined);
+    if (source.kind === 'files') return loadFolder(source.files);
+    const files = sample();
+    return { files, found: files.length, skipped: [] };
+  };
+
   return {
     startScan: answer<'startScan'>(async (tools, person, input) => {
       const source = sourceIn(input);
-      if (source.kind === 'repo') throw new Plain('Reading a public repository is not built yet. Pick a folder.');
-      const files = source.kind === 'sample' ? sample() : source.files;
       const started = tools.clock();
-      const report = tools.engine.scan(files);
+      const { files, found, skipped } = await load(source);
+      const read = tools.engine.scan(files);
+      requireJiraCalls(read);
+      // The files that the engine never got to see count too, so that nothing is left out without a word.
+      const report = { ...read, filesFound: found, skipped: [...skipped, ...read.skipped] };
       const scanId = await tools.store.saveScan({ owner: ownerOf(await tools.store.salt(), person), files, report }, 'page');
-      tools.log({ step: 'scan', files: files.length, calls: report.calls.length, unreadable: report.unreadable.length, ms: Math.round(tools.clock() - started) });
+      tools.log({ step: 'scan', from: source.kind, files: files.length, skipped: report.skipped.length, calls: report.calls.length, unreadable: report.unreadable.length, ms: Math.round(tools.clock() - started) });
       return { scanId, report };
     }),
 
