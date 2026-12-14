@@ -5,7 +5,8 @@ import type { Selection } from '../deliver/pull-calls.ts';
 import { ownerOf } from '../proof/check.ts';
 import type { Delivery } from '../deliver/work-item.ts';
 import { SCAN_MS } from '../store/index.ts';
-import { put, take } from '../store/pack.ts';
+import { sha256 } from '../proof/hash.ts';
+import { lock, put, take } from '../store/pack.ts';
 import { Refusal, retiring, type Facts } from './facts.ts';
 
 type Pending = { actor: string; calls: Facts[]; until: number; pull?: Selection };
@@ -53,15 +54,63 @@ export async function requestPull(env: Delivery, proofId: string) {
   return requestReview(env, [{ file, line, method: call.method, path: call.path, reads: [] }], { scanId, callId, proofId, level });
 }
 
+type Slot = { requestId: string; until: number; digests: string[] };
+
+/** The query used to display the list can lag a write. Count from the person's saved places under one lock. */
+async function reserve({ kv, tools }: Delivery, actor: string, requested: Facts[], pull?: Selection) {
+  const key = 'work:places:' + actor;
+  const unique = new Map(requested.map(call => [sha256(JSON.stringify([call, pull])), call]));
+  if (unique.size > 10) throw new Refusal('Send up to 10 proposals at a time.');
+  for (let n = 0; n < 20; n++) {
+    const now = tools.clock();
+    const release = await lock(kv, key + ':lock', { now, ttlMs: 30_000 });
+    if (!release) {
+      await tools.wait(100);
+      continue;
+    }
+    try {
+      const saved = (await take(kv, key, now) ?? []) as Slot[];
+      const active: Slot[] = [];
+      const waiting = new Map<string, Slot>();
+      for (const slot of saved) {
+        if (slot.until <= now) continue;
+        const decisions = await Promise.all(slot.digests.map((_, i) => kv.get('work:decision:' + slot.requestId + ':' + i)));
+        if (decisions.every(Boolean)) continue;
+        active.push(slot);
+        slot.digests.forEach((digest, i) => {
+          if (!decisions[i]) waiting.set(digest, slot);
+        });
+      }
+      const digests = [...unique.keys()].filter(digest => !waiting.has(digest));
+      if (!digests.length) return waiting.get(unique.keys().next().value!)!;
+      const calls = digests.map(digest => unique.get(digest)!);
+      const ends = [...waiting.values()].map(slot => slot.until);
+      const excess = ends.length + calls.length - 10;
+      if (excess > 0) {
+        const until = ends.sort((a, b) => a - b)[excess - 1]!;
+        const minutes = Math.ceil((until - now) / 60_000);
+        throw new Refusal(`You can have 10 proposals waiting, so review one or try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
+      }
+      const slot = { requestId: randomUUID(), until: now + SCAN_MS, digests };
+      const pending = { actor, calls, until: slot.until, ...(pull ? { pull } : {}) };
+      const keep = { now, ttlMs: SCAN_MS };
+      const name = prefixOf(actor) + slot.requestId;
+      if (!await put(kv, name, pending, { ...keep, once: true })) throw new Error();
+      await put(kv, key, [...active, slot], keep);
+      return slot;
+    } finally {
+      await release();
+    }
+  }
+  throw new Refusal('Another proposal is being saved, so try again in 1 minute.');
+}
+
 export async function requestReview(env: Delivery, calls: Facts[], pull?: Selection) {
   const missing = calls.findIndex(c => !retiring(c));
   if (missing >= 0) throw new Refusal('items_json[' + missing + '].path. Use a retiring call from check-calls.');
-  const requestId = randomUUID();
   const actor = ownerOf(await env.tools.store.salt(), env.person);
-  const now = env.tools.clock();
-  const pending = { actor, calls, until: now + SCAN_MS, ...(pull ? { pull } : {}) };
-  if (!await put(env.kv, prefixOf(actor) + requestId, pending, { now, ttlMs: SCAN_MS, once: true })) throw new Error();
-  return { known: true, complete: true, requestId, items: calls.length, until: now + SCAN_MS,
+  const { requestId, digests, until } = await reserve(env, actor, calls, pull);
+  return { known: true, complete: true, requestId, items: digests.length, until,
     say: pull ? 'Open Before It Breaks in Jira to review the pull request. Nothing was sent to GitHub.' :
       'Waiting for you. Open Before It Breaks in Jira with this request id, pick a space and review each item. Only the proposal was saved.' };
 }

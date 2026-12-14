@@ -6,7 +6,7 @@ import type { Kv } from './kv.ts';
 // Plain letters take one byte each, so a cut can never fall inside a character.
 
 /** Characters in one part. The limit of Forge is 240 KiB for one value. */
-const PART = 200_000;
+export const PART = 200_000;
 const DAY = 86_400_000;
 /** Nothing that we keep is larger than this when it is opened again. */
 const MAX_OPEN_BYTES = 8_000_000;

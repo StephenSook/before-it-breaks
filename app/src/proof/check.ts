@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Catalogue, Entry, Level, Limits, Pins, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
-import { askPatiently, type Booked } from '../jira/door.ts';
+import { askPatiently, pointsOf, type Booked } from '../jira/door.ts';
 import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
@@ -133,6 +133,26 @@ async function bookHour({ store, clock }: Tools, who: string, id: string, points
   throw new Plain(`${whose} checks for this hour, so try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
 }
 
+/** Board selection asks for pages of 50 or one count. Charge each actual request, including a retry. */
+export function forSearch(tools: Tools, owner: string): Tools {
+  return { ...tools, ask: async (request) => {
+    const id = randomUUID();
+    const most = request.path.includes('maxResults=50') ? 51 : 2;
+    await bookHour(tools, owner, id, most, most);
+    let cost = most;
+    try {
+      const answer = await tools.ask(request);
+      cost = pointsOf(answer);
+      return answer;
+    } catch (error) {
+      if (wantsAccess(error)) cost = 0;
+      throw error;
+    } finally {
+      await settle(tools, id, cost);
+    }
+  } };
+}
+
 /** Corrects a booking to what Jira was really asked. When that fails, the person has a little less of this hour, and the result stays as it is. */
 async function settle({ store, log }: Tools, id: string, points: number): Promise<void> {
   try {
@@ -181,6 +201,7 @@ const askerOf = (tools: Tools, { origin, facts }: Pick<Proof, 'origin' | 'facts'
 export async function startProof(live: Tools, person: Person, input: StartInput): Promise<Started> {
   const { store, catalogue, clock } = live;
   const salt = await store.salt();
+  const owner = ownerOf(salt, person);
   const { files, report } = await openScan(live, salt, person, input.scanId);
   const found = entryOf(catalogue, report, input.callId);
   const { known } = found;
@@ -195,12 +216,14 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   if ('refused' in versions) throw new Plain(versions.refused);
   const { repair } = versions;
 
-  const owner = ownerOf(salt, person);
   const asked = { owner, scanId: input.scanId, callId: input.callId, level: input.level, args };
   if (origin === 'live' && (await store.countMoved(question(asked))) >= MAX_TRIES) {
     throw new Plain(`The data moved in ${MAX_TRIES} checks in a row. Wait until nobody is changing it, or pick another board.`);
   }
 
+  // A rejected scan or an unsupported call never starts a check.
+  const place = await store.start(owner, 'checks');
+  await place.keep();
   // The first question to Jira. A person who has not allowed the app gets Jira's own button from here.
   await mustBeAPerson(tools);
   const items = await sizeOf(tools, known, facts, entry, args);
