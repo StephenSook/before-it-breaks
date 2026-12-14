@@ -8,7 +8,7 @@ import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { CallsOnly } from './CallsOnly.tsx';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, PICK, PLANT, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PROVE, STOP, TEST, VERDICT, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -45,10 +45,14 @@ function Asking({ proof, now }: { proof: Proof; now: () => number }) {
 const dash = <p className="none" aria-hidden="true">-</p>;
 
 /** One of Jira's answers. Before the read comes back it has a dash or the wait, never a number. */
-function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | null, lost: number | null = null): Seen {
+function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | null, lost: number | null = null, silent = false): Seen {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
-  const off = read?.run.failures.some((failure) => failure.role === 'old-call' && failure.status === 410) ?? false;
+  const old = read?.run.failures.filter((failure) => failure.role === 'old-call') ?? [];
+  // Off: the call answered 410. Or it answered nothing but 404 or 401, and the line of this result says that it no
+  // longer answers. Without that line a 404 can be a board that this person can't open, so it is not called off.
+  const gone = old.find(({ status }) => status === 410) ?? (silent && which.startsWith('old') && old.length > 0 && old.every(({ status }) => status === 404 || status === 401) ? old[0] : undefined);
+  const off = gone !== undefined;
   // In a test the frame shows what the repaired code gave in that test, with the values that came with it.
   const shown = test ? test.shown : read?.shown;
   const rows = test ? test.rows : read?.run.items;
@@ -77,7 +81,7 @@ function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | nu
       <>
         <p className="word">{PROVE.off}</p>
         <p className="sub">
-          <Yours>410</Yours>
+          <Yours>{gone.status}</Yours>
         </p>
       </>
     );
@@ -188,7 +192,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const total = wantsTotal && baseline !== null && Number.isSafeInteger(baseline) ? Math.max(0, baseline) : 0;
 
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
-    { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null) },
+    { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
     { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
     { name: 'new', label: PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the

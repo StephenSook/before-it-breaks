@@ -624,3 +624,30 @@ describe('our own count', () => {
     expect(frames(renderToStaticMarkup(<View state={{ ...run.flow.state, repair: { ...repair, holdsTotal: false } }} flow={run.flow} site={run.site} />))).toEqual(['old', 'swap', 'new']);
   });
 });
+
+describe('an old call that is off', () => {
+  const today = (markup: string): string => /<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+
+  it('is called off with its own status when it answers only 404 and the line says that it no longer answers', async () => {
+    // No recorded row holds this, so the reads of a failed check are changed by hand: every old read answers 404 with
+    // no items, and the new read brings its items with no failure.
+    const run = await reach('read-failed', 'verdict');
+    const proof = run.flow.state.proof!;
+    const silent = Object.fromEntries(
+      Object.entries(proof.reads).map(([which, read]) => {
+        const failures = which.startsWith('old') ? [{ role: 'old-call' as const, path: '/rest/agile/1.0/board/1/backlog', status: 404, kind: 'status' as const }] : [];
+        const items = which.startsWith('old') ? 0 : 50;
+        return [which, { ...read, run: { ...read.run, state: 'ok' as const, failures, items } }];
+      }),
+    );
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, proof: { ...proof, reads: silent, controls: [] } }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('This old call no longer answers.');
+    expect(today(markup)).toContain('<p class="word">Off</p><p class="sub"><bdi>404</bdi></p>');
+  });
+
+  it("is not called off when the same 404 means a board this person can't open", async () => {
+    const run = await reach('no-access-to-board', 'verdict');
+    expect(html(run)).toContain('You can&#x27;t open this board.');
+    expect(today(html(run))).not.toContain('>Off<');
+  });
+});

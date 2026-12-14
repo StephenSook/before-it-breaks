@@ -55,6 +55,9 @@ export const WHY: Record<NotProven, { say: string; next: Next }> = {
   'not-finished': { say: 'One step gave no reply in 30 seconds.', next: 'again' },
 };
 
+/** Said when the old call answers nothing but 404 or 401 while the new call brings items. Only then is it shown as off. */
+export const OLD_SILENT = 'This old call no longer answers.';
+
 const failedWith = (reads: StepResult[], status: number): StepResult | undefined =>
   reads.find(({ run }) => run.failures.some((failure) => failure.status === status));
 
@@ -83,7 +86,7 @@ export function why(reason: NotProven, reads: (StepResult & { origin?: Origin })
   if (oldIsSilent(reads)) {
     // Only items from the new call show that this person can open the board. Then it is the old call that is silent.
     const news = reads.filter(({ run }) => run.which === 'new' || run.which === 'new2');
-    if (news.some(({ run }) => run.state === 'ok' && run.failures.length === 0 && run.items > 0)) return { say: 'This old call no longer answers.', next: 'change' };
+    if (news.some(({ run }) => run.state === 'ok' && run.failures.length === 0 && run.items > 0)) return { say: OLD_SILENT, next: 'change' };
     if (news.some(({ run }) => run.failures.some(({ role, status }) => role === 'new-call' && status === 404))) return { say: "You can't open this board.", next: 'again' };
   }
   if (failedWith(reads, 403)) return { say: "You can't open this board.", next: 'again' };
