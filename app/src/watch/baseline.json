@@ -1,0 +1,4042 @@
+{
+  "jira-platform-v3": {
+    "index": {
+      "count": 631,
+      "items": {
+        "GET /rest/api/3/component/{id}/relatedIssueCounts": {
+          "hash": "csHNJsagorOomp94T2ylTjk03Qauil8iLSsNw4TMTX4",
+          "date": "2024-06-15",
+          "words": "",
+          "retiring": true
+        },
+        "POST /rest/api/3/expression/eval": {
+          "hash": "WYxXuLrTTgBFXuowGfadIyThYbwYxrSBMZXlaJd5Cnk",
+          "date": "2025-05-01",
+          "words": "Endpoint is currently being removed",
+          "retiring": true
+        },
+        "POST /rest/api/3/expression/evaluate": {
+          "hash": "0xb04RcIrNCkFqzKyLir7Tbje7EUfgByRodKipl023w",
+          "date": "2027-06-07",
+          "words": "",
+          "retiring": true
+        },
+        "GET /rest/api/3/field/{fieldId}/context/defaultValue": {
+          "hash": "eIpIx73kTPF1Eo8UGcc1a5dnmKk2Q8mjY08s9ZxY4tA",
+          "date": "2026-10-01",
+          "words": "This API is deprecated and will be removed in October 2026",
+          "retiring": true
+        },
+        "PUT /rest/api/3/field/{fieldId}/context/defaultValue": {
+          "hash": "eIpIx73kTPF1Eo8UGcc1a5dnmKk2Q8mjY08s9ZxY4tA",
+          "date": "2026-10-01",
+          "words": "This API is deprecated and will be removed in October 2026",
+          "retiring": true
+        },
+        "GET /rest/api/3/field/{fieldId}/contexts": {
+          "hash": "eBb4nDseLSZv31oXeuVRPKnXrp0dGvzOuHHFriz30VI",
+          "date": null,
+          "words": "Deprecated, use Get custom field contexts",
+          "retiring": true
+        },
+        "GET /rest/api/3/fieldconfiguration": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "POST /rest/api/3/fieldconfiguration": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "DELETE /rest/api/3/fieldconfiguration/{id}": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "PUT /rest/api/3/fieldconfiguration/{id}": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "GET /rest/api/3/fieldconfiguration/{id}/fields": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "PUT /rest/api/3/fieldconfiguration/{id}/fields": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "GET /rest/api/3/fieldconfigurationscheme": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "POST /rest/api/3/fieldconfigurationscheme": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "GET /rest/api/3/fieldconfigurationscheme/mapping": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "GET /rest/api/3/fieldconfigurationscheme/project": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "PUT /rest/api/3/fieldconfigurationscheme/project": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "DELETE /rest/api/3/fieldconfigurationscheme/{id}": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "PUT /rest/api/3/fieldconfigurationscheme/{id}": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "PUT /rest/api/3/fieldconfigurationscheme/{id}/mapping": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "POST /rest/api/3/fieldconfigurationscheme/{id}/mapping/delete": {
+          "hash": "sxtlA3w6UonoZKoWm6oyEmTO68tqg-3T2AMuRqavdiM",
+          "date": null,
+          "words": "Deprecated, use Field schemes which supports field association schemes",
+          "retiring": true
+        },
+        "GET /rest/api/3/group": {
+          "hash": "iJof1njNgSaT9FcAc78_0vsf64j07jt-duw7IGntMAw",
+          "date": null,
+          "words": "This operation is deprecated, use group/member",
+          "retiring": true
+        },
+        "GET /rest/api/3/issue/createmeta": {
+          "hash": "0bcIvXNG_69xsoq-0QHFloJDTQzuno4yV6QPdxV0TuY",
+          "date": "2024-06-03",
+          "words": "",
+          "retiring": true
+        },
+        "PUT /rest/api/3/mypreferences/locale": {
+          "hash": "dZKIXedQDAj9WGqYh6MIefDu86PFm55vH7Lcvm_TeNA",
+          "date": "2026-02-16",
+          "words": "",
+          "retiring": true
+        },
+        "POST /rest/api/3/permissions/check": {
+          "hash": "csHNJsagorOomp94T2ylTjk03Qauil8iLSsNw4TMTX4",
+          "date": "2024-06-15",
+          "words": "",
+          "retiring": true
+        },
+        "GET /rest/api/3/priority": {
+          "hash": "-7cEdxdptk7QV26YXWB43LhjKQ9POg9TaXoVQNJd90o",
+          "date": "2023-04-11",
+          "words": "Use Search priorities instead",
+          "retiring": true
+        },
+        "GET /rest/api/3/priority/search": {
+          "hash": "VhlAGHU7M7YGPk-4phf1VehgRDzdP2YMSrgVHoml5g8",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "DELETE /rest/api/3/priority/{id}": {
+          "hash": "eYjNE3M6sqAbarAz5badnsZmy-fVchDmfEqavn4DAqQ",
+          "date": "2024-05-24",
+          "words": "",
+          "retiring": true
+        },
+        "GET /rest/api/3/project": {
+          "hash": "bMvlHZghpiBtB0Bkc3OPnGbF3tn2lPYcjuwHYhdFpiA",
+          "date": "2019-04-19",
+          "words": "Deprecated, use Get projects paginated",
+          "retiring": true
+        },
+        "GET /rest/api/3/resolution": {
+          "hash": "VqRcTQyhC94i6mhCvUXY-BK7843USFDQYUbDquYMF7s",
+          "date": "2023-04-20",
+          "words": "",
+          "retiring": true
+        },
+        "GET /rest/api/3/search": {
+          "hash": "TfM5hMseinGXiCvpsPUNZlRUZAtQcSbJmBuRRF0JMC0",
+          "date": "2025-05-01",
+          "words": "Endpoint is currently being removed",
+          "retiring": true
+        },
+        "POST /rest/api/3/search": {
+          "hash": "QMEPD2GS1c6UK_Jf5WqJPYm2LEg1O7Ipf2_rTvU9uZ8",
+          "date": "2025-05-01",
+          "words": "Endpoint is currently being removed",
+          "retiring": true
+        },
+        "GET /rest/api/3/task/{taskId}": {
+          "hash": "csHNJsagorOomp94T2ylTjk03Qauil8iLSsNw4TMTX4",
+          "date": "2024-06-15",
+          "words": "",
+          "retiring": true
+        },
+        "DELETE /rest/api/3/version/{id}": {
+          "hash": "8BugZuHB9UJ5clM0mgnrmF4i-g9sCvXfyibmrBEQp1M",
+          "date": null,
+          "words": "Deprecated, use Delete and replace version",
+          "retiring": true
+        },
+        "GET /rest/api/3/workflow/search": {
+          "hash": "cKrF1hvKJj8c6c1RDS6DW-hszj2H2dV9FAICtsN2sQE",
+          "date": "2026-06-01",
+          "words": "This will be removed on June 1, 2026",
+          "retiring": true
+        }
+      }
+    },
+    "lastRead": "2026-12-13T21:56:50+00:00"
+  },
+  "jira-software": {
+    "index": {
+      "count": 105,
+      "items": {
+        "GET /rest/agile/1.0/board": {
+          "hash": "IfT5Gqgh8SWEbkuuKF5t6Mz_1eikZwXkqTEls9mLqkQ",
+          "date": "2024-02-15",
+          "words": "",
+          "retiring": true
+        },
+        "GET /rest/agile/1.0/board/{boardId}/backlog": {
+          "hash": "pbgyICGwzT8sHG8hAl1kaQlJhSnhfAufSXK5ThyDaNo",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "retiring": true
+        },
+        "GET /rest/agile/1.0/board/{boardId}/epic/none/issue": {
+          "hash": "Ex6xzDPTQpftXQelHX9iDv9IfxfUHF0ztG07l7nLPZ4",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "retiring": true
+        },
+        "GET /rest/agile/1.0/board/{boardId}/epic/{epicId}/issue": {
+          "hash": "qIxC19WSpZeeawH1wYs8cDJVsABkUmJgbxOsHV5RZ6g",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "retiring": true
+        },
+        "GET /rest/agile/1.0/board/{boardId}/issue": {
+          "hash": "mMF8qIWfHtx98h2umS-B8PgA369wAgMkMG88amdII2Y",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "retiring": true
+        },
+        "GET /rest/agile/1.0/board/{boardId}/sprint/{sprintId}/issue": {
+          "hash": "kRkGKZ0JjOfa7ntIzmgq9-tEXTHQmbxjgPmeFCLVMu0",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "retiring": true
+        },
+        "GET /rest/agile/1.0/epic/none/issue": {
+          "hash": "2dPxl9h9YZRxt3c9iYVKGIcQl4wbfcHK9qEH0gP248E",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "retiring": true
+        },
+        "GET /rest/agile/1.0/epic/{epicIdOrKey}/issue": {
+          "hash": "-ztFg4_qiPI6jaeU42zR9JXGFxgwQEkvaYrdvOqGlww",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "retiring": true
+        },
+        "GET /rest/agile/1.0/sprint/{sprintId}/issue": {
+          "hash": "635lKUjK047m26VHKaNWGQMxzhTptAwTb0Y3GbqB_5g",
+          "date": "2027-01-30",
+          "words": "stops working from 30 January 2027",
+          "retiring": true
+        }
+      }
+    },
+    "lastRead": "2026-12-13T21:56:58+00:00"
+  },
+  "jsm": {
+    "index": {
+      "count": 75,
+      "items": {}
+    },
+    "lastRead": "2026-12-13T21:57:02+00:00"
+  },
+  "jsm-ops": {
+    "index": {
+      "count": 248,
+      "items": {}
+    },
+    "lastRead": "2026-12-13T21:57:22+00:00"
+  },
+  "confluence-v1": {
+    "index": {
+      "count": 130,
+      "items": {
+        "GET /wiki/rest/api/content/{id}/descendant": {
+          "hash": "il-5A9PjpzwVmqifOGC0tRnsSFWD9VdMtVRQXvsALw4",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "GET /wiki/rest/api/content/{id}/descendant/{type}": {
+          "hash": "il-5A9PjpzwVmqifOGC0tRnsSFWD9VdMtVRQXvsALw4",
+          "date": null,
+          "words": "",
+          "retiring": true
+        }
+      }
+    },
+    "lastRead": "2026-12-13T21:57:05+00:00"
+  },
+  "confluence-v2": {
+    "index": {
+      "count": 260,
+      "items": {
+        "GET /pages/{id}/children": {
+          "hash": "il-5A9PjpzwVmqifOGC0tRnsSFWD9VdMtVRQXvsALw4",
+          "date": null,
+          "words": "",
+          "retiring": true
+        }
+      }
+    },
+    "lastRead": "2026-12-13T21:57:08+00:00"
+  },
+  "bitbucket": {
+    "index": {
+      "count": 298,
+      "items": {
+        "PUT /repositories/{workspace}/{repo_slug}/commit/{commit}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "DELETE /repositories/{workspace}/{repo_slug}/commit/{commit}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "GET /repositories/{workspace}/{repo_slug}/commit/{commit}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "PUT /repositories/{workspace}/{repo_slug}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "DELETE /repositories/{workspace}/{repo_slug}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "GET /repositories/{workspace}/{repo_slug}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "PUT /repositories/{workspace}/{repo_slug}/pullrequests/{pullrequest_id}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "DELETE /repositories/{workspace}/{repo_slug}/pullrequests/{pullrequest_id}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "GET /repositories/{workspace}/{repo_slug}/pullrequests/{pullrequest_id}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "GET /snippets/{workspace}/{encoded_id}/watchers": {
+          "hash": "il-5A9PjpzwVmqifOGC0tRnsSFWD9VdMtVRQXvsALw4",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "GET /teams/{username}/pipelines_config/variables": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "POST /teams/{username}/pipelines_config/variables": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "GET /teams/{username}/pipelines_config/variables/{variable_uuid}": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "PUT /teams/{username}/pipelines_config/variables/{variable_uuid}": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "DELETE /teams/{username}/pipelines_config/variables/{variable_uuid}": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "GET /users/{selected_user}/pipelines_config/variables": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "POST /users/{selected_user}/pipelines_config/variables": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "GET /users/{selected_user}/pipelines_config/variables/{variable_uuid}": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "PUT /users/{selected_user}/pipelines_config/variables/{variable_uuid}": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "DELETE /users/{selected_user}/pipelines_config/variables/{variable_uuid}": {
+          "hash": "puqW50VGDWm8hqu5v3XTIj6FlNWfO11dnq9ywmlDDBI",
+          "date": null,
+          "words": "This endpoint has been deprecated, and you should use the new workspaces endpoint",
+          "retiring": true
+        },
+        "PUT /users/{selected_user}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "DELETE /users/{selected_user}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        },
+        "GET /users/{selected_user}/properties/{app_key}/{property_name}": {
+          "hash": "eOK5tFx8sdP11SCXHZrF4B9jCGD0VAZnLSio8r7OsNw",
+          "date": "2027-01-31",
+          "words": "This API will be deprecated on January 31, 2027",
+          "retiring": true
+        }
+      }
+    },
+    "lastRead": "2026-12-13T21:57:12+00:00"
+  },
+  "feed": {
+    "index": {
+      "count": 593,
+      "items": {
+        "CHANGE-3657": {
+          "hash": "GpAIm9kPTVWZXCWWlSMV-HuJNvpKU_WQ6O7TZtFRvA0",
+          "date": "2027-01-11",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3700": {
+          "hash": "2eLaMssZFq6ME45AQY6qcRVorrLAwW3tTjfz0PWDuic",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3652": {
+          "hash": "H_nmqV9HOABsY-Gps2oXa8BbkH5v4BksnJfa0uy_PNY",
+          "date": "2027-01-11",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3691": {
+          "hash": "w_qfM3qdFvcXyJv9uFt3Q7F8awrisC78pslo6HxtFGo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3695": {
+          "hash": "AaJdkertSSQ7ZrZLyuSSymffvypnNzq42tt_Lv_LiWM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3667": {
+          "hash": "qnuGzgJqhCfGnzNa8EAd4o9E_3WsdkiDgOTUhLh-3mM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3612": {
+          "hash": "RPHvjYH1q7auWGi7nnwPqXGtrSQICLyBwn06qDGD7kI",
+          "date": "2027-06-07",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3583": {
+          "hash": "bjZsrHU1QxGQ3FAAkWKJJth7ruTwYEPrGd2SXv4e8MY",
+          "date": "2027-05-31",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3577": {
+          "hash": "uOB9G0nuFGTyplSi6wFddkjN0_iDarEmB7gA4bqbqXg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3622": {
+          "hash": "2HUqZq-5zMRgds42bExTrdrGZqUgSKiRh6OKE0WYju0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3617": {
+          "hash": "qtQD3VNy7hjE1VIIQhrUdxGDCioJ3fzUyPYYHn3oCqg",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3623": {
+          "hash": "e4N5bcCGhOqX0J7qrJn3idvVTLuq4g5AEYsdmGuSNCI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3608": {
+          "hash": "tfh8n7nIjxUtnz4FZ8kOlSIF2mUTEQd34Ttdkx-vb_Y",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3594": {
+          "hash": "BET7MlbPlzPnwBxtGAT2jFAvMtcIZ7FMWsh6phkJy6M",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3560": {
+          "hash": "JGycqou7GlG6T5L4KRoWplFPfDXi5k8E_wMYRXzFPns",
+          "date": "2026-11-12",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3543": {
+          "hash": "MQ6odqxepq3c-zpkeBa4I7g8aKkf8zYbbXg8z_TmuZQ",
+          "date": "2026-11-04",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3148": {
+          "hash": "OwZL9LLQP0zVdMb6_LUgkZwBlpJ5UtILiRuja_nKKig",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3530": {
+          "hash": "OAzc8N1ZZdpeEFj-88JfZ5PfzlcMFS6N9E6pKoShmzs",
+          "date": "2026-05-12",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3526": {
+          "hash": "_Z_qztCpmDgP8C_dS1LOGCTpX3CsCf1H2IyBJ4yNhQU",
+          "date": "2027-02-01",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3539": {
+          "hash": "ei83Tk6EHlsnbAYuHhcNG-v5pPL9o579a-RspLzlvGQ",
+          "date": "2026-11-03",
+          "words": "The replacement API uses a different HTTP method and request format, so migration requires more than changing the endpoint URL",
+          "retiring": false
+        },
+        "CHANGE-3519": {
+          "hash": "kQEZ_EpzAfgC437SJjN__ZkdLQZadLdeSesV7GihVKk",
+          "date": "2027-01-01",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3451": {
+          "hash": "yv__t7-fEr1UtMQCYtiH7PBsbmv072VmK7fzhA6rISs",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3496": {
+          "hash": "q-SCU-lVjg0daQGExBWcnXXtEg3seCG6ft9GoZjehVI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3521": {
+          "hash": "Uopqz5HOwUsg2A8UGjeEvJCGjwzWljL14gLxRmh406I",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3488": {
+          "hash": "9QU0UlnJjzBHaJ1Se4terVRdNepwJbg5obs8q6vb5r0",
+          "date": "2026-11-30",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3506": {
+          "hash": "P_9cioMOcrch8L08TsVXlpdePpzvDSXpNbTnlSuwmoA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3507": {
+          "hash": "bPu7TzWrxSuSl0Z5fVFm98_U6VHYgwZ_zJBdLJjlAe8",
+          "date": "2026-11-16",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3440": {
+          "hash": "v5NIW-x5Y0ZMEQ4fADSEzMmEEOoq1Xag0O7WorWXtaQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3498": {
+          "hash": "Fm0szlaQjjNIJBeki5S5K2IoBgczSBiko6WN7zdKaE4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3494": {
+          "hash": "D8R6CwoPMOCyd4RS-zLpKSuRpNQWvGovASsz6ZvHID0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3432": {
+          "hash": "x5s4lZgLc71zhzoJqGhoGVIm0EY5ZvhMbT1t6gT9jrI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3483": {
+          "hash": "IVNKs7ERl7I320Z9PaHmdOL2M_Rs7BxOeFG-2xeEcFI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3419": {
+          "hash": "Z6se_za_Uol-nzWYmB13bzJuDDIVfYcTr2n_b6WG3ls",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3438": {
+          "hash": "kYwgnlL42IrEzKF5CeJhlwYJB3rGDE0Njsk05QgsVRk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3446": {
+          "hash": "VbNN0JjkIXfmcg7hBRx0ps6s8sBWApAt736ihH0uaAc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3433": {
+          "hash": "Iu37GTmq5p5IHowxspizCw8mHuiBqebj4ZruzhEg_3Q",
+          "date": "2026-12-04",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3413": {
+          "hash": "2WlIrAmXq4epUFlKdkNeo2z7Pd3mE7p7sXrl5H16KCw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3410": {
+          "hash": "WN0eXRhV0qZydvGA6PVbkXkOqG25un0D3mJ2lquNZq4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3407": {
+          "hash": "9YXfowkpDRh10h3Pp0aWcUBqcnK2v0dk9IsXzqtvNi8",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3401": {
+          "hash": "WRTS1BE9N62m2f-Hdud2QfD-qgnVAFZr-q7GnvKtjJc",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3387": {
+          "hash": "wEE6XVV7JEC_xM6rS4bGkieaVUJj8WiZUO4sZE4TWYM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3208": {
+          "hash": "eJMWQCCB0WmzAdF-ioinF48Ck630MNszWeuAle1hJGo",
+          "date": "2026-09-08",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3359": {
+          "hash": "FofdZzRjyOWFUN2gSH4vbIxGh13pNyTNVrWLJYW1LPQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2577": {
+          "hash": "RwoPs2efPnzRoxd9dfSR1zOp39i9HmtgkSef4UKElw4",
+          "date": "2025-03-30",
+          "words": "has been removed from our public API",
+          "retiring": true
+        },
+        "CHANGE-3330": {
+          "hash": "nzbglHmSZvL73pEQ990HTzA-XjnUxOQRt9-vb_x7ywk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3313": {
+          "hash": "CdV7dZGxMTYvQmZFwPqw0t3R3NVa82Q5S71Ju2sGCnU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3310": {
+          "hash": "2cpgc-zOSS0G8Lc7nKygflpMMk9SvsURH7dRNzqBgH0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3288": {
+          "hash": "_5HBmGvJpntHjIJa8ZnvLH4YxxJvh59k9e8cYYJznto",
+          "date": null,
+          "words": "When we reach Connect EOL, the following endpoints will be removed",
+          "retiring": true
+        },
+        "CHANGE-3218": {
+          "hash": "HPrPmtmRN69xp3TzTO7w2oVr6sRORQ1TqJ6JroGr5Sc",
+          "date": "2026-02-05",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3278": {
+          "hash": "YwUZi0fIaRp9PKihJZ3NZXBAfm9ISptx6Q-qh6yVLLA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3279": {
+          "hash": "nARSEdqJ-cVL1XHTQax-AZ6LITjEyjtc8EV_OjLa074",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3263": {
+          "hash": "xPTjoL682AEmnFwzsLLrUtnOPrF-_Tc7fE69lYcoQdU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3222": {
+          "hash": "m02okYu_rdKCWWc_bK2XguOt3Z3f3I3htb4zPgb2eEw",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3235": {
+          "hash": "iownGM3jFIOWmE52NYgboqXaTogbh2HthGjD9owGKT4",
+          "date": "2026-08-18",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3233": {
+          "hash": "G-NiDX6pQG3UEWm6X-qp8qUTdctRDzFzd69FZGPwgLM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3160": {
+          "hash": "9qhlc0knEwk9VQYeNceX4WtbmW51u-Pbj7KDO8yHGVE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3224": {
+          "hash": "oCCbJTFh9Rd0VZjTpt5YXMZOG6ZqAy2TYUDHJ7-JJMw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3162": {
+          "hash": "llLx_6gtk5ZOok8jUBMFq5TAeFGo-kVIDb0VnmCMit0",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3161": {
+          "hash": "_gPhhhJoohISeglDx8UqhoPS9QKdqm_hyLY5xui8pJc",
+          "date": "2026-05-12",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3200": {
+          "hash": "CwZlSmf6RzkbFs_ozrzfj4m2yMPOe39fcEJ4GV4-ppY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3167": {
+          "hash": "-V3vqx1IMMnzTBQprb6tbhpoWAisPi9ejlMFDqGl_TY",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3193": {
+          "hash": "uZWrjRpMqIZxHyDQi0uuteG3laMKfOAGqUuUI29B7go",
+          "date": "2026-11-01",
+          "words": "these endpoints will be removed after November 1, 2026",
+          "retiring": true
+        },
+        "CHANGE-3192": {
+          "hash": "UzAMqZcN9AgfkkzSubtKWLpepvUrQvMYKU77DbI7GnU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3131": {
+          "hash": "Thr56g9p_dCwhPh9muxiyONlkH8EdmksYeyvCPY-ha8",
+          "date": "2026-11-29",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3147": {
+          "hash": "f9zVNLNy5NhP3YxX7sbfeQcUDHKZWhtzHjh9AvXnF8s",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3140": {
+          "hash": "kisBIkY8eyD4YqGqziHvfsF2g4kqFw888xrDvNnV18s",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3139": {
+          "hash": "BQTkgKDzwHtqPVALjlcD1vibofaBCZRziWqvl-BQ8xc",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2574": {
+          "hash": "D2MILyfb5woty3TSK14ZarppMd3XcXpOscaWF1w6ag4",
+          "date": "2026-04-02",
+          "words": "from 2026-04-02, the Get all workflows API has been removed from our public API",
+          "retiring": true
+        },
+        "CHANGE-2575": {
+          "hash": "EV7SPttJvNOKAoS9ePuNqD289clLLB6De56UXT31B9c",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3115": {
+          "hash": "oopGnfUBiu3rUnCgJWeiQj2D_wqEaJNkvCW1kobmy6o",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3102": {
+          "hash": "58RdylQma9D4AEx1_sA4bJdsYwiL-sgsh1HJgweem1s",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3082": {
+          "hash": "Jr5j5Wverzm6ybG9lXZ8q-Y-zXDvU2_Vcvm2dn-qkD8",
+          "date": null,
+          "words": "July 2027: The existing (deprecated) default values APIs will be removed",
+          "retiring": true
+        },
+        "CHANGE-3080": {
+          "hash": "ug_dTdWivzQjhXehhMNWQRkToGZg6Cm83RkvoobPxt4",
+          "date": "2026-03-02",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3079": {
+          "hash": "GZeMNs2YSihxzDvMjxC9wRGWHYDMINgCPwpwSyj5LBU",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3081": {
+          "hash": "HM36zRiIBTk2FvD39jKxIq-JV3vSbKRm8xDxNep3diY",
+          "date": "2026-04-14",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3071": {
+          "hash": "E50eo1ASGbz567ugz8eDO1r1y0AQlWbKC5pDRpU4bq4",
+          "date": null,
+          "words": "we will be removing API endpoints that support Issue Tracker in mid-August, 2026",
+          "retiring": true
+        },
+        "CHANGE-3062": {
+          "hash": "cWcsj7E5ggA0QeELLRy-1VZSNBoTUUPJ3QKbZwNVMjc",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2999": {
+          "hash": "8tqTSUSMwRqwG9GLzpwEkTA-kKp2chveU25hanpt1pY",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3033": {
+          "hash": "QJILCw4Y2QkQk544CgHKQj0vgNDtvsIq6sV5qhFfNeo",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3037": {
+          "hash": "K4t0NcgI_lwXgmYQtZpZJCZSyNAiSGBUFO7VE94qc5w",
+          "date": "2026-05-07",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3054": {
+          "hash": "by4WyLKb5nVDo56OLiTB5oTX3SKbjXl6GxOUbgZ_UEg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3052": {
+          "hash": "8dzfPK8HX6-dzoUHMVt0VZ0J0ZolX65Enh04hZDF68o",
+          "date": "2026-02-02",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3000": {
+          "hash": "DcrR9Obxv4te6t9_Owj2mTcJhYDE390Y9opcP0rLxOU",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3045": {
+          "hash": "Oguhb1oMXQC4dyy9F7hKwNJa0oln3WZoXAM4epprc9s",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3047": {
+          "hash": "AWMNdfwqlzfybBHfxECTxf0pScqVuesdyK1UD1oWtmM",
+          "date": "2025-10-30",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3019": {
+          "hash": "3ZZ7SBW8U-xkG020n-aU9M2-XUR30IqLL3NebYpAwJ0",
+          "date": null,
+          "words": "All Field configuration APIs will be removed on July 2026",
+          "retiring": true
+        },
+        "CHANGE-3012": {
+          "hash": "0poN6bv7aQqAJhwv1J763WzyHGtmtbTxoIvYOhY24kM",
+          "date": null,
+          "words": "We are extending the deprecation period of the Convert content body v1 REST API in Confluence Cloud to 2026-08-05",
+          "retiring": false
+        },
+        "CHANGE-3022": {
+          "hash": "klky1jzwNrUZV6mCfpuiCZWntQo41jgtoZH31nObOi0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3007": {
+          "hash": "-gOfyZ6mGH_kLNBdp-QFFkRo1yATrL5qHjbDUeCl2G8",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3001": {
+          "hash": "uG_eQcwSAuX96mqZ4lEH_mnfZrkfbiATBhJC8fMAXg4",
+          "date": "2026-01-28",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-3003": {
+          "hash": "tXNfGcNV7pIy729QXJT23P7aZh_zPr3EcOEJ_LkKP6Q",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2991": {
+          "hash": "WSyefkk75skvrByi7wka_kzcdQI4ctO4LijE2mRcEVc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2969": {
+          "hash": "R8Ux9RjCuCnuDmFPHt_jWyoONMRRkHT-IlUlIRm-Lp8",
+          "date": "2026-06-30",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2875": {
+          "hash": "UOZPOVDpD-Clbhglh46S7HPlyLUtwcnglyXKGMOsgT4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2975": {
+          "hash": "u9PRFmCs2hGCzxgoV26vrECfAQ_TCgCYt-1o9jzyAXk",
+          "date": "2025-10-30",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2962": {
+          "hash": "MTu-0F363ZmYFyIq_PlKkCVo3w-fV6EDmR_cDrNt7t0",
+          "date": "2025-12-19",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2944": {
+          "hash": "K9inUrHMW-D9z1iEoAQlJC6f6k3WYgyw8ngq9VmJCrU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2958": {
+          "hash": "8c4a_rDcFpy0JTXOhuV1UrZIP_HV_620JgxGTcanu6I",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2935": {
+          "hash": "z-dDGWDngltWgTc-TCnHsvlGhhroe5ZYArE_4QN0HcA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2887": {
+          "hash": "KPZzwJDkjbKMsI31n8mvdanv9nJpxfm-7c7QxExRxJ8",
+          "date": "2026-02-27",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2913": {
+          "hash": "52zJ4RgI7q8Xn6j69ulba15GnFSby7wSTKDnPap-Qx0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2893": {
+          "hash": "otmIO2nnRNojPTce8StXs8_wiKN4s2Tt-R0Mnnk7sd8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2904": {
+          "hash": "6aHw0FjMmwRY7Vh-4VgwBmx3W9dYDO5lR25Jo-M8TU4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2917": {
+          "hash": "8dRtzxIZjZ9j1zr_HqTE5ijb3X_uhYuHurUC8qzzqtk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2927": {
+          "hash": "51CQrjE0sE_v_zm5o2MqQkuxc6ggEWhWXEHgWgjAsA8",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2928": {
+          "hash": "kplvW71oZIZubdnKja28moqfShXtubgKjWLKL7-NG2c",
+          "date": "2026-02-27",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2888": {
+          "hash": "_0uXb-__JSMYW1-c8suYnG4Nhbibau4OjzaNxQbNeeA",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2868": {
+          "hash": "bAAge3OSlpBd8jWFoPeEbBVGKcs7v6HX-zjTU0lhS-Q",
+          "date": "2025-11-17",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2840": {
+          "hash": "dOJXqEVuBCz4weJtCkyWoqiY2ZuNkRisowZBmTQn1Rk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2820": {
+          "hash": "uwJsZZQeOh9J7pb-vaU6AA2fad5hHSwuBi9D7FJVDZM",
+          "date": "2025-10-09",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2805": {
+          "hash": "EPvg3j5y8XNLfAEvSna6CbgBCpJmvhoS-MPGSq8dUOk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2771": {
+          "hash": "iwp-GYLas7K7jJciuSqtYrE_850qhVxlHxumaDEHS8U",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2682": {
+          "hash": "4Nz7v4UA17z9Rov5DN_1p1K7rhx6c4rIRM84FUvvvsI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2477": {
+          "hash": "bzE2UoiCVN5yX51nVHjctiql_QE2FqSaUAil2_vT-SY",
+          "date": "2026-02-09",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2770": {
+          "hash": "8YHayt-2Rz2Fb53wR7dHg6zyNksIXSUmnxP3R0Q90IM",
+          "date": null,
+          "words": "We had previously communicated an earlier date but have decided to postpone this due to feedback from our partners",
+          "retiring": true
+        },
+        "CHANGE-2753": {
+          "hash": "kSPey8AJ_VU1wx_KS0PnYCSD0yc5e2gH39gkZfIBgI8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2754": {
+          "hash": "KXB3jo7_3VwulgPVlSTRwH3m58_jzTQZv8AIf89xWYs",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2685": {
+          "hash": "jVuWPf2V_3yRXbQAOh02P9B_ZWK5txB0Or8aeq2dNhM",
+          "date": null,
+          "words": "This change will take effect on 2026-02-14",
+          "retiring": true
+        },
+        "CHANGE-2737": {
+          "hash": "S3vFlIgvG-QJffTRnWhkqGNmCbBdfd55FATmI8Vrhwk",
+          "date": "2025-11-24",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2723": {
+          "hash": "AXuga3oN_eL6epaOr7IBlJEROOxZIyMe2aWf4sGt6wc",
+          "date": "2024-10-31",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2734": {
+          "hash": "vBNT0u16_ejxsMif-2TmC5mzK4BHVf-8QQfjNaTSVFo",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2735": {
+          "hash": "LiAdx1pv_OE1OYk-wEvWEftmbmoVOlPLWjs27s1aDlI",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2716": {
+          "hash": "T5rwOIZtSByIWw_14HmDpDBXiY-teyvSluO1OSQ9P3o",
+          "date": "2026-02-01",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2646": {
+          "hash": "j1yDPB7RrrWkFEln1drH6ArHPG-xHA-AW9zAJa0IC8I",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2704": {
+          "hash": "IzysvY8idpcfh8Z86teSvbKb9atgbujIaJ8vvUzKLvI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2698": {
+          "hash": "wGhyOxEcdg4c70tZg9kDmFcMQttx0HYw_RIqJcwzjnQ",
+          "date": "2025-07-22",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2705": {
+          "hash": "ZQn0ysrkdrLPwglpYLwRo_2lTPqpT6lNLBKzQKvH3FY",
+          "date": "2025-08-18",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2699": {
+          "hash": "cDYCEKLP4ZLvvWCduMfHapS3ktHuvqD_gBVZNKy-M6E",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2601": {
+          "hash": "31LybPC47U9cw1y5E4QR6a1vTRHMyzKVnMCmwGkLX9s",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2678": {
+          "hash": "vaZXVxWttjQ7V4XofyAacy3vPLwTZtnSI9XGIajfU7I",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2300": {
+          "hash": "R_ssSCcHbad_UMVXyXKNpJMq25Q8DL4p3PBlwAZAVM8",
+          "date": "2025-07-07",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2598": {
+          "hash": "HlfQQ_Wp6IOLpKeQO8Xyi78z9rSDLVRmbSrfmUkQ4Mw",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2636": {
+          "hash": "NDghnvEhj0_OWP3XamoQb_hdRhEUieZ3rthLxD1FGAo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2627": {
+          "hash": "nlw_dEOsiAK71KqAAOMBfgw3czdCGPeYm_AfzA8MU_A",
+          "date": "2025-09-29",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2629": {
+          "hash": "1lkZ6maOMGI0mMgekNeHdOo6V9Io-XCTx7AnspPMtYk",
+          "date": "2025-07-07",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2586": {
+          "hash": "TmdfLfc50GNyFESWLrZHZICKJdmLQ4rt_jTHQKz9bOI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2593": {
+          "hash": "oGXep0dWgtB8eoKGwQ20qHw0qtYIDKjEyIM2c5taag4",
+          "date": "2025-05-30",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2567": {
+          "hash": "i3p6E5ZyJRIhxq29ZKAw7DeabUjcHm8yDya8pIqLLRc",
+          "date": "2026-04-02",
+          "words": "Mon, 2 Feb 2026 00:00:00 GMT",
+          "retiring": true
+        },
+        "CHANGE-2568": {
+          "hash": "piJdLCUieLXKXq_J5bzL1-GSVcE9mYlD4MWJLPhPMaE",
+          "date": null,
+          "words": "due to unforeseen circumstances, public access has continued",
+          "retiring": true
+        },
+        "CHANGE-2569": {
+          "hash": "l8dwmU4TBBGn1I0aDRhQwxg6DQ1VJwffe7h_to3nzFc",
+          "date": "2026-06-01",
+          "words": "Removal date: 2026-06-01",
+          "retiring": true
+        },
+        "CHANGE-2570": {
+          "hash": "St2PFiykdaaVNHFyCmSo0BAadNu4usukwdTv3w5Rjx4",
+          "date": "2026-06-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2579": {
+          "hash": "rUPUsKQyNiBEDK0RrG3I_2kyAidSLKAtBd5-Jzj7orc",
+          "date": "2025-11-24",
+          "words": "we are deprecating the GET /rest/devinfo/0.10/repository/{repositoryId}",
+          "retiring": true
+        },
+        "CHANGE-2578": {
+          "hash": "nz2X-RBHJ-RspidRwAH1CfKy1aGli5qUrUtzp2StUDg",
+          "date": "2025-11-22",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2546": {
+          "hash": "W4037W_OfxKsf2gainX3futiZxFHUrUqIra_HLfwqwc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2545": {
+          "hash": "D_wuBjYjPAUMvKK9fwyFdQj-ywt3YDY38fC_UZQCGe4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2555": {
+          "hash": "Q9DZuERY59BfscVLpv-LWdvfgvZeDNYwV_6O0hjTZ50",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2527": {
+          "hash": "AaMKqtIgT9h0I0Y3vXN7jhvAZEQ7J6DiSVhAE0voDa0",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2520": {
+          "hash": "bMa9nKSW2eaGgLxSJ-I8aPfGc4QlVNPxJms1T276T04",
+          "date": "2025-05-01",
+          "words": "As of today 2025-05-01, the following deprecated Confluence REST API V1 endpoints have been removed from service. This means requests to these endpoints will result in a 410 error response",
+          "retiring": true
+        },
+        "CHANGE-2443": {
+          "hash": "7tg-pFuSuxFIRgH2VXGfUu5RfQW3NreS5147OeK3VgQ",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2499": {
+          "hash": "R7X4rVhYRkDrunsUuI-cFp5Et-DltWqXg_lIoePOmUg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2490": {
+          "hash": "9GnzuwUyhDqMNO8PINIT-caYrMcNQ7974qqtOpPR06Q",
+          "date": "2025-05-01",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2491": {
+          "hash": "LuRM9sQYX3ozTBGhwfQojNBWsuNMKqwM6wc2k1wpmnY",
+          "date": "2025-05-30",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2479": {
+          "hash": "W85uyzGrh1Kj2yuo1nPO-xgV13eF_TLu5zv_uC0aPDs",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2480": {
+          "hash": "8RfbyiOEBwOdDiKlAWy3zTmJR9UmVnxR13SaZ49i5gg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2464": {
+          "hash": "IiKFJAWs3w_GDSf7ACwow1PADhFM4wf51opOCPAyEgw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2461": {
+          "hash": "7wz-JcdiUE1JJXAbSac1sgit2m6ryId3dEJzJX5Gc6E",
+          "date": null,
+          "words": "These APIs will be retired on 2025-09-30",
+          "retiring": true
+        },
+        "CHANGE-2454": {
+          "hash": "J3W1DI5_xY2avNnWjyNuvhJhJAe_xSH03touFSNZ9EY",
+          "date": "2025-08-01",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1666": {
+          "hash": "dBdX26hcit8WLkKQK6i5_5_Qgmn5u6Zt1hCIMVWZm2M",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2409": {
+          "hash": "iAwtAhkBSuBLwIRodPSRSCkKa1Z8ttXCAKmHY0YLD08",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2449": {
+          "hash": "rYuco6j9rDpdX7QjG3-wKyuZ_tzfH6tBFAVdF4TrzP8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2407": {
+          "hash": "py8meaj58jyNsaq293MKS6GHe9gyA23PmhGx9QSU_tI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2441": {
+          "hash": "Ey8WpUUP2FsU1XcXaaaxuan1yMm8rjkJkDqQVwQpQ5w",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2442": {
+          "hash": "m0GkTDrPVD-JOpQqZRDkv_SaEK0H5vu2TIWadcLUi8I",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2434": {
+          "hash": "-Y9PsmdFGCOTlFg8CyEOGeRIiF0ogBjajkz3nR8Sdsw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2429": {
+          "hash": "JZb8CgHsEFZJXrVTH2lyTgfdimRsjg6_ef42CvDx2oY",
+          "date": "2025-09-30",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2425": {
+          "hash": "UPY4lx0QWTc7E0E416_ziu90PXbr3aplnmZn9tlvcuY",
+          "date": "2025-04-30",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2398": {
+          "hash": "Xgbs2s8FRqS6BM7PBN2xGtkEfsGHXb0AsgQN3OJb6OE",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2410": {
+          "hash": "mX4Adhb13B19l__vWodOrJuHSL_6YsUFREs_ZvU1_Zw",
+          "date": "2025-08-18",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2408": {
+          "hash": "vvNQ0u7PhcIsx4-vmkFRvfynYZvt4SZztYlP-08WPpg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2401": {
+          "hash": "D_NWLOxn4y-z7GR8qcQjb4oNEqCkVgCiorymmCS1L40",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2383": {
+          "hash": "SQja1yxHEU_7ZR-ZI26TPxypRWRwRiNrMNbxIHyUj-A",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2380": {
+          "hash": "Mez2Yus9ZowOktB-flQGTkVx_5VP6fdCS6uTjlkoDYg",
+          "date": "2025-05-30",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2290": {
+          "hash": "wb_yIEOlxMU_Pmiw2nJUjDUEapDiptFi-eDcEkEJNT0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2316": {
+          "hash": "Syp28AGQTQ0QAqLfJNk7X5aQIeieLe9ivXjCic6ozgc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2368": {
+          "hash": "5MP3LW-8fxzJ2w3xgkZQY_AP71SesAYV5Zlex1WlUkA",
+          "date": "2025-02-20",
+          "words": "The removed endpoint now returns a 404 error",
+          "retiring": true
+        },
+        "CHANGE-2364": {
+          "hash": "VglMiNyec6AZcbll31NEZhmi312wgHjc4bvS-f7sIK4",
+          "date": "2025-02-28",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2361": {
+          "hash": "sQNyxLwOSeoRN3uM3l_8CuAPshmLyhlazAnGJiSIb9s",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2359": {
+          "hash": "qlQpQghl3Euw_pzI6__HVSJFe2NOE0-oFEPaiGEcInM",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2348": {
+          "hash": "h5c6Z4rayzg7gd3sd8P9CLsggrjlcJZOhg-KWVEekYw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2341": {
+          "hash": "phtsHiTdyv3CQKEMoSE0I6_pjmsx01HZRD2PP2xb6cU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2351": {
+          "hash": "4o0fvL9F3xYsLrpgQsU9301wURhz5DeYZe2hibg9s58",
+          "date": "2025-08-18",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2340": {
+          "hash": "ZXf2ul4lX1hvS7jIKzsTc3B19XP4nkZ8wKWbDe3BLNs",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2336": {
+          "hash": "jdV5m1eQ-YHHLzpqdMw7d4OKdu2pgHtsC-Nrsd7ELPg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2343": {
+          "hash": "a0bqncIOHS9WI013nxsa3_8tXMv3RWsdLsK9aC8zMa8",
+          "date": "2025-02-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2310": {
+          "hash": "pCCb90sCJCeHqBJmyP2svRTVlphPjrhhFCBo3mfciRs",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2325": {
+          "hash": "PTFXuRPUqfbSBk-jGPCVyMdjzB9rWRfxqvhYJiF-HV0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2329": {
+          "hash": "gkuZvoJQcbeM3nUUUL8aEEmDgProIoNXuy4s4o2DG94",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2334": {
+          "hash": "KbtP4UWo1IJ2NXWkaJX-jZ4BE-TMaFQMJQc-sbJjXjU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2299": {
+          "hash": "fwLZDWwE-rU4MpRTG3ZPY5LhP9gTVKbn3K-w0C6UoTE",
+          "date": "2025-05-30",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2328": {
+          "hash": "dHfvX4TCt9R8c4_UtT9MJDS0AvHbCpRdvoLquQ692ZA",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2298": {
+          "hash": "XWGELNefOpzYZbGWbiGqqeXbSGx8ewxt4kuNh_z_WIQ",
+          "date": "2025-07-07",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2314": {
+          "hash": "CRU9_p-J34v5Kggb8itcU1TRjYBqJ8djqcg8UPCFe8s",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2322": {
+          "hash": "pPya20f3BFdlxzyk4ywlolk_DyfLKhKIBgbv5_9DT2o",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2312": {
+          "hash": "mfdh9SDtWhoI0zKzuSYTC6jFFo7ZE2NOJbdgHd8GWRQ",
+          "date": "2025-02-20",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2305": {
+          "hash": "KZ1CqxXMJhNj5spTkXBYmlR7AHL9su9IFUt-eVsrPM8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2292": {
+          "hash": "8-s5lSVp-9T-jF6vrpPcnNvSOzwtE2xGbsYGQ12jTI8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2275": {
+          "hash": "dazjb4xm4MlTDBQB604Gjtc1Xn-3WuKnnc3EAess87c",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2244": {
+          "hash": "wXWgusD8p_6t16LXJ843Hl3OFo8jEI1ZS6julhEoCf8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2278": {
+          "hash": "q3aVN7E2HYbi0Al3DHASQpwpJLe7AGC7m4XvduDH26s",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2264": {
+          "hash": "2bfOiV8_LaLtEvDLRqLVkt-0-hm7D2hDrnDtsXL6fqk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2283": {
+          "hash": "3K_xhet31we6KU7kCQQyLA6OKgiaO8G1PXupsUp8xXg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2232": {
+          "hash": "iJ1eCMWKSKKe-o9t3GlUcI2HaKFGrmSkSSvluu05T9Q",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2231": {
+          "hash": "b_LKgD81DhUYEWAqoqefPMG2n3F6y8jIr1QeCD6GyD8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2234": {
+          "hash": "cqpxHmTu3KeGiNbw9P5ehZnSCxnVHLxyAmyBW6x5Wb8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2226": {
+          "hash": "jbsiE37MEjJrn83zz38ubyfBGPiyBSdCPHy95T2ae_U",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2222": {
+          "hash": "sMhq0_25ipSoIHZfoZ8OAFeDpBJHFhuus9THPg_vnTo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2209": {
+          "hash": "hjyBrZP2uOnR2iAI64k8WwE0SOcKVN6asfx-znhRhP8",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2163": {
+          "hash": "TltbwT5EuWA2IfhZrX9PJkXE-xOoC8Fw16qta-Gvuzc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2152": {
+          "hash": "nLZqLFajy3GMM70QxyrrD9HLaPp1Pk7dEm4GIJrtBks",
+          "date": "2025-03-05",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2198": {
+          "hash": "lVVT7E7r9L46-ib0PpQJs6gUMZuWHXskK8OBipqKdBw",
+          "date": "2025-01-31",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2171": {
+          "hash": "Poa9pSYjuivmCgKriQuKt38EciV_XFqlVZMTvCWooF8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2179": {
+          "hash": "fW7ionIIKo1hTDtyafO-EJtEnZ3gvdtnGDmlac7-xLE",
+          "date": "2025-03-31",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2145": {
+          "hash": "QgcDKsde4wfGxFQA1Q7d9MIfilXTr_MC4sqys9x5Iu8",
+          "date": "2025-02-23",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2135": {
+          "hash": "GNnMiyZ2zt-VGgWHc3tcpFxMM3ecGYywfMdspR-e30E",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2105": {
+          "hash": "hJjjfdez1cxL2IBrCg3ESJ_EYiDnsYjaxcddha43vzE",
+          "date": "2024-05-13",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2103": {
+          "hash": "1jTW10qLr57Pp91PrtPvT6XNXyutsgMWfjWV5BPcAs8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1957": {
+          "hash": "serpNyL477W-81QX_O3VPds8IMMhrieUud7lKCHKgiw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2091": {
+          "hash": "ycpzrgfqfwMDHI68mcMxsBjss7QWge4mXxP7UIkT-jE",
+          "date": "2024-12-31",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2046": {
+          "hash": "_KIBsirjaQW004xvpR8xYvLxy79pFVSs6zls2oEnQQo",
+          "date": "2025-05-01",
+          "words": "these endpoints will be removed after 2025-05-01",
+          "retiring": true
+        },
+        "CHANGE-2054": {
+          "hash": "ZHT4DA6UBi1yLV9wuh8JKztnxj5hwu6_xfILFEmCWQA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2076": {
+          "hash": "1Ic-37GN_J0VzN-lfzUIoSH-RbhUDRqeOOWZDzLsCsY",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2083": {
+          "hash": "tpWQq7sOTIZD00oENOMRf9-omboWpZtrqn0cA3BQXSg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1772": {
+          "hash": "gTV5L21Jn8GKXU1X3i70iLAyqFS9jn6pIFeu5bWKQtQ",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2055": {
+          "hash": "MqmBLFavJxZLsW0tM-iXFWTz_glIS183Ix-vPkDb_ao",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2049": {
+          "hash": "s9XeypwbV5_7Zf_JkOOnzcVqZh-QQ4wfLAYc9B2qwfw",
+          "date": "2025-01-31",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2017": {
+          "hash": "CMCEFr65qGw_ZFgH0ntumz-9UJmDkSBhceOD0Bc_WJY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2038": {
+          "hash": "B8MOa3V8Msye7PQEeAxpgPJxn6HptRP-vbrwTf2FnqA",
+          "date": "2025-04-04",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-2012": {
+          "hash": "bonQwI3IdcU4POSnXUA-VOxCy4eYpjcE84QDg6VD4hg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1977": {
+          "hash": "HJyv6sBXzeEGtcbkP4nOaxTWIoEHt9N37eKh-Aw6Ai4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1970": {
+          "hash": "iawB4X1JFvXWIjZxA3ud9wtWgrxd5VfztgZ7v3VZQTw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2007": {
+          "hash": "bC_shr45aAKUuezAkaRybuN-_JHa4FPYOBBwJICjrfM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1948": {
+          "hash": "9n2iSnfbNjB4aQvaHDBQUCpX_yzrgprPV3T2I0O9ZmI",
+          "date": "2024-09-23",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1958": {
+          "hash": "9RL4j_O-eXPf2ujjl7InB6HZ1ODNJL_gap-3Y3cYbNg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1969": {
+          "hash": "xa4U6cJ6M9YPW1OERaMgVPN_nzkhDoQ0k4DmsaoIaFU",
+          "date": "2024-09-23",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1937": {
+          "hash": "d2mKgJjqZfcj1uizJNoLEPFKoMqoo5FOD2ZJfhxcug8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1938": {
+          "hash": "UnzpBOdRovVt7cWQwXYeHj_6TH_iuyQ7e79AzyNzP0Q",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1954": {
+          "hash": "7GfcYd9FfroasvXRp22hu0COdcT02Tg7I4yfA8l699Y",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1525": {
+          "hash": "X7J-jugb-mWcDQwMXqsxh8mFOxrf6tVeplZXUuYGlkg",
+          "date": "2025-03-04",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1942": {
+          "hash": "0SueM_frvEN_e85d0pwKG9HYkhZ2RHutN_ibDcU6SJo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1915": {
+          "hash": "IZZ-3NUUiAKYQsIyXUumP3vSmTk6ck20JaylySWMIII",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1923": {
+          "hash": "uJCf6G1X_80ZmSQlGV_vTRodW7b3k7QI2X3dgp5wHfo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1469": {
+          "hash": "kX-3rgn7GlZ-gpH4g61BnpAK9UD3ei3DLc-fBz4GDI8",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1796": {
+          "hash": "KF-Wlz-RzEDfeDF6j_Xc6pWalUSwavsdxPo6PXrLisg",
+          "date": "2024-11-22",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1913": {
+          "hash": "jW9B28dtwyFtHrzRGlOXyjft_WbwTdOztrgynp67IiU",
+          "date": "2025-02-20",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1839": {
+          "hash": "_pOzCIbuSGUWANG9pAs3ZASu6SQVIn1duCOEO4z3upA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1910": {
+          "hash": "AORcGJc8SdcchN6toQ9YnEOwv8K66_wG2ZAeVW63ksA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1898": {
+          "hash": "UxmPxk8px86j5lKIqYtpnxYWepEGghDnGaDXgAKe_qk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1905": {
+          "hash": "T6OFx6Ewt7ZKbv9C8BuemyLXUkna5qQzIkq0TLnJJ9Q",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1906": {
+          "hash": "lp09CpMEhmePtNkhomfjp_HcD1ykiC0nmEI_ZImJHYM",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1862": {
+          "hash": "Ya65ea7IQpyCW_DDFoVRxyqdZ0e_eISqQvWxuLipQjM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1877": {
+          "hash": "mBIxyziv9RhZBIHJiMTXkz5uj2ct3AvjP-ZlQPtRiKI",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1872": {
+          "hash": "OEEypZ9HubqRNUyBYd9gRywceABgLGPwe-0P5EM4y1g",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1883": {
+          "hash": "qSUI_HQLAhMFH4eRtwXymYcc6BdQkIceGEi5QcHbT00",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1465": {
+          "hash": "iisexnO8O2cSDicvdkYSiWUednFkyRMweortJNKV5SM",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1857": {
+          "hash": "7O-yGdpb483c3ptPUxC5mEuJPl8HYsDlFTPMcZh14MQ",
+          "date": "2025-03-03",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1854": {
+          "hash": "ZHmEuEStCd1fCMTNyhX6lC7ZFi4zxg0OTKFOe0dzdfY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1846": {
+          "hash": "lOpFfbW9TQO4BlPZwwjZfb7k47WAqkaQHW8gQavg09M",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1853": {
+          "hash": "ZEZSp5M9mTSmY4KpCXlwxI6P4EZrrhsOhWFGau0hSzk",
+          "date": "2024-08-22",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1765": {
+          "hash": "fPA8PdqDVFb08JEmXiO0Yu2Nurlu9UblQrzp4r-QNzQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1856": {
+          "hash": "zHDiaI6LmBl8CZRbsTOE9XV4RDNESnG7fLWgXz4mLRk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1829": {
+          "hash": "ialL1tmsQMcHymN2zin9nq3NfAUpaEKuKygiZ4mULIU",
+          "date": "2024-08-05",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1845": {
+          "hash": "dgCkC5KfUrRTqtA4wLfKMU6X0M-UIo_DgLVVnE-6-X8",
+          "date": "2024-12-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1793": {
+          "hash": "B8Ikoc6YkKrUfkcGFdjGwNyoAHbWkj2hUPD1T5nHdKg",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1822": {
+          "hash": "sy6hiryxYWIponr6p-mUy8cDK0bR-rKgYinz5P1FWsM",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1821": {
+          "hash": "S6XWVESzBuyDbVl3sNyCWIMRTX3u5dL-PeOoIFGBXTE",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1770": {
+          "hash": "Z-71P_bGvWDIxYXZE2XTrttXQmI02eS-9vhoXLWZ2r4",
+          "date": "2024-10-14",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1752": {
+          "hash": "QSu4CRl2Rbpq47iUeEhoPy3UsH2zayF_llzFQCgB5UA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1790": {
+          "hash": "jDThR0IHFVtbrjNxGHOUtxGsR4XYu2LvRChrbH-Hs4M",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1792": {
+          "hash": "gb1cu73J3bTDYx8jhGcVoogPUgDZmDN1AvApqiuXurE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1781": {
+          "hash": "jahp0JmYkkxTPK8rNArYn3xP2o-EBavFKRvHTZjocSw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1774": {
+          "hash": "0sCxaY7XXs6gXMJu981qSJf1HL7L2JDoqObxU65GMSE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1755": {
+          "hash": "ssKi7kE28x4bPCOFojnIkTjPFEEeFZnJJUUCiUOmsto",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1760": {
+          "hash": "W0JLwgecLG9fgLJw-aU57ul1qC0cusGLSbawCCoIZ-Q",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1758": {
+          "hash": "S9N8-DFI_D1zY-li-4iTWeQsNwXK_kHH8Fqv8xpfqSE",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1641": {
+          "hash": "HB9nBAc_j4cHiYYfLHf-eUXYT2jLTwJwU3jNtQU2cjM",
+          "date": "2024-09-18",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1756": {
+          "hash": "aAX7QI41RU1ojP4cRWSiO4SXx0HAG23X4io3a-Kj0n8",
+          "date": "2024-10-14",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1735": {
+          "hash": "VoVWKL_9t9-Zo9g6HnFWrHeCs_y5cYStTu9_jp9R_3E",
+          "date": "2024-08-05",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1757": {
+          "hash": "j7x897jnPEMom1nYn3nzppB-wlr3GPEmHE1dcHEsg1Y",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1746": {
+          "hash": "MBwmpngkdzFkdvHVHxvQxNrwKEYyLX6zS3Cv8fFsu_Q",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1744": {
+          "hash": "UQ2X3VZMSpbNNEHe2PN2lJS9837N2tAn9emRiZWbqA0",
+          "date": null,
+          "words": "This is a final 30-day deprecation notice",
+          "retiring": true
+        },
+        "CHANGE-1745": {
+          "hash": "1X_VSlPsgL-YtBmtqme1rsUWb1grUF41TNHAR2Fe3dU",
+          "date": "2024-12-10",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1741": {
+          "hash": "Y0_5aztb2gm1oSxZ8YUxDgVd8KXlujhItkjFh2lyCAQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1656": {
+          "hash": "jBZri2BXRREKRW6RV9qnTqR6WzfvFisg4osB9t7IsMM",
+          "date": "2024-12-05",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1657": {
+          "hash": "EuCerUh88JbWQVpqemt6WD9FUWA86B1OGcH47jwKHhk",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1732": {
+          "hash": "8A35ZDkfydLTJ2QQIr57TFCqH8yiNj7QTsoLcknqTuM",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1067": {
+          "hash": "aGrL4KJ9pTPoXikmqJU1ZmDLbj8vKUh696FVW0EtnoQ",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1737": {
+          "hash": "n2sNeic46r-V-E7_PodMPJ-mQgFjUihlQlP3k_EdE5c",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1738": {
+          "hash": "IvF6jUPW3ozupgwyO2GeZUwjoZgwCwOAOe6VL_yO5fk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1739": {
+          "hash": "CsUxPgUehgfZxUSlF83R5a2Z6zja0gunrxWS6e7mw8s",
+          "date": "2024-09-30",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1724": {
+          "hash": "n-pxSD-yJr73tx-nFsB65oWq3QU3p_a9axTRh_LXqJI",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1722": {
+          "hash": "VL3xqHFfrozch7LNFXtTer9cpySBvb3rfXYtyJV2MUg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1655": {
+          "hash": "i4Pw1QfyeKCGsFJQIyQN_jpHu3UlB1I891OyErg2jR4",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1644": {
+          "hash": "_sAS3irXP-_7UMTQ2ntXNlMMmy-fmyMJkpMLTecn_xM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1661": {
+          "hash": "TW5aW_6h7uxS0XjnkOYSn-yVYPQEbYCLf9oFffrbTDw",
+          "date": "2024-09-30",
+          "words": "from our list of supported public endpoints and it should now be considered deprecated",
+          "retiring": true
+        },
+        "CHANGE-1603": {
+          "hash": "oyw1TY9JYfAeLPNL_D0fFUSbcuvJdVyJya_OyPNrpZY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1648": {
+          "hash": "dxO9EOzDsIgx7s5kYy03yKt2Gu6xiFm-gFsbS0PRlGs",
+          "date": "2024-11-13",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1636": {
+          "hash": "ApchdekG1OmOr87uzSWXUqWrHKW31k0AkcmMON0RZ8o",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1626": {
+          "hash": "fU7FsRriGNi3mXRfYFuwmKE7mBoeuAMEm5PrZ23vX3M",
+          "date": "2023-11-06",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1650": {
+          "hash": "jc-TNDbYaNKUKBJt5G9Xoo7gTclGlLmW5rfMQ2ZtULw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1647": {
+          "hash": "k7ii3Q1VgX1SBacy494UyRTM3_GhUFJl_H4HN9dSGRc",
+          "date": "2024-12-02",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1581": {
+          "hash": "lYyvIFGA9lfhUWJlsEoAtORMqL-W1YXINL3MZHaV9q0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1632": {
+          "hash": "X4c_xJMJmahBVdaoxorkhnd_dGoIc4mT6UK_4FWE10w",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1605": {
+          "hash": "PtHPFj0xsQ2ai38BTvrmRVTbVlVV9-b8bxlZ93HktJM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1584": {
+          "hash": "TuCZOkqQuFTiy8MPLqiBCQXt8Zgn-gihJ3R3Pr1ZpU4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1591": {
+          "hash": "JcCziW-QdZjT3760CP6TDTEmMuaahkAQ-cGn593XkjA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1597": {
+          "hash": "9wDLnoC3vZWPKOwC1MG-2SrPvM9GioOLRGBIVZAViZ4",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1571": {
+          "hash": "Ibirmkdg0sbRX0GHJMX0XJr7-Gqi_f7-v2Y3ZJxOGgU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1560": {
+          "hash": "4chcXDXjz0xYbzfWmmut78COuNPG94-BBSO33ElfETg",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1442": {
+          "hash": "R9ijGxqCAX95ORUU8jrqe7S4ugscBmtRP3XstYqNCLk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1559": {
+          "hash": "piC_l0sTRemUAbjcTbzxYntN_Q3KDA0Wsl5XRHXPxXA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1565": {
+          "hash": "A7ewEGC7r-0w_TuZ_SImm07T5k87129bIndtDqshscU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1561": {
+          "hash": "CX2B0dgUoccKyAn1TCay0Rp_aPzWoqVB2mWt4u_waBw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1527": {
+          "hash": "-HrcqEXPeZVJptpfK6dcIuckMJvge5hRb1TKdM1p_GU",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1535": {
+          "hash": "axi1kRQMt7RMYvbTKjqJhZ8qaZHeJmumrbYsFZBlY84",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1505": {
+          "hash": "thhxKmDHAxMqDWygmcnN_JMj7MYluvJEOPpGV4H1dGc",
+          "date": null,
+          "words": "is now deprecated and will be removed after the 18th of September 2024",
+          "retiring": true
+        },
+        "CHANGE-1528": {
+          "hash": "XvFa2iFBe9UHaVkNrmgrgXQKIn48hLG1xPvpYJdZFGc",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1522": {
+          "hash": "TBD7lYCfZ5k7NfEAPVBt4dQRInyfc9sCuoAVB5rl7vE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1516": {
+          "hash": "cvA4EZrBz3fy-RTGGxA228lRl4Dw63f3eYYz11xN8pY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1706": {
+          "hash": "iCFFNgaDf9G_KHQUjrNUt_dRWfqHdAwfFPVXWbtd79I",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1464": {
+          "hash": "mF11xQZaq0vbyeE6sZfdmQJ98xLVKQ7C4q5Rlwl_a00",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1495": {
+          "hash": "kNPSrMFQ3SaKJhb64Y1IQ_CQdDrTOWn9Q1GS38VwVUY",
+          "date": "2024-09-09",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1508": {
+          "hash": "NH845Ziu2kk4rSyrQfJ7MD8RKj29Qi2hCntjsfofSPg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1509": {
+          "hash": "j11RYmLBVMAT388Pas9nk91XIZb_lD22GUQ6CI0-QeE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1482": {
+          "hash": "cw36sq6NxzI8D4AXia4SjBZoNCqJ5j6-y-ZnoxyTEiY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1488": {
+          "hash": "DicNTS-JCJmAgTxfv_5ZwEDTzs_qxlxNDY5vqaYQpKE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1479": {
+          "hash": "hBb4te1KaHClQjxlQKHaeh_a0tKrWMzzTaHt1JD1OS0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1472": {
+          "hash": "ElmByF0Ewr-3ZZWh9Hs444ukiuLoef6wtCa6vDNOHp4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1462": {
+          "hash": "VdWQIJeIKxi90xeCVtIHwWPPkTDzHWWWyVW3tKvQFzs",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1466": {
+          "hash": "IsbB_jw47UR8PtkpgHZ8CxkcnsBFZ6LPVfxFucAfykQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1468": {
+          "hash": "WIvk05qvN3cuK_0NMIbzrJ74yx6Z827BbgUSOslY9zA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1457": {
+          "hash": "fmNyWcbCZgUzmBGGw_KqZpoD5OcXt_W6JTPJ6r0T73c",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1460": {
+          "hash": "fGdX2iCM5ErbGm4uTq94LFvpwVqD8CmKnD8w56ksBLE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1429": {
+          "hash": "QfCWsnmrXJrnUqlcgoaiHSKDh-b8abFE9kNc8ipDHs0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1223": {
+          "hash": "3Aht01Fg5xq-eXhnm488Up_-NWpyPqN4ZzgE1zajWB4",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1443": {
+          "hash": "qc7hgYoS3skGBuFRGb46pebTNSkG4jGMRRDkvGGcD8E",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1445": {
+          "hash": "bHIAIeUALzncvlLU32PtPWrHbawkxRyZ1G-_zOwf3pY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1437": {
+          "hash": "Sc6IDHKEOP-BIxNWqD4yacjpluLM5a94xL-OZBOabk8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1444": {
+          "hash": "r0eANYGzM8J68WItqsBQrXXVclavXxcREo30eG_Ou3Y",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1420": {
+          "hash": "mkO8kdKpqxF0TptLQp8IycKtirpiM6Vo1hh0H-q8Xpo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1411": {
+          "hash": "CaL-F1FOFp7lVEGr0pkJyjS7BMymPLKqHk9jpLcizbg",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1419": {
+          "hash": "xJT9AX4oQemSjJvMawV6wUNYB3PIdmyt2r8_enRxf8E",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1310": {
+          "hash": "3ku62XxARJpJvn6pURjfGPNYlDcxEUeNprJ5jrb5X-w",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1398": {
+          "hash": "XBQOcr-PnXBpKuE2menONwe3rR6ucfcUqQ4FW_Spv-A",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1395": {
+          "hash": "75otItxpXz6mRDShk8Za4bx-kdO5gK7MvmtYEV3Qx4k",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1388": {
+          "hash": "gdciEV0Zn32DXyBlqPI_8AXZo0ycHfJWVL0xunF6wwc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1372": {
+          "hash": "aiXEwE2KRZymwmmyUlB7iPy01mCDZbfjuK-vSzsEDKA",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1379": {
+          "hash": "_R93tVoX__dF2Lu4yUXLVPHHBPN6oTq7XGRUiia9pXA",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1364": {
+          "hash": "p0sH83d3MoJ39gG_KTBpl76R2cqC-JKCtK8YzLB8NEY",
+          "date": "2024-08-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1361": {
+          "hash": "Y1YezORcvY70COGClFsBlvbBEGW0A7iCL9_e3MlVIy4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1367": {
+          "hash": "1P_FW5yr4n6D2kiiO_Xi6X3tUDl41rRmlrgYFKpL7iw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1309": {
+          "hash": "lp6XSve19inJHdNFDBFL78iLEqt7RnwFQWO8fC9Q0GQ",
+          "date": "2024-01-21",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1360": {
+          "hash": "EumhW6zEIgR6_FdZVjfUGjBrtta_21Ztg5dXGcuMytw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1263": {
+          "hash": "iwez5FOt3CoxAsini0V8KFJ5U-dOATAh-A0rmXXno1w",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1351": {
+          "hash": "1_NWqonl5FvSQwtUUAS0gWTrBfkKQoaxJdLSvemPjyU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1332": {
+          "hash": "8AL7JQEXHbeq3oSuNH4JFaM_ighyCmFGsm6xVCv7RUM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1341": {
+          "hash": "-Swb0yScoWoIxrQJSICXQY0gw7wxHjnYC64guCrK-c0",
+          "date": "2024-01-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1322": {
+          "hash": "8qysDbKLSqiNgem4LpODusbBDjwn5nkjDbhir4RAyjs",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1304": {
+          "hash": "zSWoPjGDR085owg3fInvO3p0N_aHMGlzKpE57sDcC84",
+          "date": "2024-06-03",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1019": {
+          "hash": "ELUB6jZ83i5v3whNdHSVKgJuPt_1YcDVfbY1173l8UY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1255": {
+          "hash": "H9a3bbBld-rwU2kJKsTS2YMLgRUYUr4jE4FOR0FBPsI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1320": {
+          "hash": "IYfuhByc7PWhaI6aix_npuylar312Do1wW9hvrmo6po",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1321": {
+          "hash": "NRjLbHr9qAjhTb78rbDmH46EQsCbSmqSjC-hxUYBNBY",
+          "date": "2023-12-13",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1291": {
+          "hash": "fzd2Raig4xany12LPZ3BTmx8RWAcnaL--AHyd9wqafM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1280": {
+          "hash": "C6KBiGEyZKim2gD76IVCZe7FscIfebBF0yMAZS3SVcM",
+          "date": "2024-02-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1281": {
+          "hash": "nOf68BYB2TsJ6X5qerMmmvB-8Rk4J1sczKMrmBFbEuc",
+          "date": "2024-06-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1282": {
+          "hash": "idtzwPgo8d6rc6erjqKQ_YBBEI7uPe3ZshFLXxHWHj8",
+          "date": "2024-02-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1283": {
+          "hash": "oO-h9c0VLoBblz_DvNuXW3VDCyK1m58izG2kp8JgmzA",
+          "date": "2024-06-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1284": {
+          "hash": "F1tkVaVfT21fargflnfkjtPiyCjJrtnkT_2IisYy7Ik",
+          "date": "2024-02-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1285": {
+          "hash": "gRiCc-zIYHHivA5ChlgVizARHjZxrMjwoCOqUl_pSIg",
+          "date": "2024-06-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1303": {
+          "hash": "W-Y0JTsHgL9_pgGSSGcDzkXH7PQamGvlgr_J9mw75uw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1315": {
+          "hash": "0XJ2iYYfiGoWNcV8E4tm68i62vbgYi3-pAqL022XZ_s",
+          "date": "2024-05-03",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1273": {
+          "hash": "wNw0UxXB2V_Gm5ftvhdTr40dt5F9bQU77FbomFDfFXY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1300": {
+          "hash": "pWE61pbk-p8nDnFjoPTgLq8lEKYD9ZvOcbc6X2Z0VfQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1272": {
+          "hash": "1DxK1dhl9liS7COK4JvANTcRrsgb2xSfZYirpUr7k0Y",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1178": {
+          "hash": "OTqCK0lgjt2UgKcGLPpMW1QxfjzMS2w7VfSmT8l80nQ",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1240": {
+          "hash": "UbtITjLi3kLk-cYIxZkDHKurvUKde96nhTmOXaqzdtE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1225": {
+          "hash": "Si1RF4WEwkswCSsGpULnh5_-pzQvzcQhDTkouN2imF4",
+          "date": "2024-05-06",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1222": {
+          "hash": "FnBBNSRXODJNToPXnmUYw5JNV5LWzINyWuNUUoovNW8",
+          "date": "2023-03-01",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1220": {
+          "hash": "QsEXUrta3obNHB0on93YLn-p8CJVuGA6jZjZfWfIlp0",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1202": {
+          "hash": "g6xzSb_eijkiqypJIZEbnZ4-HSjRdFdR4YMtVWVI_2U",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1147": {
+          "hash": "prSzgAHQa4hXYZH5AMQ2uFCdtJY0ULWuUAzlm3YKLBM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1211": {
+          "hash": "MAfww38jkWdWgZI6wnQd6rHBlgiEHzJiE2k6U4IW-sI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1157": {
+          "hash": "FeR-RIsZrsF-Nda-iRhhg71715sSnSGozN8XYWQMzYM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1195": {
+          "hash": "eFY3CLM8Tlv7Beddo8b9WV_jCs_fvcfJcIwwIPtUpUc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1189": {
+          "hash": "aNtO7AQK8HolH1BSuNaAjF9LcAldnod9xVnRld9Qqrk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1192": {
+          "hash": "4Po9A8yQfxQ6tKzgPySwLEYmCoimDCcFCHIs7Nx2Po4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1173": {
+          "hash": "GpitRTUz7LJMJ5vOZtw6Ks9Cn2UCRq4BWafFNv9atiE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1167": {
+          "hash": "LMf9cpUgWvhdiFjYQIiBdHvg7WNwQ2yzNH7PUMXBsUk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-933": {
+          "hash": "JYFMDHFJ4Z1zoODVutvE4zd15Ud9sU75uhZuPuu3EfY",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1159": {
+          "hash": "e0QvqhPjlyiEAeEj1TBuBMJ5-ZjhpPwrI9jfrZ-mPbA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1161": {
+          "hash": "3ckyOqmAH8SF_-jY8u05f-2NnBqumOIgUvwgf_HDZdQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1132": {
+          "hash": "u_BRLECgnWzEbRolRLoAp9N3cIbkDLorLienG8Z4Rxs",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1148": {
+          "hash": "TilOCEbNnxHq2-9N1cTBsYtBFlO06N6WB83dlk7p6f8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1137": {
+          "hash": "GF4m6lFx8FcdZriE_cbuaPbCBGjpbUONJ6hI-rVPjc4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1136": {
+          "hash": "glHjKDjOEGWj4s7AX4NyGXTwDrFV9EeCTUCS6Z7GHcE",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1143": {
+          "hash": "N1xRNVWF2wJPjqs8u8KKTCww9_F1s-pQu_0aQXaWHoI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1133": {
+          "hash": "seJHSFOzWjpnTR6Nol9VRBzoCYyCJC5Tzzqyf52bJpo",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1123": {
+          "hash": "-uCTO19OMbB5UMZfX6g2tkbOGPuTwitxhaoRkErlDjs",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1073": {
+          "hash": "Na7zEtj61GBiegGFj2P12ZtwHs12hGSNZJx8MrR2V6E",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1115": {
+          "hash": "oixUSEFB5DP-1PeaLRNBT6l-SDIe3aDU9prYl4KuBY8",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1111": {
+          "hash": "rDhw0bivga96j-48dzYys86RPx3ZoHv19dyC00IN4Vg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1087": {
+          "hash": "y0n7GvTX8aIqq9UwJkgpwmNDf5bz7H6acOJcDEdMV2w",
+          "date": "2024-05-01",
+          "words": "299 - \"Deprecated API, will be removed on Mon, 31 Mar 2025 00:00:00 GMT\"",
+          "retiring": true
+        },
+        "CHANGE-1098": {
+          "hash": "AoKTGDX-3GnbbftVp7h6zt5FVUsTaWJ2Wwn68v4xz00",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1684": {
+          "hash": "q9Xl49xj2sxfXh7ZDQQ1QbVxRq9rvQ5qkrCsvQoJBf0",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1113": {
+          "hash": "x6U0jZ-CiUNqwEXmFMf1682nifZeB6YAvL7WQ4hJ3KA",
+          "date": "2023-08-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1110": {
+          "hash": "NIPf-NVQ0jNYrf2oSjadhcRUEDppR9vlJMgxV3pBJK0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1057": {
+          "hash": "0qrt9MdCIWiHnTZri28c5YcmUHujAUF7dRL0hPQ47fM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1116": {
+          "hash": "5SzwJPDvIbloOKb79-EJZaVGBCM41yHArqbbQiCrWRE",
+          "date": null,
+          "words": "299 - \"Deprecated API, will be removed on Mon, 31 Mar 2025 00:00:00 GMT\"",
+          "retiring": true
+        },
+        "CHANGE-1043": {
+          "hash": "o-UImY_B1Pkflig5YB4XHPz7u5zxyXotrZqbxYDZ0IY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1094": {
+          "hash": "HIA_-mejWsbh_VSRLLGzxbpaOfxrOq7tRT-0Z68_Zdg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1086": {
+          "hash": "8BPoKkIyBGtpRjkT_JWOMbnuyexXA5SxxCwXyfwEgNI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1079": {
+          "hash": "ZVVYEWcWXmPzql8hq82H5NB2NTe3CsZHoXrbaSCpnVc",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1066": {
+          "hash": "aUImnMh-e4VQp7boIGnJqX6uZhNAEHlSENUcYxBDbNU",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1061": {
+          "hash": "PudMkx2yvYoJqiALPpuCfNBIXTRgUDEPlC7K9Y9797k",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1065": {
+          "hash": "VuFKg5vANHgZ_XwBTRH0oMgEbGixmSAQpPJMLWWxXFI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1064": {
+          "hash": "84JUUV-TrNnYy1t0f74KaNXOaglJSA3iQGFdDmHn9cc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1011": {
+          "hash": "-FNriAP1V60K7efnmr_JymDOQ-D4vK39br92Q-IEPhQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1050": {
+          "hash": "GtvZyiiKJcybxfjEVh9Xx_gKWR0lRrSMUzjOG-0RMHI",
+          "date": "2024-03-11",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1095": {
+          "hash": "Gek5J5feF3Vq2nUOgJORwwxwD4Zk2jgKMpxAm3I2DYQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1060": {
+          "hash": "f4wE7pHGCCAzHwsWf52B5LpMOaalcfrlQkLN8xhykVs",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1046": {
+          "hash": "0aCSogBL-qr5Adlc5-56Lzxpv8jDIIVnTzp2KIPvzPM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1031": {
+          "hash": "Ww5zvwxHs3dTfQnZfPttNxhe3VGbOBZ8TseRjX4DFjE",
+          "date": "2023-08-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1035": {
+          "hash": "3NXIh1z5KTR_CXRuaW4jHRk_JVuwJkfw5KjHkwVGv4g",
+          "date": "2023-09-30",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1010": {
+          "hash": "QZtZ6OiwAutcydTismfhuA9wzhbua7rGHqlehvlaGtg",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1013": {
+          "hash": "gUUDcoUjyy_pQACAFyUankxL5hMyz0mpa3J795q7rSQ",
+          "date": "2023-07-31",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1006": {
+          "hash": "qDLDjJBTV7ZJagQG6e_RTvM1eiWrbVAbb3zcUN1IX6M",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-993": {
+          "hash": "drvUNNeB4jjims4nS4vBsZPubHK4bAI2tpkHXiQ9MWs",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-1000": {
+          "hash": "MJD-wJ3yCaEwGnJdnRzSsNR54F4l03rnIQLNsjarUis",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1002": {
+          "hash": "uaJM348mCzeSLrl0BjPWYGwCaHwOpF4cHEYiWoQX8nE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-988": {
+          "hash": "bmDOXAS-cEMqJhcTNivorKZVZ_bocB1yLgNOwO8L5fM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-969": {
+          "hash": "WxnkyEGXRSntI1dv966ap5KG0iWHRI3L-wkdXFSujDk",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-963": {
+          "hash": "f_XEyeVcOTEWsU8bMSXcR17SXf_5Z2ZsMK5yAim8xPk",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-1671": {
+          "hash": "kCsyIOD_uwRZXqRLhtJwLg7PAzB00GfD2dUtxaqJOqA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-939": {
+          "hash": "HANzyOhLv1lBJLb8cUIjyJUmQfLE3bl3FjL3TM_A1Yg",
+          "date": "2023-07-17",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-959": {
+          "hash": "axSmHiHxrupAkCVp2FplWvnfI7wDYuA5cQHcVNyXBK0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-926": {
+          "hash": "o1f536wmkKsk8Kl5iYpiMdN7Lfi9IX38MonF_49rgO8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-955": {
+          "hash": "sG4rLyM8Ygoh7L7HX2dyltoTpYt8JDCzPTE5TWtPc8I",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-905": {
+          "hash": "26BBo9ek9y0Dg3JB435k0VsYU3M_UUwBdJO_hWn5CII",
+          "date": "2023-08-07",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-899": {
+          "hash": "lsOcNXgSO-WwQccauL9T3yc67uhfwDpDukKGKAw-dwQ",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-932": {
+          "hash": "r54PPvkgqlIdRKid0D8TV9Z0EPQQaYh9otWR319zTfY",
+          "date": "2023-05-06",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-949": {
+          "hash": "xqS9tGSe0yR6e8s8PlvH69WINk7GVHa_98Z5Hl6Plv4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-923": {
+          "hash": "oLgUo8CmvmwBPQ9IxU1M2Y8t11GMwTkg8SvFogTatkM",
+          "date": "2023-07-31",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-906": {
+          "hash": "PuVPk5Wu9azNNjE3rBCHMtV6CHcS621lLYvI2FPYg8Y",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-916": {
+          "hash": "64TCDwouIVnvJwt6YKcGA-0yITJO0EQKNzo70BfacSs",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-915": {
+          "hash": "wVrjl74-U8j4xGUJNQRd-54kUb0IwN3ERk0qdSDbYTc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-908": {
+          "hash": "5xtQLhHegDIFMGDpsYVbTNeFYg0WYTbYIcX0Ip9X0SE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-900": {
+          "hash": "zHhACdykZCn2jVoisWqozZ_XmpnZLHIxkS7A3fo-qaw",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-864": {
+          "hash": "syTk_0Xz4EM347YzkMsXSw6zTXA1crlEoaWikaKW_uc",
+          "date": null,
+          "words": "299 - \"Deprecated API, will be removed on Mon, 31 Mar 2025 00:00:00 GMT\"",
+          "retiring": true
+        },
+        "CHANGE-914": {
+          "hash": "t7YeM_QnOSoZhDALVZvxIIHgRw28fSqYhwVnpiBhkP4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-890": {
+          "hash": "6Oo41fQfPjxEZtvCeWiy8edjp3VafCAZD11PTSkHInU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-876": {
+          "hash": "GCWRAXTHVHhNoz0AwFmsuIDEfhbfpDsCQZhvpBXYsXc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-882": {
+          "hash": "ATchJdAOz7S-MyqnjcbjC-QwSbf4JjBFc6rKXGQvtnw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-871": {
+          "hash": "itN-OGN_vvCJZl5hh8oeLac7UtoxVB4Ro96W5qoqxJE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-863": {
+          "hash": "wPX8QiZjlnemUAOZEWaMgPbJs39qxaNPcqTW4-oH0GQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-861": {
+          "hash": "aFdKDHz-Wxww-Sz8nmB1tPF9txrWGWlIpwvANimVlio",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-839": {
+          "hash": "-3sXUBMf_eFmRUgHCWEcAHmX6JwaPjpLg4n4vt0XOh4",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-845": {
+          "hash": "JmQ7xoiSkrjDRCMKsyy7DWq7l_rS934Fx5PTIjcrgMU",
+          "date": "2023-01-18",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-853": {
+          "hash": "YtkpYkXNXU7Vbxrz5UYwOjysMKFuRhIIPbfhJsGbpNQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-833": {
+          "hash": "wrlcVR2p5JoFrFQknsvxlrfUg-mrF4HL4LHPmnhM_N0",
+          "date": "2023-07-12",
+          "words": "On July 12, 2023, the GET /wiki/rest/api/user/bulk/migration endpoint will be removed",
+          "retiring": true
+        },
+        "CHANGE-846": {
+          "hash": "_Joa9Ukt3fWyQ4NhzQiQjuZokYRjL1oBZHV1ueIK6bU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-799": {
+          "hash": "j15ycj9RjTOGiMiqiI7-fi5h3vcu2rvTeX0K-Y7k16s",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-826": {
+          "hash": "3Nn3e-8z0Li1Go-3YG89y69efSRNn2KPE1YYIkItzOk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-801": {
+          "hash": "PjC6tno6u0k6Szy94A7nInpQ3lnKXKZBF5Lkzpfw94w",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-814": {
+          "hash": "tdKNz05txcH0KGP7d3C83zhd__uEGqnT5YL_L8fH-ic",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-783": {
+          "hash": "t10JacEemCHfxNrE7I3oACgjk2TmGtWvqUkhA6dmct0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-797": {
+          "hash": "_QAD-j0MAiBCPJrofVuCeQkyUbp43iqDn4Jqqd6cW3A",
+          "date": "2022-11-08",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-787": {
+          "hash": "jdeTwcPZkQdD2_gkPs8IpuNG-wIhbDC3OWEdiu-487k",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-786": {
+          "hash": "SpoQK-VZ8FVO9lbeP10DbmYsMwd6bDplMYLuCVmPdvU",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-782": {
+          "hash": "i2rI_XZnfQ4053C9C7akMuwaKVgjRcbLtvuHuO69CEo",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-779": {
+          "hash": "3QOFHlYJ1KdlzFRxMOoy0P6TevpamGhCXBcsdMSEHqE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-767": {
+          "hash": "EVWaRpKewbPU2sqdZmsjXlkvXA6uw8qHheRk8coWBEI",
+          "date": null,
+          "words": "This change is already in effect as of 19 October, 2022",
+          "retiring": true
+        },
+        "CHANGE-766": {
+          "hash": "scVm1DhvXYkgpbGQHJdBZYaCAupktIF5a34pJcUwX1Q",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-725": {
+          "hash": "iwPVCRc_KyP8eLakQAxTl5xaaFGCRqrLLp7C1lcawI0",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-765": {
+          "hash": "fLhVgOf-xkWCqeoaguKcAYyJ9F7Z_cvrzJ8LJgDpsC8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-762": {
+          "hash": "B3B3uj-tBDzBmVWKsmkEuF7y04nw-22F6cwUM-EWZmc",
+          "date": null,
+          "words": "This change is already in effect as of 11 October, 2022",
+          "retiring": true
+        },
+        "CHANGE-760": {
+          "hash": "3hh_AQpH-d9CEJwb-cQySYDoh-KpYZu4iGM_VASFRLU",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-755": {
+          "hash": "BYQsfo2c2UkFiDh4-CvLfNkJmw7F9A7sUc5KeQOsEZ4",
+          "date": "2022-12-05",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-758": {
+          "hash": "U1y3EG-kxVyIFCxw_Iae_ijb-ZqEe5IMX6bavfJjGB4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-742": {
+          "hash": "pHC6I8a1KFQljmuz6N777wJvejp3n7xUqYiV3Z2AdOA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-738": {
+          "hash": "dmRtI6SJu4t9gCohAw1sVj-IOVHbS1ovGNXhGrPFEzo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-736": {
+          "hash": "eRZhrwNlMNPhLN98uDkKvn3IeqWKHpbuGahj7L4Cin4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-741": {
+          "hash": "_stW7Zax9vAhnLmVFFRUomqRpGgEG1Qdhij4GGKwf8c",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-724": {
+          "hash": "ofrXM5DbgDu1JfW41TCzuIKTMvdfa4AHTOjXwlx2E0E",
+          "date": "2023-02-28",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-717": {
+          "hash": "UvoLGerNLvw5adNohwyiLy5NOT7byiLdNCLVIRHj_lQ",
+          "date": "2022-10-18",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-716": {
+          "hash": "U7O2SMbdoGme1EOiJUfTdKburWMvnm8ikgBxgEe7zd4",
+          "date": "2022-10-10",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-699": {
+          "hash": "ojDyMOkfU25aG0GxP5yrW87xRDsOrqh9QnN5LQhPg_0",
+          "date": "2023-02-09",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-707": {
+          "hash": "ZMTWfiFiro5NxhZEbddAcC5xEeNHNTUSCI655jEpgCQ",
+          "date": "2022-09-01",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-711": {
+          "hash": "5_Y7VddQUoTRF_cTpyDopg28KvapnmVorZnLCxcozJY",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-710": {
+          "hash": "SgIuYn6bE7OB7ApFF4HJizLQ3S9B3pwdesZxGg7wjgY",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-701": {
+          "hash": "YVFx_r39C-mzYjeWC3hnpSlQZA5du4IswTH9JMujNek",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-697": {
+          "hash": "b9KZif1r-q0V9tEQf8GVzbXFSh39HsV008tPYaZ8G-0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-687": {
+          "hash": "OJRxGIeDK2nQ2n8Cn7gIr-x4sx-4kndCO6QH8EWxJgI",
+          "date": "2023-01-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-668": {
+          "hash": "AtYePiO-z34HgWlAumNWV7C7RuXT4NrZtpzNMXfsrz0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-661": {
+          "hash": "ZEvlE990uGTg3vb8ueMU_wvbTWSrwjfp3tCJgY9S7Jk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-674": {
+          "hash": "oBz-K59eEU9y-73ZaYQMCMnNwbTfkMuHWskFIuQnKq8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-665": {
+          "hash": "Ys5znHMV9I_qUU1klGAks-SgvhoamIWYLIH10MZZX9s",
+          "date": "2022-07-12",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-660": {
+          "hash": "WtkJ1UzS_kYApJF9GJcvqzrQQ1rMJX48xUG0J7q82lM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-652": {
+          "hash": "ay7a499JQWJjzYyEoBlVRaCRQ8cCHgBYtPOI_gyFWN8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-659": {
+          "hash": "Nqkvypupzsz7KRhb1t1hZsFX7QFdug4wRy6j4tmHpQw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-650": {
+          "hash": "J_Qqz3oQaBG5_cAc2jBmZex5Wc3C_V2j7M7gqD9kbQ4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-601": {
+          "hash": "5SRWYjwJw0ziF1X6gaSv3CI7V9E3WpAghnCL2PG5a0E",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-664": {
+          "hash": "_8DXX824mAoU2_vh8uzXnx4T0aibJgF5ubh-i-Spyck",
+          "date": "2023-05-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-641": {
+          "hash": "TJQO997nslt1wpb2n4aVAKMXaRnogcnFRa0fYo-cskM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-642": {
+          "hash": "d1pGaEOQc-TMQVLt-tqD5XXkVR2hgJsWvIEgq3BIFXw",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-637": {
+          "hash": "GYSRlPZYYsGiUqlIBFIGSkQt_J7avAgMOdnXAffkOKk",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-636": {
+          "hash": "AmIuiDwMR066MRu_8je5-OgLa9mpoRV8DZo2Z4_k0sE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-631": {
+          "hash": "5ib0M4EO4hTO7nonTiSrf1Pm0_e8drr20HnOWe7lri8",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-633": {
+          "hash": "Y5lWQkTCZGG2TdZiihXxQtneweb7JwnjWzZQ4YzfOV8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-598": {
+          "hash": "2XaiLtlklgzrSFYCD2A0bGe7HrU6hhH4o5gnBPB68x0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-590": {
+          "hash": "Qu8KXTOt-46yDFsBisGGx3NSyS0b-SGnDf0_3MEFicM",
+          "date": "2022-11-14",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-600": {
+          "hash": "I3yCUSbm6fBIJNIQm1EZVvFKxBN3Vid6QhZcWPf2r0o",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-592": {
+          "hash": "kZ0_kpgCcJL5Zo4rs1s9FKIjedgCnecfGpaMzNncEQE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-594": {
+          "hash": "JYU00t5kQjrYzWyE8cSWRRdP4-c_AcBVRLZvUSes47M",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-585": {
+          "hash": "ae1Vf-qH5xx0qAwRPgCiFuXUuJKSKrDM0c3eG4u0Lwo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-580": {
+          "hash": "TmLZ-CNiSu2CVcSx_4UxKMERUu1XKKbOmEq2bNyX13M",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-570": {
+          "hash": "V4MWSz03KcLOK_APG_s-XQEhJPrj-gn4tcfqx12MFX8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-519": {
+          "hash": "XXUdJp_BCyfaRF8-1CX6lTay7HbL97BmuFdh5D8U7gY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-520": {
+          "hash": "vj_qa_QXNhwZRIJiN90db_TLANb-BOW1xsrp9x1s_xg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-557": {
+          "hash": "0rlKDZIJs23fs1oBGRb5y1VuybByXYaqN1ARiSy4pRU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-531": {
+          "hash": "M3UB5CkvvN2v68CN1YmKlvDocJljXrcqW-0WkxmdeKc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-509": {
+          "hash": "XVA9FIG8AKOLNbfhZh79xo0WdSmx2ugCWeU0C_C76Jk",
+          "date": "2022-05-31",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-499": {
+          "hash": "i5Fns-lZGD4afulxVABMDAgGwjLjfFWFRP0KEpN2tQo",
+          "date": "2022-03-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-502": {
+          "hash": "_XYmO4Q_eGTXk1D78yVwxcshpN6GIt4JdlaBCwktLVY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-500": {
+          "hash": "pgvxGwf36IZy-4-MQlI6xYX-qK4hvFmxWhXuDLOsUfA",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-474": {
+          "hash": "eInyqX6KgYnGKLyvt2eQZw3bIENYbTzP2ICtR1R3vXQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-473": {
+          "hash": "PorJIldqbQcIMlbYiSw8LjLy6QW3QXddZVtM6KUCSyU",
+          "date": "2022-05-09",
+          "words": "this endpoint will no longer work",
+          "retiring": true
+        },
+        "CHANGE-480": {
+          "hash": "xIXZLz6kjD0LVavc4jjT8ESU9LZC3o5H81f7DkEM_4U",
+          "date": "2022-01-14",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-467": {
+          "hash": "i71yXgUR-dIscisr3_6KX-5VRnU9SFwayt7LS-aKlAI",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-463": {
+          "hash": "h7wy8D4snDzm13hEv5w3wnxfe4NBAEAfMAZ7jO9qNkE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-462": {
+          "hash": "oH576S9rjqETAIWGEWPd9UatF2D6Yjo8riXSpFC25Oo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-461": {
+          "hash": "3KyTD2MGFXXnngRy6ROauPsF0WFcxGMObEedK9ioTSA",
+          "date": "2022-03-27",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-460": {
+          "hash": "RyrIRKZK24vvK5f6enjoAImECNk8rfO6Navha3R1xCA",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-458": {
+          "hash": "hpPSLMntb2Ly-mi8M8-9iOP8sr-ePhtkv3rDOfPIHLs",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-459": {
+          "hash": "06PmYo5YIJHHHrMakraPoqrAEnT9JMnN1j-hHq-a7Y0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-454": {
+          "hash": "wFgeuYmEOPJuolRa1f7QUQ8SLVsrD_LLUENoV1LyxGs",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-287": {
+          "hash": "DOYd98PNOmzGHOLjHHaq3pXBfsIcpE9dIbrAiq-HSg4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-286": {
+          "hash": "Kv20m8YOtQYFkXlRt-aPftD-Ej6MybdQtgaOgujorHY",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-285": {
+          "hash": "2h0A9M46HjmoODRmrKe8PoIdUAgMKjFjMwfldS2oAu0",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-242": {
+          "hash": "bua0Eb1dr9q_2iTZIXdcPwI7jNAq0FjKChcBuEG-rK0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-315": {
+          "hash": "1fNKZfYP1fGO6Bbg8znh4yS2E_J79X8HBpGzwKK-kM0",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-314": {
+          "hash": "yYHtg_bQ_6mT8T7ag1obXXhmvZBWYjbwon_v4Ur3YMo",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-241": {
+          "hash": "ozmUT8Lcy9vZGKO8g9fyYgMghLq90x1puEsjp6m9Oxg",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-311": {
+          "hash": "MH12LMMPfIW2ziNwj7gJnmaU8vlUj0o1H4utLFM_Yms",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-313": {
+          "hash": "XZEs_PfHD--0AmmOHXlM3rZMRpRFsUS7p8pIloyY0oU",
+          "date": "2021-12-15",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-239": {
+          "hash": "9mbfSOku2jR7v-UgIF0-28-cRa3pqfRVa3Mid-hw8os",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-310": {
+          "hash": "gu79LXTK34BDrbdjgTqrwa-XXtaFneqEzi9cm7xIJ-g",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-195": {
+          "hash": "lb9OM3UvWYxQrEA81tF0hxdkxb2Jc0SlulEytj2_4nU",
+          "date": null,
+          "words": "We are deprecating the Set look and feel settings endpoint in favor of a new, more robust and better documented endpoint",
+          "retiring": true
+        },
+        "CHANGE-238": {
+          "hash": "_IZF0BfBuGzSL9fAUpww0q0zYBDYDq-nVuGkNzf_l-g",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-309": {
+          "hash": "_v_Ch1icnYtBc7nU9KwnBbovwoOvkWGqBy4V09dlXuk",
+          "date": "2021-11-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-194": {
+          "hash": "K_LO-jpYwy5RnZGmUf5mG3JZM4E9XFvWjd6qv3ibkeU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-308": {
+          "hash": "BVrJ1Bkh4KXE1NZKUSVwPUJsOk_r2a-1vOK_N9Sr--Y",
+          "date": "2021-10-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-307": {
+          "hash": "6in-igtMMTpo2hVKk-pJ1uGeiyuITL9ncBj33WX1uBM",
+          "date": "2021-04-05",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-33": {
+          "hash": "obnSy8w5jkmUMS-B1Q4v18pDPA5pze-Ny2k684zTNG4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-31": {
+          "hash": "I59sMioXSCRQ20EDUcMf9viCPtv-F9VnzZ3nz5L8nSM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-30": {
+          "hash": "-Gx5VkP2ovkS4weDbzFmK9gukEtYME431-Xt-nPBbko",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-306": {
+          "hash": "Mu7lrIgUK0Dm_7NH8IenqT5sI4ScJdUTS8oCB642CCg",
+          "date": "2021-09-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-28": {
+          "hash": "brYG0INev230tRFQzrH0PgrlRUVuGPpNzgbGt1Y9lgo",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-26": {
+          "hash": "qcaNoFjuOadj64voWJf_z2Wkfvm0f9SWMFvdqfHA5Vo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-305": {
+          "hash": "rcpw0jtBKss-ISN7KhJBEleUmRM_bnUgfbS2jhSK7U4",
+          "date": "2021-05-08",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-450": {
+          "hash": "fSMYeWw3WOvUCg4LQSq-q411a0mpz2E3THrGOF0Zbtk",
+          "date": "2021-05-21",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-447": {
+          "hash": "E2rIK6Fi9yog79TWyI-k6o4M_uselmbW6FOKBD3SVmE",
+          "date": "2021-04-30",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-304": {
+          "hash": "hWJKH6UUgRl9iU1MNYNpbjU9pOCdkT35Buq3ZjRSR8g",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-22": {
+          "hash": "brgr9mkuL_jqwgt6iMRmORMBBUoctlFOU-DLQWbUudo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-21": {
+          "hash": "wD2nHQksazG6i5zxoZt_QNbdxW5-lClIW5yQo7dmYHQ",
+          "date": "2021-01-28",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-20": {
+          "hash": "1QtTHPRHZaWv7QGWeuAe72Bqz88lDLFLi2fA7ca9k0Q",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-19": {
+          "hash": "XlGERhwoKDHFbN1wEIt7w2VXyqgQPNjxTpqecBLdAtE",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-15": {
+          "hash": "AA4_8ZvUvzwEXLK5s7myUejk8Ge_nFaUboqVgaQAyNc",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-10": {
+          "hash": "_8oNViMDGS0n5uwbLhk9hlDcfnTVbco6BBHz-BNJaRo",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-7": {
+          "hash": "hjJs_VOc_6wqLqQrykTbq0-Yy022qbVvheK7P3fzB5M",
+          "date": "2020-07-24",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-451": {
+          "hash": "hgOc232UpEZGjMcbV-H3GbuEFSK-ywM_uRb-dcRG9W8",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-6": {
+          "hash": "q1YufZiu26lVo6BvoehlwGP8x1TFBT42XKl-Lr23Cy4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-301": {
+          "hash": "4hv74dzS2dzDQcf4LPnnL_eBRh_m4iXD61o0AMWjcyg",
+          "date": "2020-05-04",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-302": {
+          "hash": "RbTiLeyxPrVMMjT2d7FCgWrTRO_saFyHKjfo1Hp9c3s",
+          "date": "2020-09-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-448": {
+          "hash": "ZH2kXxH4cSgarcNA37pQq3yU-z8fOBPM6V1851dzKp4",
+          "date": "2020-10-14",
+          "words": "all of the /2.0/teams/ and most of the /2.0/users/ API endpoints will be removed",
+          "retiring": true
+        },
+        "CHANGE-299": {
+          "hash": "LqVwG-QWZP3vtE-_-P2TLAEo7CUXQP5nwlpVYLsJWbQ",
+          "date": "2020-01-16",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-5": {
+          "hash": "f6R0g8uoZK1H54GNWVpgnexeV3LLWN68NxwK7SnCnJk",
+          "date": "2020-01-20",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-298": {
+          "hash": "3fdiLQwSSiicUFPO5Q7Wac7ZQBy8_aDFnxqhS9-ftIM",
+          "date": "2019-12-03",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-443": {
+          "hash": "PmTIU7FOZstNZEQ3PM5eFzhJGJ2pQkqsDYcXybBy4aU",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-319": {
+          "hash": "uvIQE0lzG4Gb4wGu22FmaflfqGQ0yg4TyIVVqYWjbBQ",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-323": {
+          "hash": "iSrKSFzilyvMRJhtO97ojJ9cTSX2QHyXLcqeUAdL4IM",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-297": {
+          "hash": "5zJfiHu89chb2x7s07honJobPTm_WGOE4OZFYkiDyqM",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-296": {
+          "hash": "Xh_WZVsusi2Zytl_K_MdDg6Zm0nojLlenuX1xQWnCHM",
+          "date": "2019-04-29",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-318": {
+          "hash": "w9jU77BF3PzEmzRMZJiOueUSNKuBbvHER9U1Rf7pIFE",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-295": {
+          "hash": "Hvt1cH1DmdCigr4Ly0CFlURM_AyklrcTWrsJLYTuDuk",
+          "date": "2019-04-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-442": {
+          "hash": "xNMUnBtMPH3u-IX_2qs4bJarIOyAd3qSEutgvjwgOSg",
+          "date": "2019-04-29",
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-4": {
+          "hash": "sexEh9DrgJG7JxOlhk5S_uWbqikL2S70dk_rVYsyX-U",
+          "date": "2019-04-29",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-294": {
+          "hash": "eTxpkFSGSQrAJqxSDlohB6czwl7VrnYE-ch4Iasrsoo",
+          "date": "2019-04-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-292": {
+          "hash": "lTVjFo6plA71yxlkoyY7QqT1rLXKwuvaA5pkDwnRHNI",
+          "date": "2019-02-01",
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-3": {
+          "hash": "yVBjbxHgd1-HkzmbozhgbfhX1VEhzCCK0wOv5Aj6ARg",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-441": {
+          "hash": "mxrq5RqXbrI-zYI5EY_MaLpgX1YoVolQUutIChCcUBI",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-440": {
+          "hash": "z6TQHnElmYufVKdBQqxBIcXa5VLlz_0oFjSXXQe5pN4",
+          "date": null,
+          "words": "",
+          "retiring": false
+        },
+        "CHANGE-2": {
+          "hash": "VgL-y5d3ywrIJpHvJpdlkUuXZPWnHYCGLxz6BH88sVE",
+          "date": null,
+          "words": "",
+          "retiring": true
+        },
+        "CHANGE-322": {
+          "hash": "n39yxzDXJKMnNxSXGlOLon_9HMOqT4AaxykBuGD1zuI",
+          "date": null,
+          "words": "",
+          "retiring": true
+        }
+      }
+    },
+    "lastRead": "2026-12-13T22:25:05+00:00"
+  }
+}

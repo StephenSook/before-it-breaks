@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CHANGE-3652",
+    "kind": "quiet change",
+    "starts": "2027-01-11",
+    "url": "https://developer.atlassian.com/changelog/#CHANGE-3652",
+    "readAt": "2026-12-13T22:25:05+00:00",
+    "words": "Default limit: The search window is one year by default.\nFrequent users: Sites identified through usage analytics as frequent users of these searches will have a three-year window.\nConfiguration: Administrators can configure a window between one and three years per site in General Configuration.",
+    "say": "From 11 January 2027 this search looks back one year by default. An admin can set up to three."
+  },
+  {
+    "id": "CHANGE-3657",
+    "kind": "quiet change",
+    "starts": "2027-01-11",
+    "url": "https://developer.atlassian.com/changelog/#CHANGE-3657",
+    "readAt": "2026-12-13T22:25:05+00:00",
+    "words": "Work item links: You can search for up to 1,000 local links and 500 remote links per work item. Any links beyond these limits are excluded from JQL results.\nWorklogs: Only the latest 1,000 worklogs per work item remain searchable via JQL.",
+    "say": "From 11 January 2027 search skips links past 1,000 local or 500 remote per work item. It includes only the latest 1,000 worklogs per item."
+  }
+]
