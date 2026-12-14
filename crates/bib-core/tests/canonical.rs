@@ -159,8 +159,8 @@ fn a_long_name_is_not_copied_for_each_matching_item() {
     let diff = first_difference(&old, &new).expect("the last item differs");
     let elapsed = start.elapsed();
     assert_eq!(diff.path, format!("{name}[165000]"));
-    assert_eq!(diff.old, r#"["z"]"#);
-    assert_eq!(diff.new, r#"["u"]"#);
+    assert_eq!(diff.old, "null");
+    assert_eq!(diff.new, "undefined");
     assert!(
         elapsed < Duration::from_secs(1),
         "comparison took {elapsed:?}"
@@ -173,17 +173,17 @@ fn reports_the_first_changed_value_and_the_real_path() {
     let new = old.replace("\"A\"", "\"B\"");
     let diff = first_difference(old, &new).expect("key differs");
     assert_eq!(diff.path, "issues[3].key");
-    assert_eq!(diff.old, r#"["s","A"]"#);
-    assert_eq!(diff.new, r#"["s","B"]"#);
+    assert_eq!(diff.old, r#""A""#);
+    assert_eq!(diff.new, r#""B""#);
     for (a, b, path) in [
         (r#"["o",[["k",["u"]]]]"#, r#"["o",[]]"#, "k"),
         (
-            r#"["o",[["z",["z"]]]]"#,
+            r#"["o",[["a.b",["z"]]]]"#,
             r#"["o",[["a.b",["u"]]]]"#,
             r#"["a.b"]"#,
         ),
         (r#"["a",[["s","x"],["z"]]]"#, r#"["a",[["s","x"]]]"#, "[1]"),
-        (r#"["n","0"]"#, r#"["n","-0"]"#, "$"),
+        (r#"["n","0"]"#, r#"["n","-0"]"#, "the whole answer"),
     ] {
         let d = first_difference(a, b).expect("a real difference");
         assert_eq!(d.path, path);
@@ -192,5 +192,39 @@ fn reports_the_first_changed_value_and_the_real_path() {
         assert_eq!(reversed.path, path);
         assert_eq!(reversed.old, d.new);
         assert_eq!(reversed.new, d.old);
+    }
+}
+
+#[test]
+fn a_lost_name_comes_before_an_added_one() {
+    let old = r#"["o",[["issues",["a",[]]],["total",["n","4641"]]]]"#;
+    let new = r#"["o",[["isLast",["b",true]],["issues",["a",[]]]]]"#;
+    let lost = first_difference(old, new).expect("the total is gone");
+    assert_eq!(
+        (lost.path.as_str(), lost.old.as_str(), lost.new.as_str()),
+        ("total", "4641", "not there")
+    );
+    // With nothing lost, the added one is named.
+    let more = first_difference(r#"["o",[]]"#, new).expect("two names are new");
+    assert_eq!((more.path.as_str(), more.new.as_str()), ("isLast", "true"));
+}
+
+#[test]
+fn a_person_can_read_both_values() {
+    for (value, words) in [
+        (r#"["u"]"#, "undefined"),
+        (r#"["z"]"#, "null"),
+        (r#"["b",false]"#, "false"),
+        (r#"["n","4641"]"#, "4641"),
+        (r#"["s","4641"]"#, r#""4641""#),
+        (
+            r#"["d","2026-12-14T00:00:00.000Z"]"#,
+            "2026-12-14T00:00:00.000Z",
+        ),
+        (r#"["a",[["z"],["z"]]]"#, "a list of 2"),
+        (r#"["o",[["k",["z"]]]]"#, "an object with 1 name"),
+    ] {
+        let d = first_difference(value, r#"["n","1"]"#).expect("another value");
+        assert_eq!(d.old, words);
     }
 }
