@@ -137,9 +137,9 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   const data = 'requestId' in input ? await agentFinding(env, salt, input) : await finding(env, salt, input);
   const { projectId } = input;
   const { due, lines } = dates(data.entry, data.addsPermission, tools.clock());
-  const typeId = await taskType(tools, projectId, !!due);
+  const type = await taskType(tools, projectId, !!due);
   const fields: Fields = {
-    project: { id: projectId }, issuetype: { id: typeId }, assignee: { id: person.account },
+    project: { id: projectId }, issuetype: { id: type.id }, assignee: { id: person.account },
     ...(due ? { duedate: due } : {}),
     summary: ('Replace ' + data.entry.method + ' ' + data.entry.path).slice(0, 240),
     description: contentOf([
@@ -148,7 +148,7 @@ async function prepare(env: Delivery, salt: string, input: Input) {
     ]),
   };
   const preview = [
-    'Space ' + projectId + '. Task. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
+    'Space ' + projectId + '. ' + type.name + '. Assigned to you. ' + (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
     fields.summary, ...fields.description.content.map(p => p.content[0]!.text),
   ].join('\n');
   const { binding } = data;

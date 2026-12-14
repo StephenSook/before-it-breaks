@@ -24,18 +24,21 @@ export async function read<T>(tools: Tools, path: string): Promise<T> {
 
 export async function taskType(tools: Tools, projectId: string, due: boolean) {
   const path = issue + '/createmeta/' + projectId + '/issuetypes';
-  type Type = { id: string; name: string; subtask: boolean };
+  type Type = { id: string; name: string; untranslatedName?: string; subtask: boolean };
   const { issueTypes } = await read<{ issueTypes: Type[] }>(tools, path);
-  const task = issueTypes.find(t => !t.subtask && t.name === 'Task' && /^\d+$/.test(t.id));
-  if (!task) throw new Plain('Pick a space where you can create a Task.');
+  const rank = (t: Type) => Number((t.untranslatedName ?? t.name) !== 'Task');
+  const choices = issueTypes.filter(t => t.subtask === false && /^\d+$/.test(t.id) && t.name?.trim());
   type Field = { fieldId: string; required?: boolean; hasDefaultValue?: boolean };
-  const { fields } = await read<{ fields: Field[] }>(tools, path + '/' + task.id);
   const needed = ['summary', 'description', 'assignee', ...(due ? ['duedate'] : [])];
-  if (needed.some(name => !fields.some(f => f.fieldId === name)) ||
-      fields.some(f => f.required && !f.hasDefaultValue && ![...needed, 'project', 'issuetype'].includes(f.fieldId))) {
-    throw new Plain('This space needs different fields. Pick another space.');
+  for (const type of choices.sort((a, b) => rank(a) - rank(b))) {
+    const { fields, total } = await read<{ fields: Field[]; total?: number }>(tools, path + '/' + type.id);
+    if (total !== undefined && total > fields.length) continue;
+    if (needed.every(name => fields.some(f => f.fieldId === name)) &&
+        fields.every(f => !f.required || f.hasDefaultValue || [...needed, 'project', 'issuetype'].includes(f.fieldId))) {
+      return type;
+    }
   }
-  return task.id;
+  throw new Plain('This space needs different fields. Pick another space.');
 }
 
 export function contentOf(lines: string[]) {

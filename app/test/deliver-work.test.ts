@@ -246,3 +246,29 @@ it('shows earlier work only to a person Jira lets read it, without comparing new
   expect(await make(env.person)).toEqual(hidden);
   expect(posts).toHaveLength(1);
 });
+
+it.each([true, false])('uses the local type name and checks required fields (Task available: %s)', async translated => {
+  const { env, tools, input, fields, posts } = await desk();
+  const before = tools.jira.before;
+  const types = [
+    { name: 'Child', id: '5', subtask: true },
+    { name: 'Needs a team', id: '6', subtask: false },
+    { name: 'Story', id: '7', subtask: false },
+    ...(translated ? [{ name: 'Aufgabe', untranslatedName: 'Task', id: '8', subtask: false }] : []),
+  ];
+  tools.jira.before = (req, n) => {
+    if (req.path.endsWith('/issuetypes')) return reply(200, { issueTypes: types });
+    if (req.path.endsWith('/issuetypes/6')) return reply(200, { fields: [
+      ...['summary', 'description', 'assignee', 'duedate'].map(fieldId => ({ fieldId })),
+      { fieldId: 'team', required: true },
+    ] });
+    return before?.(req, n);
+  };
+  const draft = await proposeWork(env, input);
+  expect(draft.preview).toContain(translated ? 'Aufgabe.' : 'Story.');
+  expect(await approveWork(env, { proposalId: draft.proposalId })).toMatchObject({ key });
+  expect(fields.issuetype).toEqual({ id: translated ? '8' : '7' });
+  types.splice(2);
+  await expect(proposeWork(env, input)).rejects.toThrow(/space/);
+  expect(posts).toHaveLength(1);
+});
