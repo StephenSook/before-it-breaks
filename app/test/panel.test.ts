@@ -77,6 +77,11 @@ it('draws an open item with its result first and one next step last', () => {
   ]);
 });
 
+it('groups large counts and keeps zero distinct from a missing number', () => {
+  const shown = { old: 4641, new: 0, counted: 1234567 };
+  expect(show({ ...full, result: { ...full.result!, shown } })[2]).toBe('Before 4,641, after 0, counted 1,234,567.');
+});
+
 it('draws the other results, a missing number and a missing receipt without making anything up', () => {
   const result = { ...full.result!, receipt: null };
   expect(show({ ...full, result: { ...result, result: 'DIFFERENT', shown: { old: 101, new: 100, counted: null } } }).slice(0, 4)).toEqual([
