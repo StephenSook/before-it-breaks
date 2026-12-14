@@ -1,0 +1,164 @@
+import { readFileSync } from 'node:fs';
+import { test, expect, picture, fit, ready, read, capture } from '../tests/site.ts';
+import type { Page } from '@playwright/test';
+import type { RepairOutcome, ScanReport } from '@bib/contracts';
+import { catalogue } from '@bib/catalogue';
+
+const sample = ['manifest.yml', 'src/backlog.js'].map(path => ({
+  path, text: readFileSync(new URL('../../sample/' + path, import.meta.url), 'utf8'),
+}));
+const source = sample[1]!.text;
+
+async function paste(page: Page, text: string) {
+  await page.getByRole('textbox', { name: /paste/i }).evaluate((el, value) => {
+    (el as HTMLTextAreaElement).value = value;
+    el.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true }));
+  }, text);
+}
+
+test('the sample uses the shipped patch and works again offline', async ({ page, site, context }) => {
+  const { calls } = site.call<ScanReport>('scan', { files: sample, catalogue });
+  expect(calls).toHaveLength(1);
+  const repair = site.call<RepairOutcome>('repair', { files: sample, catalogue, callId: calls[0]!.id });
+  if (repair.kind !== 'patched') throw Error(repair.message);
+  await page.goto(site.origin);
+  await expect(page.getByRole('heading')).toHaveText('Will your Jira app still give the right answer?');
+  await expect(page.getByText('This page reads code. The proof runs inside your own Jira.')).toHaveCount(1);
+  await expect(page.getByRole('link')).toHaveAttribute('href', 'https://github.com/StephenSook/before-it-breaks');
+  await ready(page);
+  expect(site.log.some(r => /wasm|scan\.js|engine\.bin/.test(r.url))).toBe(false);
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    if (width === 390 || width === 1280) await picture(page, 'home');
+  }
+  await page.getByRole('button', { name: 'Show me on a sample app' }).click();
+  await expect(page.locator('#loading')).toContainText(read('engine.bin').length.toLocaleString('en-US'));
+  const patch = page.getByRole('button', { name: 'Copy patch' });
+  await expect(patch).toBeVisible();
+  await expect(page.getByRole('heading')).toHaveText('1 retiring call');
+  await expect(page.locator('body')).toContainText('src/backlog.js:' + calls[0]!.line);
+  await expect(page.locator('body')).toContainText('30 January 2027');
+  await expect(page.locator('.sides').first()).toContainText('/rest/agile/');
+  await expect(page.locator('.sides').first()).toContainText('/rest/software/');
+  await expect(page.locator('.sides pre').filter({ hasText: '/approximate-count' })).toHaveCount(1);
+  for (const width of [1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    if (width === 390 || width === 1280) await picture(page, 'patch');
+  }
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (text: string) => { Reflect.set(window, 'copied', text); },
+    } });
+  });
+  await patch.click();
+  expect(await page.evaluate(() => Reflect.get(window, 'copied'))).toBe(repair.diff);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.getByRole('button', { name: 'Copied' }).click();
+  await expect(page.getByRole('textbox', { name: 'Patch to copy' })).toHaveValue(repair.diff);
+  await capture(page, 'manual-copy');
+  expect(site.log.some(r => r.url === '/engine.bin')).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'Show me on a sample app' }).click();
+  await expect(patch).toBeVisible();
+});
+
+test('show the size during download and recover from a cut off file', async ({ page, site }) => {
+  let finish!: (data: Buffer) => void;
+  site.files.set('/engine.bin', new Promise(resolve => { finish = resolve; }));
+  await page.goto(site.origin);
+  const sampleButton = page.getByRole('button', { name: 'Show me on a sample app' });
+  await sampleButton.click();
+  const loading = page.getByRole('status');
+  await expect(loading).toBeVisible();
+  for (const file of ['engine.bin', 'scan.js']) {
+    await expect(loading).toContainText(read(file).length.toLocaleString('en-US'));
+  }
+  await capture(page, 'loading');
+  finish(read('engine.bin').subarray(0, 24));
+  await expect(page.getByRole('heading')).toHaveText('Could not check');
+  await expect(page.getByText('Copy patch')).toHaveCount(0);
+  await capture(page, 'download-error');
+  site.files.delete('/engine.bin');
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await sampleButton.click();
+  await expect(page.getByText('Copy patch')).toBeVisible();
+});
+
+test('select the call to repair with the keyboard', async ({ page, site }) => {
+  await page.goto(site.origin);
+  const input = source + '\n' + source.slice(source.indexOf('export')).replace('backlogBrief', 'second').replace('fields=summary', 'startAt=3');
+  await page.getByRole('textbox').fill(input);
+  await page.getByRole('button', { name: 'Check my code' }).press('Enter');
+  await expect(page.getByRole('heading')).toHaveText('2 retiring calls');
+  const calls = page.locator('button.address');
+  await expect(calls).toHaveCount(2);
+  const copy = page.getByRole('button', { name: 'Copy patch' });
+  await expect(copy).toBeVisible();
+  await calls.last().press('Enter');
+  await expect(page.locator('#repair')).toContainText('This code jumps to item 3.');
+  await expect(copy).toHaveCount(0);
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    if (width === 390 || width === 1280) await picture(page, 'multiple');
+  }
+  await calls.first().press('Space');
+  await expect(copy).toBeVisible();
+});
+
+test('a retiring call with no repair stays visible beside a repair and on its own', async ({ page, site }) => {
+  const workflow = "requestJira('/rest/api/3/workflow');";
+  await page.goto(site.origin);
+  await paste(page, workflow + '\n' + source);
+  const copy = page.getByRole('button', { name: 'Copy patch' });
+  await expect(copy).toBeVisible();
+  await expect(page.getByRole('heading')).toHaveText('2 retiring calls');
+  const call = page.locator('.address').filter({ hasText: 'GET /rest/api/3/workflow' });
+  await expect(call).toContainText('pasted.ts:1');
+  await expect(call).toContainText('2 February 2026');
+  await expect(call).toContainText('No repair yet.');
+  await expect(page.locator('.address').first()).toContainText('pasted.ts:1');
+  await expect(page.locator('.address').last()).toContainText('pasted.ts:6');
+  await capture(page, 'mixed');
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await paste(page, workflow);
+  await expect(page.getByRole('heading')).toHaveText('1 retiring call');
+  await expect(call).toContainText('No repair yet.');
+  await expect(copy).toHaveCount(0);
+  await expect(page.locator('#repair')).toBeEmpty();
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    if (width === 390 || width === 1280) await picture(page, 'no-repair');
+  }
+});
+
+test('pasted code stays here, including on the first scan and refusals', async ({ page, site }) => {
+  await page.goto(site.origin);
+  const privateText = 'OnlyOnThisDevice';
+  const input = source + '\n// ' + privateText + '\nthrow new Error("never run this");';
+  await paste(page, input);
+  const copy = page.getByRole('button', { name: 'Copy patch' });
+  await expect(copy).toBeVisible();
+  await expect(page.locator('body')).toContainText('pasted.ts:5');
+  await ready(page);
+  const before = site.log.length;
+  for (const [name, text, why] of [
+    ['refused', input.replace('fields=summary', 'startAt=3'), 'This code jumps to item 3. The new call cannot jump. We did not change it.'],
+    ['unreadable', 'const x = requestJira(foo);', 'We could not read the address'],
+    ['invalid', 'this is not code!', 'This file was not checked.'],
+    ['none', 'const x = 1;', 'No retiring call found'],
+  ] as const) {
+    await page.getByRole('button', { name: 'Start again' }).click();
+    await paste(page, text);
+    await expect(page.locator('body')).toContainText(why);
+    await expect(copy).toHaveCount(0);
+    await capture(page, name);
+  }
+  expect(site.log.slice(before).filter(r => r.url !== '/favicon.ico')).toEqual([]);
+  expect(JSON.stringify(site.log)).not.toContain(privateText);
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+});
