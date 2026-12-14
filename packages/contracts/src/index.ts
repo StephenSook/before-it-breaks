@@ -77,6 +77,8 @@ export interface ScanReport {
   filesRead: number;
   skipped: { path: string; why: string }[];
   calls: CallFacts[];
+  /** Calls to Atlassian whose address is made at run time, so we can't tell which call it is. Always shown. */
+  unreadable: { file: string; line: number; why: string }[];
   /** By call id. */
   entries: Record<string, EntryPoint>;
   otherAtlassianCalls: number;
@@ -100,6 +102,13 @@ export interface Patched {
   needs: Need[];
   /** True when the repair asks Jira's count call, which Atlassian names "approximate". */
   usesApproximate: boolean;
+  /**
+   * What the hidden-item test must be caught on: `item` when the repaired code uses the list or counts pages, `count`
+   * when it asks a count call. Never empty. Goes into `Pins`.
+   */
+  mustCatch: Hid['what'][];
+  /** True when the total that the old call reported can reach the answer. Goes into `Pins`. */
+  holdsTotal: boolean;
 }
 
 export interface Refused {
@@ -188,9 +197,10 @@ export interface Limits {
   maxResultBytes: number;
 }
 
+/** One read and its hidden-item tests share one page call of 25 seconds, so a read gets 15. */
 export const LIMITS: Limits = {
   cpuMs: 8_000,
-  wallMs: 20_000,
+  wallMs: 15_000,
   memBytes: 100_663_296,
   maxCalls: 200,
   maxLog: 40,
