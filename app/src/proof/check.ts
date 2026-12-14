@@ -4,6 +4,7 @@ import { askPatiently, type Booked } from '../jira/door.ts';
 import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
+import { withoutPaths } from '../store/hide.ts';
 import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, type Reads, type Scan, type Store } from '../store/index.ts';
 import { costOf, HARD_LIMIT, PERSON_HOUR, SITE_HOUR, START_LIMIT, walkCost } from './budget.ts';
 import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
@@ -451,11 +452,13 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
       const first = firstAsked(read.tape) ?? read.firstOld;
       const answer = read.run.answerText === undefined ? undefined : (JSON.parse(read.run.answerText) as Tagged);
       where = proof.pins.holdsTotal && answer && read.run.jiraTotal !== undefined ? totalAt(answer, read.run.jiraTotal) : null;
+      const walkPath = first ? describer.walkPath(describer.about({ method: first.method, path: first.path, as: 'user' })) : null;
       const told = read.tape.find(({ role, targetSha256, total }) => role === 'old-call' && targetSha256 === first?.targetSha256 && total !== undefined);
       const known = listOf(first?.targetSha256 ?? NO_TARGET);
       await store.saveAsked(proofId, {
         targetSha256: first?.targetSha256 ?? NO_TARGET,
-        walkPath: first ? describer.walkPath(describer.about({ method: first.method, path: first.path, as: 'user' })) : null,
+        walkPath,
+        board: /^\/rest\/software\/1\.0\/board\/(\d+)\//.exec(walkPath ?? '')?.[1] ?? null,
         totalAt: where,
         items: told?.total ?? (Number.isFinite(known) ? known : null),
       });
@@ -590,7 +593,8 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const { origin, planted } = proof;
   const about = { oldCall, origin, ...(planted === undefined ? {} : { planted }) };
   if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(await beforeThis(store, proof, ended.verdict)) };
-  const judged = judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, runsOf(kept), (kept.new?.controls ?? []).map(({ run }) => run), walk);
+  const judgeThese = (reads: Reads) => judge(engine, proof, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
+  const judged = judgeThese(runsOf(kept));
   // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.
   if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');
   const found = { verdict: tell(judged.verdict, about), swap: tell(judged.swap, { oldCall, origin }) };
@@ -612,7 +616,9 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const { result: word } = found.verdict;
   if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
   const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
-  await store.saveEnd(proofId, result);
+  // The sentence about changes to Jira names each address. The person sees them now, and what we keep has them without text.
+  const lasting = judgeThese(Object.fromEntries(Object.entries(runsOf(kept)).map(([name, run]) => [name, withoutPaths(run, salt)])));
+  await store.saveEnd(proofId, { ...result, verdict: tell(lasting.verdict, about), swap: tell(lasting.swap, { oldCall, origin }) });
   // A work item can be closed with this check, so the person never has to carry its id.
   if (origin === 'live' && planted === undefined && word === 'SAME' && found.verdict.scope === 'code') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
   const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;

@@ -7,6 +7,7 @@ import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
 import { book, settle, type Booking, type Full } from './hour.ts';
 import type { Kv } from './kv.ts';
+import { hasPaths, withoutPaths } from './hide.ts';
 import { drop, put, putSqueezed, squeeze, take } from './pack.ts';
 
 // Everything we keep, and for how long. A scan and a proof open only for the person who made them. For anybody else the
@@ -79,6 +80,8 @@ export interface Asked {
   walkPath: string | null;
   /** Where in the answer the total stands. */
   totalAt: string[] | null;
+  /** The number of the board, when the list belongs to one. */
+  board: string | null;
   /** How long Jira said this list is. Null when it never did. */
   items: number | null;
 }
@@ -106,12 +109,14 @@ export interface Kept {
   sunset?: string;
 }
 
-/** The parts of a read that can hold text from Jira. */
-type Texts = Pick<RunRecord, 'answerText' | 'error'>;
+/** The parts of a read that can hold text from Jira. The last three hold the addresses that the code asked for. */
+type Texts = Pick<RunRecord, 'answerText' | 'error'> & Partial<Pick<RunRecord, 'failures' | 'wantedWrites' | 'refusals'>>;
+/** The same for the question: the maker's query is in the path, and the names in the maker's answer are in the place. */
+type AskedTexts = Pick<Asked, 'walkPath' | 'totalAt'>;
 
 export const runsOf = (kept: Partial<Record<ReadName, Kept>>): Reads => Object.fromEntries(Object.entries(kept).map(([name, { run }]) => [name, run]));
 
-/** A read without the parts that can hold text from Jira. */
+/** A read without what the code gave back or threw. */
 export function withoutTexts({ run, shown }: Kept): Kept {
   const bare = { ...run };
   delete bare.answerText;
@@ -136,6 +141,7 @@ export function makeStore(kv: Kv, now: () => number) {
     scan: (id: string) => `scan:${id}`,
     proof: (id: string) => `proof:${id}`,
     asked: (id: string) => `proof:${id}:asked`,
+    askedTexts: (id: string) => `answer:${id}:asked`,
     read: (id: string, name: ReadName) => `proof:${id}:read:${name}`,
     walk: (id: string) => `proof:${id}:walk`,
     end: (id: string) => `proof:${id}:end`,
@@ -205,25 +211,30 @@ export function makeStore(kv: Kv, now: () => number) {
     settle: (id: string, points: number): Promise<void> => settle(kv, now(), id, points),
 
     /** The first read asks the question, and it stays. */
-    async saveAsked(id: string, asked: Asked): Promise<void> {
+    async saveAsked(id: string, { walkPath, totalAt, ...asked }: Asked): Promise<void> {
+      await put(kv, keys.askedTexts(id), { walkPath, totalAt } satisfies AskedTexts, keep(ANSWER_MS, true));
       await put(kv, keys.asked(id), asked, keep(PROOF_MS, true));
     },
     async openAsked(id: string): Promise<Asked | undefined> {
-      return (await take(kv, keys.asked(id), now())) as Asked | undefined;
+      const [asked, texts] = await Promise.all([take(kv, keys.asked(id), now()), take(kv, keys.askedTexts(id), now())]);
+      return asked === undefined ? undefined : { ...(asked as Omit<Asked, keyof AskedTexts>), ...((texts as AskedTexts | undefined) ?? { walkPath: null, totalAt: null }) };
     },
 
     /**
      * Keeps one read. The first one stays: when two windows ask for the same read at once, both get the same result back.
-     * What the code gave back or threw can hold text from Jira. It goes to its own place for 30 minutes, and only when
-     * it is small enough.
+     * What the code gave back, threw or asked for can hold text from Jira. It goes to its own place for 30 minutes, and
+     * only when it is small enough.
      */
     async saveRead(id: string, name: ReadName, read: Kept): Promise<Kept> {
-      const { answerText, error } = read.run;
+      const { answerText, error, failures, wantedWrites, refusals } = read.run;
       const controls = read.controls?.map(withoutTexts);
-      const first = await put(kv, keys.read(id, name), { ...withoutTexts(read), ...(controls ? { controls } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
+      const asked = hasPaths(read.run);
+      const salt = asked || controls?.some(({ run }) => hasPaths(run)) ? await this.salt() : '';
+      const lasting = ({ run, shown }: Kept): Kept => ({ run: withoutPaths(run, salt), shown });
+      const first = await put(kv, keys.read(id, name), { ...lasting(withoutTexts(read)), ...(controls ? { controls: controls.map(lasting) } : {}), ...(read.sunset === undefined ? {} : { sunset: read.sunset }) }, keep(PROOF_MS, true));
       if (!first) return this.openRead(id, name) as Promise<Kept>;
-      if (answerText !== undefined || error !== undefined) {
-        const squeezed = squeeze({ answerText, error });
+      if (answerText !== undefined || error !== undefined || asked) {
+        const squeezed = squeeze({ answerText, error, ...(asked ? { failures, wantedWrites, refusals } : {}) } as Texts);
         if (squeezed.length <= MAX_ANSWER_CHARACTERS) await putSqueezed(kv, keys.answer(id, name), squeezed, keep(ANSWER_MS));
       }
       return { ...read, ...(controls ? { controls } : {}) };
@@ -232,8 +243,8 @@ export function makeStore(kv: Kv, now: () => number) {
     async openRead(id: string, name: ReadName): Promise<Kept | undefined> {
       const kept = (await take(kv, keys.read(id, name), now())) as Kept | undefined;
       if (!kept) return undefined;
-      const { answerText, error } = ((await take(kv, keys.answer(id, name), now())) ?? {}) as Texts;
-      return { ...kept, run: { ...kept.run, ...(answerText === undefined ? {} : { answerText }), ...(error === undefined ? {} : { error }) } };
+      const texts = ((await take(kv, keys.answer(id, name), now())) ?? {}) as Texts;
+      return { ...kept, run: { ...kept.run, ...texts } };
     },
 
     async openReads(id: string): Promise<Partial<Record<ReadName, Kept>>> {
@@ -285,7 +296,7 @@ export function makeStore(kv: Kv, now: () => number) {
         return kept;
       };
       await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), at: now() } satisfies Ended, keep(PROOF_MS, true));
-      await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.counting(id))]);
+      await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.askedTexts(id)), drop(kv, keys.counting(id))]);
     },
     async openEnd(id: string): Promise<Ended | undefined> {
       return (await take(kv, keys.end(id), now())) as Ended | undefined;
