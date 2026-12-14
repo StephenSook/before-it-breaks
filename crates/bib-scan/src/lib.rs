@@ -56,6 +56,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             why: why.into(),
         });
     }
+    needs::consumers(files, &mut report);
     for c in &mut report.calls {
         c.refusal_facts.connect_sign_in |= connect;
         c.scopes.clone_from(&scopes);

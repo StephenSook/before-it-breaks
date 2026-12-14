@@ -262,8 +262,78 @@ pub(crate) fn analyze(p: &Parsed<'_>, c: &CallExpression<'_>, query: &str, f: &m
             f.r#loop.stops.push("cap".into());
         }
     }
+    normalize(f);
+}
+
+fn normalize(f: &mut CallFacts) {
     f.reads.field_paths.sort();
     f.reads.field_paths.dedup();
     f.unread.sort();
     f.unread.dedup();
+}
+
+pub(crate) fn imported<'a, 'f>(
+    p: &Parsed<'a>,
+    files: &'f [SourceFile],
+    i: &IdentifierReference<'_>,
+) -> Option<(&'f str, &'a str)> {
+    let AstKind::ImportSpecifier(spec) = p.decl(i)? else {
+        return None;
+    };
+    let source = p
+        .sem
+        .nodes()
+        .ancestor_kinds(spec.node_id.get())
+        .find_map(|n| match n {
+            AstKind::ImportDeclaration(d) => d.source.value.as_str(),
+            _ => None,
+        })?;
+    let (_, path) = to_js::resolve(files, &p.file.path, source)?;
+    Some((path, spec.imported.name().as_str()))
+}
+
+// One named import can reveal a read. It cannot prove the entire return contract,
+// so keep the unresolved return in unread even if this consumer uses one field.
+pub(crate) fn consumers(files: &[SourceFile], report: &mut ScanReport) {
+    let mut producers = std::collections::HashMap::new();
+    for (index, f) in report.calls.iter().enumerate() {
+        if f.reads.body_escapes == "returned"
+            && !f.unread.is_empty()
+            && let Some(entry) = report.entries.get(&f.id)
+            && entry.exported
+        {
+            producers
+                .entry((entry.file.as_str(), entry.r#fn.as_str()))
+                .or_insert_with(Vec::new)
+                .push(index);
+        }
+    }
+    if producers.is_empty() {
+        return;
+    }
+    let mut sources: Vec<_> = files
+        .iter()
+        .filter(|file| !report.skipped.iter().any(|s| s.path == file.path))
+        .collect();
+    sources.sort_by_key(|f| (&f.path, &f.text));
+    for file in sources {
+        parse::with_file(file, |p| {
+            for node in p.sem.nodes().iter() {
+                if let AstKind::CallExpression(c) = node.kind()
+                    && let Expression::Identifier(i) = c.callee.get_inner_expression()
+                    && let Some(target) = imported(p, files, i)
+                    && let Some(indices) = producers.get(&target)
+                {
+                    for &index in indices {
+                        flow::consumer(p, node.id(), &mut report.calls[index]);
+                    }
+                }
+            }
+        });
+    }
+    for indices in producers.values() {
+        for &index in indices {
+            normalize(&mut report.calls[index]);
+        }
+    }
 }

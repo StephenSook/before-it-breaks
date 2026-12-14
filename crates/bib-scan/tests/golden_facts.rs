@@ -106,3 +106,27 @@ function other(answer){return answer.total;}
     assert!(f.unread.is_empty());
     assert_eq!(f.reads.total, "no");
 }
+
+#[test]
+fn follow_a_named_consumer_one_file_away() {
+    let source=SourceFile{path:"src/read.ts".into(),text:"export async function load(id){const r=await requestJira(`/rest/agile/1.0/sprint/${id}/issue`);return r.json()}".into()};
+    let view=SourceFile{path:"src/ui/view.ts".into(),text:"import {load as get} from '../read.js';\nexport async function show(id){const answer=await get(id);return answer.total;}".into()};
+    let files = [source, view];
+    let r = scan(&files, &catalogue());
+    let f = &r.calls[0];
+    assert_eq!(f.reads.total, "number");
+    assert_eq!(f.reads.body_escapes, "returned");
+    assert!(
+        !f.unread.is_empty(),
+        "a consumer is not a full return contract"
+    );
+    let mut other = files;
+    other.reverse();
+    assert_eq!(
+        serde_json::to_value(scan(&other, &catalogue())).unwrap(),
+        serde_json::to_value(&r).unwrap()
+    );
+    other.reverse();
+    other[1].text = other[1].text.replace("../read.js", "../other.js");
+    assert_eq!(scan(&other, &catalogue()).calls[0].reads.total, "no");
+}

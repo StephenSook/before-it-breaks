@@ -34,10 +34,9 @@ fn callers(files: &[SourceFile], entry: &EntryPoint) -> String {
                 let Expression::Identifier(i) = c.callee.get_inner_expression() else {
                     continue;
                 };
-                let matches=match p.decl(i){
-                    Some(AstKind::ImportSpecifier(s)) if s.imported.name().as_str()==entry.r#fn=>
-                      nodes.ancestor_kinds(s.node_id.get()).any(|a|matches!(a,AstKind::ImportDeclaration(d) if to_js::resolve(files,&file.path,d.source.value.as_str().unwrap_or_default()).is_some_and(|(_,path)|path==entry.file))),
-                    _=>file.path==entry.file && i.name.as_str()==entry.r#fn
+                let matches = match needs::imported(p, files, i) {
+                    Some((path, name)) => path == entry.file && name == entry.r#fn,
+                    None => file.path == entry.file && i.name.as_str() == entry.r#fn,
                 };
                 if matches {
                     locations.push((file.path.as_str(), p.line(c.span.start)));

@@ -25,10 +25,18 @@ struct Flow<'s, 'a> {
 }
 
 pub(super) fn trace(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) {
+    walk(p, root, f, Value::Response, false);
+}
+
+pub(super) fn consumer(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts) {
+    walk(p, root, f, Value::Body, true);
+}
+
+fn walk(p: &Parsed<'_>, root: NodeId, f: &mut CallFacts, value: Value, helper: bool) {
     let mut walker = Flow {
         p,
         f,
-        work: vec![(root, Value::Response, false)],
+        work: vec![(root, value, helper)],
         seen: HashSet::new(),
         returns: HashMap::new(),
     };
