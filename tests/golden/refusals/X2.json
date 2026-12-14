@@ -1,0 +1,14 @@
+{
+  "id": "X2",
+  "name": "Jumps to a fixed item",
+  "files": [
+    {
+      "path": "src/later.js",
+      "text": "import api, { route } from \"@forge/api\";\n\n// The first 200 items are planned by hand, so the robot starts after them.\nexport async function laterItems(boardId) {\n  const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?startAt=200&maxResults=50`);\n  const page = await res.json();\n  return page.issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X2",
+    "message": "This code jumps to item 200. The new call cannot jump. We did not change it."
+  }
+}

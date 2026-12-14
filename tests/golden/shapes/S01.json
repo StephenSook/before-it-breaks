@@ -1,0 +1,102 @@
+{
+  "id": "S01",
+  "name": "One page on purpose, no total",
+  "recipe": "A1",
+  "family": "board-issues",
+  "files": [
+    {
+      "path": "src/standup.js",
+      "text": "import api, { route } from \"@forge/api\";\n\n// The standup panel only shows the top of the sprint, so one page is enough.\nexport async function topOfSprint(sprintId) {\n  const response = await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue`);\n  const body = await response.json();\n  return body.issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/standup.js",
+    "line": 5,
+    "call": {
+      "method": "GET",
+      "family": "board-issues",
+      "path": "/rest/agile/1.0/sprint/{sprintId}/issue",
+      "entryId": "GET /rest/agile/1.0/sprint/{sprintId}/issue",
+      "which": "8"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "none"
+      },
+      "maxResults": {
+        "kind": "none"
+      },
+      "jql": {
+        "kind": "none"
+      },
+      "fields": {
+        "kind": "none"
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "no",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": false,
+      "issues": "items",
+      "fieldPaths": [
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "none",
+      "stops": []
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/standup.js",
+    "fn": "topOfSprint",
+    "exported": true,
+    "params": [
+      {
+        "name": "sprintId",
+        "kind": "sprint"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/standup.js",
+      "text": "import api, { route } from \"@forge/api\";\n\n// The standup panel only shows the top of the sprint, so one page is enough.\nexport async function topOfSprint(sprintId) {\n  const response = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue`);\n  const body = await response.json();\n  return body.issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/standup.js",
+      "text": "import api, { route } from \"@forge/api\";\n\n// The standup panel only shows the top of the sprint, so one page is enough.\nexport async function topOfSprint(sprintId) {\n  const response = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue`);\n  const body = await response.json();\n  return body.issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "fallback": [
+    {
+      "path": "src/standup.js",
+      "text": "import api, { route } from \"@forge/api\";\n\n// The standup panel only shows the top of the sprint, so one page is enough.\nexport async function topOfSprint(sprintId) {\n  const response = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue`);\n  const body = await response.json();\n  // A page may come back short, so read on until we have 50.\n  let nextPageToken = body.isLast ? undefined : body.nextPageToken;\n  while (nextPageToken && body.issues.length < 50) {\n    const more = await api.asUser().requestJira(route`/rest/software/1.0/sprint/${sprintId}/issue?nextPageToken=${nextPageToken}`);\n    if (!more.ok) throw new Error(`Issue read failed: ${more.status}`);\n    const next = await more.json();\n    body.issues.push(...next.issues.slice(0, 50 - body.issues.length));\n    nextPageToken = next.isLast ? undefined : next.nextPageToken;\n  }\n  return body.issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "args": [
+    1
+  ],
+  "mock": {
+    "dataset": "sprint-231",
+    "pageSize": 50
+  }
+}

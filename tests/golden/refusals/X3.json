@@ -1,0 +1,14 @@
+{
+  "id": "X3",
+  "name": "Reads several pages at once",
+  "files": [
+    {
+      "path": "src/fast.js",
+      "text": "import api, { route } from '@forge/api'\n\nexport async function firstThreePages(boardId) {\n  const pages = await Promise.all([0, 100, 200].map(async (startAt) => {\n    const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?fields=summary&maxResults=100&startAt=${startAt}`)\n    return res.json()\n  }))\n  return pages.flatMap((page) => page.issues.map((issue) => issue.key))\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X3",
+    "message": "This code reads several pages at once. The new call gives each page only after the one before. A repair would be slower, so you decide. We did not change it."
+  }
+}

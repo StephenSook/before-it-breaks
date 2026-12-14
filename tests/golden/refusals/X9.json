@@ -1,0 +1,14 @@
+{
+  "id": "X9",
+  "name": "Changes an item, then searches",
+  "files": [
+    {
+      "path": "src/rename.js",
+      "text": "import api, { route } from '@forge/api';\n\nexport async function renameAndList(key, summary) {\n  await api.asUser().requestJira(route`/rest/api/3/issue/${key}`, {\n    method: 'PUT',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify({ fields: { summary } }),\n  });\n  const jql = `summary ~ \"${summary}\" AND updated >= -1d`;\n  const res = await api.asUser().requestJira(route`/rest/api/3/search?jql=${jql}&fields=summary&maxResults=20`);\n  const { issues } = await res.json();\n  return issues.map((issue) => issue.key);\n}\n"
+    }
+  ],
+  "want": {
+    "code": "X9",
+    "message": "This code changes an item and then searches for it. The new call may not show the change yet. Use `reconcileIssues` with the item's id. We did not change it."
+  }
+}

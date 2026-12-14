@@ -1,0 +1,105 @@
+{
+  "id": "S14",
+  "name": "Already on the new search, still sends startAt",
+  "recipe": "A9",
+  "family": "search",
+  "files": [
+    {
+      "path": "src/archive.ts",
+      "text": "import api, { route } from '@forge/api';\n\ninterface SearchAnswer {\n  issues: { key: string }[];\n  isLast?: boolean;\n  nextPageToken?: string;\n}\n\nexport async function archiveKeys(jql: string): Promise<string[]> {\n  const keys: string[] = [];\n  let startAt = 0;\n  let more = true;\n  while (more) {\n    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary&startAt=${startAt}&maxResults=50`);\n    const answer = (await res.json()) as SearchAnswer;\n    for (const issue of answer.issues) keys.push(issue.key);\n    if (answer.isLast !== false || answer.issues.length === 0) more = false;\n    else startAt += 50;\n  }\n  return keys;\n}\n"
+    }
+  ],
+  "facts": {
+    "file": "src/archive.ts",
+    "line": 14,
+    "call": {
+      "method": "GET",
+      "family": "search",
+      "path": "/rest/api/3/search/jql",
+      "which": "search"
+    },
+    "caller": "requestJira",
+    "as": "user",
+    "route": "route-tag",
+    "params": {
+      "startAt": {
+        "kind": "moves-in-loop"
+      },
+      "maxResults": {
+        "kind": "fixed",
+        "value": 50
+      },
+      "jql": {
+        "kind": "from-caller",
+        "bounded": "unknown"
+      },
+      "fields": {
+        "kind": "fixed",
+        "names": [
+          "summary"
+        ]
+      },
+      "expand": []
+    },
+    "reads": {
+      "total": "no",
+      "startAt": false,
+      "maxResults": false,
+      "isLast": true,
+      "issues": "items",
+      "fieldPaths": [
+        "key"
+      ],
+      "bodyEscapes": "no"
+    },
+    "loop": {
+      "kind": "while",
+      "stops": [
+        "empty-page",
+        "isLast"
+      ]
+    },
+    "refusalFacts": {
+      "writesThenSearches": false,
+      "alsoDataCenter": false,
+      "connectSignIn": false
+    },
+    "unread": []
+  },
+  "entry": {
+    "file": "src/archive.ts",
+    "fn": "archiveKeys",
+    "exported": true,
+    "params": [
+      {
+        "name": "jql",
+        "kind": "jql"
+      }
+    ]
+  },
+  "needs": [
+    "not-empty",
+    "two-pages",
+    "fields-present"
+  ],
+  "swap": [
+    {
+      "path": "src/archive.ts",
+      "text": "import api, { route } from '@forge/api';\n\ninterface SearchAnswer {\n  issues: { key: string }[];\n  isLast?: boolean;\n  nextPageToken?: string;\n}\n\nexport async function archiveKeys(jql: string): Promise<string[]> {\n  const keys: string[] = [];\n  let startAt = 0;\n  let more = true;\n  while (more) {\n    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary&startAt=${startAt}&maxResults=50`);\n    const answer = (await res.json()) as SearchAnswer;\n    for (const issue of answer.issues) keys.push(issue.key);\n    if (answer.isLast !== false || answer.issues.length === 0) more = false;\n    else startAt += 50;\n  }\n  return keys;\n}\n"
+    }
+  ],
+  "cheap": [
+    {
+      "path": "src/archive.ts",
+      "text": "import api, { route } from '@forge/api';\n\ninterface SearchAnswer {\n  issues: { key: string }[];\n  isLast?: boolean;\n  nextPageToken?: string;\n}\n\nexport async function archiveKeys(jql: string): Promise<string[]> {\n  const keys: string[] = [];\n  let nextPageToken: string | undefined;\n  let more = true;\n  while (more) {\n    const res = await api.asUser().requestJira(nextPageToken\n      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary&nextPageToken=${nextPageToken}&maxResults=50`\n      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=50`);\n    const answer = (await res.json()) as SearchAnswer;\n    for (const issue of answer.issues) keys.push(issue.key);\n    if (answer.isLast !== false || !answer.nextPageToken) more = false;\n    else nextPageToken = answer.nextPageToken;\n  }\n  return keys;\n}\n"
+    }
+  ],
+  "fallback": null,
+  "args": [
+    "project = DEMO"
+  ],
+  "mock": {
+    "dataset": "search-mixed",
+    "pageSize": 50
+  }
+}
