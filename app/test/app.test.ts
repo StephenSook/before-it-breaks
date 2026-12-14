@@ -16,6 +16,7 @@ interface Module {
   tools?: string[];
   name?: string;
   title?: string;
+  runtime?: { memoryMB: number };
 }
 interface Manifest {
   modules: Record<string, Module[]>;
@@ -126,6 +127,15 @@ describe('the manifest', () => {
     const asked = [...Object.keys(manifest.modules), ...manifest.permissions.scopes];
     expect(asked).toContain('jira:globalPage');
     expect(asked.filter((name) => /bitbucket|compass|manage:|admin/i.test(name))).toEqual([]);
+  });
+
+  it('gives the function that will run the proofs 1,024 MB, and no other function', () => {
+    const own = modules('function').filter((f) => f.runtime !== undefined);
+    expect(own.map((f) => [f.key, f.runtime?.memoryMB])).toEqual([['page', 1024]]);
+  });
+
+  it('asks for no permission that nothing in the plan uses', () => {
+    expect(manifest.permissions.scopes.filter((scope) => scope.includes('workflow'))).toEqual([]);
   });
 
   it('names every outside address we will need', () => {
