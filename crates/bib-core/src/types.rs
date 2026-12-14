@@ -374,6 +374,13 @@ pub struct ScanReportSkipped {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScanReportUnreadable {
+    pub file: String,
+    pub line: u64,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanReport {
     #[serde(rename = "filesFound")]
     pub files_found: u64,
@@ -381,6 +388,7 @@ pub struct ScanReport {
     pub files_read: u64,
     pub skipped: Vec<ScanReportSkipped>,
     pub calls: Vec<CallFacts>,
+    pub unreadable: Vec<ScanReportUnreadable>,
     pub entries: std::collections::BTreeMap<String, EntryPoint>,
     #[serde(rename = "otherAtlassianCalls")]
     pub other_atlassian_calls: u64,
@@ -472,6 +480,14 @@ pub enum PatchedKind {
     Patched,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HidWhat {
+    #[serde(rename = "item")]
+    Item,
+    #[serde(rename = "count")]
+    Count,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Patched {
     pub kind: PatchedKind,
@@ -484,6 +500,10 @@ pub struct Patched {
     pub needs: Vec<Need>,
     #[serde(rename = "usesApproximate")]
     pub uses_approximate: bool,
+    #[serde(rename = "mustCatch")]
+    pub must_catch: Vec<HidWhat>,
+    #[serde(rename = "holdsTotal")]
+    pub holds_total: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -840,14 +860,6 @@ pub struct RunRecord {
     pub ms: serde_json::Number,
     #[serde(rename = "startedAt")]
     pub started_at: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum HidWhat {
-    #[serde(rename = "item")]
-    Item,
-    #[serde(rename = "count")]
-    Count,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

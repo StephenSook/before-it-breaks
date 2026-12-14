@@ -1,5 +1,6 @@
 use bib_core::types::{
-    BestInput, BoxRun, Check, Pins, Receipt, RepairOutcome, RunRecord, ScanSource, StepResult, Walk,
+    BestInput, BoxRun, Check, Pins, Receipt, RepairOutcome, RunRecord, ScanReport, ScanSource,
+    StepResult, Walk,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -60,8 +61,14 @@ fn variants_and_nullable_fields_round_trip() {
     round_trip::<RepairOutcome>(&json!({"kind":"refused","code":"X12","message":"stop"}));
     round_trip::<RepairOutcome>(
         &json!({"kind":"patched","recipe":"A10","level":"cheap","files":[],
-        "diff":"x","patchSha256":"p","needs":["two-pages"],"usesApproximate":true}),
+        "diff":"x","patchSha256":"p","needs":["two-pages"],"usesApproximate":true,
+        "mustCatch":["item","count"],"holdsTotal":true}),
     );
+    round_trip::<ScanReport>(&json!({
+        "filesFound":1,"filesRead":1,"skipped":[],"calls":[],"entries":{},
+        "unreadable":[{"file":"a.js","line":5,"why":"The address changes."}],
+        "otherAtlassianCalls":0,"otherUses":[]
+    }));
     round_trip::<ScanSource>(&json!({"kind":"repo","url":"site","ref":"main"}));
     round_trip::<BestInput>(
         &json!({"args":[1,null,{"k":false}],"label":"test","items":2,"pointsEstimate":3}),
