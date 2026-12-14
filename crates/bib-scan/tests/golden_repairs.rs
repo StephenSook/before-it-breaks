@@ -221,3 +221,32 @@ fn remove_only_a_retry_of_the_same_question() {
         );
     }
 }
+
+#[test]
+fn no_epic_totals_only_count_pages() {
+    let cat = catalogue();
+    for path in ["board/${sprintId}/epic/none/issue", "epic/none/issue"] {
+        let (mut files, _) = fixture("S03");
+        files[1].text = files[1].text.replace("sprint/${sprintId}/issue", path);
+        let r = scan(&files, &cat);
+        let f = &r.calls[0];
+        let entry = cat
+            .entries
+            .iter()
+            .find(|e| e.id == f.call.entry_id)
+            .expect("catalogue entry");
+        assert!(entry.path.ends_with("epic/none/issue"));
+        assert!(entry.count_call.is_none());
+        assert_eq!(bib_scan::offer(&files, &f.id, &cat), [Level::Fallback]);
+        let bib_scan::RepairOutcome::Patched(patch) = repair(&files, &f.id, Level::Fallback, &cat)
+        else {
+            panic!("expected page count")
+        };
+        assert!(patch.holds_total && !patch.uses_approximate);
+        assert_eq!(patch.must_catch, [bib_core::types::HidWhat::Item]);
+        let code = &patch.files[1].text;
+        assert!(code.contains(&format!("{path}?fields=status&maxResults=5000")));
+        assert!(code.contains("total += page.issues.length"));
+        assert!(!code.contains("approximate-count") && !code.contains("parent = null"));
+    }
+}

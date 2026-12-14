@@ -162,7 +162,6 @@
         "total",
         "startAt"
       ],
-      "countCall": "GET /rest/software/1.0/board/{boardId}/issue/approximate-count?jql=parent = null",
       "status": "retiring"
     },
     {
@@ -285,7 +284,6 @@
         "total",
         "startAt"
       ],
-      "countCall": "POST /rest/api/3/search/approximate-count (jql: parent = null)",
       "status": "retiring"
     },
     {

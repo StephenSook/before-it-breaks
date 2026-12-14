@@ -148,7 +148,12 @@ impl<'a> Context<'a> {
             || f.r#as == Identity::Unknown
             || !matches!(
                 f.call.which,
-                Endpoint::V1 | Endpoint::V2 | Endpoint::V8 | Endpoint::Search
+                Endpoint::V1
+                    | Endpoint::V2
+                    | Endpoint::V4
+                    | Endpoint::V7
+                    | Endpoint::V8
+                    | Endpoint::Search
             )
             || (f.call.family == Family::Search && f.params.fields.kind != FieldsKind::Fixed)
         {
