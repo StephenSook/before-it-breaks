@@ -492,6 +492,55 @@ pre {
   font-size: var(--size-label);
 }
 
+/*
+ * The one call that stops, in its file: a mark for each line above it, then the line itself, lit. The picture takes
+ * the room that the screen has left, so the lower half is not empty.
+ */
+[data-place='find:found'] .answer:has(.lines) {
+  flex: 1;
+  min-height: 0;
+}
+
+.lines {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: var(--target-main);
+  max-height: var(--lines-height);
+  padding: 0;
+}
+
+.lines-above {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--space-2) var(--gap) 0;
+}
+
+/* A file that is longer than the picture fades out at the top. */
+.lines[data-cut='true'] .lines-above {
+  mask-image: linear-gradient(transparent, var(--page) 40%);
+}
+
+.lines-above i {
+  flex: 0 1 var(--line-step);
+  min-height: var(--edge-mark);
+  background: linear-gradient(var(--line-quiet) 0 0) left center / 100% var(--edge-strong) no-repeat;
+}
+
+.lines-lit {
+  padding: var(--space-2) var(--gap);
+  border-inline-start: var(--space-1) solid var(--go);
+  background: var(--field);
+}
+
+.lines-lit bdi {
+  font-weight: var(--weight-strong);
+}
+
 /* Calls found by the scan. */
 .call {
   display: flex;

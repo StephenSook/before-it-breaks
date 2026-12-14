@@ -461,3 +461,26 @@ describe('what our checker cannot run', () => {
     expect(markup).toContain('We will ask');
   });
 });
+
+describe('the file with the one line that stops', () => {
+  it('draws a mark for each line above the call and none below it', async () => {
+    const markup = html(await reach('film', 'find'));
+    const picture = /<div class="frame lines".*?<\/div><p class="call lines-lit">.*?<\/p><\/div>/s.exec(markup)?.[0] ?? '';
+    expect(picture).toContain('data-cut="false"');
+    // The call is on line 21, so twenty lines are above it.
+    expect(picture.match(/<i><\/i>/g)).toHaveLength(20);
+    expect(picture).toContain('<bdi>src/backlog.ts:21</bdi><code>GET /rest/agile/1.0/board/{boardId}/backlog</code>');
+  });
+
+  it('is drawn for one call only, and a long file is cut at the top and says so', async () => {
+    expect(html(await reach('two-calls', 'find'))).not.toContain('class="frame lines"');
+    const run = await reach('film', 'find');
+    const scan = run.flow.state.scan!;
+    const far = { ...scan, report: { ...scan.report, calls: scan.report.calls.map((call) => ({ ...call, line: 400 })) } };
+    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, scan: far }} flow={run.flow} site={run.site} />);
+    expect(markup).toContain('data-cut="true"');
+    expect(markup.match(/<i><\/i>/g)).toHaveLength(48);
+    const first = { ...scan, report: { ...scan.report, calls: scan.report.calls.map((call) => ({ ...call, line: 1 })) } };
+    expect(renderToStaticMarkup(<View state={{ ...run.flow.state, scan: first }} flow={run.flow} site={run.site} />)).not.toContain('<i></i>');
+  });
+});
