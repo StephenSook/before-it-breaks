@@ -109,3 +109,78 @@ footer {
   @keyframes settle { from { transform: translateY(6px); } }
   #result { animation: settle var(--time-reveal) var(--ease-in); }
 }
+
+.home { display: flex; flex-direction: column; min-height: calc(100svh - 4rem); }
+#intro {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(33cqw, 45vh);
+  gap: var(--space-7) var(--gap);
+  align-items: center;
+  align-content: center;
+}
+#intro[hidden] { display: none; }
+.question .ask { font-size: min(9.4cqw, 13vh); }
+.question button { margin-top: var(--space-6); }
+.home .fracture { grid-area: 1 / 2; }
+.paste { grid-column: 1 / -1; }
+.paste label { display: block; margin-bottom: var(--space-2); color: var(--stop); }
+.home textarea {
+  display: block;
+  width: 100%;
+  min-height: var(--target-main);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--page);
+  font: inherit;
+  color: var(--ink);
+  resize: vertical;
+}
+.home footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.home a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  min-height: var(--target);
+  text-underline-offset: var(--space-1);
+}
+.home a:hover { color: var(--stop); }
+#loading { max-width: 42ch; margin-block: auto; font-size: var(--size-lead); }
+#findings { flex: 1; }
+#calls, #repair { display: grid; gap: var(--space-4); margin-block: var(--space-5); }
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  align-items: baseline;
+  color: var(--ink);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+}
+.address code { flex: 1 1 40ch; color: var(--ink-quiet); }
+.address .quiet { flex-basis: 100%; }
+button.address { cursor: pointer; }
+button.address:hover, button.address[aria-pressed=true] { background: var(--field); --rail: var(--ink); }
+#repair .act { justify-self: start; }
+#repair .sides { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#repair pre { tab-size: 2; }
+#again { margin-block: var(--space-2); }
+@container sheet (max-width: 42rem) {
+  #intro { grid-template-columns: 1fr; gap: var(--space-5); }
+  .home .fracture { grid-area: 1 / 1; width: min(31cqw, 16svh); }
+  .question .ask { font-size: 14cqw; }
+  .question button { width: 100%; justify-content: space-between; margin-top: var(--space-5); }
+  .home .act-main { padding-inline: var(--space-3); font-size: 1rem; }
+  .home .act-main::after { margin-left: var(--space-2); }
+  .home .side { padding: var(--space-2); }
+  .home .sides { gap: var(--space-3); }
+  .home pre { font-size: 13px; }
+}

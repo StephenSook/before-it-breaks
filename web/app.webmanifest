@@ -1,7 +1,7 @@
 {
   "name": "Before It Breaks",
   "short_name": "Before It Breaks",
-  "start_url": "/r",
+  "start_url": "/",
   "display": "standalone",
   "scope": "/",
   "background_color": "#000000",

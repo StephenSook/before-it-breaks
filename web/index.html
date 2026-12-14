@@ -3,29 +3,62 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex" />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
     <meta name="referrer" content="no-referrer" />
-    <title>Before It Breaks: check a receipt</title>
+    <title>Before It Breaks</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="icon" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <script type="module" src="/check.js"></script>
+    <script type="module" src="/home.js"></script>
   </head>
   <body>
-    <main class="paper">
+    <main class="home">
       <header class="mast">
         <svg class="stamp" aria-hidden="true" viewBox="0 0 24 20">
           <path d="M0 0H15L12 8H0ZM0 12H10L7 20H0ZM19 0H24V8H16ZM14 12H24V20H11Z" />
         </svg>
-        <p class="status">before it breaks <span>Receipt</span></p>
+        <p class="status">before it breaks</p>
       </header>
-      <noscript>Turn on JavaScript and WebAssembly to check this receipt.</noscript>
-      <div id="result" aria-live="polite" aria-atomic="true">Checking the receipt...</div>
-      <button class="act act-main" hidden type="button">Change one number</button>
+      <noscript>Turn on JavaScript and WebAssembly to check code.</noscript>
+      <div id="intro">
+        <div class="question">
+          <h1 class="ask">Will your Jira app still give the right answer?</h1>
+          <button class="act act-main" id="sample" type="button">Show me on a sample app</button>
+        </div>
+        <div class="frame fracture" aria-hidden="true">
+          <svg viewBox="0 0 320 320">
+            <defs>
+              <pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1.35" />
+              </pattern>
+              <pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="0.75" />
+              </pattern>
+            </defs>
+            <rect width="320" height="320" fill="url(#shade)" />
+            <g transform="translate(160 160) scale(.92) skewY(-18) translate(-174 -150)">
+              <path fill="url(#grain)" d="M24 72H180L159 135H24ZM24 172H147L126 235H24ZM211 86H296V149H190ZM178 186H296V249H157Z" />
+              <path d="M24 72L52 51H215L180 72ZM24 172L52 151H181L147 172ZM211 86L245 65H324L296 86ZM178 186L212 165H324L296 186Z" />
+              <path class="facet" d="M180 72L215 51L194 114L159 135ZM147 172L181 151L160 214L126 235ZM296 86L324 65V128L296 149ZM296 186L324 165V228L296 249Z" />
+            </g>
+          </svg>
+        </div>
+        <div class="paste">
+          <label for="source">Or paste JavaScript or TypeScript</label>
+          <textarea id="source" rows="3" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
+        </div>
+      </div>
+      <p id="loading" role="status" hidden></p>
+      <div id="findings" hidden>
+        <h1 class="ask" tabindex="-1"></h1>
+        <div id="calls"></div>
+        <div id="repair" aria-live="polite"></div>
+        <button class="act" type="button" id="again">Start again</button>
+      </div>
       <footer class="quiet">
-        <div id="notes"></div>
-        <p>The receipt stays on your device.</p>
+        <p>This page reads code. The proof runs inside your own Jira.</p>
+        <a href="https://github.com/StephenSook/before-it-breaks" rel="noreferrer noopener" target="_blank">View repository</a>
       </footer>
     </main>
   </body>

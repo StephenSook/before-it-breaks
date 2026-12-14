@@ -9,7 +9,7 @@ import { samples } from './samples.ts';
 export { expect };
 export const read = (file: string) => readFileSync(new URL('../dist/' + file, import.meta.url));
 const types: Record<string, string> = {
-  html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm',
+  html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', bin: 'application/octet-stream',
   json: 'application/json', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json',
 };
 
@@ -68,7 +68,7 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
         expect(request.method).toBe('GET');
         expect(request.body).toBe('');
         expect(request.headers.some(h => /^(cookie|referer)$/i.test(h))).toBe(false);
-        expect(request.url).toMatch(/^\/(?:r|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon-\d+\.png)?$/);
+        expect(request.url).toMatch(/^\/(?:r|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon-\d+\.png|home\.js|scan\.js|engine\.bin)?$/);
       }
       const sent = JSON.stringify(site.log);
       for (const [, receipt] of site.cases) expect(sent).not.toContain(receipt.slice(0, 20));

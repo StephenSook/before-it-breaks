@@ -1,6 +1,7 @@
 /* global PAGES, VERSION */
 // The build supplies fixed same-origin paths and a hash of the release.
 const cacheName = 'bib-site-' + VERSION;
+const onDemand = ['/scan.js', '/engine.bin', '/check.wasm', '/keys.json'];
 const requestFor = path => new Request(path, {
   cache: 'no-store', credentials: 'omit', mode: 'same-origin', redirect: 'error', referrerPolicy: 'no-referrer',
 });
@@ -8,7 +9,12 @@ const requestFor = path => new Request(path, {
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    await cache.addAll(PAGES.map(requestFor));
+    // Refresh tools already used before the old release is removed.
+    const files = PAGES.filter(path => !onDemand.includes(path));
+    for (const path of onDemand) {
+      if (await caches.match(path)) files.push(path);
+    }
+    await cache.addAll(files.map(requestFor));
     await self.skipWaiting();
   })());
 });
@@ -31,8 +37,8 @@ async function visit(path) {
     return await cache.match(path) ?? Response.error();
   }
   // Never fall back on an HTTP error, a bad list or a failed cache write.
-  if (path === '/keys.json') {
-    await cache.delete(path);
+  if (onDemand.includes(path)) {
+    if (path === '/keys.json') await cache.delete(path);
     if (response.ok) await cache.put(path, response.clone());
   }
   return response;
