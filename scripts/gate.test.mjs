@@ -209,9 +209,8 @@ describe.concurrent('the check script', () => {
   });
 
   it('stops on a planted key, in a push and in the full history', { timeout: ROOM }, async () => {
+    // The clean twin is in the test of keys in commit messages: the same check, nothing planted.
     const root = fixture();
-    const good = await runGate(root, ['light', '--only', 'secrets']);
-    expect(good.code).toBe(0);
     write(root, 'src/key.txt', `token = "${fakeKey}"\n`);
     await commit(root, 'Add a file');
     fs.rmSync(path.join(root, 'src/key.txt'));
@@ -243,22 +242,25 @@ describe.concurrent('the check script', () => {
     expect(line(good.out, 'commit-people')).toMatch(/ ok /);
     expect(good.code).toBe(0);
 
-    const cases = [
-      [['author.email=real.person@example.com'], /1 commit with another author:/],
-      [['author.name=Real Person'], /1 commit with another author:/],
-      [['committer.name=Real Person'], /1 commit with another committer:/],
-      [['committer.name=GitHub'], /1 commit with another committer:/],
-      [['author.name=GitHub', 'author.email=noreply@github.com'], /1 commit with another author:/],
+    const root = fixture();
+    const others = [
+      ['author.email=real.person@example.com'],
+      ['author.name=Real Person'],
+      ['author.name=GitHub', 'author.email=noreply@github.com'],
+      ['committer.name=Real Person'],
+      ['committer.name=GitHub'],
     ];
-    for (const [settings, reason] of cases) {
-      const root = fixture();
+    const ids = [];
+    for (const settings of others) {
       await commit(root, 'Change one thing', settings);
-      for (const env of settings === cases[0][0] ? [{}, { GITHUB_ACTIONS: 'true' }] : [{}]) {
-        const bad = await runGate(root, only, env);
-        expect(line(bad.out, 'commit-people'), settings.join()).toMatch(reason);
-        expect(bad.out).not.toMatch(/real.person/i);
-        expect(bad.code).toBe(1);
-      }
+      ids.unshift((await git(root, 'rev-parse', 'HEAD')).slice(0, 7));
+    }
+    for (const env of [{}, { GITHUB_ACTIONS: 'true' }]) {
+      const bad = await runGate(root, only, env);
+      expect(line(bad.out, 'commit-people')).toContain(`3 commits with another author: ${ids.slice(2).join(', ')}`);
+      expect(line(bad.out, 'commit-people')).toContain(`2 commits with another committer: ${ids.slice(0, 2).join(', ')}`);
+      expect(bad.out).not.toMatch(/real.person/i);
+      expect(bad.code).toBe(1);
     }
   });
 
@@ -334,7 +336,7 @@ describe.concurrent('the check script', () => {
     await tag(behind, 'outer', 'Fine', 'inner');
     await git(behind, 'tag', '-d', 'inner');
     await git(behind, 'tag', 'zebrafinch-1');
-    const deep = await runGate(behind, only);
+    const deep = await runGate(behind, ['heavy', '--only', 'private-words']);
     expect(line(deep.out, 'private-words')).toMatch(/FAIL.*tag [0-9a-f]{7} message \(quiet list\)/);
     expect(line(deep.out, 'private-words')).toContain('a branch or tag name (quiet list)');
     expect(deep.code).toBe(1);
@@ -512,9 +514,10 @@ describe.concurrent('the check script', () => {
     expect((await run('git', ['rev-parse', '--verify', '-q', 'work/two'], remote)).code).not.toBe(0);
 
     write(side, 'side.md', 'a, b\n');
-    const unsaved = await slot(() => run('git', ['push', '-q', 'origin', 'work/two'], side));
-    expect(unsaved.out).toMatch(/not committed/);
-    expect(unsaved.code).not.toBe(0);
+    expect(line(blocked.out, 'clean-tree')).toMatch(/ ok /);
+    const unsaved = await runGate(side, ['light', '--only', 'clean-tree']);
+    expect(line(unsaved.out, 'clean-tree')).toMatch(/FAIL.*1 file not committed: side\.md/);
+    expect(unsaved.code).toBe(1);
 
     await commit(side, 'Use a comma');
     await git(side, 'tag', '-a', 'v2', '-m', 'Second');
