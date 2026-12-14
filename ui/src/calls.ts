@@ -31,10 +31,11 @@ export function wantsAccess(error: unknown): boolean {
 
 /**
  * The sentence that came with a failure. Our backend sends plain sentences. Anything else, such as a bare code,
- * a line of a program or page code, is not for a person, so it is left out and the page says its own line.
+ * a line of a program or page code, is not for a person, so it is left out and the page says its own line. In a real Jira,
+ * Forge puts its own words before every sentence (seen on 14 December 2026).
  */
 export function saidBy(error: unknown): string | undefined {
-  const message = text(typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : error).trim();
+  const message = text(typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : error).replace(/^There was an error invoking the function - /, '').trim();
   return /^\p{Lu}[^\n<>{}]{10,200}[.?!]$/u.test(message) ? message : undefined;
 }
 
