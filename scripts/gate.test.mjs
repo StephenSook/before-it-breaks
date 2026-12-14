@@ -128,7 +128,7 @@ afterAll(() => {
     if (fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(link);
   }
   fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-});
+}, ROOM);
 
 const line = (out, name) => out.split('\n').find((text) => text.startsWith(`${name} `)) ?? '';
 
