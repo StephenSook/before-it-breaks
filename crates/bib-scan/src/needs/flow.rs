@@ -347,6 +347,10 @@ impl<'a> Flow<'_, 'a> {
                     }
                     AstKind::BinaryExpression(b)
                         if self.f.r#loop.kind == LoopKind::None
+                            && matches!(
+                                b.operator.as_str(),
+                                "==" | "===" | "!=" | "!==" | "<" | ">" | "<=" | ">="
+                            )
                             && (self.p.src(b.right.span()) == "0"
                                 || self.p.src(b.left.span()) == "0") =>
                     {

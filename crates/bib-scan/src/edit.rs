@@ -226,12 +226,19 @@ pub(crate) fn finish(
     if recipe == RecipeId::A4 {
         needs.push(Need::TwoPages);
     }
+    if recipe == RecipeId::A6 {
+        needs.push(Need::ZeroAndSome);
+    }
     if !f.reads.field_paths.is_empty() {
         needs.push(Need::FieldsPresent);
     }
-    let uses_approximate = recipe == RecipeId::A2;
+    let uses_approximate =
+        recipe == RecipeId::A2 || (recipe == RecipeId::A5 && level == Level::Cheap);
     let mut must_catch = vec![];
-    if f.reads.issues != Issues::No || matches!(recipe, RecipeId::A3 | RecipeId::A10) {
+    if f.reads.issues != Issues::No
+        || matches!(recipe, RecipeId::A3 | RecipeId::A6 | RecipeId::A10)
+        || (recipe == RecipeId::A5 && !uses_approximate)
+    {
         must_catch.push(HidWhat::Item);
     }
     if uses_approximate {

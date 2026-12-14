@@ -60,7 +60,10 @@ fn golden(id: &str, level: Level, recipe: &str) {
     assert_eq!(out["kind"], "patched", "{id} {key}: {}", out["message"]);
     assert_eq!(out["level"], key);
     assert_eq!(out["recipe"], recipe);
-    assert_eq!(out["usesApproximate"], recipe == "A2");
+    assert_eq!(
+        out["usesApproximate"],
+        recipe == "A2" || (recipe == "A5" && level == Level::Cheap)
+    );
     assert_eq!(out["needs"], row["needs"]);
     assert_eq!(out["mustCatch"], row["mustCatch"][key]);
     assert_eq!(out["holdsTotal"], row["holdsTotal"]);
@@ -89,9 +92,59 @@ fn cheap() {
 }
 
 #[test]
+fn count_only() {
+    golden("S08", Level::Cheap, "A5");
+    golden("S08", Level::Fallback, "A5");
+    golden("S10", Level::Cheap, "A6");
+    let cat = catalogue();
+    for path in [
+        "board/1/issue",
+        "board/1/backlog",
+        "board/1/epic/2/issue",
+        "board/1/epic/none/issue",
+        "board/1/sprint/3/issue",
+        "epic/4/issue",
+        "epic/none/issue",
+        "sprint/5/issue",
+    ] {
+        for (read, expected) in [
+            ("d.total", "A5"),
+            ("d.total === 0", "A6"),
+            ("d.total + 0", "A5"),
+        ] {
+            let files = [bib_scan::SourceFile {
+                path: "read.js".into(),
+                text: format!(
+                    "export async function run() {{ const r = await api.asUser().requestJira(route`/rest/agile/1.0/{path}?maxResults=0`); const d = await r.json(); return {read}; }}"
+                ),
+            }];
+            let report = scan(&files, &cat);
+            let id = &report.calls[0].id;
+            for level in [Level::Cheap, Level::Fallback] {
+                let out = serde_json::to_value(repair(&files, id, level, &cat)).unwrap();
+                if (expected == "A6" && level == Level::Fallback)
+                    || (expected == "A5" && path.contains("none") && level == Level::Cheap)
+                {
+                    assert_eq!(out["kind"], "refused");
+                    continue;
+                }
+                assert_eq!(out["recipe"], expected, "{path} {read} {level:?} {out}");
+                let src = out["files"][0]["text"].as_str().unwrap();
+                assert!(!src.contains("maxResults=0") && !src.contains("parent = null"));
+                assert_eq!(
+                    src.contains("approximate-count"),
+                    expected == "A5" && level == Level::Cheap
+                );
+                assert_eq!(src.contains("nextPageToken"), level == Level::Fallback);
+            }
+        }
+    }
+}
+
+#[test]
 fn do_not_guess() {
     let cat = catalogue();
-    for id in ["S08", "S10", "S12", "S14"] {
+    for id in ["S12", "S14"] {
         let (files, _) = fixture(id);
         let r = scan(&files, &cat);
         for level in [Level::Cheap, Level::Fallback] {

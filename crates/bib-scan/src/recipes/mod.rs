@@ -3,6 +3,7 @@ mod a10;
 mod a2;
 mod a3;
 mod a4;
+mod a5;
 mod a7;
 mod a9;
 
@@ -18,20 +19,16 @@ pub(super) fn build(
     level: Level,
     entry: &Entry,
 ) -> Option<(Vec<SourceFile>, RecipeId)> {
-    if f.call.method != Method::Get
-        || f.reads.is_last
-        || f.params.max_results.kind == MaxKind::FromCaller
-        || f.params.max_results.value == Some(0.into())
-        || files.iter().filter(|x| x.path == f.file).count() != 1
-    {
+    if files.iter().filter(|x| x.path == f.file).count() != 1 {
         return None;
     }
     let mut result = files.to_vec();
     let file = result.iter_mut().find(|x| x.path == f.file)?;
     let (text, recipe) = parse::with_file(file, |p| plan(p, f, level, entry))??;
     file.text = text;
-    if recipe == RecipeId::A2
-        && matches!(f.call.which, Endpoint::V8 | Endpoint::Search)
+    if matches!(recipe, RecipeId::A2 | RecipeId::A5)
+        && level == Level::Cheap
+        && matches!(f.call.which, Endpoint::V6 | Endpoint::V8 | Endpoint::Search)
         && !f.scopes.iter().any(|s| s == "read:jira-work")
         && let Some(manifest) = result.iter_mut().find(|x| parse::is_manifest(x))
     {
@@ -43,6 +40,15 @@ pub(super) fn build(
 fn plan(p: &Parsed<'_>, f: &CallFacts, level: Level, entry: &Entry) -> Option<(String, RecipeId)> {
     let call = edit::target(p, &f.id)?;
     let address = edit::address(p, call, entry)?;
+    if f.params.max_results.value == Some(0.into()) {
+        return a5::rewrite(p, call, f, level, entry, address);
+    }
+    if f.call.method != Method::Get
+        || f.reads.is_last
+        || f.params.max_results.kind == MaxKind::FromCaller
+    {
+        return None;
+    }
     if f.r#loop.kind != LoopKind::None {
         if level != Level::Cheap || f.params.start_at.kind != StartKind::MovesInLoop {
             return None;

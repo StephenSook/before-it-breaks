@@ -54,7 +54,7 @@ describe('the engine in WebAssembly', () => {
       expect(report.entries[id]).toEqual(row.entry);
       expect(engine.swapOnly(files, id)).toEqual(row.swap);
       expect(engine.toJs(files).some((file) => file.path === row.entry.file)).toBe(true);
-      if (['S08', 'S10', 'S12', 'S14'].includes(row.id)) continue;
+      if (['S12', 'S14'].includes(row.id)) continue;
       expect(engine.offer(files, id)).toEqual(row.offer);
       expect(engine.repair(files, id)).toMatchObject({ kind: 'patched', files: row[row.offer[0]!] });
     }
