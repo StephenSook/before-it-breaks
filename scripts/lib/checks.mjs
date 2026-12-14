@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { unallowed } from './audit.mjs';
+import { SHOW_ALL } from './repo.mjs';
 import { forgeScript, git, npmScript, packageScript } from './run.mjs';
 import { findBanned, helperMarks, readPrivateList } from './text.mjs';
 
@@ -52,32 +53,13 @@ function readLists(ctx) {
   });
 }
 
-/** The lines each commit added, with the file they went into. A page that was taken out again is still public. */
-async function addedText(ctx, range) {
-  const shown = ['--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--diff-merges=first-parent'];
-  const text = await git(ctx.root, ['-c', 'core.quotepath=off', 'log', '-p', ...shown, '--format=%x00%H', ...range]);
-  const parts = [];
-  for (const entry of text.split(/^\0/m).filter(Boolean)) {
-    const [sha, ...lines] = entry.split('\n');
-    let part;
-    for (const line of lines) {
-      const header = /^diff --git .* "?b\/(.*?)"?$/.exec(line);
-      if (header) {
-        part = { sha, file: header[1], text: `${header[1]}\n` };
-        parts.push(part);
-      } else if (part && line.startsWith('+')) part.text += `${line.slice(1)}\n`;
-    }
-  }
-  return parts;
-}
-
 /** Private words and their lists never leave this computer. This says where one is, not which. */
 async function privateWords(ctx) {
   if (ctx.hosted) return { notHere: 'needs the private list' };
   const lists = readLists(ctx);
   const files = await ctx.repo.files();
-  const { range, list: commits } = await ctx.repo.commits();
-  const added = await addedText(ctx, range);
+  const { list: commits } = await ctx.repo.commits();
+  const history = await ctx.repo.history();
   const found = new Set();
   for (const list of lists) {
     const add = (place) => found.add(`${place} (${list.name} list)`);
@@ -88,7 +70,7 @@ async function privateWords(ctx) {
       for (const line of list.find(file.text)) add(`${file.name}:${line}`);
     }
     for (const commit of commits) if (in_(commit.message)) add(`commit ${short(commit.sha)} message`);
-    for (const part of added) if (in_(part.text)) add(`commit ${short(part.sha)} ${part.file}`);
+    for (const file of history) if (in_(file.name) || in_(file.text)) add(`commit ${short(file.sha)} ${file.name}`);
   }
   const places = [...found];
   ctx.note(places.join('\n'));
@@ -125,16 +107,15 @@ async function secrets(ctx) {
   const report = ctx.file('secrets.json');
   const quiet = ['--no-banner', '--no-color', '--redact', '--ignore-gitleaks-allow'];
   const save = ['--report-format', 'json', '--report-path', report];
-  // A merge can hold text of its own, so read what it changed too.
-  const scope = ['--diff-merges=first-parent', ...range];
+  const scope = [...SHOW_ALL, ...range];
   const result = await ctx.program('gitleaks', ['git', ...quiet, ...save, `--log-opts=${scope.join(' ')}`, '.']);
   if (result.problem) return { count: 0, unit: 'commits', problems: [result.problem] };
   const found = fs.existsSync(report) ? readJson(report) : [];
   const places = found.map((leak) => `${leak.File}:${leak.StartLine} in commit ${short(leak.Commit)} (${leak.RuleID})`);
   const problems = places.length ? [`${plural(places.length, 'key')} at ${some(places)}`] : exitProblem(result);
-  // An empty commit holds no text. Every other one must have been read.
-  const named = await git(ctx.root, ['log', '--format=%x00', '--name-only', ...scope]);
-  const withText = named.split('\0').filter((part) => part.trim()).length;
+  // A commit that only takes lines away has nothing to look at. Every other one must have been read.
+  const numbers = await git(ctx.root, ['log', '--numstat', '--format=%x00', ...scope]);
+  const withText = numbers.split('\0').filter((part) => /^[1-9]\d*\t/m.test(part)).length;
   const read = Number(/(\d+) commits scanned/.exec(ctx.readLog())?.[1] ?? 0);
   if (read < withText) problems.push(`could not run to the end: read ${read} of ${withText} commits`);
   return { count: list.length, unit: 'commits', problems };

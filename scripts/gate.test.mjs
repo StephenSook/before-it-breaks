@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { unallowed } from './lib/audit.mjs';
+import { checkAllRead } from './lib/repo.mjs';
 import { cleanEnv } from './lib/run.mjs';
 import { findBanned, readPrivateList } from './lib/text.mjs';
 
@@ -263,6 +264,34 @@ describe.concurrent('the check script', () => {
     expect(old.code).toBe(1);
   });
 
+  it('reads the whole history whatever the Git settings and attributes say', { timeout: ROOM }, async () => {
+    const only = ['light', '--only', 'private-words,secrets'];
+    const hide = [['diff.noprefix', 'true'], ['diff.mnemonicPrefix', 'true'], ['log.showRoot', 'false'], ['diff.renames', 'copies']];
+    const root = fixture();
+    for (const [name, value] of hide) await git(root, 'config', name, value);
+    write(root, '.gitattributes', '*.txt -diff\n');
+    write(root, 'old.txt', 'a plain page\n');
+    await commit(root, 'Add a page');
+    fs.rmSync(path.join(root, 'old.txt'));
+    await commit(root, 'Take the page out');
+    const good = await runGate(root, only);
+    expect(line(good.out, 'private-words')).toMatch(/ ok /);
+    expect(line(good.out, 'secrets')).toMatch(/ ok /);
+    expect(good.code).toBe(0);
+
+    write(root, 'old.txt', `zebrafinch\ntoken = "${fakeKey}"\n`);
+    await commit(root, 'Add another page');
+    fs.rmSync(path.join(root, 'old.txt'));
+    await commit(root, 'Take it out too');
+    for (const prefix of ['true', 'false']) {
+      await git(root, 'config', 'diff.noprefix', prefix);
+      const bad = await runGate(root, only);
+      expect(line(bad.out, 'private-words')).toMatch(/FAIL.*commit [0-9a-f]{7} old\.txt \(quiet list\)/);
+      expect(line(bad.out, 'secrets')).toMatch(/FAIL.*old\.txt/);
+      expect(bad.code).toBe(1);
+    }
+  });
+
   it('stops when a private list is missing here, and says so in hosted checks', { timeout: ROOM }, async () => {
     const root = fixture();
     fs.rmSync(path.join(root, '.private/names.txt'));
@@ -344,6 +373,13 @@ describe.concurrent('the check script', () => {
 });
 
 describe('the parts', () => {
+  it('never takes a history it could not read in full for a clean one', () => {
+    expect(() => checkAllRead(['a1 x.md', 'b2 y.md'], ['a1 x.md', 'b2 y.md'])).not.toThrow();
+    expect(() => checkAllRead(['a1 x.md'], ['a1 x.md', 'b2 y.md'])).toThrow(/1 file/);
+    expect(() => checkAllRead([], ['a1 x.md'])).toThrow(/could not run/);
+    expect(() => checkAllRead(['a1 x.md'], [])).toThrow(/could not run/);
+  });
+
   it('finds each banned character and leaves plain text alone', () => {
     for (const code of [0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d]) {
       expect(findBanned(`one\ntwo ${String.fromCodePoint(code)}`)).toEqual([2]);

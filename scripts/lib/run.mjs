@@ -16,6 +16,7 @@ export function cleanEnv() {
     if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|PREFIX|COMMON_DIR|OBJECT_DIRECTORY|QUARANTINE_PATH|NAMESPACE)$/.test(name)) delete env[name];
     if (/^(VITEST|JEST|NODE_V8_COVERAGE|NODE_ENV$|NODE_TEST)/.test(name)) delete env[name];
   }
+  env.GIT_NO_REPLACE_OBJECTS = '1'; // read what a push would really send
   env.NO_COLOR = '1';
   env.FORCE_COLOR = '0';
   return env;
@@ -69,21 +70,27 @@ export function runProgram(command, args, { cwd, log, out, env = {}, minutes = 2
   });
 }
 
-/** Runs a Git command and gives back its text. Throws when Git says no. */
-export function git(cwd, args) {
+/** Runs a Git command and gives back its bytes. Throws when Git says no. */
+export function gitBytes(cwd, args, input) {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, { cwd, env: cleanEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const stdin = input === undefined ? 'ignore' : 'pipe';
+    const child = spawn('git', args, { cwd, env: cleanEnv(), stdio: [stdin, 'pipe', 'pipe'], windowsHide: true });
     const out = [];
     const err = [];
     child.stdout.on('data', (part) => out.push(part));
     child.stderr.on('data', (part) => err.push(part));
+    child.stdin?.on('error', () => {}); // Git closed early. Its exit code says why
+    child.stdin?.end(input);
     child.on('error', (error) => reject(new Error(`could not run git: ${error.code ?? error.message}`)));
     child.on('close', (code) => {
-      if (code === 0) resolve(Buffer.concat(out).toString('utf8'));
+      if (code === 0) resolve(Buffer.concat(out));
       else reject(new Error(`git ${args[0]} gave ${code}: ${Buffer.concat(err).toString('utf8').trim().slice(0, 300)}`));
     });
   });
 }
+
+/** The same, as text. */
+export const git = async (cwd, args, input) => (await gitBytes(cwd, args, input)).toString('utf8');
 
 /** A script that ships inside an installed package, run with this Node. */
 export function packageScript(root, file) {
