@@ -24,8 +24,8 @@ export function makeCalls({ tools: make, sample }: CallTools): Calls {
     };
 
   const open = async (tools: Tools, person: Person, input: Record<string, unknown>) => {
-    const scan = await openScan(tools, await tools.store.salt(), person, scanIdIn(input));
-    const callId = callIdIn(input);
+    const [scanId, callId] = [scanIdIn(input), callIdIn(input)];
+    const scan = await openScan(tools, await tools.store.salt(), person, scanId);
     const facts = scan.report.calls.find((call) => call.id === callId);
     const entry = scan.report.entries[callId];
     const known = tools.catalogue.entries.find(({ id }) => id === facts?.call.entryId);
@@ -46,8 +46,9 @@ export function makeCalls({ tools: make, sample }: CallTools): Calls {
     }),
 
     getRepair: answer<'getRepair'>(async (tools, person, input): Promise<RepairOutcome> => {
+      const level = levelIn(input);
       const { scan, callId } = await open(tools, person, input);
-      return tools.engine.repair(scan.files, callId, levelIn(input));
+      return tools.engine.repair(scan.files, callId, level);
     }),
 
     bestInput: answer<'bestInput'>(async (tools, person, input) => {
