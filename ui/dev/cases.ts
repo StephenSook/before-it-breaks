@@ -1,0 +1,77 @@
+// Development and tests only. Every state the page must be able to show, each named, each played from golden rows.
+import type { ReasonId, RefusalId } from '@bib/contracts';
+import type { PlayRow } from './golden.ts';
+import { film, type Case } from './pretend.ts';
+
+const because = (reason: ReasonId, also: (row: PlayRow) => boolean = () => true) => (row: PlayRow): boolean => row.verdict.reason === reason && also(row);
+const failedWith = (status: number) => (row: PlayRow): boolean => row.reads.some(({ run }) => run.failures.some((failure) => failure.status === status));
+const cut = (why: string) => (row: PlayRow): boolean => row.reads.some(({ run }) => run.cutWhy === why);
+const hasAllReads = (row: PlayRow): boolean => ['old', 'new', 'old2', 'old3'].every((which) => row.reads.some(({ run }) => run.which === which));
+
+const REFUSALS = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11', 'X12'] as const satisfies RefusalId[];
+
+export const CASES = {
+  film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
+  'asks-as-app': {
+    shows: 'Code that asks as the app: two lines',
+    row: (row) => row.verdict.result === 'SAME' && row.verdict.cautions.includes('asked-as-you-not-as-the-app'),
+  },
+  'call-only': { shows: 'Only the calls were compared', row: (row) => row.verdict.result === 'SAME' && row.verdict.scope === 'call' },
+  different: { shows: 'The repaired code gives another answer, twice', row: because('different-twice', (row) => row.verdict.firstDifference !== undefined && hasAllReads(row)) },
+
+  'not-pinned': { shows: 'A part of the code could not be read', row: because('not-pinned', hasAllReads) },
+  'read-missing': { shows: 'One read is missing', row: because('read-missing', (row) => hasAllReads(row) && !cut('rate')(row)) },
+  'read-failed': { shows: 'A read failed', row: because('read-failed', (row) => hasAllReads(row) && !failedWith(403)(row) && !failedWith(429)(row)) },
+  'tried-to-change-jira': { shows: 'The code tried to change Jira', row: because('tried-to-change-jira', hasAllReads) },
+  'reads-saved-settings': { shows: 'The code reads its saved settings', row: because('reads-saved-settings', hasAllReads) },
+  'old-call-gone': { shows: 'After the date: the old call answers 410', row: because('old-call-gone', hasAllReads) },
+  'wrong-question': { shows: 'The old and new code asked different things', row: because('wrong-question', hasAllReads) },
+  'not-comparable': { shows: 'An answer that cannot be compared', row: because('not-comparable', hasAllReads) },
+  'data-moved': { shows: 'The data moved while we were checking', row: because('data-moved', hasAllReads) },
+  'our-count-failed': { shows: 'Our own count did not finish', row: because('our-count-failed', (row) => hasAllReads(row) && row.walk !== null) },
+  'our-count-disagrees': { shows: 'Our own count and the total differ', row: because('our-count-disagrees', hasAllReads) },
+  'need-not-tested': { shows: 'One page only: too small to test the repair', row: because('need-not-tested', (row) => hasAllReads(row) && row.walk !== null) },
+  'control-not-caught': { shows: 'The test that must fail did not fail', row: because('control-not-caught', hasAllReads) },
+  'difference-not-repeated': { shows: 'A difference seen once', row: because('difference-not-repeated', (row) => hasAllReads(row) && row.reads.some(({ run }) => run.which === 'new2')) },
+  'not-finished': { shows: 'A step gives no reply', row: film, fault: { on: 'runStep', which: 'new', kind: 'hang' } },
+
+  'no-access-to-board': { shows: "A board the person can't open", row: (row) => row.verdict.reason === 'read-failed' && failedWith(403)(row) && hasAllReads(row) },
+  'slow-down': { shows: 'Jira says slow down', row: (row) => cut('rate')(row) || failedWith(429)(row) },
+
+  loading: { shows: 'The scan is running', row: film, fault: { on: 'startScan', kind: 'hang' } },
+  slow: { shows: 'A read that takes long', row: film, fault: { on: 'runStep', which: 'swap', kind: 'slow' } },
+  'allow-access': { shows: 'A person who has not allowed the app yet', row: film, fault: { on: 'startScan', kind: 'allow' } },
+  'allow-access-in-proof': { shows: 'Jira asks for access in the middle of the proof', row: film, fault: { on: 'runStep', which: 'old', kind: 'allow' } },
+  'backend-failed': { shows: 'The backend fails', row: film, fault: { on: 'getRepair', kind: 'throw', times: 1 } },
+  'empty-site': { shows: 'An empty site, or no board', row: film, input: { none: 'empty-site' } },
+  'one-page': { shows: 'Every backlog fits on one page', row: film, input: { none: 'one-page' } },
+  'too-big': { shows: 'Every backlog is too big', row: film, input: { none: 'too-big' } },
+  'too-many-points': { shows: 'The check would use too many points', row: film, tooManyPoints: true },
+
+  'nothing-found': { shows: 'An app with no retiring call', row: film, shapes: [], scan: { filesRead: 14, otherAtlassianCalls: 5 } },
+  'no-code': { shows: 'A folder with no code we read', row: film, shapes: [], scan: { filesRead: 0, otherAtlassianCalls: 0, skipped: [{ path: 'main.py', why: 'not JavaScript or TypeScript' }, { path: 'README.md', why: 'not code' }] } },
+  'files-skipped': {
+    shows: 'Some files were skipped',
+    row: film,
+    scan: { skipped: [{ path: 'dist/index.min.js', why: 'built code' }, { path: 'vendor/big.js', why: 'over 200 KB' }, { path: 'docs/notes.md', why: 'not code' }] },
+  },
+  'calls-not-read': {
+    shows: 'Calls we could not read, beside one we could',
+    row: film,
+    scan: { unreadable: [{ file: 'src/lists.js', line: 5, why: 'the address is made while the code runs' }, { file: 'src/more.js', line: 18, why: 'the address is made while the code runs' }] },
+  },
+  'only-calls-not-read': {
+    shows: 'Calls we could not read, and nothing else',
+    row: film,
+    shapes: [],
+    scan: { filesRead: 6, unreadable: [{ file: 'src/lists.js', line: 5, why: 'the address is made while the code runs' }] },
+  },
+  'two-calls': { shows: 'Two calls stop', row: film, shapes: ['S02', 'S01'] },
+  'many-calls': { shows: 'Twelve calls stop', row: film, shapes: ['S02', 'S01', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'S12'] },
+  'other-uses': { shows: 'Code that also saves settings and writes', row: film, scan: { uses: ['storage', 'writes'] } },
+  'odd-names': { shows: "A file name that looks like page code, and other people's letters", row: film, scan: { rename: 'src/<img src=x onerror=alert(1)>/Zazółć гесла バックログ 📦.ts' } },
+  'work-refused': { shows: 'The work item is refused', row: film, workRefused: true },
+  ...(Object.fromEntries(REFUSALS.map((code) => [`refused-${code}`, { shows: `A repair we refuse, ${code}`, row: film, refuse: code }])) as Record<`refused-${(typeof REFUSALS)[number]}`, Case>),
+} satisfies Record<string, Case>;
+
+export type CaseName = keyof typeof CASES;
