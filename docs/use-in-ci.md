@@ -10,7 +10,7 @@ cd ../your-app
 bib scan src --sarif bib.sarif
 ```
 
-The install took 92 seconds on our PC, with Rust's packages already downloaded.
+The install builds the finder from its Rust source on your computer.
 
 | Exit code | Meaning |
 |---|---|
