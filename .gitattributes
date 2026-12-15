@@ -5,3 +5,4 @@
 *.woff2 binary
 *.wasm binary
 tests/golden/**/*.crlf.txt -text
+tests/fixtures/sarif/*.json -text
