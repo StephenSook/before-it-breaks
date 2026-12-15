@@ -1,13 +1,13 @@
 import type { BestInput, CallFacts, Entry, EntryPoint, Patched } from '@bib/contracts';
 import { costOf, pageOf, START_LIMIT } from '../proof/budget.ts';
-import { sizeOf } from '../proof/size.ts';
+import { sizeWithStatus } from '../proof/size.ts';
 import { Plain } from '../plain.ts';
 import { askPatiently, type GuardInput } from './door.ts';
 
 // Picks what to ask about: the largest list that is longer than one page and that a check can still pay for. It starts
 // from the boards that this person can open, because many projects have none.
 
-type Tools = Pick<GuardInput, 'ask' | 'clock' | 'wait'>;
+type Tools = Pick<GuardInput, 'ask' | 'clock' | 'wait'> & { log?: (line: Record<string, string | number | boolean>) => void };
 
 /** This call from the page has 10 seconds. */
 const PICK_MS = 8_000;
@@ -79,10 +79,14 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   const sized: (Choice & { items: number })[] = [];
   let passedOver = 0;
   let asked = 0;
+  // Why lists could not be sized: Jira's status and the start of its error text, never a name.
+  const failed: string[] = [];
   for (let at = 0; at < all.length && tools.clock() < endsAt; at += AT_ONCE) {
     const some = all.slice(at, at + AT_ONCE);
     asked += some.length;
-    const counts = await Promise.all(some.map((one) => sizeOf(tools, known, facts, entry, [one.id])));
+    const answers = await Promise.all(some.map((one) => sizeWithStatus(tools, known, facts, entry, [one.id])));
+    for (const { count, status, error } of answers) if (count === null) failed.push(`${status}${error ? ' ' + error : ''}`);
+    const counts = answers.map(({ count }) => count);
     for (const [n, items] of counts.entries()) {
       // A board without a backlog says 400, and one that this person can't open says 403 or 404.
       if (items === null) passedOver++;
@@ -94,7 +98,10 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   const none = (why: 'empty-site' | 'one-page' | 'too-big'): Picked => ({ none: why, ...rest });
   // A small approximate count must not decide whether the moved code is correct.
   const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
-  if (all.length > 0 && sized.length === 0) throw new Plain('We could not get the size of any of these lists. Try again.');
+  if (all.length > 0 && sized.length === 0) {
+    tools.log?.({ step: 'pick-sizes', lists: all.length, failed: failed.slice(0, 5).join(' | ') });
+    throw new Plain('We could not get the size of any of these lists. Try again.');
+  }
   if (sized.length === 0 || (!facts.alreadyMoved && sized.every(({ items }) => items === 0))) return none('empty-site');
   if (long.length === 0) return none('one-page');
   const fits = long
