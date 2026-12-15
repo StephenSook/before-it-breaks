@@ -540,6 +540,10 @@ number('finder-precision', percent(finding.finder.real, judged(finding.finder)),
 number('finder-precision-interval', wilson(finding.finder.real, judged(finding.finder)), '%', '95% Wilson interval of the share above.');
 number('text-not-reported-real', percent(finding.text.real, judged(finding.text)), '%', `Of ${judged(finding.text)} text lines not reported, drawn at random and judged by reading, the share that is a real request the finder missed. ${finding.text.unsure} could not be told.`);
 number('text-not-reported-real-interval', wilson(finding.text.real, judged(finding.text)), '%', '95% Wilson interval of the share above.');
+const share = judged(finding.text) ? finding.text.real / judged(finding.text) : null;
+const spread = wilson(finding.text.real, judged(finding.text));
+number('text-lines-missed-estimate', share === null ? null : Math.round(share * counts.textNotReported), 'lines', 'An estimate, not a count: the share above times the text lines not reported. Several lines can lead to the same request, so this is not a number of calls.');
+number('text-lines-missed-estimate-interval', spread && spread.map((end) => Math.round((end / 100) * counts.textNotReported)), 'lines', 'The same estimate with the 95% interval of the share.');
 if (missedRead) number('missed-why-sha256', fileHash(missedPath), 'sha256', 'Hash of the private file that says why each missed call was missed. Written after the labels were frozen.');
 number('hand-labels', cards.length, 'labels', 'Finding cards read one by one, with no sign of which side drew them, and frozen by SHA-256 before scoring. The reader was an AI coding agent.');
 number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, written to eval/labels.sha256 before any score was made.');
