@@ -1,6 +1,6 @@
-import { catalogue } from '@bib/catalogue';
 import { invoke, router, view } from '@forge/bridge';
 import { bridgeCalls } from './calls.ts';
+import { entries } from './catalogue.ts';
 import { startPage } from './start.tsx';
 import type { PageSite } from './site.ts';
 import './tokens.css';
@@ -21,7 +21,7 @@ async function project(): Promise<PageSite['project']> {
 
 const site: PageSite = {
   project: null,
-  entries: catalogue.entries,
+  entries,
   now: () => Date.now(),
   open: (url) => void router.open(url),
   download: (name, text) => {

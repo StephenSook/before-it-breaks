@@ -19,6 +19,18 @@ function goldenRows(): Plugin {
   };
 }
 
+type Dated = Record<string, unknown> & { readAt: string };
+
+/**
+ * One date of an entry as the page shows it: the words, their address, the day, and the minute we read them. Where
+ * the words came from is not shown, and the page shows no seconds, so neither is sent.
+ */
+function pageDate({ source: _source, readAt, ...shown }: Dated): Record<string, unknown> {
+  const at = new Date(readAt);
+  if (Number.isNaN(at.getTime())) throw new Error(`The catalogue holds a moment that is no moment: ${readAt}`);
+  return { ...shown, readAt: `${at.toISOString().slice(0, 16)}Z` };
+}
+
 /** The catalogue holds more about each call than the page shows. The types of the page know only the fields that stay. */
 function fewerFields(): Plugin {
   return {
@@ -27,8 +39,9 @@ function fewerFields(): Plugin {
     transform(code, id) {
       if (!id.replaceAll('\\', '/').endsWith('packages/catalogue/data/core.json')) return undefined;
       const core = JSON.parse(code) as { entries: Record<string, unknown>[] };
-      const entries = core.entries.map((entry) => Object.fromEntries(PAGE_FIELDS.filter((name) => name in entry).map((name) => [name, entry[name]])));
-      return { code: JSON.stringify({ ...core, entries }), map: null };
+      const entries = core.entries.map((entry) => ({ ...Object.fromEntries(PAGE_FIELDS.filter((name) => name in entry).map((name) => [name, entry[name]])), dates: (entry.dates as Dated[]).map(pageDate) }));
+      // Only the entries go to the page. When the catalogue was built and what it covers is for the people who build it.
+      return { code: JSON.stringify({ entries }), map: null };
     },
   };
 }

@@ -6,7 +6,8 @@ import type { CallFacts, Entry } from '@bib/contracts';
  * and the path of a call are both in its id, so the page reads them there and they are not sent a second time.
  */
 export const PAGE_FIELDS = ['id', 'replacement', 'dates', 'planFor', 'status'] as const satisfies (keyof Entry)[];
-export type PageEntry = Pick<Entry, (typeof PAGE_FIELDS)[number]>;
+/** Of each date the page shows the words, their address, the day and when we read them. Where they came from stays out. */
+export type PageEntry = Omit<Pick<Entry, (typeof PAGE_FIELDS)[number]>, 'dates'> & { dates: Omit<Entry['dates'][number], 'source'>[] };
 
 /** Atlassian gives a day. The call may stop at the first moment of that day in UTC. */
 export const startOf = (isoDay: string): number => Date.parse(`${isoDay.slice(0, 10)}T00:00:00Z`);

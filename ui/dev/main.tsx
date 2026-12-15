@@ -1,6 +1,6 @@
 // Development and tests only. The same page as in Jira, on a pretend backend. `vite build` never reads this file.
-import { catalogue } from '@bib/catalogue';
 import golden from 'virtual:golden';
+import { entries } from '../src/catalogue.ts';
 import { startPage } from '../src/start.tsx';
 import type { PageSite } from '../src/site.ts';
 import '../src/tokens.css';
@@ -28,7 +28,7 @@ window.pretendSaw = { opened: [], downloads: [] };
 const shift = query.has('now') ? Date.parse(query.get('now') as string) - Date.now() : 0;
 const site: PageSite = {
   project: query.has('no-space') ? null : { id: '10000', key: 'DEMO' },
-  entries: catalogue.entries,
+  entries,
   now: () => Date.now() + shift,
   open: (url) => void window.pretendSaw.opened.push(url),
   download: (file, text) => void window.pretendSaw.downloads.push({ name: file, text }),

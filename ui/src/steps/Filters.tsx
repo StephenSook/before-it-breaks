@@ -1,11 +1,11 @@
-import { catalogue } from '@bib/catalogue';
 import type { Counted, FilterHit } from '../calls.ts';
+import { quietNotices } from '../catalogue.ts';
 import { MOST_COUNTED, type Saved } from '../flow.ts';
 import { Act, Fact, Screen, Yours, soft } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
 import { DETAILS, FILTERS, STOP, WATCH, day, dayNear, filtersLeft, filtersLine, filtersSay, number, reachOf, type Reach } from '../words.ts';
 
-type Notice = (typeof catalogue.quiet)[number];
+type Notice = (typeof quietNotices)[number];
 
 /** An address as a person reads it, without the part that every address starts with. */
 const short = (url: string): string => url.replace(/^https:\/\//, '');
@@ -14,10 +14,10 @@ const short = (url: string): string => url.replace(/^https:\/\//, '');
 const dayOf = (at: number | string): string => new Date(at).toISOString().slice(0, 10);
 
 /** Atlassian's notices that reach at least one of these filters, in the order of the catalogue. */
-const noticesFor = (hits: FilterHit[]): Notice[] => catalogue.quiet.filter(({ id }) => hits.some(({ changes }) => changes.includes(id)));
+const noticesFor = (hits: FilterHit[]): Notice[] => quietNotices.filter(({ id }) => hits.some(({ changes }) => changes.includes(id)));
 
 /** The day the first of a filter's notices starts. Null when we hold none of them. */
-const startOf = (hit: FilterHit): string | null => catalogue.quiet.filter(({ id }) => hit.changes.includes(id)).map(({ starts }) => starts).sort()[0] ?? null;
+const startOf = (hit: FilterHit): string | null => quietNotices.filter(({ id }) => hit.changes.includes(id)).map(({ starts }) => starts).sort()[0] ?? null;
 
 /**
  * The first count and the newest one, when they are of different days. Two counts of one day say nothing about time,
