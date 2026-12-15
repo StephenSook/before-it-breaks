@@ -114,6 +114,26 @@ footer {
   #result { animation: settle var(--time-reveal) var(--ease-in); }
 }
 
+/*
+ * The way in of the home page: the app's own, with the same parts, times and colours. It is in the page from the first
+ * paint and stays out of sight unless first.js asks for it, once in a session and never for a person who wants less
+ * motion. Then it lies over the page, which is whole underneath. The headline holds its arrival until the way in is over.
+ */
+.way-in { display: none; }
+[data-way-in] .way-in {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--depth-control) + 1);
+  display: grid;
+  height: auto;
+  container: page / size;
+  background: var(--page);
+}
+[data-way-in] .ask { animation: none; }
+/* If the page script never comes, the way in steps aside by itself and the page can be used. */
+@keyframes step-aside { to { clip-path: inset(50%); pointer-events: none; } }
+[data-way-in='wait'] .way-in { animation: step-aside 0s calc(var(--time-limit) * 3) forwards; }
+
 .home { display: flex; flex-direction: column; min-height: calc(100svh - 4rem); }
 #intro {
   flex: 1;

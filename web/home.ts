@@ -1,6 +1,7 @@
 import { changedLines } from '../ui/src/diff.ts';
 import { offline } from './offline.ts';
 import type { Finding, Reply } from './scan.ts';
+import { wayIn } from './way-in.ts';
 
 declare const ENGINE_BYTES: number;
 declare const SCAN_BYTES: number;
@@ -17,6 +18,12 @@ const again = document.getElementById('again')!;
 const sampleLabel = action.textContent;
 let worker: Worker | undefined;
 let selected: string | undefined;
+/** The person has asked for a check. Before that, a failure of the early download stays quiet. */
+let asked = false;
+/** The engine is here and open in the worker. */
+let open = false;
+/** While the way in runs, it is told what is here. */
+let tell: ((name: string, share: number) => void) | undefined;
 
 function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text = '', name = '') {
   const el = document.createElement(tag);
@@ -99,15 +106,26 @@ function showList({ findings, issues, builtAt }: Extract<Reply, { kind: 'list' }
   add(calls, 'p', 'Catalogue read ' + date(builtAt), 'quiet');
 }
 
-function fail() {
+function drop() {
   worker?.terminate();
   worker = undefined;
+  open = false;
+}
+
+function fail() {
+  drop();
   repair.replaceChildren();
   show('Could not check');
   add(calls, 'p', 'The engine could not run. Check your connection and try again.');
 }
 
 function receive({ data }: MessageEvent<Reply>) {
+  if (data.kind === 'engine') {
+    open = data.open;
+    tell?.('here', 1);
+    if (open) tell?.('open', 1);
+    return;
+  }
   if (data.kind === 'failed') return fail();
   if (data.kind === 'list') return showList(data);
   if (data.id !== selected) return;
@@ -116,21 +134,24 @@ function receive({ data }: MessageEvent<Reply>) {
   else patch(data.result.diff);
 }
 
+function start() {
+  worker = new Worker('/scan.js');
+  worker.onmessage = receive;
+  worker.onerror = () => (asked ? fail() : drop());
+  return worker;
+}
+
 async function scan() {
   const text = source.value;
+  asked = true;
   intro.hidden = true;
   loading.hidden = false;
-  loading.textContent = worker ? 'Reading code...' :
+  loading.textContent = open ? 'Reading code...' :
     'Loading engine (' + ENGINE_BYTES.toLocaleString('en-US') + ' bytes compressed) and reader with catalogue (' +
     SCAN_BYTES.toLocaleString('en-US') + ' bytes).';
   try {
     await offline;
-    if (!worker) {
-      worker = new Worker('/scan.js');
-      worker.onmessage = receive;
-      worker.onerror = fail;
-    }
-    worker.postMessage({ source: text.trim() ? text : '' });
+    (worker ?? start()).postMessage({ source: text.trim() ? text : '' });
   } catch {
     fail();
   }
@@ -153,3 +174,23 @@ again.onclick = () => {
   action.focus();
   window.scrollTo(0, 0);
 };
+
+// The way in, once in a session. Its bar counts real things: our typefaces are here, the engine file is here, the
+// engine is open. The engine is loaded now, so that the first check does not wait. A person who has asked their
+// browser to save data gets no early download.
+const cover = document.getElementById('way-in');
+const root = document.documentElement;
+if (cover && root.dataset.wayIn) {
+  const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  root.dataset.wayIn = 'run';
+  tell = wayIn(cover, saving ? { fonts: 1 } : { fonts: 15, here: 70, open: 15 }, () => {
+    tell = undefined;
+    delete root.dataset.wayIn;
+  });
+  const told = tell;
+  void Promise.all([document.fonts.load('800 1em Archivo'), document.fonts.load('450 1em "Geist Mono"')])
+    .then(() => told('fonts', 1), () => {});
+  if (!saving) void offline.then(() => {
+    if (!worker) start().postMessage({ warm: true });
+  });
+}
