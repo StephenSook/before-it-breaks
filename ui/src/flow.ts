@@ -317,7 +317,8 @@ const CANT_RUN: readonly string[] = ['not-pinned', 'tried-to-change-jira', 'read
 
 /** What the person has to type before the calls alone can be compared. Empty when we can pick the board or the sprint. */
 export function typedInputs(call: CallFacts, entries: PageEntry[]): ('id' | 'query')[] {
-  const ids = [...(entryOf(entries, call)?.path ?? '').matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
+  // The id of an entry is its method and its path, so the names in braces are the ones of the path.
+  const ids = [...(entryOf(entries, call)?.id ?? '').matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
   const query = call.params.jql.kind !== 'none';
   if (!query && ids.length === 1 && (ids[0] === 'boardId' || ids[0] === 'sprintId')) return [];
   return [...ids.map(() => 'id' as const), ...(query ? ['query' as const] : [])];
