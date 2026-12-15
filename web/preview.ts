@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 import { RECORDED } from './recorded.ts';
-import { checker, longDay, type Field } from './verify.ts';
+import { approximate, checker, longDay, type Field } from './verify.ts';
 
 const dist = new URL('./dist/', import.meta.url);
 const built = (file: string) => readFileSync(new URL(file, dist));
@@ -31,7 +31,8 @@ const picture = (name: string, value: string, more = '', line = '') => `
     <strong class="num">${safe(value)}</strong>
     <span>${safe(line)}</span>
   </figure>`;
-const count = (field: Field) => picture(names[field], shown[field]?.toLocaleString('en-US') ?? 'No count', shown[field] === null ? '' : ' class="full"');
+// As on the home page, the repaired count carries the caution of the receipt, when the checked receipt has one.
+const count = (field: Field) => picture(names[field], shown[field]?.toLocaleString('en-US') ?? 'No count', shown[field] === null ? '' : ' class="full"', field === 'new' ? approximate(record) : '');
 
 // The sizes are in pixels, because this page is only ever drawn at one size. Colours and typefaces are the site's own.
 const page = `<!doctype html>
@@ -46,7 +47,9 @@ const page = `<!doctype html>
   .counts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; align-self: end; }
   .counts figure { gap: 6px; }
   .counts figcaption { font-size: 17px; }
-  .counts span { grid-column: 1 / -1; min-height: 22px; font-size: 15px; line-height: 22px; }
+  /* The order of the home page on a wide screen: the name, the number, its picture, then the line of that count. */
+  .counts span { order: 0; grid-column: 1 / -1; min-height: 44px; color: var(--ink-quiet); font-size: 15px; line-height: 22px; }
+  .wrong span { color: inherit; }
   .squares { --filled: 0%; height: 84px; }
   .full .squares { --filled: 100%; }
   .counts .num { display: flex; align-items: flex-end; height: 64px; font-size: 64px; line-height: 1; white-space: nowrap; }
