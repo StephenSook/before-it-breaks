@@ -333,8 +333,12 @@ export const PROVE = {
   asking: 'Asking your Jira',
   slow: 'Still asking. Jira can be slow.',
   ours: PROVE_OURS,
-  /** Only on a board too big to give every item its own square. */
-  scale: (each: number): string => `1 square, ${number(each)} items`,
+  /**
+   * The key to the pictures of the board: what one square stands for. A stranger can't read them without it.
+   * On the screen it is a drawn square and `scaleMark`, which costs the screen none of its words. This is read out.
+   */
+  scale: (each: number): string => `1 square, ${number(each)} ${plural(each, 'item', 'items')}`,
+  scaleMark: (each: number): string => `= ${number(each)}`,
   hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
   lower: 'Test it: lower the count',
