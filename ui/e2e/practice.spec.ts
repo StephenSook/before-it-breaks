@@ -80,3 +80,25 @@ test('offers the recorded sample when no space can take items', async ({ page })
   await expect(page.getByRole('button', { name: 'Add 60 practice items' })).toHaveCount(0);
   await shoot(page, 'practice-no-space');
 });
+
+test('the field of 60 squares is drawn once and stays while the steps and the counts come in', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install();
+  await page.goto('/dev.html?case=practice-lags&speed=1000');
+  await expect(page.locator('h1')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+  await click('Show me on a sample app');
+  await expect(page.getByRole('button', { name: 'Add 60 practice items', exact: true })).toBeVisible();
+  await click('Add 60 practice items');
+  await page.clock.runFor(1000);
+  await expect(page.locator('h1')).toHaveText('Made 30 of 60.');
+  // The picture as it stands after the first step. A picture that is built again would be another one.
+  const field = page.locator('.practice-grid canvas');
+  await field.evaluate((canvas) => canvas.setAttribute('data-first', 'yes'));
+  await page.clock.runFor(1000);
+  // The next step came: all 60 are made and the four counts are on the screen.
+  await expect(page.locator('.ways')).toBeVisible();
+  await expect(field).toHaveAttribute('data-lit', '60');
+  await expect(field).toHaveAttribute('data-first', 'yes');
+});

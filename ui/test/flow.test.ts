@@ -295,6 +295,23 @@ describe('states before the proof', () => {
     expect(run.flow.state.stop).toEqual({ kind: 'no-input', none });
   });
 
+  it('stays in one wait from the first practice items to the last, so the screen is not built again between two steps', async () => {
+    const steps: number[] = [];
+    const { flow } = start('pick-a-space', inner => ({ ...inner, makePractice: async input => (steps.push(seen.length), inner.makePractice(input)) }));
+    const seen: (string | null)[] = [];
+    await flow.sample();
+    flow.subscribe(() => seen.push(flow.state.busy?.what ?? null));
+    await flow.addPractice();
+    // Two steps were asked for. From the first to the wait for a board, the page was never without a wait.
+    expect(steps).toHaveLength(2);
+    const during = seen.slice(steps[0], seen.lastIndexOf('practice') + 1);
+    expect(during.length).toBeGreaterThan(2);
+    expect(during.filter(what => what !== 'practice')).toEqual([]);
+    // And it does end: the practice wait is over when the board is looked for.
+    expect(seen.slice(seen.lastIndexOf('practice') + 1)).toContain('board');
+    expect(flow.state.busy).toBeNull();
+  });
+
   it('offers the best space with no writes, then checks the sample on one press', async () => {
     const writes: string[] = [];
     const { flow } = start('pick-a-space', inner => ({

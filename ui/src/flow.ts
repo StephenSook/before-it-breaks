@@ -429,7 +429,8 @@ export class Flow {
   }
 
   /** One backend call. Marks the wait, notices a slow one, and turns a failure into a stop with one next step. */
-  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; lookup?: boolean } = {}): Promise<T | undefined> {
+  /** `hold` keeps the wait up after a good answer, for a caller that asks again at once. That caller ends the wait itself. */
+  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; lookup?: boolean; hold?: boolean } = {}): Promise<T | undefined> {
     const round = this.round;
     const practice = what === 'practice' || options.lookup;
     const since = options.since ?? this.timers.now();
@@ -452,6 +453,7 @@ export class Flow {
     }
     this.timers.clear(slow);
     if (round !== this.round) return undefined;
+    if (answer.ok && options.hold) return answer.value;
     this.set({ busy: null });
     if (answer.ok) return answer.value;
     this.stopWith(answer, retry);
@@ -1107,42 +1109,50 @@ export class Flow {
     this.set({ stage: 'pick', stop: null, proof: null, auto: false });
     // Items that were taken away belong to a setup that is over.
     if (this.state.practice?.removed) this.set({ practice: null });
-    for (;;) {
-      const batchId = this.state.practice?.batchId;
-      const start = this.timers.now();
-      const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since });
-      if (!made) return;
-      const { stop, pending, retryMs } = made as More['makePractice'];
-      const progress = made.made > (this.state.practice?.made ?? 0);
-      if (progress) since = this.timers.now();
-      // An empty id means that nothing was made.
-      this.set({ practice: made.batchId === '' ? null : { ...made, projectId } });
-      const rateLimit = !pending && !!retryMs;
-      if (stop !== undefined && !pending && (!rateLimit || limited || retryMs! > 60_000)) {
-        if (!made.batchId && (offer?.kind === 'no-input' || offer?.kind === 'too-many-points') && /may not (add|delete)|no board/.test(stop)) {
-          const list = this.state.spaces?.list.filter(space => space.projectId !== projectId) ?? [];
-          this.set({ spaces: { list, why: stop }, stop: offer });
+    // The wait stays up from the first step to the last. A screen that lost it between two steps was built again each
+    // time, and its picture was drawn again with it.
+    try {
+      for (;;) {
+        const batchId = this.state.practice?.batchId;
+        const start = this.timers.now();
+        const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since, hold: true });
+        if (!made) return;
+        const { stop, pending, retryMs } = made as More['makePractice'];
+        const progress = made.made > (this.state.practice?.made ?? 0);
+        if (progress) since = this.timers.now();
+        // An empty id means that nothing was made.
+        this.set({ practice: made.batchId === '' ? null : { ...made, projectId } });
+        const rateLimit = !pending && !!retryMs;
+        if (stop !== undefined && !pending && (!rateLimit || limited || retryMs! > 60_000)) {
+          if (!made.batchId && (offer?.kind === 'no-input' || offer?.kind === 'too-many-points') && /may not (add|delete)|no board/.test(stop)) {
+            const list = this.state.spaces?.list.filter(space => space.projectId !== projectId) ?? [];
+            this.set({ spaces: { list, why: stop }, stop: offer });
+            return this.say(stop);
+          }
+          this.again = again;
+          this.set({ stop: { kind: 'failed', say: stop } });
           return this.say(stop);
         }
-        this.again = again;
-        this.set({ stop: { kind: 'failed', say: stop } });
-        return this.say(stop);
+        if (made.ready) break;
+        // Allow the full two-minute search window, then stop if even fresh steps keep running out of time.
+        if (this.timers.now() - since >= 150_000) {
+          this.again = again;
+          this.set({ stop: { kind: 'failed', say: PRACTICE.stalled } });
+          return this.say(PRACTICE.stalled);
+        }
+        if (rateLimit) limited = true;
+        // Give a slow Jira a short rest between groups of writes.
+        const pause = retryMs ?? (progress && made.made < 60 && this.timers.now() - start >= 8_000 ? 2_500 : 0);
+        if (pause) {
+          this.set({ busy: { what: 'practice', slow: true } });
+          await new Promise<void>(done => this.timers.set(done, pause));
+          if (this.round !== round) return;
+        }
       }
-      if (made.ready) break;
-      // Allow the full two-minute search window, then stop if even fresh steps keep running out of time.
-      if (this.timers.now() - since >= 150_000) {
-        this.again = again;
-        this.set({ stop: { kind: 'failed', say: PRACTICE.stalled } });
-        return this.say(PRACTICE.stalled);
-      }
-      if (rateLimit) limited = true;
-      // Give a slow Jira a short rest between groups of writes.
-      const pause = retryMs ?? (progress && made.made < 60 && this.timers.now() - start >= 8_000 ? 2_500 : 0);
-      if (pause) {
-        this.set({ busy: { what: 'practice', slow: true } });
-        await new Promise<void>(done => this.timers.set(done, pause));
-        if (this.round !== round) return;
-      }
+    } finally {
+      // Read anew: the wait was put up after this function looked at it for the first time.
+      const { busy } = this.read();
+      if (this.round === round && busy?.what === 'practice') this.set({ busy: null });
     }
     if (this.state.sample) this.set({ auto: true, level: 'cheap' });
     await this.findBoard();
