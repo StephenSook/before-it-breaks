@@ -78,10 +78,13 @@ export const GRAPH_SAY: Readonly<Record<GraphState, string>> = {
 /** After this long, a link that we added and that the graph does not show is not on its way. Jira hands it on in seconds. */
 export const SETTLE_MS = 5 * 60_000;
 
-/** The sentence for what the graph holds. "Yet" only while the link that we added is new. A note with no time is old. */
+/**
+ * The sentence for what the graph holds. "Yet" only while the link that we added is new. A note with no time is old.
+ * A missing permission also gives an empty answer, so for an older link it says that, never that the link is gone.
+ */
 export function graphSay(state: GraphState, addedAt: unknown, now: number): string {
   if (state !== 'missing' || typeof addedAt === 'number' && now - addedAt < SETTLE_MS) return GRAPH_SAY[state];
-  return 'Teamwork Graph shows no ' + RELATIONSHIP + ' link on this item.';
+  return 'Teamwork Graph did not show this receipt. The app may lack permission to read it.';
 }
 
 /**

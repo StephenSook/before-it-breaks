@@ -292,7 +292,18 @@ describe('the read back', () => {
     // A Teamwork Graph remote link carries no global id, so a link whose words were changed can not be told from
     // somebody else's. The sentences name the words that we look for.
     for (const state of ['missing', 'different'] as const) expect(GRAPH_SAY[state]).toContain(RELATIONSHIP);
-    expect(graphSay('missing', undefined, 0)).toContain(RELATIONSHIP);
+  });
+
+  it('says of an older link that the graph did not show it, and that the app may lack permission to read it', () => {
+    // A missing permission also gives an empty answer, so "not shown" never means "not there".
+    expect(graphSay('missing', undefined, 0)).toBe('Teamwork Graph did not show this receipt. The app may lack permission to read it.');
+  });
+
+  it('gives no answer, never unavailable, when the graph limits how often it checks permissions', async () => {
+    const lines: Record<string, unknown>[] = [];
+    const limited = () => reply(200, { data: { customQuery: null }, errors: [{ message: 'rate limited', extensions: { code: 'PERMISSION_RATE_LIMITED' } }] });
+    expect(await graphCopy(graphOf(limited).graph, issueId, link, line => lines.push(line))).toBe('no-answer');
+    expect(lines).toEqual([expect.objectContaining({ state: 'no-answer', why: 'errors', codes: 'PERMISSION_RATE_LIMITED', lasting: false })]);
   });
 
   it('says "yet" only for a link that we added a few minutes ago', () => {
