@@ -146,67 +146,87 @@ async function readBack(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLin
 
 type Found = { title: unknown; webUrl: unknown; relationship: unknown };
 type Page = { links: Found[]; next: string | undefined };
+/** Why a page gave no links. Only plain names and numbers, never text that the graph sent. */
+type Failure = { why: 'status'; status: number } | { why: 'json' | 'shape' } | { why: 'errors'; codes: string; lasting: boolean };
+type LogLine = Record<string, string | number | boolean>;
+
+/** The code of one graph error when it is a plain name. Anything else is not copied into a log. */
+function codeOf(error: unknown): string {
+  const code = objectOf(objectOf(error)?.extensions)?.code;
+  if (code === undefined) return 'none';
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? code : 'other';
+}
 
 /**
- * One page of links, `unavailable` for a failure that has no retry, or nothing when the reply is anything else but a
- * clean answer. The graph sends errors with HTTP 200, with the code of each one in `extensions.code`.
+ * One page of links, or why there is none. The graph sends errors with HTTP 200, with the code of each one in
+ * `extensions.code`.
  */
-function pageOf({ status, body }: { status: number; body: string }): Page | 'unavailable' | undefined {
-  if (status !== 200) return undefined;
+function pageOf({ status, body }: { status: number; body: string }): Page | Failure {
+  if (status !== 200) return { why: 'status', status };
   let reply;
   try {
     reply = objectOf(JSON.parse(body));
   } catch {
-    return undefined;
+    return { why: 'json' };
   }
-  if (!reply) return undefined;
+  if (!reply) return { why: 'json' };
   if (reply.errors !== undefined && !(Array.isArray(reply.errors) && reply.errors.length === 0)) {
-    const codes = Array.isArray(reply.errors) ? reply.errors.map(error => objectOf(objectOf(error)?.extensions)?.code) : [];
-    return codes.some(code => typeof code === 'string' && LASTING.has(code)) ? 'unavailable' : undefined;
+    const codes = Array.isArray(reply.errors) ? reply.errors.map(codeOf) : ['other'];
+    return { why: 'errors', codes: codes.slice(0, 5).join(','), lasting: codes.some(code => LASTING.has(code)) };
   }
   const connection = objectOf(objectOf(reply.data)?.customQuery);
   const info = objectOf(connection?.pageInfo);
-  if (!connection || !Array.isArray(connection.edges) || typeof info?.hasNextPage !== 'boolean') return undefined;
+  if (!connection || !Array.isArray(connection.edges) || typeof info?.hasNextPage !== 'boolean') return { why: 'shape' };
   const links: Found[] = [];
   for (const edge of connection.edges) {
     const columns = objectOf(objectOf(edge)?.node)?.columns;
-    if (!Array.isArray(columns)) return undefined;
+    if (!Array.isArray(columns)) return { why: 'shape' };
     for (const column of columns) {
       const data = objectOf(objectOf(objectOf(column)?.value)?.data);
-      if (data?.__typename !== 'JiraWorkItemRemoteLink') return undefined;
+      if (data?.__typename !== 'JiraWorkItemRemoteLink') return { why: 'shape' };
       links.push({ title: data.title, webUrl: data.webUrl, relationship: data.relationship });
     }
   }
   if (!info.hasNextPage) return { links, next: undefined };
-  return typeof info.endCursor === 'string' && info.endCursor !== '' ? { links, next: info.endCursor } : undefined;
+  return typeof info.endCursor === 'string' && info.endCursor !== '' ? { links, next: info.endCursor } : { why: 'shape' };
 }
 
 /** Reads the links of the work item from the graph as the person, and says whether ours is there as we added it. */
-export async function graphCopy(graph: Graph, issueId: string, link: Pick<ReceiptLink, 'title' | 'url'>): Promise<GraphState> {
-  if (!/^[1-9]\d{0,18}$/.test(issueId)) return 'no-answer';
+export async function graphCopy(
+  graph: Graph, issueId: string, link: Pick<ReceiptLink, 'title' | 'url'>, log: (line: LogLine) => void = () => undefined,
+): Promise<GraphState> {
+  const started = Date.now();
+  let pages = 0;
+  // One line for each read, so that a failure is never silent. It holds no text from the work item or the graph.
+  const end = (state: GraphState, failure?: Failure | LogLine) => {
+    log({ step: 'graph', state, pages, ms: Date.now() - started, ...failure });
+    return state;
+  };
+  if (!/^[1-9]\d{0,18}$/.test(issueId)) return end('no-answer', { why: 'id' });
   const params = { item: 'ari:cloud:jira:' + graph.cloudId + ':issue/' + issueId };
   const headers = { 'X-Query-Context': 'ari:cloud:platform::site/' + graph.cloudId };
   let after: string | undefined;
   let changed = false;
   for (let read = 0; read < PAGES; read++) {
-    let page;
+    let answer;
     try {
-      page = pageOf(await graph.ask(QUERY, { queryKey: graph.queryKey, params, first: PAGE, ...(after ? { after } : {}) }, OPERATION, headers));
+      answer = await graph.ask(QUERY, { queryKey: graph.queryKey, params, first: PAGE, ...(after ? { after } : {}) }, OPERATION, headers);
     } catch (error) {
       if (wantsAccess(error)) throw error;
-      return 'no-answer';
+      return end('no-answer', { why: 'throw', kind: error instanceof Error ? error.name : 'unknown' });
     }
-    if (!page) return 'no-answer';
-    if (page === 'unavailable') return page;
+    pages++;
+    const page = pageOf(answer);
+    if ('why' in page) return end(page.why === 'errors' && page.lasting ? 'unavailable' : 'no-answer', page);
     for (const found of page.links) {
       if (found.relationship !== RELATIONSHIP) continue;
-      if (found.webUrl === link.url && found.title === link.title) return 'same';
+      if (found.webUrl === link.url && found.title === link.title) return end('same');
       changed = true;
     }
-    if (page.next === undefined) return changed ? 'different' : 'missing';
+    if (page.next === undefined) return end(changed ? 'different' : 'missing');
     after = page.next;
   }
-  return 'no-answer';
+  return end('no-answer', { why: 'pages' });
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

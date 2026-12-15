@@ -97,6 +97,30 @@ describe('the read back', () => {
     expect(asked[0]!.variables).not.toHaveProperty('after');
   });
 
+  it('logs one line for each read, with why it failed, and never the words or the address of a link', async () => {
+    const read = async (answer: () => Answer) => {
+      const lines: Record<string, unknown>[] = [];
+      const state = await graphCopy(graphOf(answer).graph, issueId, link, line => lines.push(line));
+      expect(lines).toHaveLength(1);
+      expect(JSON.stringify(lines)).not.toMatch(/SAME ANSWER|beforeitbreaks\.vercel|example\.com|socket hang up/);
+      expect(lines[0]).toMatchObject({ step: 'graph', state, pages: expect.any(Number), ms: expect.any(Number) });
+      return lines[0]!;
+    };
+    expect(await read(() => page([someoneElse, node(link.title, link.url)]))).toEqual(expect.not.objectContaining({ why: expect.anything() }));
+    expect(await read(() => reply(503, { message: 'https://example.com down' }))).toMatchObject({ state: 'no-answer', why: 'status', status: 503 });
+    expect(await read(() => ({ status: 200, body: '<html>' }))).toMatchObject({ state: 'no-answer', why: 'json' });
+    expect(await read(() => reply(200, { data: { customQuery: null }, errors: [{ message: 'SAME ANSWER', extensions: { code: 'QUERY_NOT_FOUND' } }, { message: 'x' }] })))
+      .toMatchObject({ state: 'no-answer', why: 'errors', codes: 'QUERY_NOT_FOUND,none' });
+    expect(await read(() => reply(200, { data: { customQuery: null }, errors: [{ message: 'x', extensions: { code: 'NOT_OWNER' } }] })))
+      .toMatchObject({ state: 'unavailable', why: 'errors', codes: 'NOT_OWNER' });
+    // A code that is not a plain name is not copied into the log.
+    expect(await read(() => reply(200, { errors: [{ message: 'x', extensions: { code: 'https://example.com' } }] }))).toMatchObject({ codes: 'other' });
+    expect(await read(() => reply(200, { data: { customQuery: { edges: 'x', pageInfo: { hasNextPage: false } } } }))).toMatchObject({ why: 'shape' });
+    expect(await read(() => {
+      throw new TypeError('socket hang up');
+    })).toMatchObject({ state: 'no-answer', why: 'throw', kind: 'TypeError' });
+  });
+
   it('says different when the graph holds our link with other words or another address', async () => {
     for (const changed of [node(link.title + '!', link.url), node(link.title, link.url.slice(0, -1)), node('SAME ANSWER', 'https://example.com')]) {
       expect(await graphCopy(graphOf(() => page([changed])).graph, issueId, link)).toBe('different');
@@ -395,8 +419,8 @@ describe('the panel and the graph', () => {
     expect(graph.asked).toHaveLength(0);
   });
 
-  it('shows the check and no answer from the graph when the graph fails', async () => {
-    const { run, made } = await approved(true);
+  it('shows the check and no answer from the graph when the graph fails, and logs why', async () => {
+    const { run, made, tools } = await approved(true);
     expect(made).toEqual({ key, say: 'Saved as approved.' });
     for (const ask of [async () => reply(500, { message: 'down' }), async () => {
       throw new Error('socket hang up');
@@ -409,6 +433,7 @@ describe('the panel and the graph', () => {
     const off = async () => reply(200, { data: { customQuery: null }, errors: [{ message: 'off', extensions: { code: 'FEATURE_UNAVAILABLE' } }] });
     const view = ours(await panelOf({ ...run, graph: { ...run.graph!, ask: off } }, {}, { key, page: null }));
     expect(view.graph).toEqual({ state: 'unavailable', say: GRAPH_SAY.unavailable });
+    expect(tools.lines.filter(line => line.step === 'graph').map(line => line.why)).toEqual(['status', 'throw', 'errors']);
   });
 
   it('stops waiting for the graph after four seconds, and shows the rest of the panel', async () => {

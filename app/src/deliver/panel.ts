@@ -220,7 +220,8 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
   const checking = bound?.proofId ? checkOf(env, bound) : Promise.resolve(undefined);
   // The panel shows what the graph holds under the result of the check. Without that result the graph is not asked.
   const reading = checking.then(check => check && env.graph && typeof link?.url === 'string' && typeof link.title === 'string'
-    ? inTime(graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', { title: link.title, url: link.url }), GRAPH_MS, 'no-answer' as const)
+    ? inTime(graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', { title: link.title, url: link.url }, tools.log), GRAPH_MS,
+      'no-answer' as const)
     : undefined);
   const [closed, check, openId, mergeCommit, graph] = await Promise.all([
     take(kv, 'work:closed:' + key, now) as Promise<{ commit?: unknown; updated?: unknown } | undefined>,
