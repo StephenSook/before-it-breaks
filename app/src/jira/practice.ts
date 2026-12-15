@@ -183,6 +183,9 @@ const rowsIn = (value: unknown): Json[] => (Array.isArray(value) ? value.map(ins
 const whole = (value: unknown): number | null => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null);
 const itemsIn = (value: unknown): Item[] => rowsIn(value).flatMap(({ id, key }) => (typeof id === 'string' && typeof key === 'string' ? [{ id, key }] : []));
 
+/** The start of Jira's error text. Jira writes it, so it holds no names of ours. */
+const firstError = (body: Json): string => { const list = body.errorMessages; const text = Array.isArray(list) ? list[0] : body.message; return typeof text === 'string' ? text.slice(0, 120) : ''; };
+
 async function ask(tools: Tools, method: string, path: string, endsAt: number, body?: object): Promise<{ status: number; body: Json }> {
   const { answer } = await askPatiently({ method, path, ...(body ? { body: JSON.stringify(body) } : {}) }, { ...tools, endsAt });
   try {
@@ -240,7 +243,7 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
     if (status === 200 && has('summary') && has('labels') && wants.length === 0) return { projectId, name, ...board, key: String(space.body.key ?? ''), single: rowsIn(boards.body.values).length === 1 && boards.body.isLast !== false, typeId: type.id, bare: has('assignee') };
     seen.push([status, fields.length, has('summary') ? 's' : '-', has('labels') ? 'l' : '-', ...wants.map(({ fieldId }) => String(fieldId).slice(0, 40))].join(':'));
   }
-  tools.log({ step: 'practice-types', status: types.status, types: rowsIn(types.body.issueTypes).length, seen: seen.slice(0, 10).join(' ') });
+  tools.log({ step: 'practice-types', status: types.status, error: firstError(types.body), types: rowsIn(types.body.issueTypes).length, seen: seen.slice(0, 10).join(' ') });
   return { no: 'Every kind of work item in this space needs fields that only you can fill in. Pick another one.' };
 }
 

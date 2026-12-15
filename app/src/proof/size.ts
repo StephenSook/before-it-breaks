@@ -45,19 +45,35 @@ export function sizeRequest(known: Entry, facts: CallFacts, entry: EntryPoint, a
   return { method: 'GET', path: known.path.replace('{boardId}', String(id)) + '?fields=id&maxResults=1', field: 'total' };
 }
 
-export async function askCount(tools: Tools, { field = 'count', ...request }: SizeRequest): Promise<{ count: number | null; status: number }> {
+/** The start of Jira's error text. Jira writes it, so it holds no names of ours. */
+export function errorOf(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { errorMessages?: unknown; message?: unknown };
+    const first = Array.isArray(parsed.errorMessages) ? parsed.errorMessages[0] : parsed.message;
+    return typeof first === 'string' ? first.slice(0, 120) : '';
+  } catch {
+    return '';
+  }
+}
+
+export async function askCount(tools: Tools, { field = 'count', ...request }: SizeRequest): Promise<{ count: number | null; status: number; error: string }> {
   const { answer } = await askPatiently(request, { ...tools, endsAt: tools.clock() + 5_000 });
-  if (answer.status !== 200) return { count: null, status: answer.status };
+  if (answer.status !== 200) return { count: null, status: answer.status, error: errorOf(answer.body) };
   try {
     const count = (JSON.parse(answer.body) as Record<string, unknown>)[field];
-    return { count: Number.isSafeInteger(count) && (count as number) >= 0 ? (count as number) : null, status: 200 };
+    return { count: Number.isSafeInteger(count) && (count as number) >= 0 ? (count as number) : null, status: 200, error: '' };
   } catch {
-    return { count: null, status: 200 };
+    return { count: null, status: 200, error: '' };
   }
 }
 
 /** Null when nobody can say before the code runs. The door then keeps the limit while the reads run. */
 export async function sizeOf(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, args: readonly unknown[]): Promise<number | null> {
+  return (await sizeWithStatus(tools, known, facts, entry, args)).count;
+}
+
+/** The same, with Jira's status and the start of its error text, so that a failure can be logged. Status 0: not asked. */
+export async function sizeWithStatus(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, args: readonly unknown[]): Promise<{ count: number | null; status: number; error: string }> {
   const request = sizeRequest(known, facts, entry, args);
-  return request === null ? null : (await askCount(tools, request)).count;
+  return request === null ? { count: null, status: 0, error: '' } : askCount(tools, request);
 }
