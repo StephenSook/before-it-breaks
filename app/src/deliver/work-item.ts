@@ -135,21 +135,35 @@ async function prepare(env: Delivery, salt: string, input: Input) {
     ...(due ? { duedate: due } : {}),
     summary: title, description,
   };
+  const { binding } = data;
+  // One person has one item for a call in a space. What somebody else on this site has made is never looked at.
+  const operation = hashParts(['work', salt, person.site, person.account, projectId, binding.revision.url ?? binding.source, binding.callId]);
   // The receipt also goes on the item as a link, so that Teamwork Graph holds it. The person sees that before approving.
   const summary = 'check' in data ? data.check?.summary : undefined;
-  const link: ReceiptLink | undefined = env.graph && summary?.receipt
+  const receipt = env.graph && summary?.receipt
     ? receiptLinkOf({ word: summary.word, method: data.entry.method, path: data.entry.path, planFor: data.entry.planFor, url: summary.receipt })
     : undefined;
+  const link: ReceiptLink | undefined = receipt && await linkPlanned(env, operation, binding) ? receipt : undefined;
   const form: WorkForm = {
     warning: 'proofId' in input && input.proofId ? await warning(tools, data.board, projectId) : null,
     destination: 'Space ' + project.name + ' (' + project.key + '). ' + oneLine(type.name) + '. Assigned to you. ' +
       (due ? 'Due ' + due + ' UTC.' : 'No due date.') + (link ? ' Adds the receipt to the item as a link.' : ''),
     title, description,
   };
-  const { binding } = data;
-  // One person has one item for a call in a space. What somebody else on this site has made is never looked at.
-  const operation = hashParts(['work', salt, person.site, person.account, projectId, binding.revision.url ?? binding.source, binding.callId]);
   return { fields, form, preview: previewText(form), body: JSON.stringify({ fields }), operation, binding, ...(link ? { link } : {}) };
+}
+
+/**
+ * Whether approving puts the receipt on the item. A second approval of the same call finds the item that the first one
+ * made. It adds the link there only when that item lost it, and only for the same check: the item names that check, and
+ * the receipt of another check would not match it.
+ */
+async function linkPlanned({ kv, tools }: Delivery, operation: string, binding: Saved['binding']): Promise<boolean> {
+  const now = tools.clock();
+  const done = await take(kv, 'work:done:' + operation, now) as Saved | undefined;
+  if (!done) return true;
+  const proofOf = (bound: Saved['binding']) => (bound as { proofId?: unknown }).proofId;
+  return proofOf(done.binding) === proofOf(binding) && await take(kv, 'work:link:' + done.key, now) === undefined;
 }
 
 type Prepared = Awaited<ReturnType<typeof prepare>>;
@@ -228,6 +242,27 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const { kv, tools } = env;
   const { operation, fields } = item;
   const now = tools.clock();
+  const keep = { now, ttlMs: PROOF_MS };
+  // A storage reply can also get lost. Writing the same note twice does no harm.
+  const save = async (name: string, value: Saved | string | ReceiptLink) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await put(kv, name, value, keep);
+        return true;
+      } catch { /* Retry storage only. Jira already made the item. */ }
+    }
+    return false;
+  };
+  // Only after Jira made the item. The panel later compares what the graph holds with the note, which goes under the
+  // key that the item was made with. Gives the words to add to what the person is told.
+  const addLink = async (key: string, madeAs: string, link: ReceiptLink) => {
+    const outcome = await addReceiptLink(tools, key, link);
+    if (outcome === 'added') {
+      await save('work:link:' + madeAs, link);
+      return '';
+    }
+    return outcome === 'unknown' ? ' The receipt link may not have been added.' : ' The receipt link was not added.';
+  };
   const doneKey = 'work:done:' + operation;
   const done = await take(kv, doneKey, now) as Saved | undefined;
   if (done) {
@@ -236,7 +271,8 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
       // An item that moved to another space has a new key there.
       const { key } = JSON.parse(earlier.body) as { key?: unknown };
       if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
-      return { key, say: key + ' already covers this call.' };
+      // The preview promised the link here only when the first approval lost it, for the same check.
+      return { key, say: key + ' already covers this call.' + (item.link ? await addLink(key, done.key, item.link) : '') };
     }
     if (earlier.status !== 404) throw new Plain(uncertain);
   }
@@ -246,7 +282,6 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   if (!handBack) throw new Plain(busy);
   // Separate the short claim from a durable fence at dispatch:
   // after a timeout with no returned key, Jira may have saved the item. Never repeat that POST.
-  const keep = { now, ttlMs: PROOF_MS };
   const sent = 'work:sent:' + operation;
   const prior = await take(kv, sent, now) as { id: string } | undefined;
   if (prior && prior.id !== done?.proposalId) {
@@ -281,28 +316,13 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const { key } = JSON.parse(reply.body) as { key: string };
   if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
   const record: Saved = { key, owner: draft.owner, binding: item.binding, projectId: draft.input.projectId, approvedAt, proposalId: id };
-  // A storage reply can also get lost. Writing the same note twice does no harm.
-  const save = async (name: string, value: Saved | string | ReceiptLink) => {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await put(kv, name, value, keep);
-        return true;
-      } catch { /* Retry storage only. Jira already made the item. */ }
-    }
-    return false;
-  };
   if (!await save(doneKey, record) || !await save('work:item:' + key, operation)) {
     return { key, say: 'Created ' + key + ', but we could not save our note of it. Keep this key.' };
   }
   const saved = await verify(tools, key, fields);
   if (!item.link) return saved;
-  // Only after Jira made the item. The panel later compares what the graph holds with this note.
-  const outcome = await addReceiptLink(tools, key, item.link);
-  if (outcome === 'added') {
-    await save('work:link:' + key, item.link);
-    return saved;
-  }
-  return { key, say: saved.say + (outcome === 'unknown' ? ' The receipt link may not have been added.' : ' The receipt link was not added.') };
+  const said = await addLink(key, key, item.link);
+  return said ? { key, say: saved.say + said } : saved;
 }
 
 export async function approveWork(env: Delivery, raw: unknown) {

@@ -299,3 +299,50 @@ describe('a work item made with a receipt', () => {
     expect(ours(await panelOf(run, {}, { key, page: null }))).not.toHaveProperty('graph');
   });
 });
+
+describe('a second approval of the same call', () => {
+  const linkPosts = (tools: Awaited<ReturnType<typeof approved>>['tools']) =>
+    tools.jira.log.filter(r => r.method === 'POST' && r.path.endsWith('/remotelink'));
+
+  it('adds the receipt link that the first approval lost, to the item that the first one made', async () => {
+    const first = await approved(true, { keep: false, status: 403 });
+    expect(first.made).toEqual({ key, say: 'Saved as approved. The receipt link was not added.' });
+    Object.assign(first.jira, taken());
+    const { proposalId, preview } = await proposeWork(first.run, { ...first.input, scanId: first.scanId, proofId: first.proof.proofId });
+    expect(preview).toContain('Adds the receipt to the item as a link.');
+    expect(await approveWork(first.run, { proposalId })).toEqual({ key, say: key + ' already covers this call.' });
+    // Still one item. The link went on that item.
+    expect(first.tools.jira.log.filter(r => r.method === 'POST' && r.path === '/rest/api/3/issue')).toHaveLength(1);
+    expect(linkPosts(first.tools).map(r => r.path)).toEqual(['/rest/api/3/issue/' + key + '/remotelink', '/rest/api/3/issue/' + key + '/remotelink']);
+    expect(first.links).toHaveLength(1);
+    expect(ours(await panelOf(first.run, {}, { key, page: null })).graph?.state).toBe('same');
+  });
+
+  it('says when that link is lost again', async () => {
+    const first = await approved(true, { keep: false, status: 403 });
+    const { proposalId } = await proposeWork(first.run, { ...first.input, scanId: first.scanId, proofId: first.proof.proofId });
+    expect(await approveWork(first.run, { proposalId })).toEqual({ key, say: key + ' already covers this call. The receipt link was not added.' });
+  });
+
+  it('promises no link when the item already has it, and adds no second one', async () => {
+    const first = await approved(true);
+    const { proposalId, preview } = await proposeWork(first.run, { ...first.input, scanId: first.scanId, proofId: first.proof.proofId });
+    expect(preview).not.toContain('as a link');
+    expect(await approveWork(first.run, { proposalId })).toEqual({ key, say: key + ' already covers this call.' });
+    expect(linkPosts(first.tools)).toHaveLength(1);
+  });
+
+  it('never puts the receipt of another check on the item', async () => {
+    const first = await approved(true, { keep: false, status: 403 });
+    Object.assign(first.jira, taken());
+    const proof = await prove(first.tools, { files: sample, args: ['1'] });
+    const scanId = (await first.tools.store.openProof(first.owner, proof.proofId))!.scanId;
+    expect(proof.proofId).not.toBe(first.proof.proofId);
+    await saveRevision(first.env, scanId, { kind: 'commit', name: 'b'.repeat(40), url: 'https://github.com/example/sample' });
+    const { proposalId, preview } = await proposeWork(first.run, { ...first.input, scanId, proofId: proof.proofId });
+    expect(preview).not.toContain('as a link');
+    expect(await approveWork(first.run, { proposalId })).toEqual({ key, say: key + ' already covers this call.' });
+    expect(linkPosts(first.tools)).toHaveLength(1);
+    expect(first.links).toHaveLength(0);
+  });
+});
