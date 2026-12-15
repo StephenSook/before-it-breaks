@@ -67,7 +67,8 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
       for (const request of site.log) {
         expect(request.method).toBe('GET');
         expect(request.body).toBe('');
-        expect(request.headers.some(h => /^(cookie|referer)$/i.test(h))).toBe(false);
+        // A failure names the request and what it carried.
+        expect(request.headers.some(h => /^(cookie|referer)$/i.test(h)), request.url + ' ' + request.headers.join(' ')).toBe(false);
         expect(request.url).toMatch(/^\/(?:r|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|first\.js|home\.js|scan\.js|engine\.bin)?$/);
       }
       const sent = JSON.stringify(site.log);
