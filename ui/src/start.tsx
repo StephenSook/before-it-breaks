@@ -6,24 +6,10 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { frameHasSize } from './frame.ts';
 import type { PageSite } from './site.ts';
+import { firstVisit, motion, paintBar } from './wayin.ts';
 
 gsap.registerPlugin(useGSAP);
 gsap.config({ autoSleep: 12 });
-
-const motion = '(prefers-reduced-motion: no-preference)';
-
-function firstVisit() {
-  if (!matchMedia(motion).matches) return false;
-  try {
-    const key = 'bib:opened';
-    if (sessionStorage.getItem(key)) return false;
-    sessionStorage.setItem(key, 'yes');
-    return true;
-  } catch {
-    // A frame without session storage can't promise to show this only once.
-    return false;
-  }
-}
 
 /**
  * The way in, once in a session. The corner squares are there first. The bar runs up to what is really ready and
@@ -43,11 +29,7 @@ function Loader({ context, fonts, done }: { context: boolean; fonts: boolean; do
     const seconds = (name: string) => parseFloat(style.getPropertyValue(name)) / 1000;
     const blocks = [...root.querySelectorAll<HTMLElement>('.blocks i')];
     const number = root.querySelector('.percent')!;
-    const paint = () => {
-      const at = Math.round(shown.current.percent);
-      number.textContent = `${at}%`;
-      for (const [i, block] of blocks.entries()) block.dataset.done = String((i + 1) * 100 <= at * blocks.length);
-    };
+    const paint = () => paintBar(number, blocks, shown.current.percent);
     const leave = () => {
       gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: done })
         .to('.loading-line', { autoAlpha: 0, duration: seconds('--time-out'), ease: 'power1.in' })
