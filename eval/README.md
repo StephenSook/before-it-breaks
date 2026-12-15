@@ -1,6 +1,6 @@
 # How good is it, on code we did not write
 
-We measured the finder, the repair and the box on 1,393 public JavaScript and TypeScript files asking Jira. The files stay private; only counts are here. Each number and method: [docs/numbers/study.json](../docs/numbers/study.json), from `scripts/study.mjs`, 14 December 2026.
+We measured the finder, the repair and the box on 1,393 public JavaScript and TypeScript files asking Jira. The files stay private; only counts are here. Each number and method: [docs/numbers/study.json](../docs/numbers/study.json), from `scripts/study.mjs`, 15 December 2026.
 
 ## How
 
