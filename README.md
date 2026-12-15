@@ -2,7 +2,7 @@
 
 **Your app can look fine and still tell your customers the wrong number.**
 
-Atlassian retires old Jira calls. The new call often answers "200 OK" and leaves something out. On our test board the old call says 4,641 items are waiting. The new one sends 50 rows and no total. Nothing turns red. The app is just wrong.
+Atlassian retires old Jira calls. The new call often answers "200 OK" and leaves something out. On a test board of Atlassian's demo data, the old call says 4,641 items are waiting. The new one sends 50 rows and no total. Nothing turns red. The app is just wrong.
 
 Before It Breaks is a Jira app for people who make Jira apps. It finds those calls in your code, writes the repair, and then asks your own Jira the same question with the old code and the repaired code. You see whether the answer is the same, and you get a signed receipt that anyone can check.
 
@@ -49,9 +49,9 @@ Once a day the app reads Atlassian's lists again and shows what changed since yo
 
 | What | Result | Where it comes from |
 |---|---|---|
-| Public Jira apps that still use a call whose last day has passed | 184 of 926, 1 in 5 | [docs/numbers/public-apps.json](docs/numbers/public-apps.json), made by `scripts/public-apps.mjs` |
+| Public Jira apps that still use a call whose last day has passed | 184 of 926, one in five | [docs/numbers/public-apps.json](docs/numbers/public-apps.json), made by `scripts/public-apps.mjs` |
 | Public Jira apps that use a call which stops on 30 January 2027 | 17 of 926 | the same file |
-| Our sample app on a real board with 4,641 items | Same answer, 5 of 5, in 11.8 to 15.1 seconds | [docs/runs](docs/runs/README.md) |
+| Our sample app on a real board of Atlassian's demo data, 4,641 items | Same answer, 5 of 5, in 11.8 to 15.1 seconds | [docs/runs](docs/runs/README.md) |
 | A repair that we broke on purpose, in three ways | Never called the same, 7 of 7 | the same page |
 | Is the new answer complete, apart from the total? | Yes, to the last character, on two boards and one sprint | [docs/live-facts.md](docs/live-facts.md) |
 

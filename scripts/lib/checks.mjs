@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { unallowed } from './audit.mjs';
+import { checkClaims } from './claims.mjs';
 import { SHOW_ALL } from './repo.mjs';
 import { forgeScript, git, npmScript, packageScript } from './run.mjs';
 import { findBanned, helperMarks, readPrivateList } from './text.mjs';
@@ -89,6 +90,17 @@ async function privateWords(ctx) {
   const places = [...found];
   ctx.note(places.join('\n'));
   return { count: files.length, unit: 'files', problems: places.length ? [`private text at ${some(places, 8)}`] : [] };
+}
+
+const CLAIMS = 'docs/numbers/claims.json';
+
+/** Every number on a public page comes from a file. The map says which, and this works each one out again. */
+async function numbers(ctx) {
+  const files = new Map((await ctx.repo.files()).map((file) => [file.name, file]));
+  if (!files.has(CLAIMS)) return absent(`no ${CLAIMS} yet`);
+  const { count, problems } = checkClaims(JSON.parse(files.get(CLAIMS).text), (name) => files.get(name)?.text);
+  ctx.note(problems.join('\n'));
+  return { count, unit: 'numbers', problems: problems.length ? [some(problems, 3)] : [] };
 }
 
 // ---- Commits ----
@@ -396,6 +408,7 @@ export const CHECKS = [
   { name: 'plain-text', run: plainText },
   { name: 'banned-characters', run: bannedCharacters },
   { name: 'private-words', run: privateWords },
+  { name: 'numbers', run: numbers },
   { name: 'commit-messages', run: commitMessages },
   { name: 'commit-people', run: commitPeople },
   { name: 'secrets', run: secrets },

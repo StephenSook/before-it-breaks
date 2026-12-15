@@ -1,6 +1,6 @@
 # How good is it, on code we did not write
 
-We measured the finder, the repair and the box on 1,393 public JavaScript and TypeScript files asking Jira. The files stay private; only counts are here. Each number and method: [docs/numbers/study.json](../docs/numbers/study.json), from `scripts/study.mjs`, 14 December 2026.
+We measured the finder, the repair and the box on 1,393 public JavaScript and TypeScript files asking Jira. The files stay private; only counts are here. Each number and method: [docs/numbers/study.json](../docs/numbers/study.json), from `scripts/study.mjs`, 15 December 2026.
 
 ## How
 
@@ -14,7 +14,7 @@ We measured the finder, the repair and the box on 1,393 public JavaScript and Ty
 - Finder: 626 calls. 40 of 40 drawn were real (95% interval 91 to 100%).
 - Text search: 1,058 lines, 471 not reported. 17 of 40 drawn were real calls the finder missed (interval 29 to 58%), passed through a helper or picked in an if or a switch. The rest were tests, comments, help text or writes.
 - Repairs: 138 made, 80 refused. Of 20 refusals read, 14 were right; 6 page reads deserved a repair.
-- Box: 8 SAME, 1 DIFFERENT, 27 NOT PROVEN, 11 refused by the box, 91 not run (they need inputs only the maker knows). The DIFFERENT one asks for 5,000 items at once; the repair does not keep the smaller page the old search gives.
+- Box: 8 SAME, 1 DIFFERENT, 27 NOT PROVEN, 11 refused by the box, 91 not run (they need inputs only the maker knows). The DIFFERENT one asks for more items in one page than the old search gives; the repair does not keep the old search's smaller page.
 
 ## Not shown
 

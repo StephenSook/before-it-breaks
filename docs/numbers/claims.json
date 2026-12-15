@@ -1,0 +1,326 @@
+{
+  "about": "Every number on these pages, and the file it comes from. node scripts/gate.mjs light works each one out again and stops when a page says something else. A page in \"whole\" may show no number that is not here. The table in docs/cost.md is checked by node scripts/cost.mjs --check instead.",
+  "whole": ["README.md", "eval/README.md", "docs/runs/README.md"],
+  "claims": [
+    {
+      "file": "README.md",
+      "from": "docs/live-facts.md",
+      "text": "the old call says {old} items are waiting. The new one sends {rows} rows and no total",
+      "numbers": {
+        "old": { "find": "\\(old\\) \\| 200 \\| 1 item, `maxResults: 1`, `total: (\\d+)`", "as": "count" },
+        "rows": { "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`", "as": "count" }
+      }
+    },
+    {
+      "file": "README.md",
+      "from": "docs/numbers/practice.json",
+      "text": "An empty Jira gets {made} practice items with one press",
+      "numbers": {
+        "made": { "key": "numbers[id=practice-items-made].value", "as": "count" }
+      }
+    },
+    {
+      "file": "README.md",
+      "from": "docs/numbers/public-apps.json",
+      "text": "| {past} of {apps}, one in {share} |",
+      "numbers": {
+        "past": { "key": "appsPastTheDay", "as": "count" },
+        "apps": { "key": "apps", "as": "count" },
+        "share": { "key": "apps", "divide": { "key": "appsPastTheDay" }, "round": "near", "as": "word" }
+      }
+    },
+    {
+      "file": "README.md",
+      "from": "docs/numbers/public-apps.json",
+      "text": "a call which stops on {day} | {stop} of {apps} |",
+      "numbers": {
+        "day": { "key": "stops", "as": "day" },
+        "stop": { "key": "appsThatStop", "as": "count" },
+        "apps": { "key": "apps", "as": "count" }
+      }
+    },
+    {
+      "file": "README.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "| Our sample app on a real board of Atlassian's demo data, {items} items | Same answer, {same} of {checks}, in {fast} to {slow} seconds |",
+      "numbers": {
+        "items": { "key": "proofs[].ourCount.items", "as": "count" },
+        "same": { "key": "proofs[repair.result=SAME]", "take": "count", "as": "count" },
+        "checks": { "key": "proofs[]", "take": "count", "as": "count" },
+        "fast": { "key": "proofs[].seconds", "take": "min", "as": "fixed1" },
+        "slow": { "key": "proofs[].seconds", "take": "max", "as": "fixed1" }
+      }
+    },
+    {
+      "file": "README.md",
+      "from": "docs/runs/2026-12-14-broken-on-purpose.json",
+      "text": "| A repair that we broke on purpose, in {ways} ways | Never called the same, {notSame} of {broken} |",
+      "numbers": {
+        "ways": { "key": "proofs[brokenOnPurpose].brokenOnPurpose", "take": "distinct", "as": "word" },
+        "notSame": { "key": "proofs[brokenOnPurpose][repair.result!=SAME]", "take": "count", "as": "count" },
+        "broken": { "key": "proofs[brokenOnPurpose]", "take": "count", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "on {files} public JavaScript and TypeScript files asking Jira",
+      "numbers": {
+        "files": { "key": "numbers[id=files-studied].value", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "from `scripts/study.mjs`, {day}.",
+      "numbers": {
+        "day": { "key": "measuredAt", "as": "day" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "The {known} known cases behind our tests, and their copies, were left out: {out} file.",
+      "numbers": {
+        "known": { "key": "numbers[id=known-cases-left-out].how", "find": "the (\\d+) known cases", "as": "count" },
+        "out": { "key": "numbers[id=known-cases-left-out].value", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "a text search sought the same {addresses} addresses",
+      "numbers": {
+        "addresses": { "key": "numbers[id=text-lines].how", "find": "the same (\\w+) addresses", "as": "text" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "{calls} finder calls and {lines} text lines the finder did not report were drawn at random. One reader, an AI coding agent, labelled each; for {side} of the {labels} it saw the side.",
+      "numbers": {
+        "calls": { "key": "numbers[id=finder-precision].how", "find": "Of (\\d+) finder calls", "as": "count" },
+        "lines": { "key": "numbers[id=text-not-reported-real].how", "find": "Of (\\d+) text lines", "as": "count" },
+        "side": { "key": "numbers[id=hand-labels].how", "find": "On (\\d+) of the", "as": "count" },
+        "labels": { "key": "numbers[id=hand-labels].value", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "at {none}, {few}, {some} and {many} items.",
+      "numbers": {
+        "none": { "key": "numbers[id=box-same].how", "find": "at (\\d+), \\d+, \\d+, \\d+ items", "as": "count" },
+        "few": { "key": "numbers[id=box-same].how", "find": "at \\d+, (\\d+), \\d+, \\d+ items", "as": "count" },
+        "some": { "key": "numbers[id=box-same].how", "find": "at \\d+, \\d+, (\\d+), \\d+ items", "as": "count" },
+        "many": { "key": "numbers[id=box-same].how", "find": "at \\d+, \\d+, \\d+, (\\d+) items", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "Finder: {hits} calls. {real} of {drawn} drawn were real ({level}% interval {low} to {high}%).",
+      "numbers": {
+        "hits": { "key": "numbers[id=finder-hits].value", "as": "count" },
+        "real": {
+          "key": "numbers[id=finder-precision].value",
+          "times": { "key": "numbers[id=finder-precision].how", "find": "Of (\\d+) finder calls" },
+          "percent": true,
+          "as": "count"
+        },
+        "drawn": { "key": "numbers[id=finder-precision].how", "find": "Of (\\d+) finder calls", "as": "count" },
+        "level": { "key": "numbers[id=finder-precision-interval].how", "find": "(\\d+)% Wilson", "as": "count" },
+        "low": { "key": "numbers[id=finder-precision-interval].value.0", "round": "near", "as": "count" },
+        "high": { "key": "numbers[id=finder-precision-interval].value.1", "round": "near", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "Text search: {lines} lines, {quiet} not reported. {missed} of {drawn} drawn were real calls the finder missed (interval {low} to {high}%)",
+      "numbers": {
+        "lines": { "key": "numbers[id=text-lines].value", "as": "count" },
+        "quiet": { "key": "numbers[id=text-lines-not-reported].value", "as": "count" },
+        "missed": {
+          "key": "numbers[id=text-not-reported-real].value",
+          "times": { "key": "numbers[id=text-not-reported-real].how", "find": "Of (\\d+) text lines" },
+          "percent": true,
+          "as": "count"
+        },
+        "drawn": { "key": "numbers[id=text-not-reported-real].how", "find": "Of (\\d+) text lines", "as": "count" },
+        "low": { "key": "numbers[id=text-not-reported-real-interval].value.0", "round": "near", "as": "count" },
+        "high": { "key": "numbers[id=text-not-reported-real-interval].value.1", "round": "near", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "Repairs: {made} made, {refused} refused. Of {read} refusals read, {right} were right; {wrong} page reads deserved a repair.",
+      "numbers": {
+        "made": { "key": "numbers[id=forge-calls-repaired].value", "as": "count" },
+        "refused": { "key": "numbers[id=forge-calls-refused].value", "as": "count" },
+        "read": { "key": "numbers[id=refusals-judged-right].how", "find": "Of (\\d+) refusals", "as": "count" },
+        "right": { "key": "numbers[id=refusals-judged-right].value", "as": "count" },
+        "wrong": { "key": "numbers[id=refusals-judged-right].how", "find": "(\\d+) should have been repaired", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "Box: {same} SAME, {different} DIFFERENT, {notProven} NOT PROVEN, {refused} refused by the box, {notRun} not run",
+      "numbers": {
+        "same": { "key": "numbers[id=box-same].value", "as": "count" },
+        "different": { "key": "numbers[id=box-different].value", "as": "count" },
+        "notProven": { "key": "numbers[id=box-not-proven].value", "as": "count" },
+        "refused": { "key": "numbers[id=box-refused-by-the-box].value", "as": "count" },
+        "notRun": { "key": "numbers[id=box-not-run].value", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "## {day}, {checks} checks\n\nThe sample app in `sample/`, build `{commit}`, one board of Atlassian's demo data with {items} items in its backlog",
+      "numbers": {
+        "day": { "key": "proofs[].startedAt", "take": "min", "as": "day" },
+        "checks": { "key": "proofs[]", "take": "count", "as": "word" },
+        "commit": { "key": "commit", "as": "text" },
+        "items": { "key": "proofs[].ourCount.items", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "| The old code and the repaired code | Same answer, {same} of {all} |",
+      "numbers": {
+        "same": { "key": "proofs[repair.result=SAME]", "take": "count", "as": "count" },
+        "all": { "key": "proofs[]", "take": "count", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "| New address, no repair | Another answer, the same one both times, {twice} of {all}. Jira's new call gives {rows} rows and no total |",
+      "numbers": {
+        "twice": { "key": "proofs[addressOnly.reason=different-twice]", "take": "count", "as": "count" },
+        "all": { "key": "proofs[]", "take": "count", "as": "count" },
+        "rows": { "from": "docs/live-facts.md", "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "| Our own count: we ask for the id of every item and count the ids | {items} ids, none twice, {counted} of {all} |",
+      "numbers": {
+        "items": { "key": "proofs[].ourCount.items", "as": "count" },
+        "counted": { "key": "proofs[ourCount.failures=0]", "take": "count", "as": "count" },
+        "all": { "key": "proofs[]", "take": "count", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "| One item and one count hidden on purpose | Caught, {caught} of {all} |",
+      "numbers": {
+        "caught": { "key": "proofs[repair.hiddenItem=caught]", "take": "count", "as": "count" },
+        "all": { "key": "proofs[]", "take": "count", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "| Time from the start of a check to its result | {fast} to {slow} seconds |",
+      "numbers": {
+        "fast": { "key": "proofs[].seconds", "take": "min", "as": "fixed1" },
+        "slow": { "key": "proofs[].seconds", "take": "max", "as": "fixed1" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "| Requests to Jira that failed | {failed} |",
+      "numbers": {
+        "failed": { "key": "proofs[].reads[state!=ok]", "take": "count", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14-broken-on-purpose.json",
+      "text": "## {day}, {checks} checks with the repair broken on purpose\n\nThe same sample, board and site, code `{commit}` with {buttons} extra buttons on the page to start these checks. One check of the whole repair, then {broken} of a repair that we broke ourselves. Jira's answers are live in all {all}.",
+      "numbers": {
+        "day": { "key": "proofs[].startedAt", "take": "min", "as": "day" },
+        "checks": { "key": "proofs[]", "take": "count", "as": "word" },
+        "commit": { "key": "commit", "as": "text" },
+        "buttons": { "key": "proofs[brokenOnPurpose].brokenOnPurpose", "take": "distinct", "as": "word" },
+        "broken": { "key": "proofs[brokenOnPurpose]", "take": "count", "as": "word" },
+        "all": { "key": "proofs[]", "take": "count", "as": "word" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14-broken-on-purpose.json",
+      "text": "| The first item is missing from the list. Both totals still say {items} |",
+      "numbers": {
+        "items": { "key": "proofs[brokenOnPurpose=lost-row].ourCount.items", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14-broken-on-purpose.json",
+      "text": "| The length of one page is shown as the total | Another answer, {different} of {tries}: {rows} and not {items} |",
+      "numbers": {
+        "different": { "key": "proofs[brokenOnPurpose=page-length][repair.result=DIFFERENT]", "take": "count", "as": "count" },
+        "tries": { "key": "proofs[brokenOnPurpose=page-length]", "take": "count", "as": "count" },
+        "rows": { "from": "docs/live-facts.md", "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`", "as": "count" },
+        "items": { "key": "proofs[brokenOnPurpose=page-length].ourCount.items", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-14-broken-on-purpose.json",
+      "text": "None of the {broken} read \"same answer\".",
+      "numbers": {
+        "broken": { "key": "proofs[brokenOnPurpose][repair.result!=SAME]", "take": "count", "as": "word" }
+      }
+    },
+    {
+      "file": "docs/install.md",
+      "from": "docs/runs/2026-12-14.json",
+      "text": "One check of a list with {items} items uses about {points} points of it. So one person can run about {checks} checks of that size in an hour.",
+      "numbers": {
+        "items": { "key": "proofs[].ourCount.items", "as": "count" },
+        "points": { "key": "proofs[].pointsEstimate", "as": "count" },
+        "checks": {
+          "from": "app/src/proof/budget.ts",
+          "find": "PERSON_HOUR = ([\\d_]+)",
+          "divide": { "from": "docs/runs/2026-12-14.json", "key": "proofs[].pointsEstimate" },
+          "round": "down",
+          "as": "word"
+        }
+      }
+    },
+    {
+      "file": "docs/try-it.md",
+      "from": "docs/numbers/practice.json",
+      "text": "The page offers to add {made} practice items",
+      "numbers": {
+        "made": { "key": "numbers[id=practice-items-made].value", "as": "count" }
+      }
+    },
+    {
+      "file": "docs/cost.md",
+      "from": "app/src/proof/budget.ts",
+      "text": "Our own limits come first: {person} points for one person and {site} for one site.",
+      "numbers": {
+        "person": { "find": "PERSON_HOUR = ([\\d_]+)", "as": "count" },
+        "site": { "find": "SITE_HOUR = ([\\d_]+)", "as": "count" }
+      }
+    }
+  ],
+  "notMeasured": [
+    { "file": "README.md", "text": "\"200 OK\"", "why": "an HTTP status" },
+    { "file": "README.md", "text": "pull request 1", "why": "the name of a pull request" },
+    { "file": "README.md", "text": "Node 22.12", "why": "a version" },
+    { "file": "README.md", "text": "Apache-2.0", "why": "the name of a license" },
+    { "file": "eval/README.md", "text": "labels.sha256", "why": "the name of a file" }
+  ]
+}
