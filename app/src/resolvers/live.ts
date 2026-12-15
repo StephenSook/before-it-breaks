@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getAppContext } from '@forge/api';
+import { internalMetrics } from '@forge/metrics';
 import type { SourceFile } from '@bib/contracts';
 import { useBoxFolder } from '@bib/sandbox';
 import { catalogue } from '../../../packages/catalogue/src/index.ts';
@@ -37,6 +38,8 @@ export function liveTools(): Tools {
     clock,
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),
     log: (line) => console.log(JSON.stringify(line)),
+    // Outside Forge this throws. The check catches it, so a count never changes a result.
+    count: (name) => internalMetrics.counter(name).incr(),
     ...(receipt ? { receipt } : {}),
   };
 }
