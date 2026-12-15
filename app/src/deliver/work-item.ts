@@ -261,9 +261,9 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const addLink = async (key: string, link: ReceiptLink) => {
     const outcome = await addReceiptLink(tools, key, link);
     if (outcome === 'added') {
-      // With its time, so that the panel says "yet" only while the link is new.
-      await save('work:link:' + key, { ...link, at: tools.clock() });
-      return '';
+      // With its time, so that the panel says "yet" only while the link is new. Without the note the panel can not check it.
+      if (await save('work:link:' + key, { ...link, at: tools.clock() })) return '';
+      return ' The receipt link was added, but the app could not record it to check it later.';
     }
     return outcome === 'unknown' ? ' The receipt link may not have been added.' : ' The receipt link was not added.';
   };

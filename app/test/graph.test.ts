@@ -295,7 +295,7 @@ const ours = (view: PanelView): Ours => {
  * How the pretend Jira takes the link: whether it keeps it, what it answers, and whether a read of the link fails.
  * `verify` is what Jira says when the app reads the new item back: that it is in another space, or nothing clear.
  */
-interface LinkJira { keep: boolean; status: number; lost?: boolean; readFails?: boolean; verify?: 'moved' | 'failed' }
+interface LinkJira { keep: boolean; status: number; lost?: boolean; readFails?: boolean; verify?: 'moved' | 'failed'; noteFails?: boolean }
 const taken = (): LinkJira => ({ keep: true, status: 201 });
 
 /** A work item approved for a finished live check with a receipt, with or without the graph. */
@@ -336,7 +336,13 @@ async function approved(withGraph: boolean, jira: LinkJira = taken()) {
     return answer;
   };
   const graph = graphOf(() => page(links.map(l => node((l.body.object as { title: string }).title, (l.body.object as { url: string }).url, l.body.relationship as string))));
-  const run: Delivery = withGraph ? { ...env, graph: graph.graph } : env;
+  // Storage that refuses our note of the link, every time.
+  const kv: Delivery['kv'] = jira.noteFails ? {
+    get: name => env.kv.get(name),
+    set: (name, value, options) => name.startsWith('work:link:') ? Promise.reject(new Error('storage down')) : env.kv.set(name, value, options),
+    delete: name => env.kv.delete(name),
+  } : env.kv;
+  const run: Delivery = withGraph ? { ...env, kv, graph: graph.graph } : env;
   const { proposalId, preview } = await proposeWork(run, { ...input, scanId, proofId: proof.proofId });
   const made = await approveWork(run, { proposalId });
   return { ...d, run, made, preview, links, reads, graph, jira, proof, scanId };
@@ -405,6 +411,14 @@ describe('a work item made with a receipt', () => {
     const { run, made, reads, graph } = await approved(true, { keep: true, status: 201, lost: true, readFails: true });
     expect(made).toEqual({ key, say: 'Saved as approved. The receipt link may not have been added.' });
     expect(reads).toHaveLength(1);
+    expect(ours(await panelOf(run, {}, { key, page: null }))).not.toHaveProperty('graph');
+    expect(graph.asked).toHaveLength(0);
+  });
+
+  it('says so when the link is on the item but the app could not record it, and then asks the graph nothing', async () => {
+    const { run, made, links, graph } = await approved(true, { ...taken(), noteFails: true });
+    expect(made).toEqual({ key, say: 'Saved as approved. The receipt link was added, but the app could not record it to check it later.' });
+    expect(links).toHaveLength(1);
     expect(ours(await panelOf(run, {}, { key, page: null }))).not.toHaveProperty('graph');
     expect(graph.asked).toHaveLength(0);
   });
