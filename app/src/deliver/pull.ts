@@ -10,7 +10,7 @@ import { put, take } from '../store/pack.ts';
 import type { Patch, Preview, PullCalls, Selection } from './pull-calls.ts';
 import { checkedPatch, destination, moved, type Checked } from './pull-check.ts';
 import { available, createBranch, head, inspect, publish, stage, type Target } from './pull-git.ts';
-import { attemptId, currentPull, exclusive, previous, remember, savePull } from './pull-record.ts';
+import { attemptId, currentPull, exclusive, OpenAlready, previous, remember, savePull } from './pull-record.ts';
 import { just, PREVIEW_MS, type Delivery } from './work-item.ts';
 
 type Draft = { input: Selection; owner: string; until: number; branch: string; parent: string; seal: string };
@@ -18,7 +18,7 @@ const expired = () => new Plain('Check the full patch and branch again before ap
 function refuse(error: unknown, patch?: Patch) {
   if (wantsAccess(error)) throw error;
   const refused = error instanceof Plain ? error.message : 'Could not confirm the pull request. Check GitHub before trying again.';
-  return { refused, ...(patch ? { patch } : {}) };
+  return { refused, ...(patch ? { patch } : {}), ...(error instanceof OpenAlready ? { mine: error.mine } : {}) };
 }
 
 const seal = (env: Delivery, salt: string, proposalId: string, draft: Omit<Draft, 'seal'>, target: Target, change: Checked) =>

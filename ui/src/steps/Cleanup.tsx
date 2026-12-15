@@ -4,11 +4,18 @@ import { PRACTICE } from '../words.ts';
 
 type Props = Pick<StepProps, 'state' | 'flow'>;
 
-export function Remove({ state, flow }: Props) {
+/** The way to take the practice items away. `quiet` draws it as plain text, for a screen that has its buttons full. */
+export function Remove({ state, flow, quiet = false }: Props & { quiet?: boolean }) {
   if (!state.practice || state.practice.removed) return null;
-  return (
-    <Act onPress={() => void flow.removePractice()} disabled={state.busy !== null}>
-      {state.busy?.what === 'practice' ? PRACTICE.removing : PRACTICE.remove}
+  const say = state.busy?.what === 'practice' ? PRACTICE.removing : PRACTICE.remove;
+  const press = (): void => void flow.removePractice();
+  return quiet ? (
+    <button type="button" className="act act-quiet" onClick={press} disabled={state.busy !== null}>
+      {say}
+    </button>
+  ) : (
+    <Act onPress={press} disabled={state.busy !== null}>
+      {say}
     </Act>
   );
 }

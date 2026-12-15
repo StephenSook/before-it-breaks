@@ -32,8 +32,8 @@ test('the frames keep their size and place while the answers come in, one after 
   expect(await placesOf(page), 'the first read').toEqual(first);
   const seen: string[] = [];
   const look = async (): Promise<number> => seen.push(await page.locator('.answers, .verdict').evaluateAll((parts) => parts.map((part) => (part as HTMLElement).innerText).join('|')));
-  // Every step of the proof: three reads, a quiet read, our count in three pages, two quiet reads, then the verdict.
-  for (let step = 0; step < 12; step += 1) {
+  // Every step of the proof: three reads, a quiet read, our count in one page, two quiet reads, then the verdict.
+  for (let step = 0; step < 10; step += 1) {
     await page.clock.fastForward(delay / 2);
     expect(await placesOf(page), `half way through step ${step}`).toEqual(first);
     await look();

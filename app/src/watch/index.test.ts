@@ -52,7 +52,8 @@ it('saves a changed public notice, even when a different source fails, once per 
   await watch(event);
   expect((await getWatch()).changes.map(c => c.status)).toEqual(['seen']);
   expect((await getWatch()).lastScheduled).toBeNull();
-  expect(site.size).toBe(1);
+  // One state and the times of the last day. No lock and no second copy stays behind.
+  expect([...site.keys()].sort()).toEqual(['watch:state', 'watch:times']);
 });
 
 it('rejects unknown notice ids before taking the lock', async () => {
@@ -121,4 +122,71 @@ it('does not replace a damaged stored value with a fresh install', async () => {
   } finally {
     warn.mockRestore();
   }
+});
+
+/** Answers of every public page on a day with no news: the same notice and the same specifications each time. */
+function samePages(notice = 'Removal on 2027-02-28.') {
+  request.mockImplementation(async (url: string) => {
+    const response = Response.json(url.startsWith(feedUrl) ? { offset: 0, totalCount: 1, changes: [{ key: 'CHANGE-3193', type: 'Deprecation Notice', summary: 'New date',
+      description: { type: 'doc', content: [{ type: 'text', text: notice }] } }] } : { openapi: '3.0.1', paths: { '/a': { get: { summary: 'One' } } } });
+    return { status: 200, headers: response.headers, arrayBuffer: () => response.arrayBuffer() };
+  });
+}
+/** A state of one notice and of specifications with one call each, so that the pretend pages are complete. */
+function smallState() {
+  const state = initialState();
+  for (const source of Object.values(state.sources)) source!.index = { count: 1, items: {} };
+  state.sources.feed!.index.items = { 'CHANGE-3193': initialState().sources.feed!.index.items['CHANGE-3193']! };
+  return state;
+}
+
+it('writes the large state only when something is new, and the times of every day all the same', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-15T05:00:00Z') });
+  try {
+    site.set('watch:state', pack(smallState()));
+    samePages();
+    await watch(event);
+    const first = site.get('watch:state');
+    expect((await getWatch()).changes).toHaveLength(1);
+    vi.setSystemTime(Date.parse('2026-12-16T05:00:00Z'));
+    await watch(event);
+    const second = await getWatch();
+    expect(site.get('watch:state')).toBe(first);
+    expect(JSON.stringify(site.get('watch:times')).length).toBeLessThan(2_000);
+    expect([second.lastScheduled, second.changes.length]).toEqual(['2026-12-16T05:00:00.000Z', 1]);
+    expect(second.sources.map(({ lastRead, failedAt }) => [lastRead, failedAt])).toEqual(second.sources.map(() => ['2026-12-16T05:00:00.000Z', null]));
+
+    // A page that fails is said the same evening, and the last good day stays.
+    vi.setSystemTime(Date.parse('2026-12-17T05:00:00Z'));
+    request.mockImplementation(async () => ({ status: 500, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) }));
+    await watch(event);
+    const third = await getWatch();
+    expect(site.get('watch:state')).toBe(first);
+    expect([third.lastScheduled, third.sources[0]?.failedAt, third.sources[0]?.lastRead]).toEqual(['2026-12-16T05:00:00.000Z', '2026-12-17T05:00:00.000Z', '2026-12-16T05:00:00.000Z']);
+
+    // News goes into the large state again, and the older times no longer count.
+    vi.setSystemTime(Date.parse('2026-12-18T05:00:00Z'));
+    samePages('Removal on 2027-03-31.');
+    await watch(event);
+    const fourth = await getWatch();
+    expect(site.get('watch:state')).not.toBe(first);
+    expect([fourth.lastScheduled, fourth.sources[0]?.failedAt, fourth.changes.at(-1)?.after?.date]).toEqual(['2026-12-18T05:00:00.000Z', null, '2027-03-31']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps the mark of a person, also when only the times were new on the day before', async () => {
+  site.set('watch:state', pack(smallState()));
+  samePages();
+  await watch(event);
+  await watch(event);
+  expect(site.has('watch:times')).toBe(true);
+  const before = await getWatch();
+  expect(await markWatchSeen(before.changes[0]!.id)).toBe(true);
+  const after = await getWatch();
+  expect(after.changes[0]?.status).toBe('seen');
+  expect(after.sources).toEqual(before.sources);
+  await watch(event);
+  expect((await getWatch()).changes[0]?.status).toBe('seen');
 });

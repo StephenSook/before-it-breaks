@@ -180,6 +180,8 @@
   --time-grow: 200ms;
   --time-limit: 1200ms;
   --time-reveal: 420ms;
+  /* Our own count: the squares of the ids that came light up one after the other. Well under 600 ms. */
+  --time-fill: 480ms;
   --loader-width: min(66cqw, 48rem);
   --block-height: clamp(1rem, 3cqw, 2.5rem);
   --ease-in: cubic-bezier(0.33, 1, 0.68, 1);

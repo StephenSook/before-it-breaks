@@ -1,4 +1,5 @@
 //! Read source files locally and print JSON. Never modify the input folder.
+mod sarif;
 mod verify;
 
 use std::{
@@ -8,7 +9,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "Use bib scan <folder>, bib offer <folder> <call>, bib repair <folder> <call> [cheap|fallback], bib swapOnly <folder> <call>, bib toJs <folder>, or bib verify <receipt>. Use - for a JSON request on stdin.";
+const USAGE: &str = "Use bib scan <folder>, bib scan <folder> --sarif <file>, bib offer <folder> <call>, bib repair <folder> <call> [cheap|fallback], bib swapOnly <folder> <call>, bib toJs <folder>, or bib verify <receipt>. Use - for a JSON request on stdin.";
 
 fn folder(root: &Path) -> Result<Vec<bib_scan::SourceFile>, String> {
     let mut files = vec![];
@@ -95,7 +96,17 @@ fn main() -> ExitCode {
     if env::args().nth(1).as_deref() == Some("verify") {
         verify::run();
     }
-    match run(&env::args().skip(1).collect::<Vec<_>>()) {
+    let args: Vec<_> = env::args().skip(1).collect();
+    if args.first().is_some_and(|op| op == "scan") && args.iter().any(|arg| arg == "--sarif") {
+        return match sarif::run(&args[1..]) {
+            Ok(code) => ExitCode::from(code),
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(2)
+            }
+        };
+    }
+    match run(&args) {
         Ok(json) => {
             println!("{json}");
             ExitCode::SUCCESS

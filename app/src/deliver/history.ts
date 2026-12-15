@@ -29,7 +29,7 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
   if (!proof) return;
   const { pins } = proof;
   if (proof.id !== id || pins.attemptId !== id || pins.who !== who(salt, person) || pins.argsSha256 !== argsSha256(proof.args)) throw changed();
-  const [end, kept, walk, asked] = await Promise.all([store.openEnd(id), store.openReads(id), store.openWalk(id), store.openAsked(id)]);
+  const [end, kept, walk, asked] = await Promise.all([store.openEnd(id), store.openReads(id, true), store.openWalk(id), store.openAsked(id)]);
   if (!end) return {
     proof, running: true as const, expired: tools.clock() - proof.madeAt > ANSWER_MS,
     step: nextStep(runsOf(kept), !!walk, pins),

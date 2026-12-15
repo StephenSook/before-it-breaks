@@ -23,6 +23,8 @@ You need a Jira Cloud site where you may install apps. The app reads Jira as you
 
 Type the address of a public GitHub or Bitbucket repository, or pick a folder. A folder goes to our app inside Atlassian and is deleted within 3 days. A file that may hold a key stays on your computer, unless you tick it.
 
+To find the same calls in your own pull requests, without Jira: [use-in-ci.md](use-in-ci.md).
+
 ## With a colleague
 
 - **Make a Jira work item** puts the repair, the day and the receipt in front of the person who does the work. You see the exact text first. You approve it once.

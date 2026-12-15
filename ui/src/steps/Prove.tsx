@@ -8,6 +8,7 @@ import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
+import { Sent } from './Sent.tsx';
 import { MOVED } from '../words.ts';
 import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
@@ -143,7 +144,7 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
       <figcaption>{label}</figcaption>
       <div className="frame plot">
         {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
-        {seen.state !== 'asking' && seen.lit !== null ? <DotField total={Math.max(total, seen.lit)} lit={seen.lit} marked={seen.marked} out={seen.out} onScale={onScale} /> : null}
+        {seen.state !== 'asking' && seen.lit !== null ? <DotField total={Math.max(total, seen.lit)} lit={seen.lit} marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} /> : null}
       </div>
       <div className="value">{seen.value}</div>
       {note === null ? null : (
@@ -447,9 +448,11 @@ export function Prove({ state, flow, site }: StepProps) {
           {done && nextCallOf(state) ? (
             <Act onPress={() => void flow.nextCall()} disabled={state.busy !== null}>{FIND.next}</Act>
           ) : null}
-          {verdict && !hidden && state.practice ? <Remove state={state} flow={flow} /> : null}
         </>
       }
+      // Under the buttons, as plain text: the row of buttons is full, and this one must never fall off the screen.
+      // Its row is there for the whole check of a site with practice items, so nothing moves when it comes.
+      under={state.practice ? verdict && !hidden ? <Remove quiet state={state} flow={flow} /> : <></> : null}
       details={
         <dl>
           {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}
@@ -506,7 +509,7 @@ export function Prove({ state, flow, site }: StepProps) {
                     </td>
                     <td>
                       <Yours>
-                        {run.state}, {run.requests} requests, {run.items} items, {run.ms} ms{shown === null ? '' : `, ${number(shown)}`}
+                        {DETAILS.read(run.state, run.requests, run.items, run.ms, shown)}
                       </Yours>
                     </td>
                     <td>
@@ -517,6 +520,7 @@ export function Prove({ state, flow, site }: StepProps) {
               </tbody>
             </table>
           </Fact>
+          <Sent proof={proof} />
           <Fact name={DETAILS.points}>
             <Yours>{number(proof.pointsEstimate)}</Yours>
           </Fact>

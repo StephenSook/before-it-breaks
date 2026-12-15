@@ -90,6 +90,16 @@ describe('our own count, one by one', () => {
     expect([copy.pages, jira.log.length]).toEqual([4, 6]);
   });
 
+  it('stops after one page when a step may read only one, and goes on with the next page in the next step', async () => {
+    const { state, jira, input } = await count({ items: 250 }, { mostPages: 1 });
+    expect([state.ended, state.pages, state.ids.length]).toEqual([null, 1, 50]);
+    const next = await countOn(state, input);
+    expect([next.ended, next.pages, next.ids.length, jira.log.length]).toEqual([null, 2, 100, 2]);
+    // Without that limit the same count reads on to the end, so the limit above did stop it.
+    const { state: whole } = await count({ items: 250 });
+    expect([whole.ended, whole.pages]).toEqual(['isLast', 6]);
+  });
+
   it('gives the request for access back as it came', async () => {
     const error = authenticationError();
     await expect(count({}, { before: () => { throw error; } })).rejects.toBe(error);

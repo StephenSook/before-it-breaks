@@ -73,12 +73,22 @@ it('runs only the two versions of moved code and the independent ID count', asyn
   flow.state.scan!.report.calls[0]!.alreadyMoved = true;
   await flow.toPick();
   await flow.prove();
-  expect(steps).toEqual(['old', 'new', 'walk', 'walk', 'walk']);
+  expect(steps).toEqual(['old', 'new', 'walk']);
   expect(flow.state.proof?.moved?.result).toBe('differs');
   expect(flow.state.proof?.receipt).toBeNull();
 });
 
 describe('the whole journey on the sample app', () => {
+  it('has our own count of a big board in pages of 5,000, each on the page before the next one is asked for', async () => {
+    const seen: (number | null)[] = [];
+    const run = start('big-board', (inner) => ({ ...inner, walkStep: (input) => (seen.push(run.flow.state.proof?.counted ?? null), inner.walkStep(input)) }));
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.prove();
+    expect(seen).toEqual([null, 5_000, 10_000, 15_000, 20_000, 25_000, 30_000, 35_000]);
+    expect(run.flow.state.proof).toMatchObject({ counted: 40_000, countDone: true, verdict: { result: 'SAME' } });
+  });
+
   it('reads in the order the person sees, counts for itself, and ends with the verdict and a receipt', async () => {
     const asked: string[] = [];
     const run = start('film', (inner) => ({
@@ -93,7 +103,8 @@ describe('the whole journey on the sample app', () => {
     expect(run.flow.state.repair?.kind).toBe('patched');
     expect(run.flow.state.input?.items).toBe(4641);
     await run.flow.prove();
-    expect(asked).toEqual(['old', 'swap', 'new', 'old2', 'walk', 'walk', 'walk', 'old3', 'swap2', 'finish']);
+    // The board holds 4,641 items and a page of our own count holds up to 5,000, so the count is one answer.
+    expect(asked).toEqual(['old', 'swap', 'new', 'old2', 'walk', 'old3', 'swap2', 'finish']);
     const proof = run.flow.state.proof;
     expect(proof?.verdict?.result).toBe('SAME');
     expect(proof?.reads.old?.shown).toBe(4641);
@@ -282,6 +293,23 @@ describe('states before the proof', () => {
     await run.flow.scan({ kind: 'sample' });
     await run.flow.toPick();
     expect(run.flow.state.stop).toEqual({ kind: 'no-input', none });
+  });
+
+  it('stays in one wait from the first practice items to the last, so the screen is not built again between two steps', async () => {
+    const steps: number[] = [];
+    const { flow } = start('pick-a-space', inner => ({ ...inner, makePractice: async input => (steps.push(seen.length), inner.makePractice(input)) }));
+    const seen: (string | null)[] = [];
+    await flow.sample();
+    flow.subscribe(() => seen.push(flow.state.busy?.what ?? null));
+    await flow.addPractice();
+    // Two steps were asked for. From the first to the wait for a board, the page was never without a wait.
+    expect(steps).toHaveLength(2);
+    const during = seen.slice(steps[0], seen.lastIndexOf('practice') + 1);
+    expect(during.length).toBeGreaterThan(2);
+    expect(during.filter(what => what !== 'practice')).toEqual([]);
+    // And it does end: the practice wait is over when the board is looked for.
+    expect(seen.slice(seen.lastIndexOf('practice') + 1)).toContain('board');
+    expect(flow.state.busy).toBeNull();
   });
 
   it('offers the best space with no writes, then checks the sample on one press', async () => {
@@ -861,5 +889,33 @@ describe("a person's saved filters", () => {
     await run.flow.scan({ kind: 'sample' });
     run.flow.startAgain();
     expect(run.flow.state.saved.list?.hits).toHaveLength(4);
+  });
+});
+
+describe('a pull request that the same person opened from an earlier check', () => {
+  const SAID = 'This site already has an open pull request for this patch. Your patch file is ready.';
+  const toHand = async (play: Case) => {
+    const run = start(play);
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.prove();
+    run.flow.go('hand');
+    await settle();
+    return run.flow.state.pull;
+  };
+
+  it('is held as the open one, with its number and its address', async () => {
+    expect(await toHand(CASES['pull-mine-open'])).toEqual({ at: 'open', number: 12, url: 'https://github.com/example/backlog-brief/pull/12', branch: 'bib/821b8c7e6906-7960', state: 'open', fresh: false, where: null });
+  });
+
+  it.each(['javascript:alert(1)', 'https://github.com.evil.invalid/a/b/pull/1', 'https://outside.invalid/example/backlog-brief/pull/12', 'https://github.com/example/backlog-brief/pull/12?x=<b>', 'http://github.com/example/backlog-brief/pull/12'])(
+    'is only the sentence when its address is no pull request on GitHub: %s',
+    async (hostile) => {
+      expect(await toHand({ ...CASES['pull-mine-open'], hostile })).toEqual({ at: 'no', why: SAID });
+    },
+  );
+
+  it('is only the sentence for anybody else', async () => {
+    expect(await toHand(CASES['pull-other-open'])).toEqual({ at: 'no', why: SAID });
   });
 });

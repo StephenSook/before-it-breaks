@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as words from '../src/words.ts';
-import { NEVER, WHY, clock, countWords, counted, day, found, schedule } from '../src/words.ts';
+import { DETAILS, NEVER, WHY, clock, countWords, counted, day, found, schedule } from '../src/words.ts';
 
 /** Every sentence under this value. A sentence that takes a number is made with one. */
 function everyLine(value: unknown): string[] {
@@ -116,5 +116,13 @@ describe('the scan result', () => {
     expect(counted(12, 3, 0)).toBe('12 files read, 3 skipped.');
     expect(counted(1200, 3, 2)).toBe('1,200 files read, 3 skipped, 2 calls we could not read.');
     expect(counted(0, 2, 1)).toBe('0 files read, 2 skipped, 1 call we could not read.');
+  });
+});
+
+describe('one read in Details', () => {
+  it('counts one request and one item as one, and more as many', () => {
+    expect(DETAILS.read('ok', 1, 1, 900, 1)).toBe('ok, 1 request, 1 item, 900 ms, 1');
+    expect(DETAILS.read('ok', 2, 50, 900, 4641)).toBe('ok, 2 requests, 50 items, 900 ms, 4,641');
+    expect(DETAILS.read('cut', 0, 0, 15000, null)).toBe('cut, 0 requests, 0 items, 15000 ms');
   });
 });

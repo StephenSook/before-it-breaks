@@ -12,6 +12,11 @@ interface FieldProps {
   out?: number | null;
   /** Told how many items one square stands for, each time the board is drawn. 1 when a square is an item. */
   onScale?: ((each: number) => void) | undefined;
+  /**
+   * For a count that comes in while a person looks. More items light up one after the other, in their own order, in the
+   * time of `--time-fill`. It starts when they have come, so no square is ever lit for an item that is not here yet.
+   */
+  fill?: boolean;
 }
 
 /** A square line, drawn as four bars so that every edge lies on whole pixels. */
@@ -60,6 +65,7 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
   paper.clearRect(0, 0, width, height);
+  canvas.dataset.lit = String(lit);
   const board = layOut(width, height, total, ratio);
   const { cols, rows, step, side, cells } = board;
   if (cells === 0) return 0;
@@ -105,20 +111,37 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
  * The picture of one answer: a square for each item on the board, lit when this answer brought it back.
  * The number beside it says the same thing in text, so the picture is hidden from a screen reader.
  */
-export function DotField({ total, lit, marked = false, out = null, onScale }: FieldProps) {
+export function DotField({ total, lit, marked = false, out = null, onScale, fill = false }: FieldProps) {
   const ref = useRef<HTMLCanvasElement>(null);
+  /** How many items are drawn as lit now. While the squares fill it runs up to `lit`, and it is never above it. */
+  const shown = useRef(0);
   useLayoutEffect(() => {
     const canvas = ref.current;
     if (!canvas) return undefined;
     const draw = (): void => {
-      const each = paint(canvas, total, lit, marked, out);
+      const each = paint(canvas, total, Math.floor(shown.current), marked, out);
       if (each > 0) onScale?.(each);
     };
-    draw();
+    const from = shown.current;
+    // A person who asked for less motion, and every picture that is no running count, has it all at once.
+    const ms = fill && lit > from && matchMedia('(prefers-reduced-motion: no-preference)').matches ? parseFloat(getComputedStyle(canvas).getPropertyValue('--time-fill')) : 0;
+    const start = performance.now();
+    let next = 0;
+    const step = (): void => {
+      // By the clock and not by the number of drawings, so a slow screen is done just as soon.
+      const part = ms > 0 ? Math.min(1, (performance.now() - start) / ms) : 1;
+      shown.current = from + (lit - from) * (1 - (1 - part) ** 2);
+      draw();
+      if (part < 1) next = requestAnimationFrame(step);
+    };
+    step();
     // A frame that changes size is drawn again as it stands.
     const observer = new ResizeObserver(draw);
     if (canvas.parentElement) observer.observe(canvas.parentElement);
-    return () => observer.disconnect();
-  }, [total, lit, marked, out, onScale]);
+    return () => {
+      cancelAnimationFrame(next);
+      observer.disconnect();
+    };
+  }, [total, lit, marked, out, onScale, fill]);
   return <canvas ref={ref} aria-hidden="true" />;
 }

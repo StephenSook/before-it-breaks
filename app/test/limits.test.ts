@@ -93,9 +93,10 @@ it('folds finished bookings, even exact estimates, into a single sum', async () 
     await store.settle(id, 10);
     await store.settle(id, 9);
   }
-  const last = await take(kv, prefix + 'last', tools.clock());
-  const book = await take(kv, prefix + String(last), tools.clock()) as object;
+  const { n, all } = await take(kv, prefix + 'newest', tools.clock()) as { n: number; all: object };
+  const book = await take(kv, prefix + String(n), tools.clock()) as object;
   expect(Object.values(book)).toEqual([[owner.slice(0, 16), 600]]);
+  expect(all).toEqual(book);
 });
 
 it('fits the largest one-part hour book in one storage value', async () => {

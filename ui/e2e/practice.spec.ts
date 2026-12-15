@@ -80,3 +80,50 @@ test('offers the recorded sample when no space can take items', async ({ page })
   await expect(page.getByRole('button', { name: 'Add 60 practice items' })).toHaveCount(0);
   await shoot(page, 'practice-no-space');
 });
+
+test('the field of 60 squares is drawn once and stays while the steps and the counts come in', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install();
+  await page.goto('/dev.html?case=practice-lags&speed=1000');
+  await expect(page.locator('h1')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+  await click('Show me on a sample app');
+  await expect(page.getByRole('button', { name: 'Add 60 practice items', exact: true })).toBeVisible();
+  await click('Add 60 practice items');
+  await page.clock.runFor(1000);
+  await expect(page.locator('h1')).toHaveText('Made 30 of 60.');
+  // The picture as it stands after the first step. A picture that is built again would be another one.
+  const field = page.locator('.practice-grid canvas');
+  await field.evaluate((canvas) => canvas.setAttribute('data-first', 'yes'));
+  await page.clock.runFor(1000);
+  // The next step came: all 60 are made and the four counts are on the screen.
+  await expect(page.locator('.ways')).toBeVisible();
+  await expect(field).toHaveAttribute('data-lit', '60');
+  await expect(field).toHaveAttribute('data-first', 'yes');
+});
+
+test('the way to remove the practice items is quiet and in view at every size, also beside every other action', async ({ page }) => {
+  await open(page, 'practice-two-calls', '&no-space');
+  await sample(page);
+  await press(page, 'Add 60 practice items');
+  await expect(page.locator('.mark-solid').first()).toHaveText(/Same answer/i);
+  const remove = page.getByRole('button', { name: 'Remove the practice items', exact: true });
+  // Every action of a verdict is there at once: the change, the receipt, the test, the next call and Details.
+  await expect(page.locator('.acts > .act')).toHaveCount(5);
+  await expect(page.getByRole('button', { name: 'Check the next call', exact: true })).toBeVisible();
+  for (const size of [...SIZES, { name: '1280x749', width: 1280, height: 749 }]) {
+    await page.setViewportSize(size);
+    const box = (await remove.boundingBox())!;
+    expect(box.y + box.height, `in view at ${size.name}`).toBeLessThanOrEqual(size.height);
+    expect(box.y, `in view at ${size.name}`).toBeGreaterThanOrEqual(0);
+    // Plain text under the buttons: no frame around it, and it is not one of them.
+    expect(await remove.evaluate((button) => [getComputedStyle(button).borderTopColor, button.parentElement!.className]), size.name).toEqual(['rgba(0, 0, 0, 0)', 'acts-under']);
+    // The verdict above still has its room.
+    const verdict = (await page.locator('.verdict .mark-solid').first().boundingBox())!;
+    expect(verdict.y + verdict.height, `verdict at ${size.name}`).toBeLessThanOrEqual((await page.locator('.acts').boundingBox())!.y + 1);
+  }
+  await page.setViewportSize(SIZES[0]);
+  await remove.click();
+  await expect(page.locator('main')).toContainText('Removed 58. We left 2');
+});
