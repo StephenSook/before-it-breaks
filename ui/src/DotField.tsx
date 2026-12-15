@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { layOut, litSquares } from './board.ts';
+import { milliseconds } from './wayin.ts';
 
 interface FieldProps {
   /** How many items the board holds. Every frame of one proof gets the same number, so the frames can be compared. */
@@ -124,7 +125,7 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
     };
     const from = shown.current;
     // A person who asked for less motion, and every picture that is no running count, has it all at once.
-    const ms = fill && lit > from && matchMedia('(prefers-reduced-motion: no-preference)').matches ? parseFloat(getComputedStyle(canvas).getPropertyValue('--time-fill')) : 0;
+    const ms = fill && lit > from && matchMedia('(prefers-reduced-motion: no-preference)').matches ? milliseconds(getComputedStyle(canvas).getPropertyValue('--time-fill')) : 0;
     const start = performance.now();
     let next = 0;
     const step = (): void => {

@@ -1,6 +1,8 @@
 # Check a call or a receipt
 
-Open `/` and choose the sample or paste JavaScript or TypeScript. The browser loads the Rust engine on demand.
+Open `/` and choose the sample or paste JavaScript or TypeScript.
+The first visit of a session opens with the app's way in and loads the Rust engine under it, so the first check is ready.
+Every other visit loads the engine on demand. So does a visitor who asks for less motion or for less data.
 The worker reads the code as text and uses the bundled catalogue. After the first scan, it can work offline.
 The sample comes from [backlog.js](../sample/src/backlog.js) and [its manifest](../sample/manifest.yml) at build time.
 Calls without a repair still appear with their file, line and any date Atlassian gave.
@@ -9,6 +11,7 @@ Each patch applies to the original input. Only the Jira app can run the proof.
 The phone camera opens the full link. The browser checks the signature and compares the signed facts on the device.
 This records one comparison at one time. It cannot replay the original Jira reads or prove the app got them right.
 Anyone with the link can read the receipt, including the app name and counts.
+The receipt page has no way in. A person points a phone at a code to see one check, so nothing stands before the answer.
 
 ## Build and publish
 
