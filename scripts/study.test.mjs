@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { split } from './study-set.mjs';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -58,10 +59,13 @@ function fakeCorpus(owner = OWNER) {
   writeFileSync(join(folder, 'index.json'), JSON.stringify(rows.map(({ repo, path, sha }) => ({ repo, path, sha, q: 'fake' }))));
   writeFileSync(join(folder, 'known.json'), JSON.stringify({ repos: ['zzknownowner/zzknowncase'] }));
   writeFileSync(join(folder, 'known', 'k01'), known);
+  // Independent seal on the two eligible files, excluding the known case and its copy.
+  const first = ['a1', 'b2'].map((id) => hash(join(folder, 'files', id))).sort()[0];
+  writeFileSync(join(folder, 'seal'), createHash('sha256').update(first + '\n').digest('hex'));
   return folder;
 }
 
-const study = (args) => spawnSync(process.execPath, ['--experimental-transform-types', 'scripts/study.mjs', ...args], { cwd: root, encoding: 'utf8' });
+const study = (args) => spawnSync(process.execPath, ['--experimental-transform-types', 'scripts/study.mjs', ...args, ...(args.length ? ['--seal', join(args[1], 'seal')] : [])], { cwd: root, encoding: 'utf8' });
 const hash = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 /** Labels every card as a real call, then writes the frozen hashes beside the labels. */
@@ -76,6 +80,25 @@ function label(folder) {
 }
 
 describe('the quality study', () => {
+  it('recomputes the seal from file contents and stops before scoring a changed set', () => {
+    const folder = fakeCorpus();
+    const check = () => study(['--corpus', folder, '--stage', 'check']);
+    expect(check().status).toBe(0);
+    for (const id of ['a1', 'b2']) writeFileSync(join(folder, 'files', id), id);
+    const changed = check();
+    expect(changed.status).not.toBe(0);
+    expect(changed.stderr).toContain('held-out files changed');
+  }, 30_000);
+
+  it('holds out the first fifth by SHA-256 in either index order', () => {
+    const rows = Array.from({ length: 13 }, (_, sha) => ({ sha }));
+    const bytes = (row) => String(row.sha);
+    const ranked = rows.map((row) => createHash('sha256').update(bytes(row)).digest('hex')).sort();
+    const expected = createHash('sha256').update(ranked.slice(0, 3).join('\n') + '\n').digest('hex');
+    expect(split(rows, bytes).digest).toBe(expected);
+    expect(split(rows.reverse(), bytes).digest).toBe(expected);
+  });
+
   it('refuses to run without the private folder, and writes nothing', () => {
     const run = study([]);
     expect(run.status).toBe(2);

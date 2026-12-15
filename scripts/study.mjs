@@ -12,11 +12,12 @@
 // No name, path or line of the private files is ever written outside the folder, and the script checks that.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { leaveOutKnown, verifySplit } from './study-set.mjs';
 import { catalogue } from '@bib/catalogue';
 import { loadEngine } from '@bib/engine';
 import { useBoxFolder } from '@bib/sandbox';
@@ -39,14 +40,14 @@ const SCRIPT = 'node --experimental-transform-types scripts/study.mjs --corpus <
 
 const { values } = parseArgs({ options: {
   corpus: { type: 'string' }, stage: { type: 'string', default: 'score' }, out: { type: 'string' },
-  frozen: { type: 'string', default: join(root, 'eval', 'labels.sha256') },
+  seal: { type: 'string' }, frozen: { type: 'string', default: join(root, 'eval', 'labels.sha256') },
 } });
 if (!values.corpus) {
   console.error('Give the private folder: --corpus <folder>. This study runs only on that folder.');
   process.exit(2);
 }
-if (!['sample', 'box', 'score'].includes(values.stage)) {
-  console.error('--stage is sample, box or score.');
+if (!['check', 'sample', 'box', 'score'].includes(values.stage)) {
+  console.error('--stage is check, sample, box or score.');
   process.exit(2);
 }
 const corpus = resolve(values.corpus);
@@ -64,63 +65,16 @@ mkdirSync(study, { recursive: true });
 const index = JSON.parse(readFileSync(join(corpus, 'index.json'), 'utf8'));
 const textOf = (row) => readFileSync(join(corpus, 'files', row.sha), 'utf8');
 
-/** Lines that say something: at least 12 characters with a letter, spaces made single. */
-function lineSet(text) {
-  const out = new Set();
-  for (const line of text.split(/\r?\n/)) {
-    const plain = line.trim().replace(/\s+/g, ' ');
-    if (plain.length >= 12 && /[A-Za-z]/.test(plain)) out.add(plain);
-  }
-  return out;
-}
-/** A copy shares at least half of the lines of the smaller file, and at least 10 lines. */
-function isCopy(a, b) {
-  if (!a.size || !b.size) return false;
-  let common = 0;
-  for (const line of a) if (b.has(line)) common++;
-  return common >= 10 && common / Math.min(a.size, b.size) >= 0.5;
-}
-
-/**
- * The known cases: the repositories our own tests are built on, the files we read there, and our own golden examples.
- * A file is left out when its repository is one of them, or when it is a copy of a known file or of a file left out.
- */
-function leaveOutKnown() {
-  const repos = new Set(JSON.parse(readFileSync(join(corpus, 'known.json'), 'utf8')).repos.map((name) => name.toLowerCase()));
-  const known = readdirSync(join(corpus, 'known')).map((name) => lineSet(readFileSync(join(corpus, 'known', name), 'utf8')));
-  const ours = [];
-  for (const name of readdirSync(join(root, 'tests', 'golden', 'shapes'))) {
-    const shape = JSON.parse(readFileSync(join(root, 'tests', 'golden', 'shapes', name), 'utf8'));
-    for (const version of ['files', 'swap', 'cheap', 'fallback']) for (const file of shape[version] ?? []) ours.push(lineSet(file.text));
-  }
-  for (const example of JSON.parse(readFileSync(join(root, 'tests', 'golden', 'breadth.json'), 'utf8'))) {
-    for (const file of example.files) ours.push(lineSet(file.text));
-  }
-  const left = { byRepository: 0, byCopy: 0, ofOurExamples: 0 };
-  const sets = new Map(index.map((row) => [row.sha, lineSet(textOf(row))]));
-  const out = new Set();
-  for (const row of index) {
-    if (repos.has(row.repo.toLowerCase())) {
-      out.add(row.sha);
-      left.byRepository++;
-    }
-  }
-  for (const row of index) {
-    if (out.has(row.sha)) continue;
-    const mine = sets.get(row.sha);
-    if (known.some((one) => isCopy(mine, one)) || [...out].some((sha) => isCopy(mine, sets.get(sha)))) {
-      out.add(row.sha);
-      left.byCopy++;
-    } else if (ours.some((one) => isCopy(mine, one))) {
-      out.add(row.sha);
-      left.ofOurExamples++;
-    }
-  }
-  return { rows: index.filter((row) => !out.has(row.sha)), left };
-}
-
 // ---- finding ------------------------------------------------------------------------------------------------------------
 
+const { rows, left } = leaveOutKnown(corpus, index);
+if (values.seal && !values.out && values.stage === 'score') throw new Error('A custom seal needs a private output.');
+const holdout = verifySplit(corpus, rows, values.seal);
+const partOf = (sha) => holdout.has(sha) ? 'holdout' : 'dev';
+if (values.stage === 'check') {
+  console.log('Seal matches. Dev ' + (rows.length - holdout.size) + ', held out ' + holdout.size + '.');
+  process.exit(0);
+}
 const engine = await loadEngine();
 /** The eight retiring board, sprint and epic lists and the old search, as the catalogue writes them. */
 const WATCHED = catalogue.entries.filter(({ family }) => family === 'board-issues' || family === 'search');
@@ -399,14 +353,26 @@ function mustHoldNoPrivateText(output) {
 
 // ---- the stages ---------------------------------------------------------------------------------------------------------
 
-const { rows, left } = leaveOutKnown();
-const { files, counts } = readAll(rows);
+const parts = {};
+const files = [];
+const counts = {};
+for (const part of ['dev', 'holdout']) {
+  const read = readAll(rows.filter(({ sha }) => partOf(sha) === part));
+  parts[part] = { ...read.counts, repaired: 0, refused: 0, box: {}, textDraw: 0, missed: 0, unsure: 0 };
+  for (const [key, value] of Object.entries(read.counts)) bump(counts, key, value);
+  files.push(...read.files);
+}
+// Preserve the original order for the frozen refusal draw.
+const position = new Map(rows.map(({ sha }, at) => [sha, at]));
+files.sort((a, b) => position.get(a.row.sha) - position.get(b.row.sha));
 const next = random(SEED);
 const pool = pools(files);
 const finderDraw = draw(pool.finder, SAMPLE.finder, next);
 const textDraw = draw(pool.text, SAMPLE.text, next);
 const cards = shuffle([...finderDraw, ...textDraw], next);
 const { repaired, refused } = repairsOf(files);
+for (const { file } of repaired) parts[partOf(file.row.sha)].repaired++;
+for (const { file } of refused) parts[partOf(file.row.sha)].refused++;
 const refusalDraw = draw(refused, SAMPLE.refusals, next);
 const fileOf = new Map(files.map((file) => [file.row.sha, file]));
 
@@ -424,6 +390,7 @@ if (values.stage === 'sample') {
 /** The box. One worker, one run at a time, with the box built as the app builds it. */
 async function runBox() {
   const folder = mkdtempSync(join(tmpdir(), 'study-box-'));
+  const same = [];
   const box = { outcomes: {}, reasons: {}, perSize: {}, ms: 0 };
   try {
     await buildBox(folder);
@@ -435,6 +402,8 @@ async function runBox() {
         const first = result.sizes[0];
         console.error(`${item.outcome.recipe} ${result.outcome} ${result.why}${first ? ` | old ${first.old} | new ${first.new} | unread ${first.unread}` : ''}`);
       }
+      bump(parts[partOf(item.file.row.sha)].box, result.outcome);
+      if (result.outcome === 'SAME') same.push([item.file.row.sha, item.hit.id, item.outcome.patchSha256]);
       bump(box.outcomes, result.outcome);
       bump(box.reasons, `${result.outcome}: ${result.why}`);
       for (const one of result.sizes) bump(box.perSize, `${one.size}: ${one.result}${one.result === 'NOT PROVEN' ? ' (' + one.reason + ')' : ''}`);
@@ -443,6 +412,8 @@ async function runBox() {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+  // Private identities, for comparing the exact calls and patches across runs.
+  writeFileSync(join(study, 'same.json'), JSON.stringify(same));
   return box;
 }
 
@@ -488,6 +459,12 @@ const finding = { finder: { real: 0, not: 0, unsure: 0 }, text: { real: 0, not: 
 cards.forEach((card, at) => {
   const label = labels[String(at + 1)];
   const side = finding[card.group];
+  if (card.group === 'text') {
+    const part = parts[partOf(card.sha)];
+    part.textDraw++;
+    if (label.real === true) part.missed++;
+    else if (label.real !== false) part.unsure++;
+  }
   if (label.real === true) side.real++;
   else if (label.real === false) side.not++;
   else side.unsure++;
@@ -571,7 +548,7 @@ const record = {
     'One reader labelled every card, an AI coding agent. Nobody has checked the labels a second time.',
     'A text line counts as reported when the finder reports the same address in that file, so a second, missed call in the same file is not seen.',
   ],
-  numbers,
+  numbers, parts,
   groups: {
     notRealBy: finding.notReal, missedBy: finding.missedWhy, refusalReasons, reportOnlyReasons,
     boxReasons: box.reasons, boxPerSize: box.perSize, otherRetiringCallsSeen: counts.otherRetiring,
