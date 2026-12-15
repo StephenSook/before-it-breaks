@@ -1,0 +1,157 @@
+//! `bib scan <folder> --sarif <file>`, started as a person would.
+use serde_json::Value;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+const GONE: &str = "requestJira('/rest/api/3/search?jql=x');\n";
+const OK: &str = "requestJira('/rest/api/3/myself');\n";
+
+/// An empty folder of this test.
+fn folder(name: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).expect("a folder");
+    root
+}
+
+fn put(root: &Path, name: &str, text: impl AsRef<[u8]>) {
+    let path = root.join(name);
+    fs::create_dir_all(path.parent().expect("a parent")).expect("a folder");
+    fs::write(path, text).expect("a file");
+}
+
+fn bib(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_bib"))
+        .args(args)
+        .current_dir(root)
+        .output()
+        .expect("bib")
+}
+
+/// The exit code, the file and what the person saw.
+fn scan(root: &Path, at: &str) -> (Option<i32>, Value, String) {
+    let out = bib(root, &["scan", at, "--sarif", "out.sarif"]);
+    let file = fs::read(root.join("out.sarif")).map_or(Value::Null, |text| {
+        serde_json::from_slice(&text).expect("JSON")
+    });
+    let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+    (out.status.code(), file, said.into_owned())
+}
+
+#[test]
+fn names_each_call_with_its_file_its_line_and_atlassians_page() {
+    let root = folder("names");
+    put(&root, "src/a b.js", format!("// one\n{GONE}"));
+    put(&root, "src/ok.ts", OK);
+    let (code, file, said) = scan(&root, ".");
+    assert_eq!(code, Some(1), "{said}");
+    let run = &file["runs"][0];
+    let results = run["results"].as_array().expect("results");
+    assert_eq!(results.len(), 1, "{said}");
+    let one = &results[0];
+    assert_eq!(one["ruleId"], "GET /rest/api/3/search");
+    assert_eq!(one["level"], "error");
+    let place = &one["locations"][0]["physicalLocation"];
+    assert_eq!(place["artifactLocation"]["uri"], "src/a%20b.js");
+    assert_eq!(place["region"]["startLine"], 2);
+    let rule = &run["tool"]["driver"]["rules"][0];
+    assert_eq!(rule["id"], one["ruleId"]);
+    assert!(
+        rule["helpUri"].as_str().is_some_and(
+            |url| url.starts_with("https://developer.atlassian.com/changelog/#CHANGE-")
+        ),
+        "{rule}"
+    );
+    assert!(rule["properties"]["lastDay"].is_string(), "{rule}");
+    assert!(said.contains("src/a b.js:2  error"), "{said}");
+    // Every file of code counts, also one that is empty, and the manifest.
+    put(&root, "src/empty.js", "");
+    put(&root, "manifest.yml", "modules: {}\n");
+    assert!(scan(&root, ".").2.contains("Read 4 files."), "{said}");
+}
+
+#[test]
+fn says_the_folder_in_front_of_each_name_when_only_a_part_is_read() {
+    let root = folder("part");
+    put(&root, "app/src/a.js", GONE);
+    put(&root, "other/b.js", GONE);
+    let (_, file, _) = scan(&root, "app");
+    let results = file["runs"][0]["results"].as_array().expect("results");
+    assert_eq!(results.len(), 1);
+    assert_eq!(
+        results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        "app/src/a.js"
+    );
+}
+
+#[test]
+fn ends_with_0_on_clean_code_and_leaves_out_what_no_customer_runs() {
+    let root = folder("clean");
+    put(&root, "src/ok.js", OK);
+    put(&root, "picture.png", [0x89, 0x50, 0xff, 0x00]);
+    for dir in ["node_modules/x", "dist", "test", "src/__tests__"] {
+        put(&root, &format!("{dir}/a.js"), GONE);
+    }
+    let (code, file, said) = scan(&root, ".");
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(file["runs"][0]["results"], Value::Array(vec![]));
+    assert_eq!(
+        file["runs"][0]["invocations"][0]["executionSuccessful"],
+        true
+    );
+    // The same file in a place that counts is found, so the clean run was not blind.
+    put(&root, "src/a.js", GONE);
+    assert_eq!(scan(&root, ".").0, Some(1));
+}
+
+#[test]
+fn a_file_that_it_can_not_read_is_never_a_clean_run() {
+    for (name, text) in [
+        ("broken", b"function (".to_vec()),
+        ("not-text", vec![0xff, 0xfe, 0x00]),
+        ("large", vec![b' '; 204_801]),
+    ] {
+        let root = folder(name);
+        put(&root, "src/ok.js", OK);
+        put(&root, "src/bad.js", text);
+        let (code, file, said) = scan(&root, ".");
+        assert_eq!(code, Some(2), "{name}: {said}");
+        assert!(said.contains("Not checked: src/bad.js."), "{name}: {said}");
+        let run = &file["runs"][0]["invocations"][0];
+        assert_eq!(run["executionSuccessful"], false, "{name}");
+        assert_eq!(
+            run["toolExecutionNotifications"][0]["level"], "error",
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn stops_with_a_sentence_when_there_is_nothing_to_read_or_too_much() {
+    let empty = folder("empty");
+    put(&empty, "README.md", "hello");
+    let (code, file, said) = scan(&empty, ".");
+    assert_eq!((code, file), (Some(2), Value::Null), "{said}");
+    assert!(said.contains("There is no JavaScript"), "{said}");
+
+    let many = folder("many");
+    for n in 0..401 {
+        put(&many, &format!("src/{n}.js"), OK);
+    }
+    let (code, file, said) = scan(&many, ".");
+    assert_eq!((code, file), (Some(2), Value::Null), "{said}");
+    assert!(said.contains("Name a smaller folder."), "{said}");
+    fs::remove_file(many.join("src/400.js")).expect("one less");
+    assert_eq!(scan(&many, ".").0, Some(0));
+
+    for args in [
+        &["scan", "--sarif", "x"][..],
+        &["scan", ".", "--sarif"],
+        &["scan", "missing", "--sarif", "x"],
+    ] {
+        assert_eq!(bib(&many, args).status.code(), Some(2), "{args:?}");
+    }
+}
