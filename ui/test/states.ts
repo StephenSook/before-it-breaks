@@ -3,7 +3,7 @@ import { catalogue } from '@bib/catalogue';
 import { CASES, type CaseName } from '../dev/cases.ts';
 import { loadGolden } from '../dev/golden.ts';
 import { pretend } from '../dev/pretend.ts';
-import type { Timers } from '../src/calls.ts';
+import type { Backend, Timers } from '../src/calls.ts';
 import { Flow } from '../src/flow.ts';
 import { KEY_REASON } from '../src/sendable.ts';
 import type { PageSite } from '../src/site.ts';
@@ -22,14 +22,15 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-export async function reach(play: CaseName, upto: Upto, options: { now?: string; noSpace?: boolean; pass?: number; held?: boolean; sample?: boolean } = {}): Promise<Reached> {
+export async function reach(play: CaseName, upto: Upto, options: { now?: string; noSpace?: boolean; pass?: number; held?: boolean; sample?: boolean; wrap?: (inner: Backend) => Backend } = {}): Promise<Reached> {
   // A clock that only moves when the test says so, so "slow" and "no reply" can be reached without waiting.
   let now = Date.parse(options.now ?? '2026-12-14T15:00:00Z');
   let ids = 0;
   const waiting = new Map<number, { at: number; run: () => void }>();
   const timers: Timers = { now: () => now, set: (run, ms) => (waiting.set((ids += 1), { at: now + ms, run }), ids), clear: (id) => void waiting.delete(id as number) };
   const site: PageSite = { project: options.noSpace ? null : { id: '10000', key: 'DEMO' }, entries: catalogue.entries, now: () => now, open: () => {}, download: () => {} };
-  const flow = new Flow(pretend(golden, CASES[play]), site, timers);
+  const backend = pretend(golden, CASES[play]);
+  const flow = new Flow(options.wrap ? options.wrap(backend) : backend, site, timers);
   const name = `${play}:${upto}${options.now ? `:${options.now.slice(0, 10)}` : ''}${options.noSpace ? ':no-space' : ''}${options.pass ? `:after-${options.pass / 1000}s` : ''}${options.held ? ':key-held-back' : ''}${options.sample ? ':one-press' : ''}`;
   const done = { name, flow, site };
   const order: Upto[] = ['open', 'find', 'pick', 'verdict', 'hidden', 'change', 'saved', 'receipt', 'hand', 'proposed', 'made'];
