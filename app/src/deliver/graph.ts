@@ -253,7 +253,8 @@ export async function graphCopy(
     } finally {
       clearTimeout(timer);
     }
-    if (answer === LATE) return end('no-answer', { why: 'timeout' });
+    // A timer can fire late on a busy host, so an answer that won the race can still have come after the deadline.
+    if (answer === LATE || Date.now() >= deadline) return end('no-answer', { why: 'timeout' });
     pages++;
     const page = pageOf(answer);
     if ('why' in page) return end(page.why === 'errors' && page.lasting ? 'unavailable' : 'no-answer', page);

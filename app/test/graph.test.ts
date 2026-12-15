@@ -254,6 +254,19 @@ describe('the read back', () => {
     expect(GRAPH_MS).toBe(4_000);
   }, 10_000);
 
+  it('treats an answer that came after the deadline as a timeout, even when the timer has not fired yet', async () => {
+    const lines: Record<string, unknown>[] = [];
+    // The answer is ready only after the deadline, and the timer is late, so the answer wins the race.
+    const busy: Graph['ask'] = () => {
+      const until = Date.now() + 80;
+      while (Date.now() < until) { /* the event loop is held, as on a busy host */ }
+      return Promise.resolve(page([node(link.title, link.url)]));
+    };
+    const state = await graphCopy({ ...graphOf(() => page([])).graph, ask: busy }, issueId, link, line => lines.push(line), 40);
+    expect(state).toBe('no-answer');
+    expect(lines).toEqual([expect.objectContaining({ state: 'no-answer', why: 'timeout' })]);
+  });
+
   it('says the graph is not available here for a failure that a reload never mends', async () => {
     const failed = (code: string) => () =>
       reply(200, { data: { customQuery: null }, errors: [{ message: 'failed', extensions: { code } }] });
