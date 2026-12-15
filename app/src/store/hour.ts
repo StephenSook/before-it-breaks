@@ -56,7 +56,8 @@ async function change(kv: Kv, now: number, edit: (all: Booked) => Booked | Full 
       return done ? next : 'site';
     }
     if (await putSqueezed(kv, key(n), text, { ...keep, once: true })) {
-      await put(kv, key('newest'), { n, all: next }, keep);
+      // The copy only saves a read. When it can not be written, the booking still stands, and the next one reads on.
+      await put(kv, key('newest'), { n, all: next }, keep).catch(() => undefined);
       return null;
     }
     lost += 1;

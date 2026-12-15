@@ -235,6 +235,20 @@ it('one booking of points reads the newest sums once, and only a no looks twice'
   expect(await book('just right', PERSON_HOUR - 300)).toBeNull();
 });
 
+it('a booking stands when only the copy of the newest sums can not be written', async () => {
+  const tools = bench(rust);
+  const { kv, store } = tools;
+  const most = { person: 1_000, site: 1_000 };
+  const set = kv.set.bind(kv);
+  kv.set = async (key, ...rest) => {
+    if (key.endsWith(':newest')) throw new Error('Storage is busy');
+    return set(key, ...rest);
+  };
+  expect(await store.book({ id: 'one', who: 'a person', points: 600, free: 600 }, most)).toBeNull();
+  // The next booking reads on to the list that was written, so the first one still counts.
+  expect(await store.book({ id: 'two', who: 'a person', points: 600, free: 600 }, most)).toBe('person');
+});
+
 it('a booking on old sums never says no, and never forgets a newer booking', async () => {
   const tools = bench(rust);
   const { kv, store } = tools;
