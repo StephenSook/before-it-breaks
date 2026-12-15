@@ -4,7 +4,7 @@ Each file here is made by `scripts/save-runs.mjs` from the app's own log. Nobody
 
 ## 14 December 2026, five checks
 
-The sample app in `sample/`, build `e0d1a3c`, one board with 4,641 items in its backlog on a real Jira Cloud site.
+The sample app in `sample/`, build `e0d1a3c`, one board of Atlassian's demo data with 4,641 items in its backlog, on a real Jira Cloud site.
 
 | What | Result |
 |---|---|
