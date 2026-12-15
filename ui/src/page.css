@@ -1111,7 +1111,26 @@ label.call {
 }
 
 /*
- * The answers that agree are joined. One light line runs under their numbers, with a pin under each, and goes down
+ * On a wide page the number stands over its picture, right under its name. The count is the answer, so it is read
+ * first, and the picture under it shows what was counted. Each keeps the room it had, so the board is no taller.
+ */
+@container page (width > 48rem) {
+  .answer-box figcaption {
+    order: -2;
+  }
+
+  .answer-box .value {
+    order: -1;
+    margin-bottom: var(--space-2);
+  }
+
+  .answer-box .plot {
+    margin-bottom: 0;
+  }
+}
+
+/*
+ * The answers that agree are joined. One light line runs under them, with a pin under each, and goes down
  * into the verdict, so the verdict says what is the same. It has no pin under an answer that is wrong.
  * Its room is always there, so nothing moves when the line comes.
  */

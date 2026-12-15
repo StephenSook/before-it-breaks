@@ -204,6 +204,42 @@ test('a phone says how many items one square stands for, and keeps the note in i
   expect(note!.y + note!.height).toBeLessThanOrEqual(first!.y);
 });
 
+/** Where the name, the count and the picture of each answer stand, from the top of the page. */
+const orderOf = (page: Page): Promise<{ name: number; count: number; countEnd: number; picture: number }[]> =>
+  page.locator('.answer-box').evaluateAll((boxes) =>
+    boxes.map((box) => {
+      const top = (selector: string): DOMRect => box.querySelector(selector)!.getBoundingClientRect();
+      return { name: top('figcaption').bottom, count: top('.value').top, countEnd: top('.value').bottom, picture: top('.plot').top };
+    }),
+  );
+
+test('on a laptop each count stands under its name and over its picture, so the count is read first', async ({ page }) => {
+  await toVerdict(page, 'film');
+  for (const size of LAPTOPS) {
+    await page.setViewportSize(size);
+    const at = `${size.width}x${size.height}`;
+    const order = await orderOf(page);
+    expect(order, at).toHaveLength(4);
+    for (const { name, count, countEnd, picture } of order) {
+      expect(count, at).toBeGreaterThanOrEqual(name);
+      expect(picture, at).toBeGreaterThanOrEqual(countEnd);
+    }
+    // The count is the biggest thing in its frame after the picture, and it is the lightest ink on the page.
+    const num = page.locator('[data-which="old"] .num');
+    expect(await num.evaluate((node) => getComputedStyle(node).color), at).toBe('rgb(245, 236, 232)');
+    expect((await num.boundingBox())!.height, at).toBeGreaterThanOrEqual(48);
+  }
+  await press(page, 'Test it: hide one item');
+  await expect(page.locator('.verdict')).toContainText('Caught.');
+  for (const { count, countEnd, picture } of await orderOf(page)) expect(picture).toBeGreaterThanOrEqual(countEnd > count ? countEnd : count);
+});
+
+test('on a phone the board keeps its two rows, each picture over its count', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await toVerdict(page, 'film');
+  for (const { count, picture } of await orderOf(page)) expect(count).toBeGreaterThan(picture);
+});
+
 test('before the check the board is drawn with a square for each item and none of them lit', async ({ page }) => {
   await toPick(page, 'film');
   const seen = await page.locator('.plot-ahead canvas').evaluate((canvas: HTMLCanvasElement) => {
