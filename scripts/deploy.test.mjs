@@ -111,8 +111,21 @@ describe('scripts/deploy.mjs', () => {
     expect(said().at(-1)).toBe(`forge deploy --non-interactive --environment ${environment}`);
   });
 
-  it.each([[[]], [['--env']], [['--env', 'somewhere; echo']], [['--env', 'development', '--force']]])('refuses the words %j', (args) => {
-    expect(deploy(...args).code).toBe(2);
-    expect(said()).toEqual([]);
+  it.each([[[]], [['--env']], [['--env', 'somewhere; echo']], [['--env', 'development', '--force']], [['--env', 'production', '--dry-run', '--dry-run']]])(
+    'refuses the words %j',
+    (args) => {
+      expect(deploy(...args).code).toBe(2);
+      expect(said()).toEqual([]);
+    },
+  );
+
+  it('prints the commands on a dry run and runs no forge', () => {
+    const { code, text } = deploy('--env', 'development', '--dry-run');
+    expect(said()).toEqual(['build']);
+    expect(text).toContain('Would run in app: forge lint --non-interactive --environment development');
+    expect(text).toContain('Would run in app: forge deploy --non-interactive --environment development');
+    expect(text).toContain('Nothing was deployed');
+    expect(text).not.toContain('Deployed ');
+    expect(code).toBe(0);
   });
 });

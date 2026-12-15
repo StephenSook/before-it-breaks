@@ -1,15 +1,18 @@
 // Puts the app on one Forge environment, always from a commit, so we can always say which code is live.
 //
-// usage: node scripts/deploy.mjs --env development|staging|production [--approve-new-permissions]
+// usage: node scripts/deploy.mjs --env development|staging|production [--approve-new-permissions] [--dry-run]
 //
 // Forge stops a deploy that asks for new permissions and says what changed, because every site then has to approve the
 // app again. --approve-new-permissions lets it through on development. Anywhere else a person has to read the change.
+//
+// --dry-run builds and checks everything, then prints the Forge commands instead of running them.
 
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ENVIRONMENTS = ['development', 'staging', 'production'];
+const USAGE = `usage: node scripts/deploy.mjs --env ${ENVIRONMENTS.join('|')} [--approve-new-permissions] [--dry-run]`;
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 function stop(message, code = 1) {
@@ -35,11 +38,20 @@ function run(name, command, cwd) {
   if (done.status !== 0) stop(`${name} ended with code ${done.status ?? done.error?.message}. Stopped.`);
 }
 
-const [flag, environment, approve, ...rest] = process.argv.slice(2);
-if (flag !== '--env' || !ENVIRONMENTS.includes(environment) || ![undefined, '--approve-new-permissions'].includes(approve) || rest.length > 0) {
-  stop(`usage: node scripts/deploy.mjs --env ${ENVIRONMENTS.join('|')} [--approve-new-permissions]`, 2);
+/** The words after `--env <environment>`, each at most once. Anything else stops with the usage. */
+function readWords(words) {
+  const [flag, environment, ...rest] = words;
+  if (flag !== '--env' || !ENVIRONMENTS.includes(environment)) stop(USAGE, 2);
+  const options = { environment, approve: false, dryRun: false };
+  for (const word of rest) {
+    if (word === '--approve-new-permissions' && !options.approve) options.approve = true;
+    else if (word === '--dry-run' && !options.dryRun) options.dryRun = true;
+    else stop(USAGE, 2);
+  }
+  return options;
 }
 
+const { environment, approve, dryRun } = readWords(process.argv.slice(2));
 if (approve && environment !== 'development') {
   stop(`New permissions on ${environment} reach real sites. Run this without --approve-new-permissions to see what changed. A person then decides and deploys by hand.`);
 }
@@ -50,7 +62,12 @@ if (cleanCommit('after the build') !== commit) stop('The commit changed during t
 
 const app = join(root, 'app');
 // Forge's lint also fails on new permissions, so both commands get the same words.
-const words = `--non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE' : ''}`;
-run('forge lint', `forge lint ${words}`, app);
-run('forge deploy', `forge deploy ${words}`, app);
-console.log(`Deployed ${git('rev-parse', '--short=7', commit)} to ${environment}.`);
+const flags = `--non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE' : ''}`;
+if (dryRun) {
+  for (const step of ['lint', 'deploy']) console.log(`Would run in ${relative(root, app)}: forge ${step} ${flags}`);
+  console.log('Dry run. Nothing was deployed.');
+} else {
+  run('forge lint', `forge lint ${flags}`, app);
+  run('forge deploy', `forge deploy ${flags}`, app);
+  console.log(`Deployed ${git('rev-parse', '--short=7', commit)} to ${environment}.`);
+}
