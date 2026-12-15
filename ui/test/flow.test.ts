@@ -530,7 +530,7 @@ describe('files that were not sent', () => {
     await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: '' }] }, held);
     const { state } = run.flow;
     expect(headline(state.scan!.report, site.entries, 0, false, heldBack(state.left))).toBe('We did not send 1 file that may hold a key.');
-    expect(run.said.at(-1)).toBe('We did not send 1 file that may hold a key. 14 files read, 2 skipped.');
+    expect(run.said.at(-1)).toBe('We did not send 1 file that may hold a key. 14 files read, 1 skipped.');
     // With every file sent, the same scan does say that nothing stops.
     expect(headline(state.scan!.report, site.entries, 0, false, 0)).toBe('Nothing in this app stops working.');
   });
@@ -539,7 +539,7 @@ describe('files that were not sent', () => {
     const run = start('film');
     await run.flow.scan({ kind: 'files', files: [{ path: 'src/index.ts', text: '' }] }, held);
     expect(run.flow.state.left).toEqual(held);
-    expect(run.said.at(-1)).toBe('1 of 3 Jira calls stops working on 30 January 2027. 2 files read, 2 skipped.');
+    expect(run.said.at(-1)).toBe('1 of 3 Jira calls stops working on 30 January 2027. 2 files read, 1 skipped.');
   });
 });
 
@@ -558,7 +558,7 @@ describe('a held file that the person ticks', () => {
     expect(sent).toEqual([['src/index.ts'], ['src/index.ts', 'src/credentials.ts']]);
     expect(run.flow.state.left).toEqual([{ path: 'README.md', why: 'Not code we read' }]);
     expect(run.flow.state.held).toEqual([]);
-    expect(run.said.at(-1)).toBe('Nothing in this app stops working. 14 files read, 1 skipped.');
+    expect(run.said.at(-1)).toBe('Nothing in this app stops working. 14 files read.');
   });
 
   it('sends nothing when no file is ticked, or the path was never held', async () => {

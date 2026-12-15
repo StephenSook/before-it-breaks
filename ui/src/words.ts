@@ -214,7 +214,10 @@ export function found(stops: number, all: number, date: string | null, passed: b
   return `${calls} ${plural(stops, 'stops', 'stop')} working on ${day(date)}.`;
 }
 
-/** Every file is counted: read, skipped, and calls we could not read. */
+/**
+ * Every file is counted: read, skipped, and calls we could not read. Files that are not code are not counted as skipped:
+ * a README left out is not code that we missed. Details lists every one.
+ */
 export function counted(read: number, skipped: number, unreadable: number): string {
   const parts = [`${number(read)} ${plural(read, 'file', 'files')} read`];
   if (skipped > 0) parts.push(`${number(skipped)} skipped`);
