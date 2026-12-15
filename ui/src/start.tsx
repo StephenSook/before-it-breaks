@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { frameHasSize } from './frame.ts';
 import type { PageSite } from './site.ts';
-import { firstVisit, motion, paintBar } from './wayin.ts';
+import { firstVisit, milliseconds, motion, paintBar } from './wayin.ts';
 
 gsap.registerPlugin(useGSAP);
 gsap.config({ autoSleep: 12 });
@@ -26,7 +26,7 @@ function Loader({ context, fonts, done }: { context: boolean; fonts: boolean; do
   useGSAP(() => {
     const root = scope.current!;
     const style = getComputedStyle(root);
-    const seconds = (name: string) => parseFloat(style.getPropertyValue(name)) / 1000;
+    const seconds = (name: string) => milliseconds(style.getPropertyValue(name)) / 1000;
     const blocks = [...root.querySelectorAll<HTMLElement>('.blocks i')];
     const number = root.querySelector('.percent')!;
     const paint = () => paintBar(number, blocks, shown.current.percent);
@@ -81,7 +81,7 @@ export async function startPage(element: HTMLElement, calls: PageCalls, site: Pa
   const showLetters = (): void => void (element.dataset.fonts = 'ready');
   element.dataset.fonts = 'wait';
   void typefaces.then(showLetters, showLetters);
-  window.setTimeout(showLetters, parseFloat(getComputedStyle(element).getPropertyValue('--time-limit')));
+  window.setTimeout(showLetters, milliseconds(getComputedStyle(element).getPropertyValue('--time-limit')));
   const root = createRoot(element);
   const preference = matchMedia(motion);
   let loading = firstVisit();
@@ -106,7 +106,7 @@ export async function startPage(element: HTMLElement, calls: PageCalls, site: Pa
     ));
   }
   if (loading) {
-    timeout = window.setTimeout(skip, parseFloat(getComputedStyle(element).getPropertyValue('--time-limit')));
+    timeout = window.setTimeout(skip, milliseconds(getComputedStyle(element).getPropertyValue('--time-limit')));
     window.addEventListener('keydown', skip);
     window.addEventListener('click', skip);
     preference.addEventListener('change', skip);

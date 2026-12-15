@@ -2,6 +2,15 @@
 
 export const motion = '(prefers-reduced-motion: no-preference)';
 
+/**
+ * A time from the style sheet, in milliseconds. The style sheet says 1200ms. A build that makes it small writes 1.2s,
+ * so the unit is read with the number.
+ */
+export function milliseconds(time: string) {
+  const amount = parseFloat(time);
+  return /[\d.]s\s*$/.test(time) ? amount * 1000 : amount;
+}
+
 /** True once in a session, and only for a person who has not asked for less motion. */
 export function firstVisit() {
   if (!matchMedia(motion).matches) return false;
