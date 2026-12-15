@@ -1,0 +1,131 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const made = [];
+afterAll(() => { for (const folder of made) rmSync(folder, { recursive: true, force: true }); });
+
+const OWNER = 'zzplantedowner';
+const REPO = `${OWNER}/zzplantedrepo`;
+const PATH = 'src/zzplanted-secret-place.js';
+const LINE = '// zzplanted line that must never leave the private folder';
+
+const repaired = `import api, { route } from '@forge/api';
+${LINE}
+export async function countAll() {
+  const response = await api.asUser().requestJira(route\`/rest/agile/1.0/board/1/issue?maxResults=50\`);
+  const page = await response.json();
+  return page.total;
+}
+`;
+const onlyText = `// See /rest/api/3/search for the old way. Nothing here asks Jira.
+export const zzplantedNote = 'nothing';
+`;
+const known = `import api, { route } from '@forge/api';
+export async function knownCaseOne() {
+  const answer = await api.asUser().requestJira(route\`/rest/agile/1.0/sprint/7/issue\`);
+  const body = await answer.json();
+  const shownTotal = body.total || 0;
+  const rows = body.issues.map((one) => one.key);
+  const done = rows.filter((key) => key.startsWith('DONE'));
+  const open = rows.filter((key) => !key.startsWith('DONE'));
+  const label = 'Known case with a missing total';
+  const summary = { shownTotal, done: done.length, open: open.length };
+  const message = 'Showing ' + rows.length + ' of ' + shownTotal;
+  console.log(label, message);
+  return { summary, message, rows };
+}
+`;
+
+/** A private folder in the shape the study reads, with fake names planted in every place a name could be. */
+function fakeCorpus(owner = OWNER) {
+  const folder = mkdtempSync(join(tmpdir(), 'study-test-'));
+  made.push(folder);
+  mkdirSync(join(folder, 'files'));
+  mkdirSync(join(folder, 'known'));
+  const rows = [
+    { repo: `${owner}/zzplantedrepo`, path: PATH, sha: 'a1', text: repaired },
+    { repo: `${owner}/zzplantedtext`, path: 'lib/zzplanted-notes.ts', sha: 'b2', text: onlyText },
+    { repo: 'zzknownowner/zzknowncase', path: 'src/zzknown-one.js', sha: 'c3', text: known },
+    { repo: 'zzcopyowner/zzcopiedcase', path: 'src/zzcopy-one.js', sha: 'd4', text: known.replace('knownCaseOne', 'copiedCase') },
+  ];
+  for (const { sha, text } of rows) writeFileSync(join(folder, 'files', sha), text);
+  writeFileSync(join(folder, 'index.json'), JSON.stringify(rows.map(({ repo, path, sha }) => ({ repo, path, sha, q: 'fake' }))));
+  writeFileSync(join(folder, 'known.json'), JSON.stringify({ repos: ['zzknownowner/zzknowncase'] }));
+  writeFileSync(join(folder, 'known', 'k01'), known);
+  return folder;
+}
+
+const study = (args) => spawnSync(process.execPath, ['--experimental-transform-types', 'scripts/study.mjs', ...args], { cwd: root, encoding: 'utf8' });
+const hash = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+/** Labels every card as a real call, then writes the frozen hashes beside the labels. */
+function label(folder) {
+  const key = JSON.parse(readFileSync(join(folder, 'study', 'key.json'), 'utf8'));
+  const refusals = JSON.parse(readFileSync(join(folder, 'study', 'refusal-key.json'), 'utf8'));
+  writeFileSync(join(folder, 'study', 'labels.json'), JSON.stringify(Object.fromEntries(key.map(({ card }) => [card, { real: true, why: 'call' }]))));
+  writeFileSync(join(folder, 'study', 'refusal-labels.json'), JSON.stringify(Object.fromEntries(refusals.map(({ card }) => [card, { right: true, why: 'fine' }]))));
+  const frozen = join(folder, 'frozen.sha256');
+  writeFileSync(frozen, `${hash(join(folder, 'study', 'labels.json'))}  labels\n${hash(join(folder, 'study', 'refusal-labels.json'))}  refusal labels\n`);
+  return frozen;
+}
+
+describe('the quality study', () => {
+  it('refuses to run without the private folder, and writes nothing', () => {
+    const run = study([]);
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain('--corpus');
+  });
+
+  it('writes counts and never a name, a path or a line of the private files', () => {
+    const folder = fakeCorpus();
+    const sample = study(['--corpus', folder, '--stage', 'sample']);
+    expect(sample.status, sample.stderr).toBe(0);
+    const frozen = label(folder);
+    const out = join(folder, 'study.json');
+    const score = study(['--corpus', folder, '--frozen', frozen, '--out', out]);
+    expect(score.status, score.stderr).toBe(0);
+    const written = readFileSync(out, 'utf8');
+    const numbers = Object.fromEntries(JSON.parse(written).numbers.map(({ id, value }) => [id, value]));
+    // The controls: the study did read, draw, leave out and run, so a clean output is not an empty one.
+    expect(numbers['known-cases-left-out']).toBe(2);
+    expect(numbers['files-studied']).toBe(2);
+    expect(numbers['finder-hits']).toBe(1);
+    expect(numbers['text-lines-not-reported']).toBe(1);
+    expect(numbers['hand-labels']).toBe(2);
+    expect(numbers['forge-calls-repaired']).toBe(1);
+    expect(numbers['box-same'] + numbers['box-different'] + numbers['box-not-proven']).toBe(1);
+    for (const text of [written, sample.stdout, sample.stderr, score.stdout, score.stderr]) {
+      for (const secret of [REPO, OWNER, 'zzplantedrepo', 'zzplantedtext', PATH, 'zzplanted-secret-place', 'zzplanted-notes', LINE, 'zzplantedNote',
+        'zzknownowner', 'zzknowncase', 'zzcopyowner', 'zzcopiedcase', 'knownCaseOne', 'copiedCase']) {
+        expect(text).not.toContain(secret);
+      }
+    }
+  }, 180_000);
+
+  it('refuses to write when a name of the private folder would be in the output', () => {
+    // "numbers" is a word the output always holds. A repository owner with that name must stop the write.
+    const folder = fakeCorpus('numbers');
+    expect(study(['--corpus', folder, '--stage', 'sample']).status).toBe(0);
+    const out = join(folder, 'study.json');
+    const score = study(['--corpus', folder, '--frozen', label(folder), '--out', out]);
+    expect(score.status).not.toBe(0);
+    expect(score.stderr).toContain('Nothing was written');
+    expect(existsSync(out)).toBe(false);
+  }, 180_000);
+
+  it('refuses labels that were changed after they were frozen', () => {
+    const folder = fakeCorpus();
+    expect(study(['--corpus', folder, '--stage', 'sample']).status).toBe(0);
+    const frozen = label(folder);
+    writeFileSync(join(folder, 'study', 'labels.json'), '{}');
+    const score = study(['--corpus', folder, '--frozen', frozen, '--out', join(folder, 'study.json')]);
+    expect(score.status).toBe(2);
+    expect(score.stderr).toContain('not the ones that were frozen');
+  }, 180_000);
+});
