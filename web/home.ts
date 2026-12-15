@@ -186,6 +186,8 @@ if (cover && root.dataset.wayIn) {
   tell = wayIn(cover, saving ? { fonts: 1 } : { fonts: 15, here: 70, open: 15 }, () => {
     tell = undefined;
     delete root.dataset.wayIn;
+    // The way in is over, or the person asked to go on: the page is drawn with whatever typeface is here.
+    delete root.dataset.fonts;
   });
   const told = tell;
   void Promise.all([document.fonts.load('800 1em Archivo'), document.fonts.load('450 1em "Geist Mono"')])

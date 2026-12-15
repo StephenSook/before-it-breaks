@@ -52,8 +52,18 @@ describe('the way in of the public page and of the app', () => {
 
   it('share one check of the first visit and one way to draw the bar', () => {
     expect(app).toMatch(/import \{[^}]*\bfirstVisit\b[^}]*\bpaintBar\b[^}]*\} from '\.\/wayin\.ts';/);
-    expect(read('web/first.ts')).toContain("import { firstVisit } from '../ui/src/wayin.ts';");
+    expect(read('web/first.ts')).toMatch(/import \{[^}]*\bfirstVisit\b[^}]*\} from '\.\.\/ui\/src\/wayin\.ts';/);
     expect(page).toMatch(/import \{[^}]*\bpaintBar\b[^}]*\} from '\.\.\/ui\/src\/wayin\.ts';/);
+  });
+
+  it('wait for the same two typefaces, for the same time at most', () => {
+    const asked = (text: string) => all(text, /document\.fonts\.load\(('[^']+')\)/g);
+    expect(asked(app)).toEqual(["'450 1em \"Geist Mono\"'", "'800 1em Archivo'"]);
+    // The page asks twice: before the first paint, to hold itself back, and in the way in, for the bar.
+    for (const file of ['web/first.ts', 'web/home.ts']) expect(asked(read(file)), file).toEqual(asked(app));
+    const limit = /setTimeout\(\w+, milliseconds\(getComputedStyle\(\w+\)\.getPropertyValue\('--time-limit'\)\)\)/;
+    expect(app).toMatch(limit);
+    expect(read('web/first.ts')).toMatch(limit);
   });
 
   it('stay off the receipt page, which a phone camera opens to show one check at once', () => {

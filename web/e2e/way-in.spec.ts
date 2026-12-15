@@ -18,6 +18,46 @@ async function holdFonts(page: Page) {
 }
 const fontsAreReady = (page: Page): Promise<void> => page.evaluate(() => void window.dispatchEvent(new Event('ready')));
 
+/**
+ * Count how far a new layout moved things that are in sight. Chromium measures this. Other browsers do not, and
+ * for them the count stays at nothing.
+ */
+async function countMoves(page: Page) {
+  await page.addInitScript(() => {
+    let moved = 0;
+    Object.assign(window, { moved: () => moved });
+    if (!PerformanceObserver.supportedEntryTypes.includes('layout-shift')) return;
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) moved += (entry as PerformanceEntry & { value: number }).value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+}
+const movedOf = (page: Page) => page.evaluate(() => (window as unknown as { moved: () => number }).moved());
+
+const faces = ['archivo-62-800.woff2', 'geist-mono-var.woff2'];
+
+/**
+ * The style sheet as a machine reads it that has none of the system faces we size our stand-ins from. A Linux
+ * machine is one, and so are most phones. There the page falls back on a face with other widths.
+ */
+function sheetWithoutStandIns() {
+  const sheet = read('style.css').toString();
+  const names = /"?(?:Cascadia Mono|Consolas|Courier New|Impact)"?/g;
+  expect(sheet.match(names)).toHaveLength(7);
+  return Buffer.from(sheet.replace(names, '"No such face"'));
+}
+
+/** Is the page under the way in drawn, and are our typefaces here? */
+const pageOf = (page: Page) =>
+  page.evaluate(() => {
+    const main = document.querySelector('main');
+    return {
+      waits: document.documentElement.dataset.fonts === 'wait',
+      drawn: main !== null && getComputedStyle(main).visibility === 'visible',
+      faces: document.fonts.check('800 1em Archivo') && document.fonts.check('450 1em "Geist Mono"'),
+    };
+  });
+
 /** Stop the page's clock, so each step of the way in can be looked at. */
 async function holdClock(page: Page) {
   await page.clock.install();
@@ -51,15 +91,7 @@ const gone = { loader: false, covers: false };
 const ready = (page: Page) => page.locator('.way-in');
 
 test('the first visit shows the way in, loads the engine under it and does not replay', async ({ page, site, browserName }) => {
-  // Chromium says how far things in the page were moved by a new layout. Other browsers do not measure this.
-  await page.addInitScript(() => {
-    let moved = 0;
-    Object.assign(window, { moved: () => moved });
-    if (!PerformanceObserver.supportedEntryTypes.includes('layout-shift')) return;
-    new PerformanceObserver(list => {
-      for (const entry of list.getEntries()) moved += (entry as PerformanceEntry & { value: number }).value;
-    }).observe({ type: 'layout-shift', buffered: true });
-  });
+  await countMoves(page);
   await page.goto(site.origin);
   await expect(ready(page)).toBeVisible();
   expect(await seenOf(page)).toMatchObject({ loader: true, covers: true, corners: true });
@@ -70,7 +102,7 @@ test('the first visit shows the way in, loads the engine under it and does not r
   // The frame opened over the whole screen and nothing in the page was moved by it.
   const measures = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
   expect(measures).toBe(browserName === 'chromium');
-  expect(await page.evaluate(() => (window as unknown as { moved: () => number }).moved())).toBeLessThan(0.01);
+  expect(await movedOf(page)).toBeLessThan(0.01);
   // The bar counted a real download: the reader and the engine are here before anyone asks.
   await expect.poll(() => ['/scan.js', '/engine.bin'].every(url => site.log.some(r => r.url === url))).toBe(true);
   const before = site.log.length;
@@ -192,6 +224,57 @@ test('when the page script never comes the way in steps aside by itself', async 
   await page.goto(site.origin, { waitUntil: 'commit' });
   await expect.poll(() => seenOf(page)).toMatchObject({ loader: true, covers: true, corners: true });
   await expect.poll(async () => (await seenOf(page)).covers, { timeout: 8000 }).toBe(false);
+  await expect(page.getByRole('heading')).toBeVisible();
+});
+
+for (const motion of ['no-preference', 'reduce'] as const) {
+  const name = motion === 'reduce' ? 'without the way in' : 'under the way in';
+  test(`late typefaces move nothing in sight on a machine without our stand-in faces, ${name}`, async ({ page, site, browserName }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    site.files.set('/style.css', sheetWithoutStandIns());
+    for (const face of faces) {
+      site.files.set('/' + face, new Promise(resolve => setTimeout(() => resolve(read(face)), 300)));
+    }
+    await countMoves(page);
+    await page.goto(site.origin, { waitUntil: 'commit' });
+    // The page is laid out from the start. It is not drawn while it could only be drawn in a face of the system.
+    await expect.poll(() => pageOf(page)).toEqual({ waits: true, drawn: false, faces: false });
+    expect((await seenOf(page)).covers).toBe(motion === 'no-preference');
+    // Our typefaces come, and only then is the page drawn.
+    await expect(page.getByRole('heading')).toBeVisible();
+    expect(await pageOf(page)).toEqual({ waits: false, drawn: true, faces: true });
+    await expect(ready(page)).toBeHidden();
+    expect(await movedOf(page)).toBeLessThan(0.01);
+    if (browserName !== 'chromium') return;
+    // The count is live: it sees a real move.
+    await page.evaluate(() => { document.querySelector('main')!.style.marginTop = '200px'; });
+    await expect.poll(() => movedOf(page)).toBeGreaterThan(0.01);
+  });
+}
+
+test('when our typefaces never come the page is drawn at the time limit, in the faces it has', async ({ page, site }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const face of faces) site.files.set('/' + face, new Promise(() => {}));
+  await holdClock(page);
+  await page.goto(site.origin, { waitUntil: 'commit' });
+  await expect.poll(() => pageOf(page)).toEqual({ waits: true, drawn: false, faces: false });
+  await page.clock.runFor(1180);
+  expect(await pageOf(page)).toEqual({ waits: true, drawn: false, faces: false });
+  await page.clock.runFor(40);
+  expect(await pageOf(page)).toEqual({ waits: false, drawn: true, faces: false });
+  await expect(page.getByRole('heading')).toBeVisible();
+});
+
+test('a person who ends the way in sees the page at once, before our typefaces are here', async ({ page, site }) => {
+  for (const face of faces) site.files.set('/' + face, new Promise(() => {}));
+  await holdClock(page);
+  await page.goto(site.origin, { waitUntil: 'commit' });
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.wayIn)).toBe('run');
+  expect(await seenOf(page)).toMatchObject({ loader: true, covers: true });
+  expect(await pageOf(page)).toEqual({ waits: true, drawn: false, faces: false });
+  await page.keyboard.press('Escape');
+  await expect(ready(page)).toHaveCount(0);
+  expect(await pageOf(page)).toEqual({ waits: false, drawn: true, faces: false });
   await expect(page.getByRole('heading')).toBeVisible();
 });
 

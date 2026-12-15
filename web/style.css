@@ -131,6 +131,12 @@ footer {
 }
 [data-way-in] .ask { animation: none; }
 /*
+ * Until our typefaces are here the page is laid out and not drawn, for as long as the way in may take at most.
+ * first.js says when. So nothing is drawn in a face of the system first and then moved when ours arrive.
+ */
+[data-fonts='wait'] main { visibility: hidden; }
+[data-fonts='wait'] .ask { animation: none; }
+/*
  * The frame of the way in is drawn, not laid out: four lines and four corner squares, the way the corner squares of
  * every frame are drawn. Only where they are drawn changes while it opens, so nothing in the page moves or is
  * measured again. way-in.ts says how wide and tall it is now, and how far in from the edge, in whole pixels.
