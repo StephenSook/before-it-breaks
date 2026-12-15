@@ -26,7 +26,9 @@ async function serve() {
     assert.ok(headers['Content-Security-Policy'].split(';').map((s: string) => s.trim()).includes(rule), rule);
   }
   const data = samples();
-  const files = new Map<string, Buffer | Promise<Buffer>>([['/keys.json', Buffer.from(JSON.stringify(data.keys))]]);
+  // The pages show one recorded receipt of our own app, so the keys we publish are served beside the key of this test.
+  const published: Record<string, string> = JSON.parse(read('keys.json').toString());
+  const files = new Map<string, Buffer | Promise<Buffer>>([['/keys.json', Buffer.from(JSON.stringify({ ...published, ...data.keys }))]]);
   const log: { url: string, method: string, headers: string[], body: string }[] = [];
   const server = createServer(async (req, res) => {
     const url = req.url ?? '';
@@ -68,8 +70,15 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
         expect(request.method).toBe('GET');
         expect(request.body).toBe('');
         // A failure names the request and what it carried.
-        expect(request.headers.some(h => /^(cookie|referer)$/i.test(h)), request.url + ' ' + request.headers.join(' ')).toBe(false);
-        expect(request.url).toMatch(/^\/(?:r|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|first\.js|home\.js|scan\.js|engine\.bin)?$/);
+        const carried = request.url + ' ' + request.headers.join(' ');
+        expect(request.headers.some(h => /^cookie$/i.test(h)), carried).toBe(false);
+        // No request says where it comes from, with one exception. About a second after a page has loaded, the
+        // browser asks for the offline worker again by itself. Chromium then named the worker's own address. WebKit
+        // named the top of the site, seen on the home page. Only these two pass. Neither holds anything of a receipt.
+        const from = request.headers.findIndex(h => /^referer$/i.test(h));
+        const own = request.url === '/sw.js' && [site.origin + '/sw.js', site.origin + '/'].includes(request.headers[from + 1] ?? '');
+        expect(from >= 0 && !own, carried).toBe(false);
+        expect(request.url).toMatch(/^\/(?:r|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|preview\.png|first\.js|fonts\.js|home\.js|scan\.js|engine\.bin)?$/);
       }
       const sent = JSON.stringify(site.log);
       for (const [, receipt] of site.cases) expect(sent).not.toContain(receipt.slice(0, 20));
@@ -90,6 +99,24 @@ export async function capture(page: Page, state: string) {
     await fit(page);
     await picture(page, state);
   }
+}
+
+/**
+ * How each count of a board is laid out: "number over picture" with the name on top, as on the board in the app,
+ * "beside" when the picture stands to the right of the number, or "picture over number". A count that has a line
+ * of words names its place too: "line under picture", "line beside number" above the picture, or "line elsewhere".
+ */
+export function stacks(page: Page, figures: string) {
+  return page.locator(figures).evaluateAll(all => all.map(figure => {
+    const box = (part: string) => figure.querySelector(part)?.getBoundingClientRect();
+    const [name, number, drawn, line] = [box('figcaption')!, box('strong')!, box('.field')!, box('span')];
+    const order = drawn.left >= number.right - 1 ? 'beside'
+      : name.bottom <= number.top + 1 && number.bottom <= drawn.top + 1 ? 'number over picture' : 'picture over number';
+    if (!line || !figure.querySelector('span')!.textContent) return order;
+    const where = line.top >= drawn.bottom - 1 ? 'line under picture'
+      : line.left >= number.right - 1 && line.top < number.bottom && line.bottom <= drawn.top + 1 ? 'line beside number' : 'line elsewhere';
+    return order + ', ' + where;
+  }));
 }
 
 export async function picture(page: Page, state: string) {

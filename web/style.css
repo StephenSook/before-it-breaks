@@ -76,11 +76,62 @@ time { color: var(--ink-quiet); }
 .counts .num { font-size: min(24cqw, 6rem); }
 .counts .long { font-size: min(16cqw, 4rem); }
 .counts span { font-size: var(--size-label); }
+/*
+ * On a wide page the number stands over its picture, right under its name, as on the board in the app. The count is
+ * the answer, so it is read first, and the picture under it shows what was counted. On the receipt page the word for
+ * a wrong count stays beside its number. Each part keeps the room it had, so the board is no taller.
+ */
+@container sheet (width > 42rem) {
+  .counts figcaption { order: -2; }
+  .counts .num, .counts span { order: -1; }
+}
 .wrong { color: var(--stop); }
 .wrong .field, .wrong strong { color: var(--go); --dim: var(--line-quiet); }
+/*
+ * Wrong is never said by red alone, because red is also the colour of every frame here. A cross lies over the picture
+ * of a wrong count. It is cut out of the squares, so it shows on a full picture and on an empty one. A small cross
+ * stands before the name of that count.
+ */
+.wrong .field::after {
+  --arm: var(--edge-mark);
+  --cut:
+    transparent calc(50% - var(--arm) * 1.5),
+    var(--page) calc(50% - var(--arm) * 1.5) calc(50% - var(--arm) / 2),
+    currentColor calc(50% - var(--arm) / 2) calc(50% + var(--arm) / 2),
+    var(--page) calc(50% + var(--arm) / 2) calc(50% + var(--arm) * 1.5),
+    transparent calc(50% + var(--arm) * 1.5);
+  content: '';
+  position: absolute;
+  inset: var(--plot-mat);
+  background: linear-gradient(to top right, var(--cut)), linear-gradient(to bottom right, var(--cut));
+}
+.wrong figcaption::before {
+  content: '';
+  display: inline-block;
+  width: .68em;
+  height: .68em;
+  margin-right: var(--space-2);
+  background: currentColor;
+  clip-path: polygon(0 14%, 14% 0, 50% 36%, 86% 0, 100% 14%, 64% 50%, 100% 86%, 86% 100%, 50% 64%, 14% 100%, 0 86%, 36% 50%);
+}
 .absent { color: var(--ink-quiet); }
 .absent .field { border-style: dashed; }
 .paper button { margin-top: var(--space-6); }
+/* The way back to the first page, for a person who came here from a square code. It is as tall as a finger needs and takes no more room in the line. */
+.what {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-block: calc(var(--space-3) * -1);
+  color: var(--ink-quiet);
+  text-underline-offset: var(--space-1);
+}
+.what:hover { color: var(--go); }
+a.act { text-decoration: none; }
+/* No receipt yet: the question, one field for a link, and a recorded receipt to look at. */
+#result .ask { font-size: clamp(2.5rem, 11cqw, 7.5rem); margin-bottom: var(--space-6); }
+#result label { display: block; margin-bottom: var(--space-2); }
+#result .act { margin-top: var(--space-5); }
 footer {
   border-top: var(--edge) solid var(--line-faint);
   padding-top: var(--space-4);
@@ -107,7 +158,7 @@ footer {
   .counts span { position: absolute; bottom: 0; right: 1rem; background: var(--page); padding-inline: var(--space-2); }
   .field { grid-column: 2; grid-row: 1 / 4; align-self: stretch; }
   .squares { height: auto; position: absolute; inset: var(--plot-mat); }
-  .paper button { width: 100%; justify-content: space-between; }
+  .paper button, #result .act { width: 100%; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes settle { from { transform: translateY(6px); } }
@@ -170,21 +221,145 @@ footer {
 [data-way-in='wait'] .way-in { animation: step-aside 0s calc(var(--time-limit) * 3) forwards; }
 
 .home { display: flex; flex-direction: column; min-height: calc(100svh - 4rem); }
-#intro {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) min(33cqw, 45vh);
-  gap: var(--space-7) var(--gap);
-  align-items: center;
-  align-content: center;
-}
+#intro { flex: 1; display: grid; gap: var(--space-5); align-content: start; }
 #intro[hidden] { display: none; }
-.question .ask { font-size: min(9.4cqw, 13vh); }
-.question button { margin-top: var(--space-6); }
-.home .fracture { grid-area: 1 / 2; }
-.paste { grid-column: 1 / -1; }
+#intro > .ask { font-size: min(9.6cqw, 12vh); }
+/*
+ * The recorded check, under the question it answers. Every part has its room before the checker has run, so
+ * nothing on the page moves when the numbers, the day and the word arrive, or when one number is changed.
+ */
+.proof { display: grid; gap: var(--space-3); }
+.proof .byline {
+  justify-content: flex-start;
+  margin: 0;
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
+}
+.proof time { display: inline-block; min-width: var(--day-width); color: var(--ink); }
+/* One row under the check: where it comes from on the left, the two ways on at the right. */
+.next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--gap); }
+.sources { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
+.home .sources a { color: var(--ink-quiet); }
+.proof .squares { --filled: 0%; }
+/* A number, or the words that stand where a number would. Both stand on one line of one height. */
+.proof .num {
+  --size: min(22cqw, 5.25rem);
+  display: flex;
+  align-items: flex-end;
+  height: var(--size);
+  font-size: var(--size);
+  line-height: 1;
+  white-space: nowrap;
+}
+.proof .unsigned .num { font-size: calc(var(--size) * .66); word-spacing: var(--word-gap); text-transform: uppercase; }
+/* The name of that picture keeps the room of its cross from the start, so the name breaks the same way with it. */
+.unsigned figcaption::before { content: ''; display: inline-block; width: .68em; height: .68em; margin-right: var(--space-2); }
+/*
+ * The line of a number: that it was changed, that its picture is not in the receipt, or the caution that the receipt
+ * carries for it. It keeps its room while empty. The caution is one sentence, and how many lines it takes depends on
+ * how wide its picture's column is, so the room is counted from that width. On a wide page it is the last part of
+ * its column, under the picture, where the board in the app has the note of a frame.
+ */
+.proof figure span {
+  --lines: 1;
+  order: 0;
+  position: static;
+  grid-column: 1;
+  min-height: calc(var(--size-label) * var(--line-text) * var(--lines));
+  padding: 0;
+  background: none;
+  line-height: var(--line-text);
+}
+.proof figure:not(.wrong) span { color: var(--ink-quiet); }
+/* A picture that the receipt does not sign has a broken frame. */
+.unsigned .field { border-style: dashed; }
+.said {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--gap);
+  align-items: center;
+}
+#said {
+  display: flex;
+  align-items: center;
+  gap: .28em;
+  height: min(6.6cqw, 9.2vh);
+  font-size: min(6.6cqw, 9.2vh);
+  white-space: nowrap;
+}
+#said[data-word='SAME ANSWER']::after {
+  content: '';
+  flex: none;
+  height: var(--bars-height);
+  width: var(--bars-width);
+  border-block: var(--bar) solid;
+}
+#said[data-word='CHANGED AFTER SIGNING'] { color: var(--go); }
+#note { min-height: calc(var(--size-label) * var(--line-text)); color: var(--ink-quiet); font-size: var(--size-label); }
+/* The button keeps its room while there is nothing to press, so the word beside it never moves. */
+#change[hidden] { display: inline-flex; visibility: hidden; }
+.ways { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+@container sheet (min-width: 42rem) {
+  /* Four counts side by side: the name, the number, its picture, then the line of that count. */
+  .proof .counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .proof figure { gap: var(--space-2); }
+  .proof .squares { height: clamp(3.5rem, 9vh, 7.5rem); }
+  /* All four lines keep the same room, so the four columns stay level. */
+  .proof figure span { --lines: 4; grid-column: 1 / -1; }
+  @container (min-width: 10.5rem) { .proof figure span { --lines: 3; } }
+  @container (min-width: 15rem) { .proof figure span { --lines: 2; } }
+}
+/* On a page this narrow one name takes two lines, so all four keep the room of two. */
+@container sheet (min-width: 42rem) and (max-width: 62rem) {
+  .proof figcaption { display: flex; align-items: flex-end; min-height: 3em; }
+}
+@container sheet (max-width: 42rem) {
+  /* Four rows: the name, the number and its line on the left, the picture on the right. */
+  .proof figure { grid-template-rows: auto auto auto; }
+  .proof .num { --size: min(13cqw, 7vh); }
+  .proof .field { grid-row: 1 / 4; }
+  /* Here each count is a row of its own, and only the repaired count can carry the caution. */
+  .proof [data-field='new'] span { --lines: 4; }
+  @container (min-width: 20rem) { .proof [data-field='new'] span { --lines: 3; } }
+  @container (min-width: 28.5rem) { .proof [data-field='new'] span { --lines: 2; } }
+  #said { height: 13.4cqw; font-size: 13.4cqw; }
+  #said[data-word='CHANGED AFTER SIGNING'] { font-size: 9.2cqw; }
+  /* The line under the word may take two lines here, so it has the room of two from the start. */
+  #note { min-height: calc(var(--size-label) * var(--line-text) * 2); }
+  .said { grid-template-columns: minmax(0, 1fr); }
+  .next { display: grid; }
+  .ways { flex-direction: column; }
+  #change, .ways .act { width: 100%; justify-content: space-between; }
+}
+@property --filled {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /*
+   * The proof arrives once, after the way in and after our typefaces: the pictures light up one after the other,
+   * each number comes up with its picture, then the word is written. Only how things are drawn changes.
+   */
+  @keyframes light { from { --filled: 0%; } }
+  @keyframes rise { from { clip-path: inset(0 0 100%); transform: translateY(var(--space-2)); } }
+  @keyframes written { from { clip-path: inset(0 100% 0 0); } }
+  .proof figure:nth-child(2) { --nth: 1; }
+  .proof figure:nth-child(3) { --nth: 2; }
+  .proof figure:nth-child(4) { --nth: 3; }
+  html:not([data-way-in], [data-fonts]) #proof[data-arrive] .squares {
+    animation: light var(--time-fill) steps(12, end) calc(var(--time-tick) * var(--nth, 0)) backwards;
+  }
+  html:not([data-way-in], [data-fonts]) #proof[data-arrive] .num,
+  html:not([data-way-in], [data-fonts]) #proof[data-arrive] .field::after {
+    animation: rise var(--time-state) var(--ease-in) calc(var(--time-tick) * var(--nth, 0) + var(--time-state)) backwards;
+  }
+  html:not([data-way-in], [data-fonts]) #proof[data-arrive] #said {
+    animation: written var(--time-reveal) steps(11, end) calc(var(--time-fill) + var(--time-tick)) backwards;
+  }
+}
 .paste label { display: block; margin-bottom: var(--space-2); color: var(--stop); }
-.home textarea {
+.home textarea, .paper input {
   display: block;
   width: 100%;
   min-height: var(--target-main);
@@ -203,14 +378,14 @@ footer {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.home a {
+.home a:where(:not(.act)) {
   display: inline-flex;
   align-items: center;
   color: var(--ink);
   min-height: var(--target);
   text-underline-offset: var(--space-1);
 }
-.home a:hover { color: var(--stop); }
+.home a:where(:not(.act)):hover { color: var(--stop); }
 #loading { max-width: 42ch; margin-block: auto; font-size: var(--size-lead); }
 #findings { flex: 1; }
 #calls, #repair { display: grid; gap: var(--space-4); margin-block: var(--space-5); }
@@ -233,10 +408,7 @@ button.address:hover, button.address[aria-pressed=true] { background: var(--fiel
 #repair pre { tab-size: 2; }
 #again { margin-block: var(--space-2); }
 @container sheet (max-width: 42rem) {
-  #intro { grid-template-columns: 1fr; gap: var(--space-5); }
-  .home .fracture { grid-area: 1 / 1; width: min(31cqw, 16svh); }
-  .question .ask { font-size: 14cqw; }
-  .question button { width: 100%; justify-content: space-between; margin-top: var(--space-5); }
+  #intro > .ask { font-size: 12.6cqw; }
   .home .act-main { padding-inline: var(--space-3); font-size: 1rem; }
   .home .act-main::after { margin-left: var(--space-2); }
   .home .side { padding: var(--space-2); }
