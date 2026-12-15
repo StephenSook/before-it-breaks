@@ -14,7 +14,7 @@ Nothing, until you press a button that says so. It only reads. Two buttons write
 
 ## How much it asks of Jira
 
-All sites that use Before It Breaks share one hourly allowance that Atlassian sets. One check of a list with 4,641 items uses about 4,950 points of it. So one person can run about seven checks of that size in an hour. The page shows the estimate first and says when you can go on.
+All sites that use Before It Breaks share one hourly allowance that Atlassian sets. One check of a list with 4,641 items uses about 4,950 points of it. So one person can run about seven checks of that size in an hour. The page shows the estimate first and says when you can go on. Every number, and what happens when an allowance is used up: [cost.md](cost.md).
 
 ## For an AI tool outside Jira
 
