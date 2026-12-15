@@ -222,6 +222,30 @@ describe('a sentence that our backend sends with a failure', () => {
   });
 });
 
+describe('a site with no board that can test the repair', () => {
+  it.each([
+    ['pick-a-space', 'This Jira has no backlog with work yet. Add 60 items to try it?', 'This Jira has no backlog with work in it.'],
+    ['one-page', 'Every backlog here fits on one page. Add 60 items to try it?', 'Every backlog here fits on one page. That can&#x27;t test the repair.'],
+    ['too-big', 'Every backlog here is too big for one check. Add 60 items to try it?', 'Every backlog here would use too many Jira points.'],
+  ] as const)('asks whoever pressed the sample for the one thing to do, and tells a person with an own app the plain reason (%s)', async (play, friendly, plain) => {
+    const sample = html(await reach(play, 'pick', { sample: true }));
+    expect(sample).toMatch(new RegExp(`<h1[^>]*>${friendly.replace(/[.?]/g, '\\$&')}</h1>`));
+    expect(sample).not.toContain(plain);
+    expect(sample).toContain('>Add 60 practice items</button>');
+    expect(countWords(ourText(sample))).toBeLessThanOrEqual(40);
+    const own = html(await reach(play, 'pick', { held: true }));
+    expect(own).toMatch(new RegExp(`<h1[^>]*>${plain.replace(/[.?]/g, '\\$&')}</h1>`));
+    expect(own).not.toContain('to try it?');
+  });
+
+  it('keeps the plain reason for the sample too when no space can take practice items', async () => {
+    const markup = html(await reach('empty-site', 'pick', { sample: true }));
+    expect(markup).toMatch(/<h1[^>]*>This Jira has no backlog with work in it\.<\/h1>/);
+    expect(markup).not.toContain('to try it?');
+    expect(markup).not.toContain('>Add 60 practice items</button>');
+  });
+});
+
 describe('the place under Details', () => {
   it('holds only the way to remove practice items, and only on the check of a site that has them', async () => {
     expect(states.length).toBeGreaterThan(70);

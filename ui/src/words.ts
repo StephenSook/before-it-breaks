@@ -262,6 +262,16 @@ export const NO_INPUT = {
   'too-big': 'Every backlog here would use too many Jira points.',
 } as const;
 
+/**
+ * The same three for whoever pressed the sample, when a space can take practice items. It is their first screen on a
+ * new Jira, so it asks for the one thing to do, and it stays true to what is there.
+ */
+export const TRY_IT = {
+  'empty-site': 'This Jira has no backlog with work yet. Add 60 items to try it?',
+  'one-page': 'Every backlog here fits on one page. Add 60 items to try it?',
+  'too-big': 'Every backlog here is too big for one check. Add 60 items to try it?',
+} as const;
+
 export const tooManyPoints = (estimate: number, limit: number): string =>
   `This check would use about ${number(estimate)} Jira points. The limit is ${number(limit)}.`;
 

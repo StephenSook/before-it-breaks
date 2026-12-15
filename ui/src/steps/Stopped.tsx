@@ -6,7 +6,7 @@ import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
-import { FIND, NEXT, NO_INPUT, PRACTICE, STOP, WATCH, tooManyPoints } from '../words.ts';
+import { FIND, NEXT, NO_INPUT, PRACTICE, STOP, TRY_IT, WATCH, tooManyPoints } from '../words.ts';
 
 // The signed receipt from the public sample pull request, never a result for this site.
 const receipt = CHECKER_URL + 'AQRkZXYxAE0AIsCPlWoXfYrYxRpBoApr_OlCgD166N0zuDmMkPjxbguCG4x-aQZ5PolrSOZIDj4RKM4jZ88p2J95McflYfoZkr6nZ0YhaQAuRtWkYnNF2sS3sXODA4P-FXjyEDcn4MSU2LxxEItG8QcZJU5ITnzMRiw1EWiK5LjQUac4FLx2kzalS3RtyvoXfdg2SMA9aSUAsJMfdC1d-slSGqt4ecFpgh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFgASIQASIQASIZmxbJHuZbh7EM8f7YBjINwBonXdiW42PgC3Fpwm8pVcTj-UW2uuV14pGlFK3L0XuMDLR3S4eY0AeayGzxEWNUmHM-mGWx6mhGy80tUN7Gys2kab3buBSQg';
@@ -114,7 +114,7 @@ export function Stopped({ state, flow, site }: StepProps) {
   return (
     <Screen
       place={place}
-      ask={ask}
+      ask={state.sample && stop.kind === 'no-input' ? TRY_IT[stop.none] : ask}
       actions={
         <>
           <Act main onPress={() => void flow.addPractice(chosen.projectId)} disabled={state.busy !== null}>
