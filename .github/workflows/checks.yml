@@ -67,6 +67,19 @@ jobs:
         if: env.MODE == 'light'
         run: node scripts/check-ourselves.mjs
 
+      # Our sample keeps two old calls on purpose. The command line that a maker uses must find those two and no other.
+      - name: Scan our sample with the command line
+        run: node scripts/check-sample.mjs "$RUNNER_TEMP/sample.sarif"
+
+      # The sample is broken on purpose, so its file goes to this run and never to code scanning.
+      - name: Keep the sample's SARIF file
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sample-sarif
+          path: ${{ runner.temp }}/sample.sarif
+          if-no-files-found: error
+
       - name: Install the browsers
         if: env.MODE == 'heavy'
         run: npx playwright install --with-deps chromium webkit
