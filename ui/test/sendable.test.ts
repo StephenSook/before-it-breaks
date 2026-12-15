@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { KEY_REASON, whyNotByName, whyNotByText } from '../src/sendable.ts';
+import { KEY_REASON, NOT_CODE, missed, whyNotByName, whyNotByText } from '../src/sendable.ts';
+import { counted } from '../src/words.ts';
 
 // Each sample is put together here, so that no text shaped like a real key is ever written in this repo.
 const letters = (n: number, from = 'aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zA'): string => from.repeat(Math.ceil(n / from.length)).slice(0, n);
@@ -116,5 +117,20 @@ describe('what may leave the computer, by what is in it', () => {
       'const nextPageToken = page.nextPageToken;',
     ].join('\n');
     expect(whyNotByText(plain)).toBeUndefined();
+  });
+});
+
+describe('the files that we count as skipped', () => {
+  it('leaves out files that are not code, and keeps every file that held code we did not read', () => {
+    const files = [
+      { path: 'README.md', why: NOT_CODE },
+      { path: 'LICENSE', why: NOT_CODE },
+      { path: 'src/credentials.ts', why: KEY_REASON },
+      { path: 'src/big.js', why: 'Over 200 KB' },
+    ];
+    expect(missed(files)).toBe(2);
+    expect(missed(files.slice(0, 2))).toBe(0);
+    expect(counted(6, missed(files.slice(0, 2)), 0)).toBe('6 files read.');
+    expect(counted(6, missed(files), 0)).toBe('6 files read, 2 skipped.');
   });
 });

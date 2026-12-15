@@ -49,10 +49,16 @@ const looksRandom = (text: string): boolean => (text.match(/\d/g)?.length ?? 0) 
 export const isCode = (path: string): boolean => CODE_ENDINGS.some((ending) => path.toLowerCase().endsWith(ending));
 
 /** Why a file stays behind, judged by its path and size alone. Nothing when it may be opened and looked at. */
+/** A README, a picture or a lock file. Leaving it out loses nothing, so the page does not count it as skipped. */
+export const NOT_CODE = 'Not code we read';
+
+/** How many of these files held code that we did not read. */
+export const missed = (files: readonly { why: string }[]): number => files.filter(({ why }) => why !== NOT_CODE).length;
+
 export function whyNotByName(path: string, size: number): string | undefined {
   const parts = path.split(/[\\/]/);
   const name = (parts.at(-1) ?? '').toLowerCase();
-  if (!isCode(name) && !ALSO_READ.includes(name)) return 'Not code we read';
+  if (!isCode(name) && !ALSO_READ.includes(name)) return NOT_CODE;
   if (parts.slice(0, -1).some((part) => TOOL_FOLDERS.has(part))) return 'A tool folder';
   if (BUILT.some((ending) => name.endsWith(ending))) return 'Built code';
   if (KEY_FILE.test(name) || KEY_PATH.test(path) || ID_TOKEN.test(parts.at(-1) ?? '')) return KEY_REASON;

@@ -4,7 +4,7 @@ import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Pl
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
-import { KEY_REASON } from './sendable.ts';
+import { KEY_REASON, missed } from './sendable.ts';
 import { CHANGE, FILTERS, FIND, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
@@ -518,7 +518,7 @@ export class Flow {
     const { report } = answer.value;
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null });
     const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
-    this.say(`${line} ${counted(report.filesRead, report.skipped.length + left.length, report.unreadable.length)}`);
+    this.say(`${line} ${counted(report.filesRead, missed(report.skipped) + missed(left), report.unreadable.length)}`);
     if (!auto) return;
     // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.
     if (report.calls.length === 0) return this.set({ auto: false });

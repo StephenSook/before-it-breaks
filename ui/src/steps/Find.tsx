@@ -3,6 +3,7 @@ import { DotField } from '../DotField.tsx';
 import { headline, heldBack, stopsOf, type Reported } from '../flow.ts';
 import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
+import { missed } from '../sendable.ts';
 import type { StepProps } from '../site.ts';
 import { DETAILS, FIND, MOVED, STOP, VERDICT, clock, counted, day, notSent } from '../words.ts';
 
@@ -51,7 +52,7 @@ function Reading({ state, site }: Pick<StepProps, 'state' | 'site'>) {
         {total === null ? <Seconds since={since} now={site.now} /> : <DotField total={total} lit={report ? report.filesRead : 0} />}
       </div>
       <p className="reading-says">
-        {report ? counted(report.filesRead, report.skipped.length + state.left.length, report.unreadable.length) : state.sending === null ? null : FIND.sent(state.sending)}{' '}
+        {report ? counted(report.filesRead, missed(report.skipped) + missed(state.left), report.unreadable.length) : state.sending === null ? null : FIND.sent(state.sending)}{' '}
         {report === null && total !== null ? <Seconds since={since} now={site.now} /> : null}
       </p>
       {state.busy?.slow ? <p>{STOP.slow}</p> : null}
@@ -246,7 +247,7 @@ function Found({ state, flow, site }: StepProps) {
       {held > 0 && !(clean && report.unreadable.length === 0) ? <p>{notSent(held)}</p> : null}
       {clean && (report.unreadable.length > 0 || held > 0) ? <p>{FIND.notClean}</p> : null}
       {clean && report.filesRead === 0 ? <p>{FIND.noCodeWhy}</p> : null}
-      <p className="quiet">{counted(report.filesRead, skipped.length, report.unreadable.length)}</p>
+      <p className="quiet">{counted(report.filesRead, missed(skipped), report.unreadable.length)}</p>
     </Screen>
   );
 }
