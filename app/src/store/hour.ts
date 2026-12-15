@@ -29,27 +29,38 @@ export type Full = 'person' | 'site';
 async function change(kv: Kv, now: number, edit: (all: Booked) => Booked | Full | null): Promise<Full | null> {
   const hour = Math.floor(now / HOUR);
   const keep = { ttlMs: 2 * HOUR, now };
-  const key = (n: number | 'last'): string => `points:${hour}:${n}`;
-  let all: Booked = {};
-  // A hint, so that nobody reads the lists from the first one on. It can be behind, and the loop goes on from there.
-  let n = ((await take(kv, key('last'), now)) as number | undefined) ?? 1;
-  for (let lost = 0; lost < MOST_TRIES; ) {
-    const there = (await take(kv, key(n), now)) as Booked | undefined;
-    if (there) {
+  const key = (n: number | 'newest'): string => `points:${hour}:${n}`;
+  // A copy of the newest list with its number, so that one read is enough. It is written after the list itself, so it can
+  // be behind. A booking on an old list loses, because the next number is taken then.
+  const hint = (await take(kv, key('newest'), now)) as { n: number; all: Booked } | undefined;
+  let all = hint?.all ?? {};
+  let n = (hint?.n ?? 0) + 1;
+  /** Reads on to the newest list. False when we had it already. */
+  const catchUp = async (): Promise<boolean> => {
+    const from = n;
+    for (;;) {
+      const there = (await take(kv, key(n), now)) as Booked | undefined;
+      if (!there) return n > from;
       all = there;
       n += 1;
-      continue;
     }
+  };
+  for (let lost = 0; lost < MOST_TRIES; ) {
     const next = edit(all);
-    if (next === null || typeof next === 'string') return next;
+    const done = next === null || typeof next === 'string';
+    const text = done ? '' : squeeze(next);
     // The write that picks the winner must fit in a single value, even on a site with many people.
-    const text = squeeze(next);
-    if (text.length > PART) return 'site';
+    if (done || text.length > PART) {
+      // An old list may never say no.
+      if (await catchUp()) continue;
+      return done ? next : 'site';
+    }
     if (await putSqueezed(kv, key(n), text, { ...keep, once: true })) {
-      await put(kv, key('last'), n, keep);
+      await put(kv, key('newest'), { n, all: next }, keep);
       return null;
     }
     lost += 1;
+    await catchUp();
   }
   throw new Plain('Many checks start here right now. Try again in a minute.');
 }

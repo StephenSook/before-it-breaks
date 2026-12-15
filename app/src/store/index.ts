@@ -274,8 +274,10 @@ export function makeStore(kv: Kv, now: () => number) {
       return { ...kept, run: { ...kept.run, ...texts } };
     },
 
-    async openReads(id: string): Promise<Partial<Record<ReadName, Kept>>> {
-      const found = await Promise.all(READ_NAMES.map(async (name) => [name, await this.openRead(id, name)] as const));
+    /** With `bare`, without the texts of the answers. A step that only looks at what there is has no use for them. */
+    async openReads(id: string, bare = false): Promise<Partial<Record<ReadName, Kept>>> {
+      const open = async (name: ReadName) => (bare ? ((await take(kv, keys.read(id, name), now())) as Kept | undefined) : this.openRead(id, name));
+      const found = await Promise.all(READ_NAMES.map(async (name) => [name, await open(name)] as const));
       return Object.fromEntries(found.filter(([, kept]) => kept !== undefined)) as Partial<Record<ReadName, Kept>>;
     },
 
@@ -326,7 +328,8 @@ export function makeStore(kv: Kv, now: () => number) {
       };
       const won = await put(kv, keys.end(id), { verdict: bare(verdict), swap: bare(swap), ...(receipt === undefined ? {} : { receipt }), ...(moved && { moved }), held, at: now() } satisfies Ended, keep(PROOF_MS, true));
       if (!won) return false;
-      await Promise.all([...READ_NAMES.map((name) => drop(kv, keys.answer(id, name))), drop(kv, keys.askedTexts(id)), drop(kv, keys.counting(id))]);
+      // An answer is kept only when it fits in one part, so there is nothing to look up before it goes.
+      await Promise.all([...READ_NAMES.map((name) => kv.delete(keys.answer(id, name))), drop(kv, keys.askedTexts(id)), drop(kv, keys.counting(id))]);
       return true;
     },
     async openEnd(id: string): Promise<Ended | undefined> {
