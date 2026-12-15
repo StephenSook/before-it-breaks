@@ -47,6 +47,8 @@ export function factsOf(ended: ForReceipt, keyName: string): Receipt {
 /**
  * `secret` is the value of the encrypted variable RECEIPT_KEY: `{"name": "dev1", "pkcs8": "<base64>"}`. It is read again
  * for each receipt, so no copy of the key stays in our own variables. Without it a check ends without a receipt.
+ * `name` is the key id that the receipt carries. Each copy of the app has its own key in its own variable, so every copy
+ * runs this same code. The public half of each key is listed under its id in web/keys.json.
  */
 export function receiptWriter(engine: ReceiptEngine, secret: string | undefined): ((ended: ForReceipt) => Promise<string>) | undefined {
   if (!secret) return undefined;
