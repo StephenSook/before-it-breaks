@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
-import { PAGE_FIELDS } from './src/schedule.ts';
+import { packCore, packQuiet } from './src/pack.ts';
 
 /**
  * Development only: gives the pretend backend its golden rows. They are read in Node, where the reference rules can
@@ -19,30 +19,19 @@ function goldenRows(): Plugin {
   };
 }
 
-type Dated = Record<string, unknown> & { readAt: string };
-
 /**
- * One date of an entry as the page shows it: the words, their address, the day, and the minute we read them. Where
- * the words came from is not shown, and the page shows no seconds, so neither is sent.
+ * The catalogue holds more about each call than the page shows. The page gets it packed: the fields a screen shows,
+ * and each different date once. The types of the page know only the fields that stay.
  */
-function pageDate(date: Dated): Record<string, unknown> {
-  const at = new Date(date.readAt);
-  if (Number.isNaN(at.getTime())) throw new Error(`The catalogue holds a moment that is no moment: ${date.readAt}`);
-  const shown = Object.fromEntries(Object.entries(date).filter(([name]) => name !== 'source'));
-  return { ...shown, readAt: `${at.toISOString().slice(0, 16)}Z` };
-}
-
-/** The catalogue holds more about each call than the page shows. The types of the page know only the fields that stay. */
 function fewerFields(): Plugin {
   return {
     name: 'fewer-fields',
     enforce: 'pre',
     transform(code, id) {
-      if (!id.replaceAll('\\', '/').endsWith('packages/catalogue/data/core.json')) return undefined;
-      const core = JSON.parse(code) as { entries: Record<string, unknown>[] };
-      const entries = core.entries.map((entry) => ({ ...Object.fromEntries(PAGE_FIELDS.filter((name) => name in entry).map((name) => [name, entry[name]])), dates: (entry.dates as Dated[]).map(pageDate) }));
-      // Only the entries go to the page. When the catalogue was built and what it covers is for the people who build it.
-      return { code: JSON.stringify({ entries }), map: null };
+      const file = id.replaceAll('\\', '/');
+      if (file.endsWith('packages/catalogue/data/quiet.json')) return { code: JSON.stringify(packQuiet(JSON.parse(code) as Record<string, unknown>[])), map: null };
+      if (!file.endsWith('packages/catalogue/data/core.json')) return undefined;
+      return { code: JSON.stringify(packCore(JSON.parse(code) as { entries: Record<string, unknown>[] })), map: null };
     },
   };
 }

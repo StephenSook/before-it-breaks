@@ -3,7 +3,8 @@
 // and needs fields that the build leaves out of the page, so it must never run here.
 import core from '../../packages/catalogue/data/core.json' with { type: 'json' };
 import quiet from '../../packages/catalogue/data/quiet.json' with { type: 'json' };
-import type { PageEntry } from './schedule.ts';
+import { unpackEntries } from './pack.ts';
+import type { QUIET_FIELDS } from './schedule.ts';
 
-export const entries = core.entries as unknown as PageEntry[];
-export const quietNotices = quiet;
+export const entries = unpackEntries(core as unknown as Parameters<typeof unpackEntries>[0]);
+export const quietNotices: Pick<(typeof quiet)[number], (typeof QUIET_FIELDS)[number]>[] = quiet;
