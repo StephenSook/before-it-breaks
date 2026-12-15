@@ -56,6 +56,14 @@ describe('the way in of the public page and of the app', () => {
     expect(page).toMatch(/import \{[^}]*\bpaintBar\b[^}]*\} from '\.\.\/ui\/src\/wayin\.ts';/);
   });
 
+  it('stay off the receipt page, which a phone camera opens to show one check at once', () => {
+    // The home page has it, so this search can find it.
+    for (const mark of ['way-in', '/first.js']) expect(html, mark).toContain(mark);
+    for (const file of ['web/receipt.html', 'web/check.ts']) {
+      for (const mark of ['way-in', 'first.js', 'wayin']) expect(read(file), file + ' ' + mark).not.toContain(mark);
+    }
+  });
+
   it('give the page no colour, time or size of its own for it', () => {
     const rules = sheet.slice(sheet.indexOf('.way-in { display: none; }'), sheet.indexOf('.home { display: flex;'));
     expect(rules.length).toBeGreaterThan(300);
