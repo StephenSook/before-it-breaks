@@ -70,7 +70,14 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
         expect(request.method).toBe('GET');
         expect(request.body).toBe('');
         // A failure names the request and what it carried.
-        expect(request.headers.some(h => /^(cookie|referer)$/i.test(h)), request.url + ' ' + request.headers.join(' ')).toBe(false);
+        const carried = request.url + ' ' + request.headers.join(' ');
+        expect(request.headers.some(h => /^cookie$/i.test(h)), carried).toBe(false);
+        // No request says where it comes from, with one exception. About a second after a page has loaded, the
+        // browser asks for the offline worker again by itself. Chromium then named the worker's own address. WebKit
+        // named the top of the site, seen on the home page. Only these two pass. Neither holds anything of a receipt.
+        const from = request.headers.findIndex(h => /^referer$/i.test(h));
+        const own = request.url === '/sw.js' && [site.origin + '/sw.js', site.origin + '/'].includes(request.headers[from + 1] ?? '');
+        expect(from >= 0 && !own, carried).toBe(false);
         expect(request.url).toMatch(/^\/(?:r|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|first\.js|fonts\.js|home\.js|scan\.js|engine\.bin)?$/);
       }
       const sent = JSON.stringify(site.log);
