@@ -164,6 +164,10 @@ function codeOf(error: unknown): string {
   return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? code : 'other';
 }
 
+/** The kinds of thrown error that a log may name. Any other name could carry text, so it is logged as `other`. */
+const KINDS = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'AbortError', 'TimeoutError', 'FetchError']);
+const kindOf = (error: unknown) => (error instanceof Error && KINDS.has(error.name) ? error.name : 'other');
+
 /**
  * One page of links, or why there is none. The graph sends errors with HTTP 200, with the code of each one in
  * `extensions.code`.
@@ -242,7 +246,7 @@ export async function graphCopy(
       ]);
     } catch (error) {
       if (wantsAccess(error)) throw error;
-      return end('no-answer', { why: 'throw', kind: error instanceof Error ? error.name : 'unknown' });
+      return end('no-answer', { why: 'throw', kind: kindOf(error) });
     } finally {
       clearTimeout(timer);
     }

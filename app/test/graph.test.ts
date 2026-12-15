@@ -185,6 +185,21 @@ describe('the read back', () => {
     for (const failure of failures) expect(await graphCopy(graphOf(failure).graph, issueId, link)).toBe('no-answer');
   });
 
+  it('logs only a known kind of thrown error, and anything else as other', async () => {
+    const kindOf = async (thrown: unknown) => {
+      const lines: Record<string, unknown>[] = [];
+      await graphCopy(graphOf(() => {
+        throw thrown;
+      }).graph, issueId, link, line => lines.push(line));
+      return lines[0]!.kind;
+    };
+    expect(await kindOf(new TypeError('x'))).toBe('TypeError');
+    expect(await kindOf(Object.assign(new Error('x'), { name: 'FetchError' }))).toBe('FetchError');
+    expect(await kindOf(Object.assign(new Error('x'), { name: 'person@example.com' }))).toBe('other');
+    expect(await kindOf(Object.assign(new Error('x'), { name: 'Error' + 'x'.repeat(300) }))).toBe('other');
+    expect(await kindOf('a thrown text')).toBe('other');
+  });
+
   it('gives no answer for a row that it can not compare in full, and never calls it different or missing', async () => {
     const row = (columns: unknown) => page([{ node: { columns } }]);
     const cell = (data: Record<string, unknown>, key = 'link') => ({ key, value: { id: item + '-link', data: { __typename: 'JiraWorkItemRemoteLink', ...data } } });
