@@ -16,17 +16,19 @@ Every Jira read and write is made as the signed-in person. The app can never see
 | `read:issue-details:jira` | Reads the work items that those board, sprint and epic calls give back |
 | `read:jql:jira` | Lets the sprint and epic calls use a search filter |
 | `read:project:jira` | Goes with the list of boards, which names the project of each board |
-| `read:jira-work` | Searches and counts work items, reads one work item, lists projects, and reads your saved filters |
+| `read:jira-work` | Searches and counts work items, reads one work item, lists projects, and reads your saved filters. When Jira's answer to adding a receipt link is lost, it reads that link back once |
 | `read:jira-user` | Reads who is signed in, so that a result belongs to one person |
 | `write:jira-work` | Makes or updates a work item, and only after you press the button. On a work item for a check with a receipt, it also adds the receipt as a link. Also adds and removes practice items, when you ask for them |
 | `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. The files of a scan can be used for 24 hours and are gone within 3 days. A short summary of your latest scan, without any code, stays for 90 days, like your results. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares. A count of a saved filter that you asked for stays for 90 days |
 
-We tried these on a real Jira site on 14 December 2026. Every call the app plans to make was let in.
+We tried these on a real Jira site on 14 December 2026, and every call the app made then was let in.
+On 15 December 2026 we added a receipt link to a work item the same way. The read back of a lost link is not tried on a real site yet.
 
 ## Teamwork Graph
 
 Jira puts the links of a work item into Teamwork Graph by itself. The app never writes to the graph.
-It only reads, as you, from the panel on a work item that it made for you.
+It only reads, as you, from the panel on a work item that it made for you, and waits at most four seconds for an answer.
+We read a receipt link back this way on a real Jira site on 15 December 2026.
 
 | Permission | What uses it |
 |---|---|

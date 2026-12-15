@@ -14,7 +14,8 @@ import { issue, issueKey, oneLine } from './jira.ts';
 import { just, type Delivery, type Saved } from './work-item.ts';
 
 // What the panel on a work item shows. One read: our own note of the item, then one question to Jira as the person
-// who looks. When we added the receipt to the item as a link, also one question to Teamwork Graph as that person.
+// who looks. When we added the receipt to the item as a link and the check still opens with a result, it also asks
+// Teamwork Graph as that person: at most four pages, and it waits at most four seconds for all of them.
 // It never repeats text from the work item, and it changes nothing in Jira.
 
 /** The saved result that a work item was made with. It says what held on that day, so it is never shown without `at`. */
