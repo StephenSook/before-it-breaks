@@ -172,7 +172,8 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       if (fault.kind === 'hang') return never();
       if (fault.kind === 'slow') await wait(20_000);
       if (fault.kind === 'allow') throw allow();
-      if (fault.kind === 'throw') throw new Error(fault.says ?? 'PRETEND_FAULT');
+      // A real Jira puts Forge's own words before every sentence that our backend sends.
+      if (fault.kind === 'throw') throw new Error(fault.says === undefined ? 'PRETEND_FAULT' : `There was an error invoking the function - ${fault.says}`);
     }
     if (speed > 0) await wait(speed);
     return value();
