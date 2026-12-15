@@ -507,7 +507,7 @@ export function Prove({ state, flow, site }: StepProps) {
                     </td>
                     <td>
                       <Yours>
-                        {run.state}, {run.requests} requests, {run.items} items, {run.ms} ms{shown === null ? '' : `, ${number(shown)}`}
+                        {DETAILS.read(run.state, run.requests, run.items, run.ms, shown)}
                       </Yours>
                     </td>
                     <td>

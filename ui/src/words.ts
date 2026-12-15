@@ -424,6 +424,9 @@ export const DETAILS = {
   oldAddress: 'Old address',
   newAddress: 'New address',
   reads: 'Each read',
+  /** One read as a line: how it ended, what it asked and got, how long it took, and its number when it has one. */
+  read: (state: string, requests: number, items: number, ms: number, shown?: number | null): string =>
+    `${state}, ${requests} ${plural(requests, 'request', 'requests')}, ${items} ${plural(items, 'item', 'items')}, ${ms} ms${shown == null ? '' : `, ${number(shown)}`}`,
   source: "Atlassian's words",
   readOn: 'Read on',
   noSource: 'We have no words from Atlassian for this call.',
