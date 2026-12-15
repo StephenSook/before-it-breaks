@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { unallowed } from './lib/audit.mjs';
+import { checkClaims, shown } from './lib/claims.mjs';
 import { checkAllRead } from './lib/repo.mjs';
 import { cleanEnv } from './lib/run.mjs';
 import { findBanned, readPrivateList } from './lib/text.mjs';
@@ -421,6 +422,56 @@ describe.concurrent('the check script', () => {
     expect(empty.code).toBe(1);
   });
 
+  it('stops on a public number that its file does not give, and on one with no file', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const only = ['light', '--only', 'numbers'];
+    expect(line((await runGate(root, only)).out, 'numbers')).toMatch(/none yet/);
+    const page = '# Tiny\n\n| 184 of 926, in 11.8 to 15.1 s |\n\nNode `22` or Node 22.12, see [step 3](a/b4.md).\n';
+    const source = { apps: 926, past: 184, runs: [{ s: 12.3 }, { s: 11.8 }, { s: 15.1 }] };
+    const map = {
+      whole: ['README.md'],
+      claims: [
+        {
+          file: 'README.md',
+          from: 'docs/numbers/apps.json',
+          text: '{past} of {apps}, in {fast} to {slow} s',
+          numbers: {
+            past: { key: 'past', as: 'count' },
+            apps: { key: 'apps', as: 'count' },
+            fast: { key: 'runs[].s', take: 'min', as: 'fixed1' },
+            slow: { key: 'runs[].s', take: 'max', as: 'fixed1' },
+          },
+        },
+      ],
+      notMeasured: [
+        { file: 'README.md', text: 'Node 22.12', why: 'a version' },
+        { file: 'README.md', text: 'step 3', why: 'a name' },
+      ],
+    };
+    write(root, 'docs/numbers/apps.json', JSON.stringify(source));
+    write(root, 'docs/numbers/claims.json', JSON.stringify(map));
+    write(root, 'README.md', page);
+    const good = await runGate(root, only);
+    expect(line(good.out, 'numbers')).toMatch(/ ok +4 numbers/);
+    expect(good.code).toBe(0);
+
+    write(root, 'README.md', page.replace('184', '185'));
+    const changed = await runGate(root, only);
+    expect(line(changed.out, 'numbers')).toMatch(/FAIL.*README\.md:3 says 185 where docs\/numbers\/apps\.json past gives 184/);
+    expect(changed.code).toBe(1);
+
+    write(root, 'README.md', `${page}We read 7 files.\n`);
+    const bare = await runGate(root, only);
+    expect(line(bare.out, 'numbers')).toMatch(/FAIL.*README\.md:6 shows 7 with no source/);
+    expect(bare.code).toBe(1);
+
+    write(root, 'README.md', page);
+    write(root, 'docs/numbers/apps.json', JSON.stringify({ ...source, past: undefined }));
+    const gone = await runGate(root, only);
+    expect(line(gone.out, 'numbers')).toMatch(/FAIL.*\{past\}.*has no source: docs\/numbers\/apps\.json past has no "past"/);
+    expect(gone.code).toBe(1);
+  });
+
   it('stops when a tool or the main branch is missing, and on a mode it does not know', { timeout: ROOM }, async () => {
     const root = fixture();
     // A folder list that holds Git and nothing else, so the key finder can't be found.
@@ -572,6 +623,73 @@ describe('the parts', () => {
     expect(list.find('a whole wordy').length).toBe(0);
     expect(list.find('1\n2\nABBC')).toEqual([3]);
     expect(() => readPrivateList('quiet', 'fine\nre:(\n')).toThrow(/line 2/);
+  });
+
+  it('works a public number out of its file, and refuses a source that gives no single value', () => {
+    const files = {
+      'n.json': JSON.stringify({
+        at: '2026-12-15T02:40:34Z',
+        share: 42.5,
+        range: [28.5, 57.8],
+        rows: [
+          { id: 'a', r: { x: 'SAME' }, s: 12.3, broken: 'lost' },
+          { id: 'b', r: { x: 'SAME' }, s: 11.8 },
+          { id: 'c', r: { x: 'DIFF' }, s: 15.1, broken: 'page', how: 'Of 40 lines drawn at random' },
+          { id: 'd', r: { x: 'DIFF' }, s: 13, broken: 'page' },
+        ],
+      }),
+      'p.md': 'It sends **50 items** back.\nconst LIMIT = 35_000;\n',
+    };
+    const read = (name) => files[name];
+    const as = (source) => shown(source, read, 'n.json');
+    expect(as({ key: 'rows[r.x=SAME]', take: 'count', as: 'word' })).toBe('two');
+    expect(as({ key: 'rows[broken][r.x!=SAME]', take: 'count', as: 'count' })).toBe('2');
+    expect(as({ key: 'rows[broken].broken', take: 'distinct', as: 'word' })).toBe('two');
+    expect(as({ key: 'rows[].s', take: 'min', as: 'fixed1' })).toBe('11.8');
+    expect(as({ key: 'rows[].s', take: 'max', as: 'fixed1' })).toBe('15.1');
+    expect(as({ key: 'rows[].s', take: 'sum', round: 'near', as: 'count' })).toBe('52');
+    expect(as({ key: 'range.0', round: 'near', as: 'count' })).toBe('29');
+    expect(as({ key: 'share', times: { key: 'rows[id=c].how', find: 'Of (\\d+) lines' }, percent: true, as: 'count' })).toBe('17');
+    expect(as({ from: 'p.md', find: '\\*\\*(\\d+) items\\*\\*', as: 'count' })).toBe('50');
+    expect(as({ from: 'p.md', find: 'LIMIT = ([\\d_]+)', divide: { from: 'n.json', key: 'rows[id=c].s' }, round: 'down', as: 'count' })).toBe('2,317');
+    expect(as({ key: 'at', as: 'day' })).toBe('15 December 2026');
+
+    expect(() => as({ key: 'rows[].s', as: 'fixed1' })).toThrow(/more than one value: 12.3 and 11.8/);
+    expect(() => as({ key: 'rows[id=z].s' })).toThrow(/finds nothing/);
+    expect(() => as({ key: 'share', as: 'count' })).toThrow(/not a whole number/);
+    expect(() => as({ key: 'shares' })).toThrow(/has no "shares"/);
+    expect(() => as({ key: 'share', take: 'count' })).toThrow(/needs a list/);
+    expect(() => as({ from: 'p.md', key: 'x' })).toThrow(/not JSON/);
+    expect(() => as({ from: 'p.md', find: 'nothing (\\d+)' })).toThrow(/has no "nothing/);
+    expect(() => as({ from: 'gone.json', key: 'x' })).toThrow(/gone\.json is not in the repository/);
+  });
+
+  it('reads past code and link targets, and names every number with no source', () => {
+    const page = 'Plain 7 here.\n\n```\nnode 99\n```\n\nSee `v12`, [step 3](a/b4.md), https://x.io/5 and <!-- 6 -->.\nWe read 1,393 files in 11.8 s.\n';
+    const read = (name) => (name === 'p.md' ? page : name === 'n.json' ? '{"files":1393}' : undefined);
+    const claim = { file: 'p.md', from: 'n.json', text: 'read {files} files', numbers: { files: { key: 'files', as: 'count' } } };
+    const keep = { file: 'p.md', text: 'in 11.8 s', why: 'a time we kept on purpose' };
+    expect(checkClaims({ whole: ['p.md'], claims: [claim], notMeasured: [keep] }, read)).toEqual({
+      count: 1,
+      problems: ['p.md:1 shows 7 with no source. Add it to docs/numbers/claims.json', 'p.md:7 shows 3 with no source. Add it to docs/numbers/claims.json'],
+    });
+    const stale = (name) => (name === 'p.md' ? `${page}Last year we read 1,392 files.\n` : read(name));
+    expect(checkClaims({ whole: [], claims: [claim], notMeasured: [] }, stale).problems).toEqual(['p.md:9 says 1,392 where n.json files gives 1,393']);
+    const broken = checkClaims(
+      {
+        whole: [],
+        claims: [{ ...claim, text: 'read {files} files in 9 s' }, { ...claim, text: 'read {files} files', numbers: {} }, { ...claim, text: 'saw {files} files' }],
+        notMeasured: [{ file: 'p.md', text: 'in 12 s', why: 'gone' }, { file: 'p.md', text: 'Plain', why: 'no number' }],
+      },
+      read,
+    );
+    expect(broken.problems).toEqual([
+      'docs/numbers/claims.json, "read {files} files in 9 s" in p.md has a number with no source',
+      'docs/numbers/claims.json, "read {files} files" in p.md must name a source for each {name}, and only those: files',
+      'p.md no longer says "saw {files} files". Put it back, or change docs/numbers/claims.json',
+      'p.md no longer says "in 12 s". Take it out of notMeasured in docs/numbers/claims.json',
+      'docs/numbers/claims.json: "Plain" in p.md needs a number and a reason why it is not measured',
+    ]);
   });
 
   it('allows an advisory only when every way in goes through an allowed package', () => {

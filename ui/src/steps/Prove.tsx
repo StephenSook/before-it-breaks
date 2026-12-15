@@ -158,8 +158,8 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
 
 /** The proof: three answers, our own count, then the verdict. Everything on it comes from a read that really ran. */
 export function Prove({ state, flow, site }: StepProps) {
-  // How many items one square stands for. The board says so itself once it is drawn, and only when it is more than one.
-  const [each, setEach] = useState(1);
+  // How many items one square stands for. The board says so itself once it is drawn. Until then nothing is said.
+  const [each, setEach] = useState(0);
   const proof = state.proof ?? (state.auto ? NOT_STARTED : null);
   if (proof === null) return null;
   // The sample app is on its way to its check: the scan, the repair and the board are found while the board waits.
@@ -438,7 +438,18 @@ export function Prove({ state, flow, site }: StepProps) {
         </>
       }
       ask={finding ? headline(report, site.entries, site.now(), state.gone) : getting && !call ? FIND.reading : question}
-      aside={each > 1 ? PROVE.scale(each) : ''}
+      aside={
+        each > 0 ? (
+          <>
+            <span className="sr">{PROVE.scale(each)}</span>
+            <span className="key" aria-hidden="true">
+              {PROVE.scaleMark(each)}
+            </span>
+          </>
+        ) : (
+          ''
+        )
+      }
       actions={
         <>
           {next}

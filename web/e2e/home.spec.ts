@@ -33,9 +33,10 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await expect(page.getByRole('heading')).toHaveText('Will your Jira app still give the right answer?');
   await expect(page.getByText('This page reads code. The proof runs inside your own Jira.')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'View repository' })).toHaveAttribute('href', 'https://github.com/StephenSook/before-it-breaks');
-  await expect(page.getByRole('link')).toHaveText(['View repository', 'Privacy', 'Terms']);
+  await expect(page.getByRole('link')).toHaveText(['Open the receipt', 'Pull request', 'Run record', 'Install on your Jira', 'View repository', 'Privacy', 'Terms']);
   await ready(page);
-  expect(site.log.some(r => /wasm|scan\.js|engine\.bin/.test(r.url))).toBe(false);
+  // The small receipt checker is here for the recorded check. The reader and the engine wait until someone asks.
+  expect(site.log.some(r => /scan\.js|engine\.bin/.test(r.url))).toBe(false);
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await fit(page);
@@ -70,6 +71,9 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   expect(site.log.some(r => r.url === '/engine.bin')).toBe(true);
   await context.setOffline(true);
   await page.reload();
+  // The recorded receipt is checked again offline, with the checker and the keys that the device kept.
+  await expect(page.locator('#said')).toHaveText('SAME ANSWER');
+  await expect(page.locator('#proof figure[data-field] strong')).toHaveText(['4,641', '4,641', '4,641']);
   await page.getByRole('button', { name: 'Show me on a sample app' }).click();
   await expect(patch).toBeVisible();
 });

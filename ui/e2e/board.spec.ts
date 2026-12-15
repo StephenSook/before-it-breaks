@@ -67,7 +67,9 @@ test('one square is one item in all four frames, sharp, at every laptop size', a
   for (const size of LAPTOPS) {
     await page.setViewportSize(size);
     const at = `${size.width}x${size.height}`;
-    await expect(page.locator('.aside'), at).toHaveText('');
+    // The key to the picture is always there: a drawn square and what it stands for, and the same in words to be read out.
+    await expect(page.locator('.aside .key'), at).toHaveText('= 1');
+    await expect(page.locator('.aside .sr'), at).toHaveText('1 square, 1 item');
     for (const which of ['old', 'new', 'walk']) {
       const picture = await drawn(page, which);
       // A square of 2 by 2 pixels for each item, in one colour, and nothing else in the frame.
@@ -88,7 +90,7 @@ for (const ratio of [1.25, 1.5, 2]) {
     const page = await context.newPage();
     await toVerdict(page, 'film');
     const total = await totalOf(page);
-    await expect(page.locator('.aside')).toHaveText('');
+    await expect(page.locator('.aside .sr')).toHaveText('1 square, 1 item');
     const picture = await drawn(page, 'old');
     expect(picture.colours).toHaveLength(2);
     const side = Math.sqrt(count(picture, picture.lit) / total);
@@ -171,7 +173,9 @@ test('hiding one item puts out exactly one square and marks its place', async ({
 test('a board too big for one square each says so, from the numbers', async ({ page }) => {
   await toVerdict(page, 'big-board');
   const total = await totalOf(page);
-  const said = await page.locator('.aside').innerText();
+  const said = await page.locator('.aside .sr').innerText();
+  // The key on the screen says the same number as the words that are read out.
+  await expect(page.locator('.aside .key')).toHaveText('= ' + /([\d,]+) items$/.exec(said)?.[1]);
   const each = Number(/^1 square, ([\d,]+) items$/.exec(said)?.[1]?.replace(/,/g, ''));
   expect(each).toBeGreaterThan(1);
   const picture = await drawn(page, 'old');
@@ -184,7 +188,7 @@ test('a board too big for one square each says so, from the numbers', async ({ p
 test('a small board gets big squares, and the ones that did not come back are outlines', async ({ page }) => {
   await toVerdict(page, 'small-board');
   expect(await totalOf(page)).toBe(60);
-  await expect(page.locator('.aside')).toHaveText('');
+  await expect(page.locator('.aside .sr')).toHaveText('1 square, 1 item');
   const old = await drawn(page, 'old');
   const side = Math.sqrt(count(old, old.lit) / 60);
   expect(Number.isInteger(side)).toBe(true);
@@ -199,9 +203,52 @@ test('a small board gets big squares, and the ones that did not come back are ou
 test('a phone says how many items one square stands for, and keeps the note in its own room', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await toVerdict(page, 'film');
-  await expect(page.locator('.aside')).toHaveText(/^1 square, \d+ items$/);
+  await expect(page.locator('.aside .sr')).toHaveText(/^1 square, \d+ items$/);
+  await expect(page.locator('.aside .key')).toHaveText(/^= \d+$/);
   const [note, first] = await Promise.all([page.locator('.aside').boundingBox(), page.locator('.answer-box').first().boundingBox()]);
   expect(note!.y + note!.height).toBeLessThanOrEqual(first!.y);
+});
+
+/** Where the name, the count and the picture of each answer stand, from the top of the page. */
+const orderOf = (page: Page): Promise<{ name: number; count: number; countEnd: number; picture: number }[]> =>
+  page.locator('.answer-box').evaluateAll((boxes) =>
+    boxes.map((box) => {
+      const top = (selector: string): DOMRect => box.querySelector(selector)!.getBoundingClientRect();
+      return { name: top('figcaption').bottom, count: top('.value').top, countEnd: top('.value').bottom, picture: top('.plot').top };
+    }),
+  );
+
+test('on a laptop each count stands under its name and over its picture, so the count is read first', async ({ page }) => {
+  await toVerdict(page, 'film');
+  // The key shows a square in the ink of a lit square, as big as a corner square, before its number.
+  const mark = await page.locator('.aside .key').evaluate((key) => {
+    const drawn = getComputedStyle(key, '::before');
+    return [drawn.backgroundColor, drawn.width, drawn.height, getComputedStyle(document.querySelector('[data-which="old"] .plot')!).color];
+  });
+  expect(mark).toEqual(['rgb(245, 236, 232)', '8px', '8px', 'rgb(245, 236, 232)']);
+  for (const size of LAPTOPS) {
+    await page.setViewportSize(size);
+    const at = `${size.width}x${size.height}`;
+    const order = await orderOf(page);
+    expect(order, at).toHaveLength(4);
+    for (const { name, count, countEnd, picture } of order) {
+      expect(count, at).toBeGreaterThanOrEqual(name);
+      expect(picture, at).toBeGreaterThanOrEqual(countEnd);
+    }
+    // The count is the biggest thing in its frame after the picture, and it is the lightest ink on the page.
+    const num = page.locator('[data-which="old"] .num');
+    expect(await num.evaluate((node) => getComputedStyle(node).color), at).toBe('rgb(245, 236, 232)');
+    expect((await num.boundingBox())!.height, at).toBeGreaterThanOrEqual(48);
+  }
+  await press(page, 'Test it: hide one item');
+  await expect(page.locator('.verdict')).toContainText('Caught.');
+  for (const { count, countEnd, picture } of await orderOf(page)) expect(picture).toBeGreaterThanOrEqual(countEnd > count ? countEnd : count);
+});
+
+test('on a phone the board keeps its two rows, each picture over its count', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await toVerdict(page, 'film');
+  for (const { count, picture } of await orderOf(page)) expect(count).toBeGreaterThan(picture);
 });
 
 test('before the check the board is drawn with a square for each item and none of them lit', async ({ page }) => {
