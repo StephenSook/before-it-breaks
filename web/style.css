@@ -214,7 +214,7 @@ footer {
 .home { display: flex; flex-direction: column; min-height: calc(100svh - 4rem); }
 #intro { flex: 1; display: grid; gap: var(--space-5); align-content: start; }
 #intro[hidden] { display: none; }
-#intro > .ask { font-size: min(9.6cqw, 12.5vh); }
+#intro > .ask { font-size: min(9.6cqw, 12vh); }
 /*
  * The recorded check, under the question it answers. Every part has its room before the checker has run, so
  * nothing on the page moves when the numbers, the day and the word arrive, or when one number is changed.
@@ -227,6 +227,8 @@ footer {
   font-size: var(--size-label);
 }
 .proof time { display: inline-block; min-width: var(--day-width); color: var(--ink); }
+/* One row under the check: where it comes from on the left, the two ways on at the right. */
+.next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--gap); }
 .sources { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
 .home .sources a { color: var(--ink-quiet); }
 .proof .squares { --filled: 0%; }
@@ -284,7 +286,7 @@ footer {
   /* Four pictures side by side, each with its name above and its number below. */
   .proof .counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .proof figure { gap: var(--space-2); }
-  .proof .squares { height: clamp(3.5rem, 12vh, 7.5rem); }
+  .proof .squares { height: clamp(3.5rem, 11vh, 7.5rem); }
   .proof figure span { grid-column: 1 / -1; }
 }
 /* On a page this narrow one name takes two lines, so all four keep the room of two. */
@@ -301,6 +303,7 @@ footer {
   /* The line under the word may take two lines here, so it has the room of two from the start. */
   #note { min-height: calc(var(--size-label) * var(--line-text) * 2); }
   .said { grid-template-columns: minmax(0, 1fr); }
+  .next { display: grid; }
   .ways { flex-direction: column; }
   #change, .ways .act { width: 100%; justify-content: space-between; }
 }

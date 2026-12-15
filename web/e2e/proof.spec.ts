@@ -59,8 +59,16 @@ test('the home page checks the recorded receipt in the browser and shows what it
     await fit(page);
     if (width === 390 || width === 1440) await picture(page, 'home-proof');
   }
-  // At the size of a laptop screen the question, the four pictures, the word and both ways on are in sight at once.
-  for (const part of ['#intro h1', '#proof .counts', '#said', '.ways']) await expect(page.locator(part)).toBeInViewport({ ratio: 1 });
+  // In a browser window on a laptop the question, the four pictures, the word and both ways on are in sight at once.
+  for (const [width, height] of [[1440, 780], [1536, 730], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const part of ['#intro h1', '#proof .counts', '#said', '.sources', '.ways']) {
+      await expect(page.locator(part), `${part} at ${width} by ${height}`).toBeInViewport({ ratio: 1 });
+    }
+  }
+  // On a phone the question, the four pictures and the word are.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const part of ['#intro h1', '#proof .counts', '#said']) await expect(page.locator(part)).toBeInViewport({ ratio: 1 });
 });
 
 test('change one number on the home page with the keyboard, then restore it in place', async ({ page, site }) => {
