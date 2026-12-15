@@ -25,9 +25,10 @@ type Dated = Record<string, unknown> & { readAt: string };
  * One date of an entry as the page shows it: the words, their address, the day, and the minute we read them. Where
  * the words came from is not shown, and the page shows no seconds, so neither is sent.
  */
-function pageDate({ source: _source, readAt, ...shown }: Dated): Record<string, unknown> {
-  const at = new Date(readAt);
-  if (Number.isNaN(at.getTime())) throw new Error(`The catalogue holds a moment that is no moment: ${readAt}`);
+function pageDate(date: Dated): Record<string, unknown> {
+  const at = new Date(date.readAt);
+  if (Number.isNaN(at.getTime())) throw new Error(`The catalogue holds a moment that is no moment: ${date.readAt}`);
+  const shown = Object.fromEntries(Object.entries(date).filter(([name]) => name !== 'source'));
   return { ...shown, readAt: `${at.toISOString().slice(0, 16)}Z` };
 }
 
