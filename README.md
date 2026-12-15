@@ -49,7 +49,7 @@ Once a day the app reads Atlassian's lists again and shows what changed since yo
 
 | What | Result | Where it comes from |
 |---|---|---|
-| Public Jira apps that still use a call whose last day has passed | 184 of 926, 1 in 5 | [docs/numbers/public-apps.json](docs/numbers/public-apps.json), made by `scripts/public-apps.mjs` |
+| Public Jira apps that still use a call whose last day has passed | 184 of 926, one in five | [docs/numbers/public-apps.json](docs/numbers/public-apps.json), made by `scripts/public-apps.mjs` |
 | Public Jira apps that use a call which stops on 30 January 2027 | 17 of 926 | the same file |
 | Our sample app on a real board of Atlassian's demo data, 4,641 items | Same answer, 5 of 5, in 11.8 to 15.1 seconds | [docs/runs](docs/runs/README.md) |
 | A repair that we broke on purpose, in three ways | Never called the same, 7 of 7 | the same page |
