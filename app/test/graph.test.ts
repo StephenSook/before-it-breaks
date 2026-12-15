@@ -8,6 +8,7 @@ import {
 import { panelOf, type PanelView } from '../src/deliver/panel.ts';
 import { approveWork, proposeWork, saveRevision, type Delivery } from '../src/deliver/work-item.ts';
 import { receiptWriter } from '../src/receipt.ts';
+import { put } from '../src/store/pack.ts';
 import { prove, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 import { desk, key, reply } from './deliver-help.ts';
@@ -562,6 +563,18 @@ describe('a second approval of the same call', () => {
 });
 
 describe('the panel and the graph', () => {
+  it('asks the graph nothing when our note names another receipt than the one the panel shows', async () => {
+    const { run, graph, links, tools } = await approved(true);
+    const other = 'https://beforeitbreaks.vercel.app/r#' + 'B'.repeat(500);
+    // Our note and the link in Jira both name receipt B, while the item's check has receipt A.
+    await put(run.kv, 'work:link:' + key, { ...link, url: other, at: tools.clock() }, { now: tools.clock(), ttlMs: 60_000 });
+    links.splice(0, links.length, { path: '', body: { globalId: link.globalId, relationship: RELATIONSHIP, object: { url: other, title: link.title } } });
+    const view = ours(await panelOf(run, {}, { key, page: null }));
+    expect(view.result?.receipt).not.toBe(other);
+    expect(view).not.toHaveProperty('graph');
+    expect(graph.asked).toHaveLength(0);
+  });
+
   it('asks the graph nothing when the panel could not show the answer, because the check no longer opens', async () => {
     const { run, graph } = await approved(true);
     // New permissions for the app give the person a new name in our checks, so an older check no longer opens.

@@ -206,9 +206,11 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
   // Our own note of the link we added. Without it there is nothing to compare, so the graph is not asked.
   const link = env.graph ? (await take(kv, 'work:link:' + key, now)) as Partial<LinkNote> | undefined : undefined;
   const checking = bound?.proofId ? checkOf(env, bound) : Promise.resolve(undefined);
-  // The panel shows what the graph holds under the result of the check. Without that result the graph is not asked.
+  // The panel shows what the graph holds under the result of the check. Without that result the graph is not asked,
+  // and not when our note names another receipt than the one shown: the answer would be about a receipt not on screen.
   // The read stops at its own deadline, so the panel never waits on the graph for longer than that.
-  const reading = checking.then(check => check && env.graph && typeof link?.url === 'string' && typeof link.title === 'string'
+  const reading = checking.then(check => check && env.graph && typeof link?.url === 'string' && typeof link.title === 'string' &&
+    link.url === check.result.receipt
     ? graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', { title: link.title, url: link.url }, tools.log)
     : undefined);
   const [closed, check, openId, mergeCommit, graph] = await Promise.all([
