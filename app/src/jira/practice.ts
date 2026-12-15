@@ -21,6 +21,8 @@ const slots = (batch: Batch): number[] => batch.small ? PARTS : [0, 1];
 const MOST_THERE = 200;
 /** After this we stop waiting by ourselves and say what is late. */
 export const WAIT_MS = 120_000;
+/** How long we wait for Jira's own counts. On a free Jira where items had just been removed it took 2 minutes and 20 seconds. */
+export const COUNT_MS = 180_000;
 const PAUSE_MS = 2_000;
 /** Allow for an earlier invocation that lost its answer, including older 25 second steps. */
 export const DIED_MS = 30_000;
@@ -28,8 +30,12 @@ export const DIED_MS = 30_000;
 const CLOCKS_MS = 60_000;
 const MOST_SPACES = 5;
 const AT_ONCE = 5;
-// Leave one second of the twelve for saving the answer.
-const STEP_MS = 11_000;
+// Forge ends a function at 25 seconds. On a new free Jira ten items took 4.8 seconds (14 December 2026). A step has room for
+// a Jira that is more than three times as slow, and then time is left to save the answer.
+const STEP_MS = 18_000;
+const LIMIT_MS = 19_500;
+/** What the reads before the first item may take. */
+const BEFORE_MS = 1_500;
 
 /** Bound the whole call, even when storage stalls. Only the worker holding a lock can release it. */
 function bounded<Input, Result>(step: (tools: Tools, endsAt: number, person: Person, input: Input) => Promise<Result>) {
@@ -41,7 +47,7 @@ function bounded<Input, Result>(step: (tools: Tools, endsAt: number, person: Per
       timer = setTimeout(() => {
         expired = true;
         reject(new Error('The practice step took too long.'));
-      }, 12_000);
+      }, LIMIT_MS);
     });
     try {
       return await Promise.race([step(within(live, endsAt, () => expired), endsAt, person, input), limit]);
@@ -408,7 +414,8 @@ async function addParts(tools: Tools, person: Person, owner: string, batch: Batc
     const room = slowest + 500;
     const missing = slots(batch).filter(n => !parts.some(part => part.n === n));
     if (!batch.small && missing.includes(0)) return { stop: CLEAN_UP };
-    if (room > STEP_MS) return { stop: CLEAN_UP };
+    // A part that needs almost the whole step would be put off to the next step for ever.
+    if (room + BEFORE_MS > STEP_MS) return { stop: CLEAN_UP };
     if (clock() + room > endsAt) return {};
     const wave = missing.slice(0, 3);
     const results = await Promise.allSettled(wave.map(async n => {
@@ -514,13 +521,8 @@ async function countAll(tools: Tools, { boardId }: Batch, items: readonly Item[]
   return { seen, asked, agreed: seen.new === seen.count && seen.walk === seen.count && items.every(({ id }) => ids.has(id)) };
 }
 
-const WAYS: Record<keyof Numbers, string> = { old: 'the old call', new: 'the new call', count: "Jira's count call", walk: 'our own count' };
-
-/** Names each way to count that does not say the number yet. One that was not asked waits for the others, so it is not late. */
-function lateOnes({ seen, asked }: Counted, expected: number): string {
-  const late = asked.filter((way) => seen[way] !== expected).map((way) => `${WAYS[way]} (${seen[way] ?? 'no answer'})`);
-  return `Two minutes are over. Still late: ${late.length > 0 ? late.join(', ') : `${WAYS.walk}, it misses some of the new items`}. We wait for ${expected}. Wait again, or remove the practice items.`;
-}
+/** The page shows the numbers themselves, so this only says what to do. Jira's own index is late after many changes. */
+const LATE = 'Jira is still counting. Wait again, or remove the practice items.';
 
 /**
  * One step of the setup. The page calls it until `ready` is true or `stop` says why it can't go on. Every step writes down
@@ -561,18 +563,20 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
   const since = waiting?.since ?? clock();
   if (waiting) await tools.wait(PAUSE_MS);
   else await store.saveOwn(owner, waitName(batchId), { since });
-  const counted = await countAll(tools, batch, items, endsAt);
-  const { seen, agreed } = counted;
+  const { seen, agreed } = await countAll(tools, batch, items, endsAt);
   const step = { batchId, made: items.length, ready: agreed, before, seen };
   tools.log({ step: 'practice-wait', made: items.length, ready: agreed, old: seen.old ?? -1, new: seen.new ?? -1, count: seen.count ?? -1, walk: seen.walk ?? -1 });
   if (agreed) {
+    // Another window may have taken the items away while we counted.
+    const now = await openBatch(tools, owner);
+    if (now?.id !== batchId || now.closing) return { batchId: '', made: 0, ready: false, before: 0, seen: null, stop: NOT_THERE };
     await store.saveOwn(owner, readyName(batchId), { at: clock() });
     return step;
   }
-  if (clock() - since < WAIT_MS) return step;
-  // The next press gets two more minutes.
+  if (clock() - since < COUNT_MS) return step;
+  // The next press waits as long again.
   await store.dropOwn(owner, waitName(batchId));
-  return { ...step, stop: lateOnes(counted, before + items.length) };
+  return { ...step, stop: LATE };
 }
 
 // --- taking them away --------------------------------------------------------------------------------------------------
@@ -597,7 +601,11 @@ async function removeOne(tools: Tools, { id, key }: Item, ours: (fields: Json) =
   const comments = whole(inside(fields.comment).total);
   if (changes === null || comments === null) return stays('We could not see whether somebody changed it.');
   const labelled = Array.isArray(fields.labels) && fields.labels.includes(label);
-  const added = (whole(inside(fields.worklog).total) ?? 0) + rowsIn(fields.attachment).length + rowsIn(fields.subtasks).length + rowsIn(fields.issuelinks).length;
+  // Jira leaves a field out when the space does not use it. One that is there in a shape we don't know is a thing we can't see.
+  const lists = [fields.attachment, fields.subtasks, fields.issuelinks];
+  const work = fields.worklog ?? null;
+  if (lists.some((list) => list !== undefined && list !== null && !Array.isArray(list)) || (work !== null && whole(inside(work).total) === null)) return stays('We could not see whether somebody changed it.');
+  const added = (whole(inside(work).total) ?? 0) + rowsIn(fields.attachment).length + rowsIn(fields.subtasks).length + rowsIn(fields.issuelinks).length;
   if (!labelled || changes + comments + added > 0) return stays('Somebody changed it.');
   const { status: done } = await ask(tools, 'DELETE', path, endsAt);
   if (done === 204 || done === 404) return 'gone';
@@ -655,16 +663,19 @@ async function removeBatch(tools: Tools, person: Person, owner: string, batchId:
     ...looked.map((item) => ({ item, ours: (fields: Json) => lostParts.some((part) => canBeFrom(part, person, fields)), counts: true })),
     // Copies, and whatever else carries the label. They are only looked at, so that we can name them.
     ...rest.map(({ id, key }) => ({ item: { id, key }, ours: () => false, counts: false })),
-  ].filter(({ item }) => !remaining || remaining.has(item.id));
+  ].filter(({ item, counts }) => !remaining || remaining.has(item.id) || (!counts && !batch.cleanup?.kept.some(({ id }) => id === item.id)));
 
   let removed = 0;
   const left: Left[] = [...(batch.cleanup?.kept ?? [])];
-  // A previously found item that disappeared from search is no longer safe to delete.
+  // An item that we only know from a search is safe to delete only while a search finds it. A search that failed says nothing.
   for (const item of batch.cleanup?.remaining ?? []) {
-    if (!work.some(row => row.item.id === item.id)) left.push({ ...item, why: NOT_SURE, again: false });
+    if (!work.some(row => row.item.id === item.id)) left.push(found === null ? { ...item, why: 'We could not look at it.', again: true } : { ...item, why: NOT_SURE, again: false });
   }
   if (uncertain && !batch.cleanup) {
     left.push({ id: batch.label, key: batch.label, why: 'We could not confirm every item. Search Jira for this label before you start again.', again: false });
+  }
+  if (found === null && !uncertain && !left.some(({ id }) => id === batch.label)) {
+    left.push({ id: batch.label, key: batch.label, why: 'We could not look for copies of these items. Search Jira for this label.', again: false });
   }
   while (work.length > 0) {
     const some = work.splice(0, AT_ONCE);

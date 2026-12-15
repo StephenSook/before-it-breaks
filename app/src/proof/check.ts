@@ -665,7 +665,7 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const about = { oldCall, origin, ...(planted === undefined ? {} : { planted }), ...(watched > 0 && { watched }) };
   const saved = async (): Promise<Finished | undefined> => {
     const ended = await store.openEnd(proofId);
-    if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(ended.moved && { moved: ended.moved }), ...(await beforeThis(store, proof, ended.verdict)) };
+    if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(ended.moved ? { moved: ended.moved } : await beforeThis(store, proof, ended.verdict)) };
     return undefined;
   };
   const there = await saved();

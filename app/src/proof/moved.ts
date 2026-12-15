@@ -57,6 +57,8 @@ export function compareMoved(
       !Number.isSafeInteger(app) || app < 0 || !Number.isSafeInteger(repaired) || repaired < 0) {
     return failed('We could not read one total from each answer.');
   }
+  // Jira's count was asked before ours. When the two are not the same, the list changed or Jira is late, so no number is sure.
+  if (repaired !== walk.uniqueIds) return failed('The list changed while we counted it. Try again.');
   const caught = pins.mustCatch.includes('count') && pins.mustCatch.every((what) =>
     fixed.controls?.some(({ run, shown }) => {
       const hide = run.hid;

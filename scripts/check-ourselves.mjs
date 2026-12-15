@@ -29,6 +29,23 @@ function sources(root) {
   return files;
 }
 
+/** The app reads up to 1 MB in one scan. We have more than that with our tests, so they go in parts, our own code first. */
+function* parts(files) {
+  let part = [];
+  let size = 0;
+  for (const file of files) {
+    const bytes = Buffer.byteLength(file.path) + Buffer.byteLength(file.text);
+    if (part.length && size + bytes > 900_000) {
+      yield part;
+      part = [];
+      size = 0;
+    }
+    part.push(file);
+    size += bytes;
+  }
+  yield part;
+}
+
 function sarif(findings) {
   const rules = [...new Set(findings.map(f => f.id))].map(id => ({ id }));
   const results = findings.map(({ file, line, id, message, allowed }) => ({
@@ -53,12 +70,11 @@ const engine = await loadEngine();
 const findings = [];
 let checked = 0;
 let unresolved = 0;
-for (const root of roots) {
-  const files = sources(root);
+for (const files of roots.flatMap((root) => [...parts(sources(root))])) {
   const report = engine.scan(files);
   for (const { path, why } of report.skipped) console.error(`${path}: ${why}`);
   if (report.skipped.length || report.filesRead !== files.length) {
-    throw new Error(`Checked only ${report.filesRead} of ${files.length} files in ${root}`);
+    throw new Error(`Checked only ${report.filesRead} of ${files.length} files from ${files[0].path}`);
   }
   checked += report.filesRead;
   for (const { file, line } of report.unreadable) {

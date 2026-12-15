@@ -268,9 +268,9 @@ it('stops with the exact sentence when Jira is late, and waits again after the p
   const { shops, flow } = open({ spaces: [{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 0 }] }] });
   await flow.scan({ kind: 'sample' });
   await flow.toPick();
-  shops!.late.count = 150_000;
+  shops!.late.count = 210_000;
   await flow.addPractice('10001');
-  expect(flow.state.stop).toEqual({ kind: 'failed', say: "Two minutes are over. Still late: Jira's count call (0). We wait for 60. Wait again, or remove the practice items." });
+  expect(flow.state.stop).toEqual({ kind: 'failed', say: 'Jira is still counting. Wait again, or remove the practice items.' });
   expect(flow.state.practice).toMatchObject({ made: 60, ready: false, seen: { old: 60, count: 0 } });
   await flow.retry();
   expect([flow.state.stop, flow.state.practice?.ready, flow.state.input?.items]).toEqual([null, true, 60]);
