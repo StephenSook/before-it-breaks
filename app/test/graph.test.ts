@@ -161,6 +161,28 @@ describe('the read back', () => {
     for (const failure of failures) expect(await graphCopy(graphOf(failure).graph, issueId, link)).toBe('no-answer');
   });
 
+  it('gives no answer for a row that it can not compare in full, and never calls it different or missing', async () => {
+    const row = (columns: unknown) => page([{ node: { columns } }]);
+    const cell = (data: Record<string, unknown>, key = 'link') => ({ key, value: { id: item + '-link', data: { __typename: 'JiraWorkItemRemoteLink', ...data } } });
+    const whole = { title: link.title, webUrl: link.url, relationship: RELATIONSHIP };
+    const incomplete = [
+      row([]),
+      row([cell(whole, 'other')]),
+      row([cell({ ...whole, title: null })]),
+      row([cell({ ...whole, webUrl: null })]),
+      row([cell({ ...whole, relationship: null })]),
+      row([cell({ ...whole, title: 7 })]),
+      row([cell({ title: link.title, relationship: RELATIONSHIP })]),
+    ];
+    for (const answer of incomplete) {
+      const lines: Record<string, unknown>[] = [];
+      expect(await graphCopy(graphOf(() => answer).graph, issueId, link, line => lines.push(line))).toBe('no-answer');
+      expect(lines[0]).toMatchObject({ why: 'shape' });
+    }
+    // The same row in full is read as before.
+    expect(await graphCopy(graphOf(() => row([cell(whole)])).graph, issueId, link)).toBe('same');
+  });
+
   it('says the graph is not available here for a failure that a reload never mends', async () => {
     const failed = (code: string) => () =>
       reply(200, { data: { customQuery: null }, errors: [{ message: 'failed', extensions: { code } }] });

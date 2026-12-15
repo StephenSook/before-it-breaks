@@ -144,7 +144,7 @@ async function readBack(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLin
   return ours?.relationship === RELATIONSHIP && object?.url === link.url && object.title === link.title ? 'added' : 'not-added';
 }
 
-type Found = { title: unknown; webUrl: unknown; relationship: unknown };
+type Found = { title: string; webUrl: string; relationship: string };
 type Page = { links: Found[]; next: string | undefined };
 /** Why a page gave no links. Only plain names and numbers, never text that the graph sent. */
 type Failure = { why: 'status'; status: number } | { why: 'json' | 'shape' } | { why: 'errors'; codes: string; lasting: boolean };
@@ -179,12 +179,17 @@ function pageOf({ status, body }: { status: number; body: string }): Page | Fail
   if (!connection || !Array.isArray(connection.edges) || typeof info?.hasNextPage !== 'boolean') return { why: 'shape' };
   const links: Found[] = [];
   for (const edge of connection.edges) {
+    // Each row is the one column that the query returns, `link`.
     const columns = objectOf(objectOf(edge)?.node)?.columns;
-    if (!Array.isArray(columns)) return { why: 'shape' };
+    if (!Array.isArray(columns) || columns.length === 0) return { why: 'shape' };
     for (const column of columns) {
-      const data = objectOf(objectOf(objectOf(column)?.value)?.data);
-      if (data?.__typename !== 'JiraWorkItemRemoteLink') return { why: 'shape' };
-      links.push({ title: data.title, webUrl: data.webUrl, relationship: data.relationship });
+      const cell = objectOf(column);
+      const data = objectOf(objectOf(cell?.value)?.data);
+      if (cell?.key !== 'link' || data?.__typename !== 'JiraWorkItemRemoteLink') return { why: 'shape' };
+      const { title, webUrl, relationship } = data;
+      // Atlassian lets each of these be null. A row that can not be compared in full is no answer, never a difference.
+      if (typeof title !== 'string' || typeof webUrl !== 'string' || typeof relationship !== 'string') return { why: 'shape' };
+      links.push({ title, webUrl, relationship });
     }
   }
   if (!info.hasNextPage) return { links, next: undefined };
