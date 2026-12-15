@@ -339,6 +339,8 @@ export const PROVE = {
    */
   scale: (each: number): string => `1 square, ${number(each)} ${plural(each, 'item', 'items')}`,
   scaleMark: (each: number): string => `= ${number(each)}`,
+  /** One press for the whole proof: the answers again, both tests, then the receipt. */
+  play: 'Play the proof',
   hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
   lower: 'Test it: lower the count',

@@ -202,6 +202,24 @@ pre {
   background: var(--ink);
 }
 
+/* How far the one press is: a square for the answers, one for each test, and one for the receipt. */
+.beats {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-inline-end: var(--space-4);
+}
+
+.beats i {
+  width: var(--pin);
+  height: var(--pin);
+  border: var(--edge) solid var(--ink-quiet);
+}
+
+.beats i[data-on] {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
 /* An empty note still has a line of text in it, so the row is the same with and without its words. */
 .aside:empty::before {
   content: '\a0';
@@ -301,6 +319,24 @@ pre {
   width: var(--stamp);
   height: var(--stamp);
   fill: currentColor;
+}
+
+/* The one press that plays the whole proof. It is light, so it is seen first among the quiet ways beside it. */
+[data-place='prove'] .act.act-play:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--page);
+  font-weight: var(--weight-strong);
+}
+
+.act-play::before {
+  content: '';
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  margin-inline-end: var(--space-3);
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 .act-more {
@@ -964,6 +1000,11 @@ label.call {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+/* While the one press shows the answers, one stands in the light and the others stand back. No frame moves. */
+.answers[data-tour] .answer-box:not([data-now]) {
+  opacity: 0.3;
 }
 
 .answer-box figcaption {
@@ -2918,6 +2959,20 @@ label.call {
   .verdict[data-joined='true'] .mark {
     animation-delay: calc(var(--time-state) + var(--time-pause));
     animation-fill-mode: backwards;
+  }
+
+  /* The answer that the one press shows now is drawn once more, the way it first came. */
+  .answer-box {
+    transition: opacity var(--time-state) var(--ease-in);
+  }
+
+  @keyframes relight {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0); }
+  }
+
+  .answers[data-tour] .answer-box[data-now] :is(.value, canvas) {
+    animation: relight var(--time-reveal) var(--ease-in);
   }
 
   .act-main::after {

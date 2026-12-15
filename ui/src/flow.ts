@@ -5,7 +5,7 @@ import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -60,6 +60,18 @@ export interface Hidden {
   tests: Test[];
   at: number;
 }
+
+/**
+ * How long each beat of the one press stands, in ms. An answer is one number, a test is a word and a sentence, so
+ * each has the time it takes to read it.
+ */
+export const PLAY_MS = { answer: 1_100, test: 3_200 } as const;
+
+/**
+ * Where the one press that plays the whole proof is now: at one of the answers, or at the tests that must fail.
+ * Null while it does not run. It shows again what this check holds, and reads the repaired code once more for the tests.
+ */
+export type Tour = { at: 'answers'; frame: Which | 'walk' } | { at: 'tests' };
 
 /** What a check is about, and whether Jira is asked. The page always starts with the code and a live check. */
 export interface Mode {
@@ -204,6 +216,8 @@ export interface State {
   saved: Saved;
   /** A live 410 was seen on this site, so no screen may promise a date any more. */
   gone: boolean;
+  /** The one press that plays the whole proof, while it runs. */
+  tour: Tour | null;
   /** What the live region reads out. `n` goes up with every new line, so the same words can be said twice. */
   said: { text: string; n: number };
 }
@@ -281,6 +295,7 @@ const START: State = {
   watch: null,
   saved: { list: null, back: 'open', counting: null, says: null },
   gone: false,
+  tour: null,
   said: { text: '', n: 0 },
 };
 
@@ -372,6 +387,28 @@ export function testsOf(fresh: StepResult, controls: StepResult[]): Test[] {
   return [...tests.filter(({ what }) => what === 'item'), ...tests.filter(({ what }) => what === 'count')];
 }
 
+/** One answer as it is read out: its number, that it has none, or that its read failed. */
+const shownAs = (one: StepResult | 'failed' | undefined): string =>
+  one === undefined || one === 'failed' || one.run.state !== 'ok' ? PROVE.failed : one.shown !== null ? number(one.shown) : `${PROVE.noTotal.toLowerCase()}, ${PROVE.rows(one.run.items)}`;
+
+/** The answers of a finished check in the order a person sees them, each with the line that is read out for it. */
+export function answersOf(proof: Proof): { frame: Which | 'walk'; say: string }[] {
+  const read = (which: 'old' | 'swap' | 'new', label: string): { frame: Which; say: string }[] => (proof.reads[which] ? [{ frame: which, say: `${label}: ${shownAs(proof.reads[which])}.` }] : []);
+  const ours = proof.countDone && proof.counted !== null ? [{ frame: 'walk' as const, say: `${PROVE.ours}: ${number(proof.counted)}.` }] : [];
+  return [...read('old', PROVE.old), ...read('swap', PROVE.swap), ...read('new', PROVE.fixed), ...ours];
+}
+
+/**
+ * Whether one press can play the whole proof: only for one plain SAME ANSWER of a live check of the code, asked as
+ * the person, whose tests were caught and can still be shown. Anything less has a sentence of its own to read first.
+ */
+export function playsWhole({ proof }: Pick<State, 'proof'>): boolean {
+  const verdict = proof?.verdict;
+  if (!proof || !verdict || proof.notFinished || proof.origin !== 'live' || proof.planted !== null || proof.testSays !== null) return false;
+  if (verdict.result !== 'SAME' || verdict.control !== 'caught' || verdict.scope !== 'code' || verdict.cautions.includes('asked-as-you-not-as-the-app')) return false;
+  return proof.reads.new !== undefined && testsOf(proof.reads.new, proof.controls).length > 0;
+}
+
 /** The test that is on the screen, if one is. */
 export const testOf = (proof: Proof): Test | null => (proof.hidden === null || proof.hidden === 'asking' ? null : (proof.hidden.tests[proof.hidden.at] ?? null));
 
@@ -401,6 +438,8 @@ export class Flow {
   private mode: Mode = { scope: 'code', play410: false };
   /** Goes up with every search for a space, so only the answer to the last one is shown. */
   private searches = 0;
+  /** Goes up when the one press starts and when it is stopped, so a beat that was waiting does not come after that. */
+  private plays = 0;
 
   constructor(
     private calls: Backend,
@@ -490,7 +529,7 @@ export class Flow {
   stopCheck = (): void => {
     this.round += 1;
     this.again = null;
-    this.set({ stage: this.state.input === null ? 'find' : 'pick', proof: null, busy: null, stop: null, auto: false });
+    this.set({ stage: this.state.input === null ? 'find' : 'pick', proof: null, busy: null, stop: null, auto: false, tour: null });
   };
 
   scan = async (source: ScanSource, left: { path: string; why: string }[] = [], held: Held[] = [], auto = false): Promise<void> => {
@@ -546,7 +585,7 @@ export class Flow {
     this.again = null;
     this.set({
       callId, level: 'cheap', options: null, repair: null, input: null, proof: null, patchSaved: false,
-      work: null, pull: null, space: null, targets: null, picking: false, spaceAsked: false, pending: [],
+      work: null, pull: null, space: null, targets: null, picking: false, spaceAsked: false, pending: [], tour: null,
     });
   };
 
@@ -670,6 +709,7 @@ export class Flow {
     this.set({
       stage: 'prove',
       auto: false,
+      tour: null,
       patchSaved: false,
       work: null,
       pull: null,
@@ -719,9 +759,6 @@ export class Flow {
       this.setProof({ reads: { ...this.state.proof?.reads, [which]: one }, ...(controls ? { controls } : {}), ...(day === null ? {} : { sunset: day }) });
       return one;
     };
-    const shownAs = (one: StepResult | 'failed'): string =>
-      one === 'failed' || one.run.state !== 'ok' ? PROVE.failed : one.shown !== null ? number(one.shown) : `${PROVE.noTotal.toLowerCase()}, ${PROVE.rows(one.run.items)}`;
-
     const old = await read('old');
     if (old === 'stop') return;
     this.say(`${PROVE.old}: ${shownAs(old)}.`);
@@ -805,7 +842,8 @@ export class Flow {
     const round = this.round;
     this.setProof({ hidden: 'asking' });
     const answer = await ask(() => this.calls.runStep({ proofId: proof.proofId, which: 'control' }), this.timers);
-    if (round !== this.round || this.state.proof?.proofId !== proof.proofId) return;
+    // A person who has put it back, or stopped the one press, does not get the test after all.
+    if (round !== this.round || this.state.proof?.proofId !== proof.proofId || this.state.proof.hidden !== 'asking') return;
     if (!answer.ok) {
       this.setProof({ hidden: null });
       if (answer.why === 'allow') return this.stopWith(answer, this.hideOne);
@@ -820,6 +858,51 @@ export class Flow {
   };
 
   putBack = (): void => this.setProof({ hidden: null });
+
+  /**
+   * One press plays the whole proof: the answers of this check in their order, the hidden item, the lower count, then
+   * the receipt. It asks for nothing but the one reading that both tests are played from, as the single steps do.
+   * Nothing is saved and Jira is never changed. A test that can't be shown ends it on the result.
+   */
+  playAll = async (): Promise<void> => {
+    const proof = this.state.proof;
+    if (!proof || !playsWhole(this.state) || this.state.tour !== null || this.state.stage !== 'prove' || proof.hidden !== null) return;
+    const round = this.round;
+    const turn = (this.plays += 1);
+    const on = (): boolean => round === this.round && turn === this.plays && this.state.tour !== null && this.state.proof?.proofId === proof.proofId;
+    const hold = (ms: number): Promise<void> => new Promise((done) => this.timers.set(done, ms));
+    for (const { frame, say } of answersOf(proof)) {
+      this.set({ tour: { at: 'answers', frame } });
+      this.say(say);
+      await hold(PLAY_MS.answer);
+      if (!on()) return;
+    }
+    this.set({ tour: { at: 'tests' } });
+    await this.hideOne();
+    for (;;) {
+      if (!on()) return;
+      const hidden = this.state.proof?.hidden;
+      // The test could not be shown. The result stands as it was, with the sentence that says why.
+      if (!hidden || hidden === 'asking') return this.set({ tour: null });
+      await hold(PLAY_MS.test);
+      if (!on()) return;
+      if (hidden.at >= hidden.tests.length - 1) break;
+      await this.hideOne();
+    }
+    this.set({ tour: null });
+    this.putBack();
+    if (!this.state.proof?.receipt || this.state.repair?.kind !== 'patched') return;
+    this.go('receipt');
+    this.say(`${RECEIPT.ask} ${RECEIPT.answer}`);
+  };
+
+  /** The way out of the one press. The result stands as it was before the press. */
+  stopPlay = (): void => {
+    if (this.state.tour === null) return;
+    this.plays += 1;
+    this.set({ tour: null });
+    this.putBack();
+  };
 
   /** Goes where the result's one next step points. */
   next = async (next: Next): Promise<void> => {
@@ -933,7 +1016,7 @@ export class Flow {
 
   go = (stage: Stage): void => {
     if (stage === 'find' && this.state.callId !== null) this.choose(this.state.callId);
-    this.set({ stage, stop: null });
+    this.set({ stage, stop: null, tour: null });
     if (stage !== 'hand') return;
     // Practice items of an earlier visit can be taken away from here.
     if (this.state.practice === null) void this.findPractice();

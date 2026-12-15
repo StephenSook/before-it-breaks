@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
-import { callOf, countsTotal, faultsOf, headline, nextCallOf, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
+import { callOf, countsTotal, faultsOf, headline, nextCallOf, playsWhole, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
@@ -135,12 +135,14 @@ interface FrameProps {
   onScale: (each: number) => void;
   /** One quiet line under this frame. It takes no room, so nothing moves when it comes. */
   note?: string | null;
+  /** True while the one press shows this answer. The others then stand back. */
+  lit?: boolean;
 }
 
 /** One frame of the board: its name, its picture and its number. It keeps its size and its place in every state. */
-function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null }: FrameProps) {
+function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null, lit = false }: FrameProps) {
   return (
-    <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long}>
+    <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long} data-now={lit || undefined}>
       <figcaption>{label}</figcaption>
       <div className="frame plot">
         {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
@@ -370,6 +372,12 @@ export function Prove({ state, flow, site }: StepProps) {
             </svg>
           </button>
         ) : null}
+        {/* The whole proof in one press. The single steps stay beside it, for a person who wants one at a time. */}
+        {playsWhole(state) ? (
+          <button type="button" className="act act-play" onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
+            {PROVE.play}
+          </button>
+        ) : null}
         {verdict.control === 'caught' && coming && proof.testSays === null ? (
           <Act onPress={() => void flow.hideOne()} disabled={proof.hidden === 'asking'}>
             {proof.hidden === 'asking' ? PROVE.hiding : coming.what === 'count' ? PROVE.lower : PROVE.hide}
@@ -393,6 +401,10 @@ export function Prove({ state, flow, site }: StepProps) {
       </Act>
     );
   }
+  // While the one press plays, the way out of it is the only button. How far it is stands beside the key, as four squares.
+  const tour = state.tour;
+  if (tour !== null) next = <Act onPress={flow.stopPlay}>{PROVE.stop}</Act>;
+  const beat = tour === null ? 0 : tour.at === 'answers' ? 1 : hidden && hidden.at > 0 ? 3 : 2;
   const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
   const done = (verdict !== null || proof.notFinished) && proof.hidden === null;
   const noEpic = call?.call.which === '4';
@@ -439,12 +451,23 @@ export function Prove({ state, flow, site }: StepProps) {
       }
       ask={finding ? headline(report, site.entries, site.now(), state.gone) : getting && !call ? FIND.reading : question}
       aside={
-        each > 0 ? (
+        each > 0 || tour !== null ? (
           <>
-            <span className="sr">{PROVE.scale(each)}</span>
-            <span className="key" aria-hidden="true">
-              {PROVE.scaleMark(each)}
-            </span>
+            {tour === null ? null : (
+              <span className="beats" aria-hidden="true">
+                {[1, 2, 3, 4].map((n) => (
+                  <i key={n} data-on={n <= beat || undefined} />
+                ))}
+              </span>
+            )}
+            {each > 0 ? (
+              <>
+                <span className="sr">{PROVE.scale(each)}</span>
+                <span className="key" aria-hidden="true">
+                  {PROVE.scaleMark(each)}
+                </span>
+              </>
+            ) : null}
           </>
         ) : (
           ''
@@ -453,18 +476,18 @@ export function Prove({ state, flow, site }: StepProps) {
       actions={
         <>
           {next}
-          {done && plants && noEpic && proof.planted === null ? (
+          {done && tour === null && plants && noEpic && proof.planted === null ? (
             <Act onPress={() => void flow.plant('parent-null')} disabled={state.busy !== null}>{PLANT.break}</Act>
           ) : null}
-          {done && nextCallOf(state) ? (
+          {done && tour === null && nextCallOf(state) ? (
             <Act onPress={() => void flow.nextCall()} disabled={state.busy !== null}>{FIND.next}</Act>
           ) : null}
         </>
       }
       // Under the buttons, as plain text: the row of buttons is full, and this one must never fall off the screen.
       // Its row is there for the whole check of a site with practice items, so nothing moves when it comes.
-      under={state.practice ? verdict && !hidden ? <Remove quiet state={state} flow={flow} /> : <></> : null}
-      details={
+      under={state.practice ? verdict && !hidden && tour === null ? <Remove quiet state={state} flow={flow} /> : <></> : null}
+      details={tour !== null ? undefined : (
         <dl>
           {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}
           {/* Code that our checker can't run: the calls alone can still be compared. Offered here, behind one press. */}
@@ -539,11 +562,11 @@ export function Prove({ state, flow, site }: StepProps) {
           {verdict !== null && proof.origin === 'live' && proof.planted === null ? <Act onPress={() => void flow.playSwitchOff()}>{PLAY.go}</Act> : null}
           <Act onPress={flow.startAgain}>{DETAILS.again}</Act>
         </dl>
-      }
+      )}
     >
-      <div className="answers" key={proof.attempt}>
+      <div className="answers" key={proof.attempt} data-tour={tour?.at === 'answers' ? 'answers' : undefined}>
         {frames.map(({ name, label, seen }, i) => (
-          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} />
+          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} lit={tour?.at === 'answers' && tour.frame === name} />
         ))}
       </div>
       <div className="join" aria-hidden="true" data-on={from === 0}>
