@@ -725,6 +725,57 @@ describe('the sample app in one press', () => {
     expect(flow.state.proof?.verdict?.result).toBe('SAME');
   });
 
+  it('cancels one of two overlapping checks, ignores its late reply and lets it restart', async () => {
+    const inner = pretend(golden, CASES.film);
+    const pending = new Set<string>();
+    const finished: string[] = [];
+    let started = 0;
+    let bothReading!: () => void;
+    let release!: () => void;
+    const together = new Promise<void>(resolve => { bothReading = resolve; });
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const calls: PageCalls = {
+      ...inner,
+      startProof: async input => {
+        const answer = await inner.startProof(input);
+        return 'refused' in answer ? answer : { ...answer, proofId: 'check-' + ++started };
+      },
+      runStep: async input => {
+        if (input.which === 'new' && started === 2) {
+          pending.add(input.proofId);
+          if (pending.size === 2) bothReading();
+          await held;
+        }
+        return inner.runStep(input);
+      },
+      finishProof: input => {
+        finished.push(input.proofId);
+        return inner.finishProof(input);
+      },
+    };
+    const left = new Flow(calls, site, clock().timers);
+    const right = new Flow(calls, site, clock().timers);
+    const running = Promise.all([left.sample(), right.sample()]);
+    await together;
+    const cancelled = left.state.proof!.proofId;
+    const kept = right.state.proof!.proofId;
+    expect(pending).toEqual(new Set([cancelled, kept]));
+    left.stopCheck();
+    const stopped = left.state;
+    expect(stopped).toMatchObject({ stage: 'pick', proof: null, stop: null, busy: null, auto: false });
+    expect(right.state.proof).toMatchObject({ proofId: kept, asking: 'new' });
+    release();
+    await running;
+    expect(left.state).toBe(stopped);
+    expect(left.state.results.size).toBe(0);
+    expect(right.state.proof).toMatchObject({ proofId: kept, asking: null, verdict: { result: 'SAME' } });
+    expect(finished).toEqual([kept]);
+
+    await left.prove();
+    expect(left.state.proof).toMatchObject({ proofId: 'check-3', verdict: { result: 'SAME' } });
+    expect(finished).toEqual([kept, 'check-3']);
+  });
+
   it('can be stopped while it runs, and a late answer changes nothing', async () => {
     const { flow, pass } = start('not-finished');
     void flow.sample();
