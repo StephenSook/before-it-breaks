@@ -64,6 +64,8 @@ export interface Case {
   workSpaces?: { id: string; name: string; key: string; desk?: boolean }[];
   /** The key of the space that the checked board lies in. `null` is a board whose space takes no work item from this person. */
   home?: string | null;
+  /** The keys of the spaces whose own form asks for fields that we do not fill. Jira takes no work item of ours there. */
+  misfits?: string[];
   /** The day that Jira sends with the old answer. `false` sends none, the way a site with no such header does. */
   sunset?: string | false;
 }
@@ -239,6 +241,11 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       },
     };
     return { proposalId: 'proposal-1', until: 900_000, preview: lines.join('\n'), ...(play.plainPreview ? {} : { form }) };
+  };
+  /** What our backend does with a space that needs other fields: no preview, and one sentence, with Forge's own words before it. */
+  const fits = (projectId: string): void => {
+    const space = (play.workSpaces ?? SPACES).find(({ id }) => id === projectId);
+    if (space && play.misfits?.includes(space.key)) throw new Error('There was an error invoking the function - This space needs different fields. Pick another space.');
   };
   const fromAgent = () => ({
     proposalId: 'proposal-2',
@@ -461,8 +468,8 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     }),
     listSpaces: () => answer('listSpaces', undefined, () => (play.workSpaces ?? SPACES).map(({ id, name, key }) => ({ id, name, key }))),
     pendingWork: () => answer('pendingWork', undefined, () => play.pending ?? []),
-    reviewWork: () => answer('reviewWork', undefined, fromAgent),
-    proposeWork: ({ proofId }) => answer('proposeWork', undefined, () => proposal(proofId !== undefined)),
+    reviewWork: ({ projectId }) => answer('reviewWork', undefined, () => (fits(projectId), fromAgent())),
+    proposeWork: ({ proofId, projectId }) => answer('proposeWork', undefined, () => (fits(projectId), proposal(proofId !== undefined))),
     approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642', say: play.workSays ?? 'Saved as approved.' })),
     openWork: ({ key }) => answer('openWork', undefined, () => ({ key, approvedAt: 0, checked: false, openId: 'open-1', say: 'Run a new check. Enter the commit you shipped.' })),
     checkShipped: ({ commit }) => answer('checkShipped', undefined, () => ({ closeId: 'close-1', until: 900_000, preview: `Close DEMO-4642 for commit ${commit}?` })),

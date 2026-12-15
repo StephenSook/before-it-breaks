@@ -271,7 +271,7 @@ function Opened({ pull, diff, open }: { pull: Extract<Pull, { at: 'open' }>; dif
  * The spaces to pick from, behind one press. A search field first, because a site can have many. What is typed goes
  * to Jira's own search a moment after the last key, so a fast typist asks once.
  */
-function Spaces({ targets, chosen, onSearch, onPick }: { targets: Target[] | null; chosen: string | null; onSearch: (text: string) => void; onPick: (id: string, close: boolean) => void }) {
+function Spaces({ targets, chosen, off, onSearch, onPick }: { targets: Target[] | null; chosen: string | null; off: string[]; onSearch: (text: string) => void; onPick: (id: string, close: boolean) => void }) {
   const [text, setText] = useState('');
   // What the list on the screen was searched with. It lags behind the field by the wait and by the answer.
   const [asked, setAsked] = useState('');
@@ -307,7 +307,8 @@ function Spaces({ targets, chosen, onSearch, onPick }: { targets: Target[] | nul
       {(targets ?? []).map(({ id, name, key }) => (
         <label key={id} className="call">
           {/* A press with the pointer picks and closes the list. The arrow keys only move the choice, so a keyboard can walk it. */}
-          <input type="radio" name="target" checked={id === chosen} onChange={() => onPick(id, false)} onClick={(event) => event.detail > 0 && onPick(id, true)} />
+          {/* A space that took no work item of ours stays in the list, so the person sees it, and can't be picked again. */}
+          <input type="radio" name="target" checked={id === chosen} disabled={off.includes(id)} onChange={() => onPick(id, false)} onClick={(event) => event.detail > 0 && onPick(id, true)} />
           <strong>
             <Yours>{name}</Yours>
           </strong>
@@ -324,8 +325,9 @@ export function Hand({ state, flow, site }: StepProps) {
   const { work, targets, pending, space, pull } = state;
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
   // The space the page was opened from, or the one that is chosen: the checked board's own, until the person picks another.
-  const hasSpace = site.project !== null || space !== null;
-  const elsewhere = site.project === null;
+  // A space that took no work item of ours is left behind, also when the page was opened from it.
+  const elsewhere = site.project === null || state.misfits.includes(site.project.id);
+  const hasSpace = !elsewhere || space !== null;
   // The text of a pull request is open, or one was just opened here. Then that is the whole screen.
   const reviewing = pull?.at === 'review';
   const opened = pull?.at === 'open' && pull.fresh;
@@ -445,7 +447,7 @@ export function Hand({ state, flow, site }: StepProps) {
           </button>
         </p>
       ) : null}
-      {choosing && elsewhere && state.picking ? <Spaces targets={targets} chosen={space?.id ?? null} onSearch={(text) => void flow.findTargets(text)} onPick={flow.chooseTarget} /> : null}
+      {choosing && elsewhere && state.picking ? <Spaces targets={targets} chosen={space?.id ?? null} off={state.misfits} onSearch={(text) => void flow.findTargets(text)} onPick={flow.chooseTarget} /> : null}
       {choosing && elsewhere && space === null && !state.picking && state.spaceAsked ? <p>{targets === null ? HAND.noSpace : HAND.noSpaces}</p> : null}
       {/* What the person's agent found. Each one is a proposal that waits, and is drawn as one. */}
       {choosing && hasSpace && pending.length > 0 ? (

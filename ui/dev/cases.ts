@@ -126,6 +126,7 @@ export const CASES = {
   'pull-refused': { shows: 'The backend can open no pull request from here', row: film, pull: 'refused' },
   'many-spaces': { shows: 'A site with many spaces, where a service desk comes first by letter', row: film, workSpaces: MANY_SPACES, home: 'PT' },
   'no-home': { shows: 'A checked board whose space takes no work item from this person', row: film, workSpaces: MANY_SPACES, home: null },
+  'space-refused': { shows: 'The space of the checked board asks for fields that we do not fill, and so does the first of the list', row: film, workSpaces: MANY_SPACES, home: 'PT', misfits: ['PT', 'DS'] },
   'filters-none': { shows: 'No saved filter of this person is reached by a change', row: film, watch: QUIET, filters: { read: 12, notRead: 0, hits: [] } },
   'filters-one': { shows: 'One saved filter looks at history', row: film, watch: QUIET, filters: { read: 12, notRead: 0, hits: REACHED.slice(0, 1) }, countNow: DECEMBER },
   'filters-some': { shows: 'Three saved filters look at history and one searches links', row: film, watch: QUIET, filters: { read: 12, notRead: 0, hits: REACHED }, countNow: DECEMBER },

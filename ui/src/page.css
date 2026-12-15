@@ -1961,6 +1961,12 @@ label.call {
   font-weight: var(--weight-text);
 }
 
+/* A space that took no work item of ours stays in the list, drawn the way a closed way is: quiet, and not to press. */
+.spaces .call:has(:disabled) {
+  cursor: default;
+  color: var(--ink-quiet);
+}
+
 .spaces .call > bdi {
   color: var(--ink-quiet);
 }
