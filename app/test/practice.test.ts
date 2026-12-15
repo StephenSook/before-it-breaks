@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LABEL, makePractice, practiceSpaces, removePractice, DIED_MS, WAIT_MS, type PracticeStep, type Removed } from '../src/jira/practice.ts';
+import { LABEL, makePractice, practiceSpaces, removePractice, COUNT_MS, DIED_MS, WAIT_MS, type PracticeStep, type Removed } from '../src/jira/practice.ts';
 import { TITLES } from '../src/jira/practice-titles.ts';
 import type { Person } from '../src/proof/check.ts';
 import { ANNA, BEN, bench, prove, rust, sample, type Bench } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 import { pretendSpaces, type PretendSpace, type Spaces } from './help/spaces.ts';
+
+const LATE = 'Jira is still counting. Wait again, or remove the practice items.';
 
 // Practice items on a pretend Jira that can be written to. What goes in must come out again, and nothing else may.
 
@@ -150,7 +152,7 @@ describe('the practice items', () => {
     expect(tools.spaces.made.size).toBe(0);
   });
 
-  it('ends a step by twelve seconds even if storage stalls before a write', async () => {
+  it('ends a step within twenty seconds even if storage stalls before a write', async () => {
     const tools = world();
     const { lockBatch } = tools.store;
     vi.useFakeTimers();
@@ -160,7 +162,7 @@ describe('the practice items', () => {
         return lockBatch(...args);
       };
       const outcome = makePractice(tools, ANNA, { projectId: SHOP.id }).then(() => 'made', () => 'stopped');
-      const limit = new Promise<string>(resolve => setTimeout(() => resolve('late'), 12_001));
+      const limit = new Promise<string>(resolve => setTimeout(() => resolve('late'), 20_000));
       const first = Promise.race([outcome, limit]);
       await vi.advanceTimersByTimeAsync(30_001);
       expect(await first).toBe('stopped');
@@ -172,19 +174,32 @@ describe('the practice items', () => {
     }
   });
 
+  it('ends with a way out when one part needs almost a whole step', async () => {
+    const tools = world();
+    tools.spaces.before = ({ method }) => { if (method === 'POST') tools.later(17_000 / 3); };
+    const { lockBatch } = tools.store;
+    tools.store.lockBatch = async (...args) => {
+      tools.later(600);
+      return lockBatch(...args);
+    };
+    const steps = await setUp(tools);
+    expect(steps.length).toBeLessThan(5);
+    expect(last(steps)).toMatchObject({ ready: false, made: expect.any(Number), stop: expect.stringContaining('emove') });
+  });
+
   it('starts no part when the slowest one would use up the remaining time', async () => {
     const tools = world();
     let once = true;
     tools.spaces.before = ({ method }) => {
       if (method === 'POST' && once) {
         once = false;
-        tools.later(7000);
+        tools.later(12_000);
       }
     };
     const first = await makePractice(tools, ANNA, { projectId: SHOP.id });
     const { lockBatch } = tools.store;
     tools.store.lockBatch = async (...args) => {
-      tools.later(5000);
+      tools.later(6000);
       return lockBatch(...args);
     };
     const second = await makePractice(tools, ANNA, { projectId: SHOP.id, batchId: first.batchId });
@@ -355,22 +370,21 @@ describe('the wait', () => {
     for (const one of tools.spaces.made.values()) one.id = `other-${one.id}`;
     const steps = await setUp(tools);
     expect(last(steps).ready).toBe(false);
-    expect(last(steps).stop).toContain('our own count, it misses some of the new items');
+    expect(last(steps)).toMatchObject({ stop: LATE, seen: { old: 60, new: 60, count: 60, walk: 60 } });
   });
 
   it.each([
-    ['old', 'the old call (7)'],
-    ['count', "Jira's count call (7)"],
-    ['new', 'the new call (7), our own count (7)'],
-  ] as const)('says after two minutes that %s is late, and a new press waits again', async (way, words) => {
+    ['old', { old: 7, count: 67 }],
+    ['count', { old: 67, count: 7 }],
+    ['new', { old: 67, new: 7, count: 67, walk: 7 }],
+  ] as const)('stops after three minutes when %s is late, shows its number, and a new press waits again', async (way, seen) => {
     const tools = world();
-    tools.spaces.late[way] = WAIT_MS + 60_000;
+    tools.spaces.late[way] = COUNT_MS + 60_000;
     const started = tools.clock();
     const steps = await setUp(tools, TEAM.id);
-    expect(last(steps).stop).toBe(`Two minutes are over. Still late: ${words}. We wait for 67. Wait again, or remove the practice items.`);
-    expect(last(steps)).toMatchObject({ ready: false, made: 60 });
-    expect(tools.clock() - started).toBeGreaterThanOrEqual(WAIT_MS);
-    expect(tools.clock() - started).toBeLessThan(WAIT_MS + 20_000);
+    expect(last(steps)).toMatchObject({ stop: LATE, seen, ready: false, made: 60 });
+    expect(tools.clock() - started).toBeGreaterThanOrEqual(COUNT_MS);
+    expect(tools.clock() - started).toBeLessThan(COUNT_MS + 20_000);
     expect(last(await setUp(tools, TEAM.id))).toMatchObject({ ready: true, seen: { old: 67, new: 67, count: 67, walk: 67 } });
     expect(tools.spaces.made.size).toBe(60);
   });
@@ -379,7 +393,7 @@ describe('the wait', () => {
     const tools = world();
     const answer = (code: number): Spaces['before'] => ({ path }) => (path.startsWith('/rest/agile/1.0/board/1/') ? { status: code, headers: {}, body: '{}' } : undefined);
     tools.spaces.before = answer(503);
-    expect(last(await setUp(tools)).stop).toContain('the old call (no answer)');
+    expect(last(await setUp(tools))).toMatchObject({ stop: LATE, seen: { old: null, count: 60 } });
     tools.spaces.before = answer(status);
     expect(last(await setUp(tools))).toMatchObject({ ready: true, seen: { old: null, new: 60, count: 60, walk: 60 } });
   });
@@ -539,6 +553,46 @@ describe('taking them away', () => {
     expect([...tools.spaces.made.keys()]).toEqual([ids[0]]);
   });
 
+  it.each(['worklog', 'attachment', 'subtasks', 'issuelinks'])('leaves an item whose %s has a shape that we do not know, and takes one without that field', async (name) => {
+    const odd = async (value: unknown): Promise<Removed> => {
+      const { tools, batchId, ids } = await ready();
+      tools.spaces.before = ({ method, path }) => {
+        if (method !== 'GET' || !path.startsWith(`/rest/api/3/issue/${ids[0]}?`)) return undefined;
+        const fields = { ...tools.spaces.made.get(ids[0] as string)?.fields, comment: { total: 0 }, worklog: { total: 0 }, attachment: [], subtasks: [], issuelinks: [], [name]: value };
+        return { status: 200, headers: {}, body: JSON.stringify({ fields, changelog: { total: 0 } }) };
+      };
+      const done = await removePractice(tools, ANNA, { batchId });
+      expect(tools.spaces.made.size).toBe(60 - done.removed);
+      return done;
+    };
+    expect(await odd({ nodes: 3 })).toMatchObject({ removed: 59, left: [{ why: 'We could not see whether somebody changed it.' }] });
+    expect(await odd(undefined)).toMatchObject({ removed: 60, left: [] });
+  });
+
+  it('says so when it could not look for copies', async () => {
+    const { tools, batchId } = await ready();
+    tools.spaces.before = ({ path }) => (path.startsWith('/rest/api/3/search/jql') ? { status: 503, headers: {}, body: '' } : undefined);
+    const done = await removePractice(tools, ANNA, { batchId });
+    expect(done).toMatchObject({ removed: 60, again: false, left: [{ why: 'We could not look for copies of these items. Search Jira for this label.' }] });
+    expect(done.left[0]?.key).toMatch(/^before-it-breaks-[0-9a-f]{8}$/);
+  });
+
+  it('names a copy that the search finds only on the second press', async () => {
+    const { tools, batchId, ids } = await ready();
+    const copy = tools.spaces.clone(ids[5] as string, { linked: false });
+    const key = tools.spaces.made.get(copy)?.key;
+    tools.spaces.before = ({ method, path }) => {
+      if (path.startsWith('/rest/api/3/search/jql')) return { status: 503, headers: {}, body: '' };
+      return method === 'DELETE' && path.endsWith(`/${ids[1]}`) ? { status: 503, headers: {}, body: '' } : undefined;
+    };
+    expect((await removePractice(tools, ANNA, { batchId })).again).toBe(true);
+    tools.spaces.before = undefined;
+    const second = await removePractice(tools, ANNA, { batchId });
+    expect(second).toMatchObject({ removed: 1, again: false });
+    expect(second.left.map((one) => one.key)).toContain(key);
+    expect([...tools.spaces.made.keys()]).toEqual([copy]);
+  });
+
   it('goes on with the next press after Jira said no or the time was over', async () => {
     const { tools, batchId, ids } = await ready();
     tools.spaces.before = ({ method, path }) => {
@@ -690,7 +744,7 @@ describe('a press on remove while another window still works', () => {
       }
       return answer;
     };
-    expect((await makePractice(tools, ANNA, { projectId: SHOP.id, batchId })).ready).toBe(true);
+    expect(await makePractice(tools, ANNA, { projectId: SHOP.id, batchId })).toMatchObject({ ready: false, made: 0, stop: expect.any(String) });
     expect([removed, tools.spaces.made.size]).toEqual([60, 0]);
     expect((await practiceSpaces(tools, ANNA, { mineOnly: true })).mine).toBeUndefined();
   });

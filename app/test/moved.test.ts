@@ -54,6 +54,9 @@ it('uses the POST body for the independent walk and keeps zero', async () => {
   expect(log.some(({ path, method, query }) => path.endsWith('/search/jql') && method === 'GET' && new URLSearchParams(query).get('jql') === 'project = GREEN')).toBe(true);
   expect(moved).toMatchObject({ result: 'differs', app: 0, counted: 101, repaired: 101 });
 });
+it('names no number when the list changed while we counted it', async () => {
+  expect((await check(101, board, undefined, 'grew')).moved).toEqual({ result: 'NOT PROVEN', why: 'The list changed while we counted it. Try again.' });
+});
 it('cannot show the short page mistake on one page', async () => {
   expect((await check(50)).moved).toMatchObject({ result: 'NOT PROVEN', why: 'Try a list with more than one page.' });
 });
