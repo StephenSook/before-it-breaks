@@ -91,9 +91,9 @@ describe('the built app', () => {
     expect(answers['noSuchCall']).toContain('no definition');
   });
 
-  it('says "not built yet" in the log for the queue and the daily watch', () => {
-    const said = inForgeFolder(`const said = []; console.warn = (line) => said.push(line); await app.work({}); await app.watch({}); return said;`);
-    expect(said).toEqual(['The background queue is not built yet. Nothing was done.', 'The daily watch is not built yet. Nothing was done.']);
+  it('logs a warning when the daily watch has no site', () => {
+    const said = inForgeFolder(`const said = []; console.warn = (line) => said.push(line); await app.watch({}); return said;`);
+    expect(said).toEqual(['The daily watch is not built yet. Nothing was done.']);
   });
 
   it('builds a page that Jira can open: no script inside the HTML, and only addresses beside it', () => {
@@ -195,7 +195,7 @@ describe('the manifest', () => {
 
   it('shares the read-only question with the two tools of the Jira agent', () => {
     expect(Object.keys(manifest.modules).sort()).toEqual(
-      ['action', 'consumer', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel',
+      ['action', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel',
         'rovo:mcp', 'rovo:agent', 'rovo:skill', 'scheduledTrigger'].sort(),
     );
     expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work', 'next-breaks']);
