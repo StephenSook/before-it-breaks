@@ -1,0 +1,238 @@
+# Once a day, checks every public page and link that people open to try the app.
+# Each step looks for the page's own words, not only for an answer. No secrets, no login.
+# How to run it by hand: docs/monitor.md
+name: monitor
+
+on:
+  schedule:
+    # 13:17 UTC every day. An odd minute, because runs at the full hour wait longest.
+    - cron: '17 13 * * *'
+  workflow_dispatch:
+    inputs:
+      wrong_url:
+        description: Point the home page check at this address instead, to prove that the monitor goes red
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  SITE: https://beforeitbreaks.vercel.app
+  # The receipt link in the text of the public pull request that the README links to
+  # (StephenSook/backlog-brief, pull request 1). The key dev1 signed it.
+  RECEIPT: AQRkZXYxAE0AIsCPlWoXfYrYxRpBoApr_OlCgD166N0zuDmMkPjxbguCG4x-aQZ5PolrSOZIDj4RKM4jZ88p2J95McflYfoZkr6nZ0YhaQAuRtWkYnNF2sS3sXODA4P-FXjyEDcn4MSU2LxxEItG8QcZJU5ITnzMRiw1EWiK5LjQUac4FLx2kzalS3RtyvoXfdg2SMA9aSUAsJMfdC1d-slSGqt4ecFpgh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFgASIQASIQASIZmxbJHuZbh7EM8f7YBjINwBonXdiW42PgC3Fpwm8pVcTj-UW2uuV14pGlFK3L0XuMDLR3S4eY0AeayGzxEWNUmHM-mGWx6mhGy80tUN7Gys2kab3buBSQg
+  # The old Jira call in our sample, on Atlassian's own public site. It stops working on 30 January 2027.
+  OLD_CALL: https://ecosystem.atlassian.net/rest/agile/1.0/board/1/backlog?maxResults=1
+  # The demo film. Leave both empty until the film is public.
+  FILM_URL: ''
+  FILM_TITLE: ''
+
+jobs:
+  monitor:
+    name: public pages and links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Stop after 15 February 2027
+        id: when
+        run: |
+          if [[ "$(date -u +%F)" > 2027-02-15 ]]; then
+            echo "retired=true" >> "$GITHUB_OUTPUT"
+            echo "This monitor retired after 15 February 2027. It checks nothing and passes."
+          else
+            echo "retired=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Three files only: the README, the public keys and the manifest.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            README.md
+            web/keys.json
+            app/manifest.yml
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        with:
+          node-version: 24
+
+      - name: Write the page check
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        run: |
+          cat > "$RUNNER_TEMP/page.sh" <<'EOF'
+          # Usage: page.sh ADDRESS TEXT [TEXT ...]
+          # Passes only when ADDRESS answers 200 and its body holds every TEXT. It never follows a redirect.
+          set -uo pipefail
+          address="$1"
+          shift
+          label="${LABEL:-$address}"
+          body="$(mktemp)"
+          if ! code="$(curl -sS -o "$body" -w '%{http_code}' --max-time 20 --retry 2 --retry-delay 5 "$address")"; then
+            echo "::error::$label could not be read"
+            exit 1
+          fi
+          if [ "$code" != 200 ]; then
+            echo "::error::$label answered $code, not 200"
+            exit 1
+          fi
+          for want in "$@"; do
+            if ! grep -qF -- "$want" "$body"; then
+              echo "::error::$label answered 200 without this text: $want"
+              exit 1
+            fi
+            echo "$label answered 200 with: $want"
+          done
+          EOF
+          echo "PAGE=$RUNNER_TEMP/page.sh" >> "$GITHUB_ENV"
+
+      - name: Home page answers with its own heading
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        env:
+          ADDRESS: ${{ inputs.wrong_url || format('{0}/', env.SITE) }}
+        run: |
+          bash "$PAGE" "$ADDRESS" '<title>Before It Breaks</title>' 'Will your Jira app still give the right answer?'
+
+      - name: Privacy page answers with its own title
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        run: |
+          bash "$PAGE" "$SITE/privacy" '<title>Before It Breaks: privacy</title>' 'What we keep, and for how long.'
+
+      - name: Terms page answers with its own title
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        run: |
+          bash "$PAGE" "$SITE/terms" '<title>Before It Breaks: terms</title>' 'Read this before you rely on it.'
+
+      - name: Receipt checker reads a real receipt as SAME ANSWER
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        run: |
+          bash "$PAGE" "$SITE/r" '<title>Before It Breaks: check a receipt</title>' 'Checking the receipt...'
+          # The live check.wasm and keys.json, called the same way as web/verify.ts calls them in the browser.
+          node --input-type=module <<'EOF'
+          import { readFileSync } from 'node:fs';
+
+          const { SITE: site, RECEIPT: receipt } = process.env;
+          const fail = (why) => { console.log('::error::' + why); process.exit(1); };
+
+          async function get(path) {
+            const answer = await fetch(site + path, { redirect: 'error', cache: 'no-store' });
+            if (answer.status !== 200) fail(path + ' answered ' + answer.status);
+            return answer;
+          }
+
+          const ours = JSON.parse(readFileSync('web/keys.json', 'utf8'));
+          const live = await (await get('/keys.json')).json();
+          for (const name of ['dev1', 'bib1', 'bib2']) {
+            if (!/^[A-Za-z0-9_-]{43}$/.test(String(live[name]))) fail('the live keys.json has no key named ' + name);
+            if (live[name] !== ours[name]) fail('the live key ' + name + ' is not the one in web/keys.json');
+          }
+          console.log('keys.json lists dev1, bib1 and bib2, the same as web/keys.json');
+
+          const bytes = new Uint8Array(await (await get('/check.wasm')).arrayBuffer());
+          if (bytes[0] !== 0 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) fail('check.wasm is not WebAssembly');
+          const rust = (await WebAssembly.instantiate(bytes)).instance.exports;
+
+          function check(changeNumber) {
+            const input = new TextEncoder().encode(JSON.stringify({ receipt, keys: live, now: Date.now(), changeNumber }));
+            const ptr = rust.bib_alloc(input.byteLength);
+            new Uint8Array(rust.memory.buffer, ptr, input.byteLength).set(input);
+            const result = BigInt.asUintN(64, rust.check(ptr, input.byteLength));
+            const start = Number(result >> 32n);
+            const length = Number(result & 0xffffffffn);
+            const reply = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(rust.memory.buffer, start, length)));
+            rust.bib_free(start, length);
+            rust.bib_free(ptr, input.byteLength);
+            return reply;
+          }
+
+          const original = check(false);
+          const counts = original?.shown ?? {};
+          if (original?.word !== 'SAME ANSWER') fail('the receipt reads ' + JSON.stringify(original?.word) + ', not SAME ANSWER');
+          if (counts.old !== 4641 || counts.new !== 4641 || counts.counted !== 4641) fail('the receipt shows other counts: ' + JSON.stringify(counts));
+          console.log('The live checker reads the receipt as SAME ANSWER, 4641 before, after and counted one by one');
+
+          // The page's own "Change one number" button. It must turn the word, or the check above proves nothing.
+          const changed = check(true);
+          if (changed?.word !== 'CHANGED AFTER SIGNING') fail('a changed copy reads ' + JSON.stringify(changed?.word) + ', not CHANGED AFTER SIGNING');
+          console.log('A copy with one number changed reads CHANGED AFTER SIGNING');
+          EOF
+
+      # Without a login Jira answers 401 for a call that is still there, 410 for a call that was removed
+      # and 404 for a call that never was. Only 401 with Jira's own words, or 410, passes.
+      - name: Old Jira call is still there (401 without login) or removed (410)
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        run: |
+          body="$RUNNER_TEMP/old-call.txt"
+          if ! code="$(curl -sS -o "$body" -w '%{http_code}' --max-time 20 --retry 2 --retry-delay 5 "$OLD_CALL")"; then
+            echo "::error::the old Jira call could not be read"
+            exit 1
+          fi
+          if [ "$code" = 401 ] && grep -qF 'Client must be authenticated to access this resource.' "$body"; then
+            echo "The old call is still there. Without a login Jira answers 401 and asks for one."
+          elif [ "$code" = 410 ]; then
+            echo "The old call is removed. Jira answers 410, as expected after 30 January 2027: $(head -c 300 "$body")"
+          else
+            echo "::error::the old Jira call answered $code: $(head -c 300 "$body")"
+            exit 1
+          fi
+
+      - name: Install link names our app, and Atlassian's page answers
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        run: |
+          app="$(sed -nE 's/^ *id: ari:cloud:ecosystem::app\/([0-9a-f-]{36}) *$/\1/p' app/manifest.yml)"
+          link="$(grep -m 1 -oE 'https://developer\.atlassian\.com/console/install/[^)]+' README.md || true)"
+          if [ -z "$app" ]; then
+            echo "::error::app/manifest.yml has no app id"
+            exit 1
+          fi
+          case "$link" in
+            "https://developer.atlassian.com/console/install/$app?"*) echo "The README's install link names our app, $app." ;;
+            *) echo "::error::the README's install link does not name the app id in app/manifest.yml"; exit 1 ;;
+          esac
+          LABEL="the install link" bash "$PAGE" "$link" '<title>Developer console</title>'
+          echo "Going further needs an Atlassian login, so this step can't tell a working link from a broken one."
+
+      - name: README answers on GitHub without a login
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' }}
+        run: |
+          first="$(sed -nE '/^\*\*(.+)\*\*$/{s//\1/p;q}' README.md)"
+          if [ -z "$first" ]; then
+            echo "::error::README.md has no first line in bold to look for"
+            exit 1
+          fi
+          bash "$PAGE" "https://github.com/$GITHUB_REPOSITORY" "$first"
+
+      - name: Demo film answers (skipped while FILM_URL is empty)
+        if: ${{ !cancelled() && steps.when.outputs.retired == 'false' && env.FILM_URL != '' }}
+        run: |
+          if [ -z "$FILM_TITLE" ]; then
+            echo "::error::set FILM_TITLE with FILM_URL, so this step looks for the film's own title"
+            exit 1
+          fi
+          case "$FILM_URL" in
+            https://www.youtube.com/*|https://youtube.com/*|https://youtu.be/*)
+              body="$RUNNER_TEMP/film.json"
+              if ! code="$(curl -sS -o "$body" -w '%{http_code}' --max-time 20 --retry 2 --retry-delay 5 -G --data-urlencode "url=$FILM_URL" --data-urlencode format=json https://www.youtube.com/oembed)"; then
+                echo "::error::YouTube could not be asked about the film"
+                exit 1
+              fi
+              # 200 means anyone with the link can watch it. A private or missing film answers 401, 403 or 404.
+              if [ "$code" != 200 ]; then
+                echo "::error::YouTube answered $code for the film"
+                exit 1
+              fi
+              title="$(jq -r '.title // empty' "$body")"
+              if [[ "$title" != *"$FILM_TITLE"* ]]; then
+                echo "::error::the film's title is \"$title\", not \"$FILM_TITLE\""
+                exit 1
+              fi
+              echo "The film answers on YouTube with the title: $title"
+              ;;
+            *) LABEL="the film" bash "$PAGE" "$FILM_URL" "$FILM_TITLE" ;;
+          esac
