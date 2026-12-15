@@ -297,9 +297,12 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const saved = await verify(tools, key, fields);
   if (!item.link) return saved;
   // Only after Jira made the item. The panel later compares what the graph holds with this note.
-  if (!await addReceiptLink(tools, key, item.link)) return { key, say: saved.say + ' The receipt link was not added.' };
-  await save('work:link:' + key, item.link);
-  return saved;
+  const outcome = await addReceiptLink(tools, key, item.link);
+  if (outcome === 'added') {
+    await save('work:link:' + key, item.link);
+    return saved;
+  }
+  return { key, say: saved.say + (outcome === 'unknown' ? ' The receipt link may not have been added.' : ' The receipt link was not added.') };
 }
 
 export async function approveWork(env: Delivery, raw: unknown) {

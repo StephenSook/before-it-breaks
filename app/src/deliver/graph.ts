@@ -79,23 +79,48 @@ export function receiptLinkOf({ word, method, path, planFor, url }: { word: stri
   return { globalId: GLOBAL_ID, title, url };
 }
 
-/** Adds the link to the work item as the person. Jira updates it on a second try. False when Jira did not take it. */
-export async function addReceiptLink(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLink): Promise<boolean> {
+/** What became of the link: Jira kept it as we sent it, Jira did not, or nobody can tell. */
+export type LinkOutcome = 'added' | 'not-added' | 'unknown';
+
+const objectOf = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+
+/**
+ * Adds the link to the work item as the person. Jira updates it on a second try. When Jira's answer is lost, or is a
+ * failure on Jira's side, Jira may still have kept the link, so the link is read back once before we say anything.
+ */
+export async function addReceiptLink(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLink): Promise<LinkOutcome> {
   const body = JSON.stringify({ globalId: link.globalId, relationship: RELATIONSHIP, object: { url: link.url, title: link.title } });
   try {
     const answer = await tools.ask({ method: 'POST', path: issue + '/' + key + '/remotelink', body });
-    return answer.status === 200 || answer.status === 201;
+    if (answer.status === 200 || answer.status === 201) return 'added';
+    // Jira refused it, so it kept nothing.
+    if (answer.status >= 400 && answer.status < 500) return 'not-added';
   } catch {
-    // The item is already made. A lost link must not turn that into a failure.
-    return false;
+    // The item is already made. A lost answer must not turn that into a failure.
   }
+  return readBack(tools, key, link);
+}
+
+/** Reads our link on the item once, by its global id. Only the link exactly as we sent it counts as added. */
+async function readBack(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLink): Promise<LinkOutcome> {
+  let found: unknown;
+  try {
+    const answer = await tools.ask({ method: 'GET', path: issue + '/' + key + '/remotelink?globalId=' + encodeURIComponent(link.globalId) });
+    if (answer.status === 404) return 'not-added';
+    if (answer.status !== 200) return 'unknown';
+    found = JSON.parse(answer.body);
+  } catch {
+    return 'unknown';
+  }
+  // Jira gives one link for a global id. A list is read the same way.
+  const ours = (Array.isArray(found) ? found : [found]).map(objectOf).find(one => one?.globalId === link.globalId);
+  const object = objectOf(ours?.object);
+  return ours?.relationship === RELATIONSHIP && object?.url === link.url && object.title === link.title ? 'added' : 'not-added';
 }
 
 type Found = { title: unknown; webUrl: unknown; relationship: unknown };
 type Page = { links: Found[]; next: string | undefined };
-
-const objectOf = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 
 /** One page of links, or nothing when the reply is anything but a clean answer. The graph sends errors with HTTP 200. */
 function pageOf({ status, body }: { status: number; body: string }): Page | undefined {

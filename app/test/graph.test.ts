@@ -181,8 +181,12 @@ const ours = (view: PanelView): Ours => {
   return view;
 };
 
+/** How the pretend Jira takes the link: whether it keeps it, what it answers, and whether a read of the link fails. */
+interface LinkJira { keep: boolean; status: number; lost?: boolean; readFails?: boolean }
+const taken = (): LinkJira => ({ keep: true, status: 201 });
+
 /** A work item approved for a finished live check with a receipt, with or without the graph. */
-async function approved(withGraph: boolean, linkStatus = 201) {
+async function approved(withGraph: boolean, jira: LinkJira = taken()) {
   const d = await desk();
   const { tools, env, input, owner } = d;
   const { privateKey } = generateKeyPairSync('ed25519');
@@ -191,11 +195,22 @@ async function approved(withGraph: boolean, linkStatus = 201) {
   const scanId = (await tools.store.openProof(owner, proof.proofId))!.scanId;
   await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url: 'https://github.com/example/sample' });
   const links: { path: string; body: Record<string, unknown> }[] = [];
+  /** Every read of our link by its global id. */
+  const reads: string[] = [];
   const base = tools.jira.before!;
   tools.jira.before = (request, n) => {
-    if (request.method === 'POST' && request.path.endsWith('/remotelink')) {
-      links.push({ path: request.path, body: JSON.parse(request.body!) as Record<string, unknown> });
-      return reply(linkStatus, { id: 10133 });
+    if (request.path.split('?')[0]!.endsWith('/remotelink')) {
+      if (request.method === 'POST') {
+        const sent = { path: request.path, body: JSON.parse(request.body!) as Record<string, unknown> };
+        // Jira updates the link with the same global id instead of adding a second one.
+        if (jira.keep) links.splice(0, links.length, ...links.filter(l => l.body.globalId !== sent.body.globalId), sent);
+        if (jira.lost) throw new Error('socket hang up');
+        return reply(jira.status, { id: 10133 });
+      }
+      reads.push(request.path);
+      if (jira.readFails) throw new Error('socket hang up');
+      const kept = links.find(l => l.body.globalId === 'before-it-breaks:receipt');
+      return kept ? reply(200, { id: 10133, ...kept.body }) : reply(404, { errorMessages: ['No remote link with that global id.'] });
     }
     const answer = base(request, n) as ReturnType<typeof reply> | undefined;
     // Jira gives the number of an item with every read of it.
@@ -208,7 +223,7 @@ async function approved(withGraph: boolean, linkStatus = 201) {
   const run: Delivery = withGraph ? { ...env, graph: graph.graph } : env;
   const { proposalId, preview } = await proposeWork(run, { ...input, scanId, proofId: proof.proofId });
   const made = await approveWork(run, { proposalId });
-  return { ...d, run, made, preview, links, graph };
+  return { ...d, run, made, preview, links, reads, graph, jira, proof, scanId };
 }
 
 describe('a work item made with a receipt', () => {
@@ -242,10 +257,36 @@ describe('a work item made with a receipt', () => {
   });
 
   it('keeps the item and says so when Jira refuses the link, and then asks the graph nothing', async () => {
-    const { run, made, graph } = await approved(true, 403);
+    const { run, made, graph, reads } = await approved(true, { keep: false, status: 403 });
     expect(made).toEqual({ key, say: 'Saved as approved. The receipt link was not added.' });
+    // A refusal is an answer. Nothing is read back.
+    expect(reads).toHaveLength(0);
     const view = ours(await panelOf(run, {}, { key, page: null }));
     expect(view).not.toHaveProperty('graph');
+    expect(graph.asked).toHaveLength(0);
+  });
+
+  it('reads the link back once when Jira lost its answer or failed, and says what it found', async () => {
+    // Jira kept the link, but its answer never came.
+    const kept = await approved(true, { keep: true, status: 201, lost: true });
+    expect(kept.made).toEqual({ key, say: 'Saved as approved.' });
+    expect(kept.reads).toEqual(['/rest/api/3/issue/' + key + '/remotelink?globalId=before-it-breaks%3Areceipt']);
+    expect(ours(await panelOf(kept.run, {}, { key, page: null })).graph?.state).toBe('same');
+    // Jira kept nothing, and its answer never came.
+    const gone = await approved(true, { keep: false, status: 201, lost: true });
+    expect(gone.made).toEqual({ key, say: 'Saved as approved. The receipt link was not added.' });
+    expect(gone.reads).toHaveLength(1);
+    // A failure on Jira's side can still have kept the link, so it is read back too.
+    const failed = await approved(true, { keep: false, status: 503 });
+    expect(failed.made).toEqual({ key, say: 'Saved as approved. The receipt link was not added.' });
+    expect(failed.reads).toHaveLength(1);
+  });
+
+  it('says the link may not have been added when the read back fails too, and then asks the graph nothing', async () => {
+    const { run, made, reads, graph } = await approved(true, { keep: true, status: 201, lost: true, readFails: true });
+    expect(made).toEqual({ key, say: 'Saved as approved. The receipt link may not have been added.' });
+    expect(reads).toHaveLength(1);
+    expect(ours(await panelOf(run, {}, { key, page: null }))).not.toHaveProperty('graph');
     expect(graph.asked).toHaveLength(0);
   });
 
