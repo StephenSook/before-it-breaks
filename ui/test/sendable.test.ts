@@ -133,4 +133,13 @@ describe('the files that we count as skipped', () => {
     expect(counted(6, missed(files.slice(0, 2)), 0)).toBe('6 files read.');
     expect(counted(6, missed(files), 0)).toBe('6 files read, 2 skipped.');
   });
+
+  it('does not count package.json or the manifest, which we open for facts but never as code', () => {
+    const files = [
+      { path: 'package.json', why: 'X12: We read JavaScript and TypeScript only.' },
+      { path: 'manifest.yml', why: 'X12: We read JavaScript and TypeScript only.' },
+      { path: 'src/odd.js', why: 'X12: We read JavaScript and TypeScript only.' },
+    ];
+    expect(missed(files)).toBe(1);
+  });
 });

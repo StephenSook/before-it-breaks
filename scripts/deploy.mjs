@@ -71,13 +71,26 @@ export function sameFilesApartFromManifest(app, copy) {
 /** The folder of the listing copy while it is on disk. */
 let copy;
 
+/**
+ * Removes a folder and says whether it is gone. On Windows a folder that forge or a virus scanner still holds makes
+ * rmSync throw EBUSY even after its retries; that must reach the caller as "still there", never as a crash after a
+ * deploy that already worked.
+ */
+export function removeFolder(folder, remove = rmSync) {
+  try {
+    remove(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  } catch {
+    // Checked below.
+  }
+  return !existsSync(folder);
+}
+
 /** Removes the listing copy, if there is one. Says so when it is still there afterwards. */
 function removeCopy() {
   if (copy === undefined) return true;
   const folder = copy;
   copy = undefined;
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
-  if (!existsSync(folder)) return true;
+  if (removeFolder(folder)) return true;
   console.error(`Could not remove the listing copy in ${relative(root, folder)}. Remove it by hand.`);
   return false;
 }

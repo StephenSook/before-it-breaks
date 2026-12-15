@@ -4,7 +4,18 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appIdOf, LISTING_APP, onlyAppIdDiffers, sameFilesApartFromManifest, withAppId } from './deploy.mjs';
+import { appIdOf, LISTING_APP, onlyAppIdDiffers, removeFolder, sameFilesApartFromManifest, withAppId } from './deploy.mjs';
+
+describe('removeFolder', () => {
+  it('reports a folder that could not be removed instead of throwing', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'bib-busy-'));
+    const busy = () => { throw Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' }); };
+    expect(removeFolder(folder, busy)).toBe(false);
+    expect(existsSync(folder)).toBe(true);
+    expect(removeFolder(folder)).toBe(true);
+    expect(existsSync(folder)).toBe(false);
+  });
+});
 
 // The real deploy script runs here in a small throwaway repo. Only `forge` and the build are stand-ins that write down each call.
 let box, repo, calls, seen, log;

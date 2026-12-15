@@ -4,14 +4,18 @@ import { bytes } from '../input/http.ts';
 import { Plain } from '../plain.ts';
 
 const keyRefused = 'GitHub refused the app key.';
+const notSetUp = 'Pull requests are not set up on this copy of the app.';
 const unavailable = 'Could not confirm the change with GitHub. Check the branch before trying again.';
 const gone = 'GitHub could not find the repository.';
 const removed = 'Install the GitHub App on this repository first.';
 const cap = 2_000_000;
 
 function signed() {
+  // A copy deployed without the variable has no key at all: GitHub never saw it, so it did not refuse it.
+  const value = process.env.GITHUB_APP?.trim() ?? '';
+  if (value === '') throw new Plain(notSetUp);
   try {
-    const { id, pem } = JSON.parse(process.env.GITHUB_APP ?? '') as { id: number; pem: string };
+    const { id, pem } = JSON.parse(value) as { id: number; pem: string };
     if (!Number.isSafeInteger(id) || id < 1 || typeof pem !== 'string') throw new Error();
     const key = createPrivateKey(pem);
     if (key.asymmetricKeyType !== 'rsa') throw new Error();
