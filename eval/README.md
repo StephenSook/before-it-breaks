@@ -5,9 +5,9 @@ We measured the finder, the repair and the box on 1,393 public JavaScript and Ty
 ## How
 
 - The 12 known cases behind our tests, and their copies, were left out: 1 file.
-- The finder read each file alone. A plain text search sought the same nine retiring addresses.
-- 40 finder calls and 40 text lines the finder did not report were drawn at random. One reader, an AI coding agent, labelled each without knowing its side. The labels were frozen by hash first: [labels.sha256](labels.sha256).
-- Each repair the box could run ran on a pretend Jira: old code on old answers, repair on new answers, at 0, 7, 123 and 1,234 items. A differential test on a pretend Jira, not real Jira.
+- The finder read each file alone; a text search sought the same nine addresses.
+- 40 finder calls and 40 text lines the finder did not report were drawn at random. One reader, an AI coding agent, labelled each; for 2 of the 80 it saw the side. The labels were frozen by hash first: [labels.sha256](labels.sha256).
+- Each runnable repair ran on a pretend Jira: old code on old answers, repair on new answers, at 0, 7, 123 and 1,234 items. A differential test on a pretend Jira, not real Jira.
 
 ## Numbers
 

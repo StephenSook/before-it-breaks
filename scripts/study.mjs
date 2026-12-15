@@ -545,7 +545,7 @@ const spread = wilson(finding.text.real, judged(finding.text));
 number('text-lines-missed-estimate', share === null ? null : Math.round(share * counts.textNotReported), 'lines', 'An estimate, not a count: the share above times the text lines not reported. Several lines can lead to the same request, so this is not a number of calls.');
 number('text-lines-missed-estimate-interval', spread && spread.map((end) => Math.round((end / 100) * counts.textNotReported)), 'lines', 'The same estimate with the 95% interval of the share.');
 if (missedRead) number('missed-why-sha256', fileHash(missedPath), 'sha256', 'Hash of the private file that says why each missed call was missed. Written after the labels were frozen.');
-number('hand-labels', cards.length, 'labels', 'Finding cards read one by one, with no sign of which side drew them, and frozen by SHA-256 before scoring. The reader was an AI coding agent.');
+number('hand-labels', cards.length, 'labels', 'Finding cards read one by one and frozen by SHA-256 before scoring. On 2 of the 80 the first card format showed the side that drew them; the draw did not change. The reader was an AI coding agent.');
 number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, written to eval/labels.sha256 before any score was made.');
 number('forge-calls-repaired', repaired.length, 'calls', 'Finder calls through Forge that the engine repairs, at the first level it offers.');
 number('forge-calls-refused', refused.length, 'calls', 'Finder calls through Forge that the engine refuses to repair.');

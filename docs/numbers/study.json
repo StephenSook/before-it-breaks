@@ -191,7 +191,7 @@
       "id": "hand-labels",
       "value": 80,
       "unit": "labels",
-      "how": "Finding cards read one by one, with no sign of which side drew them, and frozen by SHA-256 before scoring. The reader was an AI coding agent.",
+      "how": "Finding cards read one by one and frozen by SHA-256 before scoring. On 2 of the 80 the first card format showed the side that drew them; the draw did not change. The reader was an AI coding agent.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
       "commit": "61451ecf74f1fd3b3573d1b5888d15660a1938ca",
       "date": "2026-12-15"
