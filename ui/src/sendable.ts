@@ -52,8 +52,10 @@ export const isCode = (path: string): boolean => CODE_ENDINGS.some((ending) => p
 /** A README, a picture or a lock file. Leaving it out loses nothing, so the page does not count it as skipped. */
 export const NOT_CODE = 'Not code we read';
 
-/** How many of these files held code that we did not read. */
-export const missed = (files: readonly { why: string }[]): number => files.filter(({ why }) => why !== NOT_CODE).length;
+/** How many of these files held code that we did not read. package.json and the manifest are opened for facts,
+ * never as code, so the engine's "we read JavaScript and TypeScript only" for them is not a miss. */
+export const missed = (files: readonly { path: string; why: string }[]): number =>
+  files.filter(({ path, why }) => why !== NOT_CODE && isCode(path)).length;
 
 export function whyNotByName(path: string, size: number): string | undefined {
   const parts = path.split(/[\\/]/);

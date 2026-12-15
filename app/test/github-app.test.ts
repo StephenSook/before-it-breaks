@@ -31,6 +31,12 @@ it.each(['wrongToken', 'broad'] as const)('refuses a %s grant without using it',
   expect(app.events).toHaveLength(2);
 });
 
+it.each([undefined, '', '   '])('says pull requests are not set up when the app has no GitHub key (%j)', async value => {
+  vi.stubEnv('GITHUB_APP', value);
+  await expect(connect(demoProject)).rejects.toThrow(/^Pull requests are not set up on this copy of the app\.$/);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it('gives a plain reason for a bad key, removal, a missing repo and a timed rate limit', async () => {
   vi.stubEnv('GITHUB_APP', '{"id":73,"pem":"do not show this"}');
   await expect(connect(demoProject)).rejects.toThrow(/^GitHub refused the app key\.$/);

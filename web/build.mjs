@@ -49,6 +49,7 @@ const assets = {
   ...Object.fromEntries(css.outputFiles.map(file => [file.path.slice(out.length + 1), file.contents])),
   'check.wasm': wasm,
   'check.js': await bundle('check.ts'),
+  'first.js': await bundle('first.ts'),
   'home.js': await bundle('home.ts', { ENGINE_BYTES: String(engine.length), SCAN_BYTES: String(scan.length) }),
   'scan.js': scan,
   'engine.bin': engine,

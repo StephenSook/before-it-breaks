@@ -18,6 +18,7 @@ import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall,
 import { hideAndRead, readOnce, type ReadInput } from './run.ts';
 import { sentOf, type Sent } from './sent.ts';
 import { shownOf, totalAt } from './shown.ts';
+import { metricsOf, type MetricName } from './metrics.ts';
 import { compareMoved, knownEntry, movedTotalAt, noComparison, type MovedResult } from './moved.ts';
 import { askCount, sizeRequest } from './size.ts';
 import { showedAll, unreadFor } from './unread.ts';
@@ -43,6 +44,8 @@ export interface Tools {
   log: (line: Record<string, string | number | boolean>) => void;
   /** Writes and signs the receipt of a finished check. Until there is one, a check ends without a receipt. */
   receipt?: (ended: ForReceipt) => Promise<string>;
+  /** Adds one to a count that the app's owner sees. A count that fails takes nothing away from the check. */
+  count?: (name: MetricName) => void;
   /** Our own sample app. Only this one may be broken on purpose. */
   sample?: () => SourceFile[];
   /** For tests. */
@@ -712,6 +715,8 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
     const lasting = judgeThese(Object.fromEntries(Object.entries(runsOf(kept)).map(([name, run]) => [name, withoutPaths(run, salt)])));
     const won = await store.saveEnd(proofId, { ...result, verdict: tell(lasting.verdict, about), swap: tell(lasting.swap, { oldCall, origin }), held });
     if (!won) return mustBeThere(saved(), NOT_THERE);
+    // Only the window that saved the end counts it, so a reload or a second window never counts it again.
+    if (origin === 'live' && planted === undefined) countEnd(tools, found.verdict);
     if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
     // A work item can be closed with this check, so the person never has to carry its id.
     if (origin === 'live' && planted === undefined && word === 'SAME' && found.verdict.scope === 'code') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
@@ -761,6 +766,18 @@ async function settleHour(tools: Tools, { id, madeAt }: Proof, reads: Reads, wal
   const open = [...READ_NAMES.filter((name) => !reads[name]), ...(walk ? [] : ['walk-0'])];
   if ((await Promise.all(open.map((step) => store.wasClaimed(id, step)))).includes(true)) return;
   await settle(tools, id, spentOn(reads, walk ? walkCost(walk.items) : 0, 0));
+}
+
+/** A count that fails takes nothing away from the result. The log names the count and never the check. */
+function countEnd({ count, log }: Tools, verdict: Verdict): void {
+  if (!count) return;
+  for (const metric of metricsOf(verdict)) {
+    try {
+      count(metric);
+    } catch (error) {
+      log({ step: 'metric', failed: true, metric, kind: error instanceof Error ? error.name : 'unknown' });
+    }
+  }
 }
 
 /** A receipt that can't be signed takes nothing away from the result. The page then shows the result without one. */

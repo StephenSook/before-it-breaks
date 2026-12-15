@@ -89,6 +89,8 @@ node scripts/gate.mjs light
 
 The tests run against a pretend Jira in `tests/mock-jira`. The runs in `docs/runs` are from a real one.
 
+Once a day a workflow checks every public page, the receipt checker, the install link and the old Jira call, and fails when one of them stops working: [docs/monitor.md](docs/monitor.md).
+
 ## License
 
 [Apache-2.0](LICENSE)

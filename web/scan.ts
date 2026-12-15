@@ -17,13 +17,19 @@ export interface Finding {
 export type Reply =
   | { kind: 'list'; findings: Finding[]; issues: string[]; builtAt: string }
   | { kind: 'repair'; id: string; result: RepairOutcome }
+  /** The engine file is here. `open` says whether it is also ready to answer. */
+  | { kind: 'engine'; open: boolean }
   | { kind: 'failed' };
 
 async function load() {
   const response = await fetch('/engine.bin', { mode: 'same-origin', credentials: 'omit', redirect: 'error' });
   if (!response.ok || !response.body) throw Error();
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-  return openEngine(new Uint8Array(await new Response(stream).arrayBuffer()));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  send({ kind: 'engine', open: false });
+  const opened = await openEngine(bytes);
+  send({ kind: 'engine', open: true });
+  return opened;
 }
 
 let engine: ReturnType<typeof load> | undefined;
@@ -31,7 +37,13 @@ let files: SourceFile[];
 const send = (reply: Reply) => self.postMessage(reply);
 
 // No evaluation of pasted code. Keep one scan in the worker and repair only the selected call.
-self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string } | { clear: true }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string } | { clear: true } | { warm: true }>) => {
+  if ('warm' in data) {
+    // Ahead of any question. A failure here stays quiet, and the first real question tries again.
+    engine ??= load();
+    engine.catch(() => { engine = undefined; });
+    return;
+  }
   try {
     if ('clear' in data) {
       files = [];

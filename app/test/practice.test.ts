@@ -859,3 +859,41 @@ it('no line of the log holds a name, a title or a key', async () => {
   expect(tools.lines.length).toBeGreaterThan(3);
   expect(JSON.stringify(tools.lines)).not.toMatch(/NEW-|Shop|anna|delivery/);
 });
+
+it('says in the log why each kind of work item was passed over, with no names', async () => {
+  const space: PretendSpace = { id: '20003', name: 'Space 20003', boards: [{ id: 31, name: 'A board', items: 0 }], types: [{ id: '1', name: 'Task', level: 0, needs: ['customfield_10042'] }, { id: '2', name: 'Story', level: 0, lacks: ['labels'] }] };
+  const tools = world(space);
+  const { why } = await practiceSpaces(tools, ANNA, { projectId: '20003' });
+  expect(why).toMatch(/needs fields that only you can fill in/);
+  const line = tools.lines.find((row) => (row as { step?: string }).step === 'practice-types') as { status: number; types: number; seen: string } | undefined;
+  expect(line).toMatchObject({ status: 200, types: 2 });
+  expect(line?.seen).toMatch(/^200:\d+:s:l:customfield_10042 200:\d+:s:-$/);
+  expect(JSON.stringify(line)).not.toMatch(/Task|Story|Space/);
+});
+
+describe('a site that Atlassian is migrating', () => {
+  const restricted = { status: 403, headers: {}, body: JSON.stringify({ errorMessages: ['Tenant is restricted: migration'] }) };
+  const space: PretendSpace = { id: '20004', name: 'Space 20004', boards: [{ id: 31, name: 'A board', items: 0 }] };
+
+  it('says the site is being migrated, not that the space needs fields', async () => {
+    const tools = world(space);
+    tools.spaces.before = ({ path }) => (path.includes('/createmeta/') ? restricted : undefined);
+    const { why } = await practiceSpaces(tools, ANNA, { projectId: '20004' });
+    expect(why).toMatch(/migrating this Jira site/);
+    expect(why).not.toMatch(/needs fields/);
+  });
+
+  it('says so when the backlog count is closed to apps', async () => {
+    const tools = world(space);
+    tools.spaces.before = ({ path }) => (path.includes('/approximate-count') ? restricted : undefined);
+    const { why } = await practiceSpaces(tools, ANNA, { projectId: '20004' });
+    expect(why).toMatch(/migrating this Jira site/);
+  });
+
+  it('never blames fields for a kind that Jira did not describe', async () => {
+    const tools = world(space);
+    tools.spaces.before = ({ path }) => (/\/createmeta\/\d+\/issuetypes\/[^?]+\?/.test(path) ? { status: 500, headers: {}, body: '{}' } : undefined);
+    const { why } = await practiceSpaces(tools, ANNA, { projectId: '20004' });
+    expect(why).toMatch(/did not tell us what a new work item in this space needs/);
+  });
+});

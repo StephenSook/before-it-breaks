@@ -77,3 +77,31 @@ describe('which board to ask about', () => {
     await expect(pick('S02', [], { before: () => ({ status: 500, headers: {}, body: '' }) }).found).rejects.toThrow('did not give us the list of your boards');
   });
 });
+
+describe('when no list can be sized', () => {
+  it('logs Jira statuses and the start of its error text, never a board name', async () => {
+    const one = shape('S02');
+    const made = madeFrom(one);
+    const jira = pretendJira({ ...one.mock, boards: [board(1, 'closed'), board(2, 'closed')] });
+    const known = catalogue.entries.find((entry) => entry.id === made.facts.call.entryId)!;
+    const lines: Record<string, unknown>[] = [];
+    const tools = { ask: jira.ask, clock: Date.now, wait: async () => {}, log: (line: Record<string, string | number | boolean>) => void lines.push(line) };
+    await expect(bestInput(tools, known, made.facts, made.entry, engineFor(made).repair(made.files, 'call-1', 'cheap') as Patched)).rejects.toThrow(/could not get the size/);
+    const line = lines.find(({ step }) => step === 'pick-sizes');
+    expect(line).toMatchObject({ lists: 2 });
+    expect(String(line?.failed)).toMatch(/^\d{3}/);
+    expect(JSON.stringify(line)).not.toMatch(/Board 1|Board 2/);
+  });
+});
+
+describe('a site that Atlassian is migrating', () => {
+  const restricted = { status: 403, headers: {}, body: JSON.stringify({ errorMessages: ['Tenant is restricted: migration'] }) };
+  it('names the migration when no list can be sized', async () => {
+    const { found } = pick('S02', [board(1, 60)], { before: ({ path }) => (path.includes('approximate-count') || path.includes('/backlog') ? restricted : undefined) });
+    await expect(found).rejects.toThrow(/migrating this Jira site/);
+  });
+  it('names the migration when the board list is closed', async () => {
+    const { found } = pick('S02', [board(1, 60)], { before: ({ path }) => (path.startsWith('/rest/agile/1.0/board?') ? restricted : undefined) });
+    await expect(found).rejects.toThrow(/migrating this Jira site/);
+  });
+});
