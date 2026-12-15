@@ -50,6 +50,7 @@ const assets = {
   'check.wasm': wasm,
   'check.js': await bundle('check.ts'),
   'first.js': await bundle('first.ts'),
+  'fonts.js': await bundle('fonts.ts'),
   'home.js': await bundle('home.ts', { ENGINE_BYTES: String(engine.length), SCAN_BYTES: String(scan.length) }),
   'scan.js': scan,
   'engine.bin': engine,

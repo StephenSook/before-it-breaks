@@ -60,10 +60,12 @@ describe('the way in of the public page and of the app', () => {
     const asked = (text: string) => all(text, /document\.fonts\.load\(('[^']+')\)/g);
     expect(asked(app)).toEqual(["'450 1em \"Geist Mono\"'", "'800 1em Archivo'"]);
     // The page asks twice: before the first paint, to hold itself back, and in the way in, for the bar.
-    for (const file of ['web/first.ts', 'web/home.ts']) expect(asked(read(file)), file).toEqual(asked(app));
+    for (const file of ['web/fonts.ts', 'web/home.ts']) expect(asked(read(file)), file).toEqual(asked(app));
     const limit = /setTimeout\(\w+, milliseconds\(getComputedStyle\(\w+\)\.getPropertyValue\('--time-limit'\)\)\)/;
     expect(app).toMatch(limit);
-    expect(read('web/first.ts')).toMatch(limit);
+    expect(read('web/fonts.ts')).toMatch(limit);
+    // The home page holds itself back with the same lines as every other page: its first script brings them along.
+    expect(read('web/first.ts')).toContain("import './fonts.ts';");
   });
 
   it('stay off the receipt page, which a phone camera opens to show one check at once', () => {
@@ -72,6 +74,19 @@ describe('the way in of the public page and of the app', () => {
     for (const file of ['web/receipt.html', 'web/check.ts']) {
       for (const mark of ['way-in', 'first.js', 'wayin']) expect(read(file), file + ' ' + mark).not.toContain(mark);
     }
+  });
+
+  it('every other page waits for our typefaces too, with one script before its first paint', () => {
+    for (const file of ['web/receipt.html', 'web/privacy.html', 'web/terms.html']) {
+      const head = read(file).split('</head>')[0]!;
+      // Not a module and not deferred, so it runs before anything is drawn.
+      expect(head, file).toContain('<script src="/fonts.js"></script>');
+      for (const face of ['archivo-62-800.woff2', 'geist-mono-var.woff2']) {
+        expect(head, file).toContain(`<link rel="preload" href="/${face}" as="font" type="font/woff2" crossorigin />`);
+      }
+    }
+    // The home page does not load the wait a second time.
+    expect(html).not.toContain('/fonts.js');
   });
 
   it('give the page no colour, time or size of its own for it', () => {
