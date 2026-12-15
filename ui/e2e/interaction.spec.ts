@@ -67,7 +67,7 @@ test('the files that were read light up before the result takes their place', as
   await page.clock.fastForward(2000);
   await expect(frame).toHaveAttribute('data-state', 'read');
   await expect(page.locator('main')).toHaveAttribute('data-place', 'find:reading');
-  await expect(page.locator('.reading-says')).toHaveText('2 files read, 3 skipped.');
+  await expect(page.locator('.reading-says')).toHaveText('2 files read, 2 skipped.'); // docs/notes.md is not code, so it is not counted.
   expect(await lit()).toBeGreaterThan(100);
   // A moment later the result is there.
   await page.clock.fastForward(700);
