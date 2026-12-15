@@ -21,7 +21,10 @@ for (const mode of ['online', 'worker']) {
       await page.goto(prefix + receipt);
       await expect(word).toHaveText(expected);
       if (label === 'old') {
-        await expect(body).toContainText('2024-02-29');
+        // The day is written the way the app writes it, and a machine can still read it.
+        await expect(page.locator('time')).toHaveText('29 February 2024');
+        await expect(page.locator('time')).toHaveAttribute('datetime', '2024-02-29');
+        await expect(body).not.toContainText('2024-02-29');
         await expect(body).toContainText('days old');
       }
       if (label === 'conflict') await expect(body).toContainText('this receipt does not add up');
@@ -111,6 +114,31 @@ test('edit one count with the keyboard, then restore it in place', async ({ page
     await expect(button).toHaveText('Change one number');
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   }
+});
+
+test('a wrong count is marked with a cross, not by red alone', async ({ page, site }) => {
+  // The page is red on black, so a red number alone does not say "wrong". A cross lies over the picture of that
+  // count and stands before its name.
+  const marks = () => page.locator('figure').evaluateAll(figures => figures.map(figure => {
+    const over = getComputedStyle(figure.querySelector('.field')!, '::after');
+    const before = getComputedStyle(figure.querySelector('figcaption')!, '::before');
+    return over.content !== 'none' && over.backgroundImage.includes('gradient') && before.content !== 'none' && before.clipPath !== 'none';
+  }));
+  await page.goto(site.prefix + site.signed({ result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 4641, new: 50, counted: 4641 } }));
+  await expect(page.locator('#word')).toHaveText('DIFFERENT ANSWER');
+  expect(await marks()).toEqual([false, true, false]);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    if (width !== 320) await picture(page, 'crossed');
+  }
+  await page.goto(site.prefix + site.signed({}));
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  expect(await marks()).toEqual([false, false, false]);
+  await page.getByRole('button').click();
+  await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
+  expect(await marks()).toEqual([false, true, false]);
+  await fit(page);
 });
 
 test('missing counts, zero and the largest count', async ({ page, site }) => {

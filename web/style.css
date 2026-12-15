@@ -78,6 +78,33 @@ time { color: var(--ink-quiet); }
 .counts span { font-size: var(--size-label); }
 .wrong { color: var(--stop); }
 .wrong .field, .wrong strong { color: var(--go); --dim: var(--line-quiet); }
+/*
+ * Wrong is never said by red alone, because red is also the colour of every frame here. A cross lies over the picture
+ * of a wrong count. It is cut out of the squares, so it shows on a full picture and on an empty one. A small cross
+ * stands before the name of that count.
+ */
+.wrong .field::after {
+  --arm: var(--edge-mark);
+  --cut:
+    transparent calc(50% - var(--arm) * 1.5),
+    var(--page) calc(50% - var(--arm) * 1.5) calc(50% - var(--arm) / 2),
+    currentColor calc(50% - var(--arm) / 2) calc(50% + var(--arm) / 2),
+    var(--page) calc(50% + var(--arm) / 2) calc(50% + var(--arm) * 1.5),
+    transparent calc(50% + var(--arm) * 1.5);
+  content: '';
+  position: absolute;
+  inset: var(--plot-mat);
+  background: linear-gradient(to top right, var(--cut)), linear-gradient(to bottom right, var(--cut));
+}
+.wrong figcaption::before {
+  content: '';
+  display: inline-block;
+  width: .68em;
+  height: .68em;
+  margin-right: var(--space-2);
+  background: currentColor;
+  clip-path: polygon(0 14%, 14% 0, 50% 36%, 86% 0, 100% 14%, 64% 50%, 100% 86%, 86% 100%, 50% 64%, 14% 100%, 0 86%, 36% 50%);
+}
 .absent { color: var(--ink-quiet); }
 .absent .field { border-style: dashed; }
 .paper button { margin-top: var(--space-6); }

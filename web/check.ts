@@ -1,5 +1,5 @@
 import { offline } from './offline.ts';
-import { appName, checker, type Report } from './verify.ts';
+import { appName, checker, longDay, type Report } from './verify.ts';
 
 // Only these two fixed resources are fetched. Read the fragment after both arrive.
 async function load() {
@@ -47,8 +47,7 @@ function show(record: Report, receipt: string, edit?: Field) {
   }
   const row = add(output, 'div', '', 'byline');
   add(row, 'bdi', appName(receipt) || 'Unnamed app');
-  const day = new Date(madeAt).toISOString().slice(0, 10);
-  add(row, 'time', day + ' UTC').dateTime = day;
+  add(row, 'time', longDay(madeAt)).dateTime = new Date(madeAt).toISOString().slice(0, 10);
   const board = add(output, 'div', '', 'counts');
   const top = Math.max(...Object.values(shown).map(n => n ?? 0));
   for (const field of Object.keys(labels) as Field[]) {
@@ -62,7 +61,8 @@ function show(record: Report, receipt: string, edit?: Field) {
     plot(figure, value, top);
     const number = add(figure, 'strong', value?.toLocaleString('en-US') ?? 'No count', 'num');
     if (value === null || value >= 100_000) number.classList.add('long');
-    if (field === edit) add(figure, 'span', 'Changed');
+    // A wrong count is crossed out by the style sheet. The word says the same to a person who does not see the cross.
+    if (wrong) add(figure, 'span', field === edit ? 'Changed' : 'Different');
   }
   button.hidden = !Object.values(shown).some(n => n !== null);
   button.textContent = edit ? 'Show original' : 'Change one number';

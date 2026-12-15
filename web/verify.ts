@@ -31,6 +31,11 @@ export function checker(instance: WebAssembly.Instance, keys: Record<string, str
   return check;
 }
 
+/** A day the way the app writes it, such as 30 January 2027. A receipt holds a moment, and its day is the day in UTC. */
+export function longDay(time: number | string) {
+  return new Date(time).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+}
+
 // Only read the name after Rust verified the signature and accepted the record.
 // In version 1 the two flag bytes follow the key name. Text lengths count bytes.
 export function appName(receipt: string) {
