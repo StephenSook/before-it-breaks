@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  GRAPH_SAY, QUERY_KEYS, RECEIPT_LINKS, RELATIONSHIP, graphCopy, liveGraph, receiptLinkOf, type Graph,
+  GRAPH_SAY, QUERY_KEYS, RECEIPT_LINKS, RELATIONSHIP, SETTLE_MS, graphCopy, graphSay, liveGraph, receiptLinkOf, type Graph,
 } from '../src/deliver/graph.ts';
 import { GRAPH_MS, panelOf, type PanelView } from '../src/deliver/panel.ts';
 import { approveWork, proposeWork, saveRevision, type Delivery } from '../src/deliver/work-item.ts';
@@ -169,6 +169,25 @@ describe('the read back', () => {
   it('has one plain sentence for each answer', () => {
     expect(Object.keys(GRAPH_SAY).sort()).toEqual(['different', 'missing', 'no-answer', 'same', 'unavailable']);
     for (const say of Object.values(GRAPH_SAY)) expect(say).toMatch(/^[A-Z][^\n]{10,100}\.$/);
+    expect(graphSay('missing', undefined, 0)).toMatch(/^[A-Z][^\n]{10,100}\.$/);
+  });
+
+  it('says only what it can check: the graph shows no link that has our words, and has no id to tell ours by', () => {
+    // A Teamwork Graph remote link carries no global id, so a link whose words were changed can not be told from
+    // somebody else's. The sentences name the words that we look for.
+    for (const state of ['missing', 'different'] as const) expect(GRAPH_SAY[state]).toContain(RELATIONSHIP);
+    expect(graphSay('missing', undefined, 0)).toContain(RELATIONSHIP);
+  });
+
+  it('says "yet" only for a link that we added a few minutes ago', () => {
+    const now = Date.parse('2026-12-15T18:00:00Z');
+    expect(graphSay('missing', now - 30_000, now)).toBe(GRAPH_SAY.missing);
+    expect(GRAPH_SAY.missing).toMatch(/\byet\b.*Reload/);
+    for (const old of [now - SETTLE_MS, now - 86_400_000, undefined, 'x']) {
+      expect(graphSay('missing', old, now)).not.toMatch(/\byet\b|reload|minute/i);
+    }
+    expect(SETTLE_MS).toBe(5 * 60_000);
+    for (const state of ['same', 'different', 'no-answer', 'unavailable'] as const) expect(graphSay(state, undefined, now)).toBe(GRAPH_SAY[state]);
   });
 });
 
@@ -262,10 +281,13 @@ describe('a work item made with a receipt', () => {
   });
 
   it('shows what the graph says when the link is not there yet, or was changed in Jira', async () => {
-    const { run, links } = await approved(true);
+    const { run, links, tools } = await approved(true);
     const saved = [...links];
     links.length = 0;
     expect(ours(await panelOf(run, {}, { key, page: null })).graph).toEqual({ state: 'missing', say: GRAPH_SAY.missing });
+    // Five minutes after we added the link, it is not on its way any more.
+    tools.later(SETTLE_MS);
+    expect(ours(await panelOf(run, {}, { key, page: null })).graph).toEqual({ state: 'missing', say: graphSay('missing', undefined, 0) });
     links.push({ ...saved[0]!, body: { ...saved[0]!.body, object: { ...(saved[0]!.body.object as object), title: 'edited by hand' } } });
     expect(ours(await panelOf(run, {}, { key, page: null })).graph).toEqual({ state: 'different', say: GRAPH_SAY.different });
   });

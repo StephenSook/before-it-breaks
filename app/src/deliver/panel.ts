@@ -7,7 +7,7 @@ import { ownerOf } from '../proof/check.ts';
 import { ANSWER_MS } from '../store/index.ts';
 import { put, take } from '../store/pack.ts';
 import { closeGuidance, sourceOf } from './close.ts';
-import { GRAPH_SAY, graphCopy, type GraphState, type ReceiptLink } from './graph.ts';
+import { graphCopy, graphSay, type GraphState, type LinkNote } from './graph.ts';
 import { mergeCommitOf } from './pull-record.ts';
 import { historyOf, who } from './history.ts';
 import { issue, issueKey, oneLine } from './jira.ts';
@@ -215,11 +215,12 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
   const guidance = closeGuidance(binding);
   const url = sourceOf(binding);
   // Our own note of the link we added. Without it there is nothing to compare, so the graph is not asked.
-  const link = env.graph ? (await take(kv, 'work:link:' + key, now)) as ReceiptLink | undefined : undefined;
+  const link = env.graph ? (await take(kv, 'work:link:' + key, now)) as Partial<LinkNote> | undefined : undefined;
   const checking = bound?.proofId ? checkOf(env, bound) : Promise.resolve(undefined);
   // The panel shows what the graph holds under the result of the check. Without that result the graph is not asked.
   const reading = checking.then(check => check && env.graph && typeof link?.url === 'string' && typeof link.title === 'string'
-    ? inTime(graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', link), GRAPH_MS, 'no-answer' as const) : undefined);
+    ? inTime(graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', { title: link.title, url: link.url }), GRAPH_MS, 'no-answer' as const)
+    : undefined);
   const [closed, check, openId, mergeCommit, graph] = await Promise.all([
     take(kv, 'work:closed:' + key, now) as Promise<{ commit?: unknown; updated?: unknown } | undefined>,
     checking,
@@ -244,7 +245,7 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
     approvedAt,
     approvedBy: person.account,
     ...(agent ? { agent: { proposedBy: oneLine(agent.proposedBy).slice(0, 200), read: oneLine(agent.read).slice(0, 200) } } : {}),
-    ...(graph ? { graph: { state: graph, say: GRAPH_SAY[graph] } } : {}),
+    ...(graph ? { graph: { state: graph, say: graphSay(graph, link?.at, now) } } : {}),
     next, page,
   };
 }

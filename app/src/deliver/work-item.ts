@@ -13,7 +13,7 @@ import type { Kv } from '../store/kv.ts';
 import { lock, put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
 import { itemDocument, previewText } from './document.ts';
-import { addReceiptLink, receiptLinkOf, type Graph, type ReceiptLink } from './graph.ts';
+import { addReceiptLink, receiptLinkOf, type Graph, type LinkNote, type ReceiptLink } from './graph.ts';
 import { issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields } from './jira.ts';
 import { patchFile, type Revision } from './patch.ts';
 import { sampleRepo } from './pull-check.ts';
@@ -244,7 +244,7 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const now = tools.clock();
   const keep = { now, ttlMs: PROOF_MS };
   // A storage reply can also get lost. Writing the same note twice does no harm.
-  const save = async (name: string, value: Saved | string | ReceiptLink) => {
+  const save = async (name: string, value: Saved | string | LinkNote) => {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await put(kv, name, value, keep);
@@ -258,7 +258,8 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   const addLink = async (key: string, madeAs: string, link: ReceiptLink) => {
     const outcome = await addReceiptLink(tools, key, link);
     if (outcome === 'added') {
-      await save('work:link:' + madeAs, link);
+      // With its time, so that the panel says "yet" only while the link is new.
+      await save('work:link:' + madeAs, { ...link, at: tools.clock() });
       return '';
     }
     return outcome === 'unknown' ? ' The receipt link may not have been added.' : ' The receipt link was not added.';

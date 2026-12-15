@@ -52,20 +52,37 @@ export interface ReceiptLink {
   url: string;
 }
 
+/** Our note of the link that we added, with when we added it, in milliseconds since 1970. */
+export interface LinkNote extends ReceiptLink {
+  at: number;
+}
+
 /**
  * What the graph holds for the link that we added. `missing` comes only after every page answered: a permission that the
  * graph lacks also gives empty pages, so it means "not shown to you", never "not there". `unavailable` is a failure that a
  * reload never mends, such as a site without the feature.
+ *
+ * A remote link in the graph has no global id, so a link whose words were changed can not be told from somebody else's
+ * link. A link counts only by its words, and the sentences say so.
  */
 export type GraphState = 'same' | 'different' | 'missing' | 'no-answer' | 'unavailable';
 
 export const GRAPH_SAY: Readonly<Record<GraphState, string>> = {
   same: 'Teamwork Graph has this receipt. We read it back as you.',
-  different: 'The receipt link in Teamwork Graph is not the one we added.',
-  missing: 'Teamwork Graph does not show this receipt yet. Reload in a minute.',
+  different: 'Teamwork Graph has a ' + RELATIONSHIP + ' link here, with other words or another address.',
+  missing: 'Teamwork Graph shows no ' + RELATIONSHIP + ' link here yet. Reload in a minute.',
   'no-answer': 'Teamwork Graph gave no answer. Reload in a minute.',
   unavailable: 'Teamwork Graph is not available to this app on this site.',
 };
+
+/** After this long, a link that we added and that the graph does not show is not on its way. Jira hands it on in seconds. */
+export const SETTLE_MS = 5 * 60_000;
+
+/** The sentence for what the graph holds. "Yet" only while the link that we added is new. A note with no time is old. */
+export function graphSay(state: GraphState, addedAt: unknown, now: number): string {
+  if (state !== 'missing' || typeof addedAt === 'number' && now - addedAt < SETTLE_MS) return GRAPH_SAY[state];
+  return 'Teamwork Graph shows no ' + RELATIONSHIP + ' link on this item.';
+}
 
 /**
  * The failures of a query that have no retry: the graph, the app's installation or our query is not there for the
@@ -165,7 +182,7 @@ function pageOf({ status, body }: { status: number; body: string }): Page | 'una
 }
 
 /** Reads the links of the work item from the graph as the person, and says whether ours is there as we added it. */
-export async function graphCopy(graph: Graph, issueId: string, link: ReceiptLink): Promise<GraphState> {
+export async function graphCopy(graph: Graph, issueId: string, link: Pick<ReceiptLink, 'title' | 'url'>): Promise<GraphState> {
   if (!/^[1-9]\d{0,18}$/.test(issueId)) return 'no-answer';
   const params = { item: 'ari:cloud:jira:' + graph.cloudId + ':issue/' + issueId };
   const headers = { 'X-Query-Context': 'ari:cloud:platform::site/' + graph.cloudId };
