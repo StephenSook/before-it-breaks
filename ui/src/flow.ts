@@ -1,5 +1,5 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
-import type { BestInput, CallFacts, Level, RepairOutcome, ScanReport, ScanSource, StepResult, Verdict, Which } from '@bib/contracts';
+import { OTHER_SPACE, type BestInput, type CallFacts, type Level, type RepairOutcome, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
@@ -118,7 +118,8 @@ export type Work =
   | { at: 'proposed'; proposalId: string; preview: string; form: WorkForm | null; by: 'you' | 'agent' }
   /** `preview` and `form` are what was approved, kept so the last screen can show what is in the item. */
   | { at: 'made'; key: string; say: string; preview: string; form: WorkForm | null }
-  | { at: 'refused'; why: string }
+  /** `space`: the chosen space took no work item of ours, so another one can. The list of spaces is open then. */
+  | { at: 'refused'; why: string; space?: true }
   | { at: 'rejected' };
 
 /** What our backend answers when it can open a pull request from this result: the exact text, and where it would go. */
@@ -192,8 +193,10 @@ export interface State {
   space: Target | null;
   /** The spaces the person can pick instead, as the last search gave them. Null until the list was read. */
   targets: Target[] | null;
-  /** True while the list is open, after the person asked to change the space. */
+  /** True while the list is open: the person asked to change the space, or the chosen one took no work item. */
   picking: boolean;
+  /** The ids of the spaces that took no work item for this result. They stand in the list, and can't be picked or asked again. */
+  misfits: string[];
   /** True once we have asked for a space, whatever came back. Until then the page says nothing about spaces. */
   spaceAsked: boolean;
   /** What the person's agent proposed and nobody has decided yet. */
@@ -276,6 +279,7 @@ const START: State = {
   space: null,
   targets: null,
   picking: false,
+  misfits: [],
   spaceAsked: false,
   pending: [],
   watch: null,
@@ -430,7 +434,8 @@ export class Flow {
 
   /** One backend call. Marks the wait, notices a slow one, and turns a failure into a stop with one next step. */
   /** `hold` keeps the wait up after a good answer, for a caller that asks again at once. That caller ends the wait itself. */
-  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; lookup?: boolean; hold?: boolean } = {}): Promise<T | undefined> {
+  /** `own` takes a sentence of our backend that the caller answers itself. When it does, there is no stop and nothing to try again. */
+  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; lookup?: boolean; hold?: boolean; own?: (says: string) => Promise<void> | undefined } = {}): Promise<T | undefined> {
     const round = this.round;
     const practice = what === 'practice' || options.lookup;
     const since = options.since ?? this.timers.now();
@@ -456,7 +461,9 @@ export class Flow {
     if (answer.ok && options.hold) return answer.value;
     this.set({ busy: null });
     if (answer.ok) return answer.value;
-    this.stopWith(answer, retry);
+    const owned = answer.why === 'failed' && answer.says !== undefined ? options.own?.(answer.says) : undefined;
+    if (owned === undefined) this.stopWith(answer, retry);
+    else await owned;
     return undefined;
   }
 
@@ -546,7 +553,7 @@ export class Flow {
     this.again = null;
     this.set({
       callId, level: 'cheap', options: null, repair: null, input: null, proof: null, patchSaved: false,
-      work: null, pull: null, space: null, targets: null, picking: false, spaceAsked: false, pending: [],
+      work: null, pull: null, space: null, targets: null, picking: false, misfits: [], spaceAsked: false, pending: [],
     });
   };
 
@@ -1058,8 +1065,10 @@ export class Flow {
     // An answer to an older search, or to a result that is gone, changes nothing.
     if (round !== this.round || turn !== this.searches) return;
     if (!answer.ok) return this.set({ spaceAsked: true });
-    // Only the whole list may choose for the person. A search never does.
-    this.set({ targets: answer.value, spaceAsked: true, space: this.state.space ?? (search === '' ? (answer.value[0] ?? null) : null) });
+    // Only the whole list may choose for the person, and only while it is closed. A search never does. An open list
+    // with no space chosen waits for the person: the last choice took no work item.
+    const first = search === '' && !this.state.picking ? answer.value.find(({ id }) => !this.state.misfits.includes(id)) : undefined;
+    this.set({ targets: answer.value, spaceAsked: true, space: this.state.space ?? first ?? null });
   };
 
   /** Opens the list of spaces. The space that is chosen stays chosen until the person picks another one. */
@@ -1071,13 +1080,31 @@ export class Flow {
   /** Picks one space of the list. `close` shuts the list again, the way a press with the pointer does. */
   chooseTarget = (id: string, close = true): void => {
     const space = this.state.targets?.find((one) => one.id === id);
-    if (space) this.set({ space, picking: this.state.picking && !close });
+    if (!space || this.state.misfits.includes(id)) return;
+    // A new space is the answer to a space that said no. The way to a work item is open again.
+    const { work } = this.state;
+    this.set({ space, picking: this.state.picking && !close, work: work?.at === 'refused' && work.space ? null : work });
   };
 
   /** The space a work item goes to: the one the page was opened from, or the one that is chosen. */
   private spaceId(): string | undefined {
-    return this.site.project?.id ?? this.state.space?.id;
+    const own = this.site.project?.id;
+    return own !== undefined && !this.state.misfits.includes(own) ? own : this.state.space?.id;
   }
+
+  /**
+   * Answers a sentence of our backend that says to pick another space: the chosen space takes no work item of ours.
+   * The list opens at once with no space chosen, and that space is never asked again for this result. Any other
+   * sentence is not answered here.
+   */
+  private otherSpace = (why: string): Promise<void> | undefined => {
+    if (!why.endsWith(OTHER_SPACE)) return undefined;
+    const id = this.spaceId();
+    const { misfits } = this.state;
+    this.set({ work: { at: 'refused', why, space: true }, space: null, picking: true, misfits: id === undefined || misfits.includes(id) ? misfits : [...misfits, id] });
+    this.say(why);
+    return this.findTargets('');
+  };
 
   patchWasSaved = (): void => {
     this.set({ patchSaved: true });
@@ -1196,7 +1223,7 @@ export class Flow {
     }
     if (!scan || callId === null || projectId === undefined) return;
     const proofId = proof?.verdict ? proof.proofId : undefined;
-    const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork);
+    const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork, { own: this.otherSpace });
     if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, form: formOf((proposal as { form?: unknown }).form), by: 'you' } });
   };
 
@@ -1205,7 +1232,7 @@ export class Flow {
     const projectId = this.spaceId();
     if (projectId === undefined) return;
     const again = (): Promise<void> => this.reviewWork(pending);
-    const proposal = await this.call('work', () => this.calls.reviewWork({ requestId: pending.requestId, index: pending.index, projectId }), again);
+    const proposal = await this.call('work', () => this.calls.reviewWork({ requestId: pending.requestId, index: pending.index, projectId }), again, { own: this.otherSpace });
     if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, form: formOf((proposal as { form?: unknown }).form), by: 'agent' } });
   };
 
@@ -1214,8 +1241,15 @@ export class Flow {
     if (work?.at !== 'proposed') return;
     const made = await this.call('work', () => this.calls.approveWork({ proposalId: work.proposalId }), this.approveWork);
     if (!made) return;
-    this.set({ work: 'key' in made ? { at: 'made', key: made.key, say: made.say, preview: work.preview, form: work.form } : { at: 'refused', why: made.refused } });
-    if ('key' in made) this.say(`${HAND.made} ${made.key}. ${made.say}`);
+    if ('key' in made) {
+      this.set({ work: { at: 'made', key: made.key, say: made.say, preview: work.preview, form: work.form } });
+      this.say(`${HAND.made} ${made.key}. ${made.say}`);
+    } else {
+      // Jira can say no to the space at the last step too. Then the list opens, as it does before a preview.
+      const left = this.otherSpace(made.refused);
+      if (left === undefined) this.set({ work: { at: 'refused', why: made.refused } });
+      else await left;
+    }
     // What was decided no longer waits.
     if (work.by === 'agent') void this.findPending();
   };

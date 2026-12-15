@@ -25,10 +25,6 @@ modules:
       render: native
       resolver:
         function: page
-  consumer:
-    - key: background-work
-      queue: background-work
-      function: work
   scheduledTrigger:
     - key: daily-watch
       function: watch
@@ -154,9 +150,6 @@ modules:
       handler: dist/index.page
       runtime:
         memoryMB: 1024
-    - key: work
-      handler: dist/index.work
-      timeoutSeconds: 900
     - key: watch
       handler: dist/index.watch
       timeoutSeconds: 300
