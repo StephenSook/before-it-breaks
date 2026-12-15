@@ -218,7 +218,15 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
     if (to === from) return;
     event.preventDefault();
     setStand(Math.min(lit, itemOf(last.board, to)));
+    // From here the keys say where the mark is, also when the pointer still rests on the board.
+    setPoint(null);
     setKeys(true);
+  };
+  /** The pointer marks a square, and the keys go on from there. So one square is marked, and Enter hides that one. */
+  const onPoint = (event: MouseEvent<HTMLCanvasElement>): void => {
+    const at = under(event);
+    setPoint(at);
+    if (at !== null) setStand(at);
   };
   return (
     <canvas
@@ -231,7 +239,7 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
       aria-valuenow={item}
       aria-valuetext={picks.place(item)}
       title={picks.hint}
-      onPointerMove={(event) => setPoint(under(event))}
+      onPointerMove={onPoint}
       onPointerLeave={() => setPoint(null)}
       onClick={(event) => {
         const picked = under(event, now());

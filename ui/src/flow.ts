@@ -496,6 +496,8 @@ export class Flow {
   private plays = 0;
   /** True once the sample has asked for its guess. It asks one time for as long as the page is open. */
   private guessed = false;
+  /** Goes up with every reading for a test and when one is put back, so only the answer to the last one is shown. */
+  private shows = 0;
 
   constructor(
     private calls: Backend,
@@ -910,11 +912,13 @@ export class Flow {
       return this.sayTest(proof.hidden.tests[at]);
     }
     const round = this.round;
+    const show = (this.shows += 1);
     this.setProof({ hidden: 'asking' });
     // With a place, the reading hides the item that the person picked on the board, and only that one.
     const answer = await ask(() => this.calls.runStep({ proofId: proof.proofId, which: 'control', ...(position === undefined ? {} : { position }) }), this.timers);
-    // A person who has put it back, or stopped the one press, does not get the test after all.
-    if (round !== this.round || this.state.proof?.proofId !== proof.proofId || this.state.proof.hidden !== 'asking') return;
+    // A person who has put it back, or stopped the one press, does not get the test after all. A reading that was
+    // asked for after this one has taken its place, so a late answer to this one is nobody's.
+    if (round !== this.round || show !== this.shows || this.state.proof?.proofId !== proof.proofId || this.state.proof.hidden !== 'asking') return;
     if (!answer.ok) {
       this.setProof({ hidden: null });
       if (answer.why === 'allow') return this.stopWith(answer, () => this.hideOne(position));
@@ -935,7 +939,11 @@ export class Flow {
     this.sayTest(tests[0]);
   };
 
-  putBack = (): void => this.setProof({ hidden: null });
+  putBack = (): void => {
+    // A reading that is still on its way is not waited for any more.
+    this.shows += 1;
+    this.setProof({ hidden: null });
+  };
 
   /** The person's guess, while the question is open. The answer it is about is shown from then on. */
   guess = (picked: 'number' | 'none'): void => {
@@ -974,6 +982,9 @@ export class Flow {
       if (!hidden || hidden === 'asking') return this.set({ tour: null });
       await hold(PLAY_MS.test);
       if (!on()) return;
+      // The test that was on the screen is not there any more: somebody put it back. Then the one press is over too,
+      // and it asks for nothing more.
+      if (this.state.proof?.hidden !== hidden) return this.set({ tour: null });
       if (hidden.at >= hidden.tests.length - 1) break;
       await this.hideOne();
     }

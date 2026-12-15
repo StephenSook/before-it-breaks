@@ -75,6 +75,44 @@ describe('one press plays the whole proof', () => {
     expect(flow.state.proof?.hidden).toBeNull();
   });
 
+  it('gives a pick its own answer, and never the late answer of the test that was stopped', async () => {
+    // Each reading for a test waits here until the test lets it go, so the two can come back in either order.
+    const waiting: (() => void)[] = [];
+    const run = await reach('film', 'verdict', { calls: (inner) => ({ ...inner, runStep: async (input) => (input.which === 'control' && (await new Promise<void>((go) => waiting.push(go))), inner.runStep(input)) }) });
+    const { flow } = run;
+    void flow.playAll();
+    await pastAnswers(run);
+    expect(flow.state.proof?.hidden).toBe('asking');
+    flow.stopPlay();
+    void flow.hideOne(7);
+    await run.pass(0);
+    expect(waiting).toHaveLength(2);
+    // The stopped reading comes back first. It is nobody's any more, so the pick keeps waiting for its own.
+    waiting[0]!();
+    await run.pass(0);
+    expect(flow.state.proof?.hidden).toBe('asking');
+    waiting[1]!();
+    await run.pass(0);
+    expect(flow.state.proof?.hidden).toMatchObject({ at: 0, picked: 7, tests: [{ what: 'item', position: 7, key: 'DEMO-7' }] });
+    expect(flow.state.tour).toBeNull();
+  });
+
+  it('asks for no second reading when the test on the screen is put back while it plays', async () => {
+    let readings = 0;
+    const run = await reach('film', 'verdict', { calls: (inner) => ({ ...inner, runStep: (input) => ((readings += input.which === 'control' ? 1 : 0), inner.runStep(input)) }) });
+    const { flow } = run;
+    const playing = flow.playAll();
+    await pastAnswers(run);
+    expect(flow.state.proof?.hidden).toMatchObject({ at: 0 });
+    flow.putBack();
+    await run.pass(PLAY_MS.test);
+    await run.pass(PLAY_MS.test);
+    await playing;
+    expect(readings).toBe(1);
+    expect(flow.state).toMatchObject({ stage: 'prove', tour: null });
+    expect(flow.state.proof?.hidden).toBeNull();
+  });
+
   it('ends calmly on the result when the test can not be shown again', async () => {
     const run = await reach('tests-used-up', 'verdict');
     const { flow } = run;

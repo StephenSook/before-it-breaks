@@ -1433,9 +1433,14 @@ label.call {
   cursor: pointer;
 }
 
-.early:hover {
+.early:not(:disabled):hover {
   text-decoration: underline;
   text-underline-offset: var(--space-1);
+}
+
+/* While the file is not made yet the line is the same line to read. It only can't be pressed. */
+.early:disabled {
+  cursor: default;
 }
 
 /* One page of a calendar: a frame with a bar along its top, and the number of the day in it. */

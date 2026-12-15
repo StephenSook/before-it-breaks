@@ -85,6 +85,24 @@ test('the arrow keys move over the squares and Enter picks one', async ({ page }
   await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-3 is gone. Caught.');
 });
 
+test('the keys go on from the square under the pointer, and Enter hides the one that is marked', async ({ page }) => {
+  await page.setViewportSize(STILL_SIZES[0]);
+  await toVerdict(page, 'film');
+  const board = page.getByRole('slider', { name: 'Item to hide' });
+  const drawn = await boardOf(page);
+  // The pointer rests on the seventh square. Then the keyboard takes over.
+  const seventh = drawn.at(6);
+  await page.mouse.move(seventh.x, seventh.y);
+  await board.focus();
+  await expect(board).toHaveAttribute('aria-valuetext', 'Item 7');
+  await page.keyboard.press('ArrowRight');
+  await expect(board).toHaveAttribute('aria-valuetext', 'Item 8');
+  // The mark went with the keys: the eighth square stands alone and lit, and the seventh is dark beside it.
+  await expect.poll(async () => [(await drawn.shade(7)) > 400, (await drawn.shade(6)) > 400]).toEqual([true, false]);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-8 is gone. Caught.');
+});
+
 test('on a phone a square stands for a few items, and a tap hides the first of them', async ({ page }) => {
   await page.setViewportSize(STILL_SIZES[1]);
   await toVerdict(page, 'film');

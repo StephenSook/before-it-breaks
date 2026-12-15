@@ -114,7 +114,9 @@ describe('the calendar file of a result', () => {
 describe('the screen of a repair that is ready early', () => {
   it('says it in three words beside the result, as one button that names the calendar', async () => {
     const page = html(await reach('film', 'verdict', { now: '2026-12-15T18:00:00Z' }));
-    expect(page).toContain('<button type="button" class="early" aria-label="Ready 46 days early. Add 30 January to my calendar" title="Add 30 January to my calendar"><span class="early-day" aria-hidden="true">30</span>Ready 46 days early</button>');
+    // Before the part that writes the file has come, the line stands and can't be pressed: a press that did nothing
+    // would look like a file that was saved.
+    expect(page).toContain('<button type="button" class="early" aria-label="Ready 46 days early. Add 30 January to my calendar" title="Add 30 January to my calendar" disabled=""><span class="early-day" aria-hidden="true">30</span>Ready 46 days early</button>');
     for (const play of ['asks-as-app', 'call-only', 'different', 'two-calls'] as const) expect(html(await reach(play, 'verdict')), play).not.toContain('class="early"');
     expect(html(await reach('film', 'hidden'))).not.toContain('class="early"');
   });
