@@ -227,6 +227,8 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
   if (!board) return { no: long ? 'The backlog of this space is long enough already. It needs no practice items.' : 'This space has no board with a backlog. Pick another one.' };
 
   const types = await get(`/rest/api/3/issue/createmeta/${projectId}/issuetypes?maxResults=50`);
+  // Why each kind was passed over: statuses, counts and field ids only, never names or text.
+  const seen: string[] = [];
   for (const type of rowsIn(types.body.issueTypes)) {
     // The name of a type changes with the language of the site. Its id and its level do not.
     if (type.subtask === true || (type.hierarchyLevel ?? 0) !== 0 || typeof type.id !== 'string') continue;
@@ -236,7 +238,9 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
     const ours = new Set(['summary', 'project', 'issuetype', 'labels', 'reporter']);
     const wants = fields.filter(({ required, hasDefaultValue, fieldId }) => required === true && hasDefaultValue !== true && !ours.has(String(fieldId)));
     if (status === 200 && has('summary') && has('labels') && wants.length === 0) return { projectId, name, ...board, key: String(space.body.key ?? ''), single: rowsIn(boards.body.values).length === 1 && boards.body.isLast !== false, typeId: type.id, bare: has('assignee') };
+    seen.push([status, fields.length, has('summary') ? 's' : '-', has('labels') ? 'l' : '-', ...wants.map(({ fieldId }) => String(fieldId).slice(0, 40))].join(':'));
   }
+  tools.log({ step: 'practice-types', status: types.status, types: rowsIn(types.body.issueTypes).length, seen: seen.slice(0, 10).join(' ') });
   return { no: 'Every kind of work item in this space needs fields that only you can fill in. Pick another one.' };
 }
 
