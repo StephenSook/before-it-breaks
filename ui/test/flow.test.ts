@@ -685,7 +685,11 @@ describe('the sample app in one press', () => {
     expect(flow.state.level).toBe('cheap');
     expect(flow.state.input).not.toBeNull();
     expect(flow.state.auto).toBe(false);
-    expect(said.at(-1)).toBe('Same answer.');
+    // The sample asked for a guess on its way, and nobody picked. So the answer that the guess was about was not
+    // read out when it came. It is read out with the result, and the question is gone.
+    expect(said.at(-1)).toBe('New address, no repair: no total, 50 rows. Same answer.');
+    expect(said).toContain('App today: 4,641. Atlassian says: change the address. What will your app say?');
+    expect(flow.state.proof?.guess).toBeNull();
   });
 
   it('shows the board while the repair is written, before any check has started', async () => {

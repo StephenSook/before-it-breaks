@@ -82,7 +82,11 @@ test('each answer is on the screen the moment its read ends, in the order of the
   await expect.poll(() => board(page)).toEqual(['asking -', 'waiting -', 'waiting -', 'waiting -']);
   await calls(page, 1);
   await expect.poll(() => board(page)).toEqual(['back 4,641', 'asking -', 'waiting -', 'waiting -']);
+  // The sample asks for a guess here, before its second answer. That answer stays covered until the person picks,
+  // also when its read has ended. After the pick it is on the screen like every other.
   await calls(page, 1);
+  await expect.poll(() => board(page)).toEqual(['back 4,641', 'waiting -', 'asking -', 'waiting -']);
+  await page.getByRole('button', { name: 'No total', exact: true }).click();
   await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows', 'asking -', 'waiting -']);
   await calls(page, 1);
   // The repaired answer is there while a quiet read of the old code runs. Our own count has not been asked yet.

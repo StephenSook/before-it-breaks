@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
-import { callOf, countsTotal, faultsOf, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
+import { callOf, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
@@ -11,12 +11,12 @@ import { CallsOnly } from './CallsOnly.tsx';
 import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
 import { MOVED } from '../words.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
   proofId: '', origin: 'live', planted: null, scope: 'code', before: null, pointsEstimate: 0, attempt: 0, reads: {}, sunset: null, controls: [], asking: null, since: 0,
-  slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null,
+  slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null, guess: null,
 };
 
 /** What one frame of the board has to show. Worked out in one place, so the frame, its colour and the line that joins always agree. */
@@ -143,10 +143,12 @@ interface FrameProps {
   lit?: boolean;
   /** When given, a person can pick the item to hide on this board. Only the repaired answer ever has it. */
   picks?: Picks | undefined;
+  /** One more quiet line that is not text of the person, in the same room under the frame. */
+  under?: ReactNode;
 }
 
 /** One frame of the board: its name, its picture and its number. It keeps its size and its place in every state. */
-function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null, lit = false, picks }: FrameProps) {
+function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null, lit = false, picks, under = null }: FrameProps) {
   return (
     <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long} data-now={lit || undefined}>
       <figcaption>{label}</figcaption>
@@ -160,6 +162,7 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
           <Yours>{note}</Yours>
         </p>
       )}
+      {under}
     </figure>
   );
 }
@@ -227,9 +230,26 @@ export function Prove({ state, flow, site }: StepProps) {
   const short = proof.planted === 'parent-null';
   const total = wantsTotal && baseline !== null && Number.isSafeInteger(baseline) ? Math.max(0, baseline) : 0;
 
+  // Our sample asks for a guess before its second answer is shown. While that question is open the answer stays
+  // covered, also when Jira has sent it already. After the pick, the guess stands under the answer it was about.
+  const asked = proof.guess?.picked === null && verdict === null && !proof.notFinished;
+  const second = seenOf(proof, 'swap', wantsTotal, null);
+  const covered: Seen = asked && second.state === 'back' ? { ...second, state: 'waiting', value: dash, lit: null, wrong: false, same: false, right: false, long: false } : second;
+  const was = guessWas(proof);
+  const guessed = was === null ? null : (
+    <p className="sent guess" data-right={was}>
+      <span className="sr">{was ? GUESS.right : GUESS.wrong}</span>
+      {!was && proof.guess?.picked === 'number' && baseline !== null ? (
+        <s>
+          <Yours>{number(baseline)}</Yours>
+        </s>
+      ) : null}
+    </p>
+  );
+
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
     { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
-    { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
+    { name: 'swap', label: PROVE.swap, seen: covered },
     { name: 'new', label: short ? PLANT.filter : PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost, false, hidden?.picked ?? null) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
     // calls are compared, because our own function then gives the total back.
@@ -256,6 +276,15 @@ export function Prove({ state, flow, site }: StepProps) {
   if (verdict === null && !proof.notFinished && points > 0) {
     next = (
       <>
+        {/* The two answers to the guess: the number the app gives today, and none. Neither is the main action. */}
+        {asked && baseline !== null ? (
+          <>
+            <Act onPress={() => flow.guess('number')}>
+              <Yours>{number(baseline)}</Yours>
+            </Act>
+            <Act onPress={() => flow.guess('none')}>{PROVE.noTotal}</Act>
+          </>
+        ) : null}
         <p className="cost">{PROVE.cost(points)}</p>
         <Act onPress={flow.stopCheck}>{PROVE.stop}</Act>
       </>
@@ -395,7 +424,7 @@ export function Prove({ state, flow, site }: StepProps) {
         ) : null}
         {/* The whole proof in one press. The single steps stay beside it, for a person who wants one at a time. */}
         {playsWhole(state) ? (
-          <button type="button" className="act act-play" title={PROVE.play} onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
+          <button type="button" className="act act-play" onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
             <span>{PROVE.play}</span>
           </button>
         ) : null}
@@ -474,7 +503,7 @@ export function Prove({ state, flow, site }: StepProps) {
           ) : null}
         </>
       }
-      ask={finding ? headline(report, site.entries, site.now(), state.gone) : getting && !call ? FIND.reading : question}
+      ask={asked ? GUESS.ask : finding ? headline(report, site.entries, site.now(), state.gone) : getting && !call ? FIND.reading : question}
       aside={
         each > 0 || tour !== null || hint ? (
           <>
@@ -592,7 +621,7 @@ export function Prove({ state, flow, site }: StepProps) {
     >
       <div className="answers" key={proof.attempt} data-tour={tour?.at === 'answers' ? 'answers' : undefined}>
         {frames.map(({ name, label, seen }, i) => (
-          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} lit={tour?.at === 'answers' && tour.frame === name} picks={name === 'new' && pickable ? picks : undefined} />
+          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} lit={tour?.at === 'answers' && tour.frame === name} picks={name === 'new' && pickable ? picks : undefined} under={name === 'swap' ? guessed : null} />
         ))}
       </div>
       <div className="join" aria-hidden="true" data-on={from === 0}>

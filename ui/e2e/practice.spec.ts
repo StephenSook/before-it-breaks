@@ -109,8 +109,9 @@ test('the way to remove the practice items is quiet and in view at every size, a
   await press(page, 'Add 60 practice items');
   await expect(page.locator('.mark-solid').first()).toHaveText(/Same answer/i);
   const remove = page.getByRole('button', { name: 'Remove the practice items', exact: true });
-  // Every action of a verdict is there at once: the change, the receipt, the test, the next call and Details.
-  await expect(page.locator('.acts > .act')).toHaveCount(5);
+  // Every action of a verdict is there at once: the change, the receipt, the whole proof in one press, the test,
+  // the next call and Details.
+  await expect(page.locator('.acts > .act')).toHaveCount(6);
   await expect(page.getByRole('button', { name: 'Check the next call', exact: true })).toBeVisible();
   for (const size of [...SIZES, { name: '1280x749', width: 1280, height: 749 }]) {
     await page.setViewportSize(size);

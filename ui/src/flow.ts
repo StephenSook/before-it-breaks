@@ -5,7 +5,7 @@ import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { daysLeft, entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -86,6 +86,8 @@ export interface Mode {
   play410: boolean;
   /** One fault put into the repair of our own sample on purpose. The check is live and must not read the same. */
   planted?: Plant;
+  /** True for the check that one press on our sample starts. Only that one may ask for a guess. */
+  guess?: boolean;
 }
 
 export interface Proof {
@@ -126,6 +128,11 @@ export interface Proof {
    * times, and not for ever. Null while it can be shown.
    */
   testSays: string | null;
+  /**
+   * The guess that our sample asks for once, before its second answer is shown. `picked` is null while the question
+   * is open, and that answer then stays covered. Null when no guess is asked, and when the result came before a pick.
+   */
+  guess: { picked: 'number' | 'none' | null } | null;
 }
 
 /** One call that the person's agent found and that waits for the person's own yes or no. */
@@ -446,6 +453,16 @@ export function picksItem({ proof, tour }: Pick<State, 'proof' | 'tour'>): boole
   return verdict.result === 'SAME' && verdict.control === 'caught' && fresh?.run.state === 'ok' && fresh.shown !== null && testsOf(fresh, proof.controls).length > 0;
 }
 
+/**
+ * Whether the person's guess was right: they picked a number and the answer has one, or they picked none and it has
+ * none. Null while there is no pick, and while the answer it is about is not back.
+ */
+export function guessWas({ guess, reads }: Pick<Proof, 'guess' | 'reads'>): boolean | null {
+  const swap = reads.swap;
+  if (!guess?.picked || swap?.run.state !== 'ok') return null;
+  return (swap.shown !== null) === (guess.picked === 'number');
+}
+
 /** The test that is on the screen, if one is. */
 export const testOf = (proof: Proof): Test | null => (proof.hidden === null || proof.hidden === 'asking' ? null : (proof.hidden.tests[proof.hidden.at] ?? null));
 
@@ -477,6 +494,8 @@ export class Flow {
   private searches = 0;
   /** Goes up when the one press starts and when it is stopped, so a beat that was waiting does not come after that. */
   private plays = 0;
+  /** True once the sample has asked for its guess. It asks one time for as long as the page is open. */
+  private guessed = false;
 
   constructor(
     private calls: Backend,
@@ -678,7 +697,7 @@ export class Flow {
       return this.findSpaces({ kind: 'no-input', none: input.none });
     }
     this.set({ input });
-    if (this.state.auto) await this.check({ scope: 'code', play410: false });
+    if (this.state.auto) await this.check({ scope: 'code', play410: false, guess: this.state.sample });
   };
 
   prove = (): Promise<void> => this.check({ scope: 'code', play410: false });
@@ -750,7 +769,7 @@ export class Flow {
       patchSaved: false,
       work: null,
       pull: null,
-      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null },
+      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null, guess: null },
     });
     if (planted !== undefined) this.say(PLANT.label);
     if (origin !== 'live') this.say(ORIGIN[origin]);
@@ -798,12 +817,21 @@ export class Flow {
     };
     const old = await read('old');
     if (old === 'stop') return;
-    this.say(`${PROVE.old}: ${shownAs(old)}.`);
     const moved = callOf(this.state)?.alreadyMoved;
+    // One press on our sample asks for a guess, once: what will the app say after the change that Atlassian names?
+    // The answer to that is the next read, so the question stands before it is shown.
+    const asks = mode.guess === true && !this.guessed && !moved && planted === undefined && origin === 'live' && old !== 'failed' && old.run.state === 'ok' && old.shown !== null;
+    if (asks) {
+      this.guessed = true;
+      this.setProof({ guess: { picked: null } });
+    }
+    this.say(`${PROVE.old}: ${shownAs(old)}.${asks ? ` ${GUESS.ask}` : ''}`);
     if (!moved) {
       const swap = await read('swap');
       if (swap === 'stop') return;
-      this.say(`${PROVE.swap}: ${shownAs(swap)}.`);
+      // While the question is open its answer is not read out either. It is said with the pick, or with the result.
+      const was = this.state.proof ? guessWas(this.state.proof) : null;
+      if (this.state.proof?.guess?.picked !== null) this.say(`${was === null ? '' : `${was ? GUESS.right : GUESS.wrong} `}${PROVE.swap}: ${shownAs(swap)}.`);
     }
     const fresh = await read('new');
     if (fresh === 'stop') return;
@@ -851,7 +879,10 @@ export class Flow {
     if (this.state.sample && !this.state.practice) void this.findPractice();
     // Only Jira itself can say that this site has switched a call off.
     if (verdict.reason === 'old-call-gone' && origin === 'live') this.set({ gone: true });
-    const label = `${this.state.proof?.planted ? `${PLANT.label} ` : ''}${origin === 'live' ? '' : `${ORIGIN[origin]} `}`;
+    // A question that nobody answered goes when the result comes. Its answer was not read out yet, so it is now.
+    const unasked = this.state.proof?.guess?.picked === null ? `${PROVE.swap}: ${shownAs(this.state.proof.reads.swap)}. ` : '';
+    if (unasked !== '') this.setProof({ guess: null });
+    const label = `${unasked}${this.state.proof?.planted ? `${PLANT.label} ` : ''}${origin === 'live' ? '' : `${ORIGIN[origin]} `}`;
     this.say(`${label}${VERDICT[verdict.result]}.${verdict.scope === 'call' ? ` ${callOnly(verdict)}` : ''}`);
   }
 
@@ -905,6 +936,16 @@ export class Flow {
   };
 
   putBack = (): void => this.setProof({ hidden: null });
+
+  /** The person's guess, while the question is open. The answer it is about is shown from then on. */
+  guess = (picked: 'number' | 'none'): void => {
+    const proof = this.state.proof;
+    if (!proof || proof.guess?.picked !== null || proof.verdict !== null) return;
+    this.setProof({ guess: { picked } });
+    const was = guessWas({ ...proof, guess: { picked } });
+    // An answer that is not back yet is read out when it comes, with the same word before it.
+    if (was !== null) this.say(`${was ? GUESS.right : GUESS.wrong} ${PROVE.swap}: ${shownAs(proof.reads.swap)}.`);
+  };
 
   /**
    * One press plays the whole proof: the answers of this check in their order, the hidden item, the lower count, then

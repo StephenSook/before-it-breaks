@@ -361,6 +361,16 @@ export const PROVE = {
 } as const;
 
 /**
+ * Asked once on our sample, before its second answer is shown: what a person expects of the change that Atlassian
+ * names. The two answers to pick from are the number the app gives today and `PROVE.noTotal`.
+ */
+export const GUESS = {
+  ask: 'Atlassian says: change the address. What will your app say?',
+  right: 'You were right.',
+  wrong: 'Not what you said.',
+} as const;
+
+/**
  * The two tests that must fail, each said for what it did. Both are a replay of answers we already have: Jira is
  * never asked again and never changed.
  */
