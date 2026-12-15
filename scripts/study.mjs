@@ -129,6 +129,8 @@ const templates = [...new Set(WATCHED.map(({ path }) => path))];
 const SEGMENT = '[^/\\s]+';
 const patternOf = (path) => path.replace(/^\//, '').replace(/\./g, '\\.').replace(/\{[^}]+\}/g, SEGMENT) + '(?![\\w/-])';
 const plainSearch = templates.map((path) => ({ path, test: new RegExp(patternOf(path)) }));
+/** The address as the catalogue writes it. A card shows this form only, so it never tells which side drew it. */
+const pathOf = (entry) => WATCHED.find(({ id }) => id === entry)?.path;
 
 /** The path a file is read under. The name is ours, only the ending is the file's. */
 function asSource(row) {
@@ -158,21 +160,20 @@ function readAll(rows) {
     for (const call of report.calls) {
       if (call.alreadyMoved) continue;
       if (!watchedIds.has(call.call.entryId)) { counts.otherRetiring++; continue; }
-      hits.push({ id: call.id, line: call.line, entry: call.call.entryId, path: call.call.path, kind: 'call' });
+      hits.push({ id: call.id, line: call.line, entry: call.call.entryId, path: pathOf(call.call.entryId), kind: 'call' });
     }
     for (const call of report.reportOnly) {
       if (!watchedIds.has(call.entryId)) { counts.otherRetiring++; continue; }
-      hits.push({ id: call.id, line: call.line, entry: call.entryId, path: call.path, kind: 'report-only', why: call.reason?.message ?? '' });
+      hits.push({ id: call.id, line: call.line, entry: call.entryId, path: pathOf(call.entryId), kind: 'report-only', why: call.reason?.message ?? '' });
     }
     for (const hit of hits) hit.span = linesOf(hit.id, text) ?? [hit.line, hit.line];
-    const pathOf = (entry) => WATCHED.find(({ id }) => id === entry)?.path;
     const textLines = [];
     text.split(/\r?\n/).forEach((line, at) => {
       const paths = plainSearch.filter(({ test }) => test.test(line)).map(({ path }) => path);
       if (!paths.length) return;
       const number = at + 1;
       const on = hits.some(({ span }) => span[0] <= number && number <= span[1]);
-      const elsewhere = !on && hits.some((hit) => paths.includes(pathOf(hit.entry)));
+      const elsewhere = !on && hits.some((hit) => paths.includes(hit.path));
       textLines.push({ line: number, path: paths[0], on, elsewhere });
     });
     counts.finderHits += hits.length;
