@@ -569,11 +569,11 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
     return now && now.pages > before.pages ? told(walkOf(now), false) : undefined;
   };
   return onlyOnce(tools, started, { proofId, step: `walk-${before.pages}` }, further, async (n) => {
-    // Only the first try of the first step, in the hour of the check, is in its booking. Every other one books each page
-    // before it asks. What was booked twice is given back when the check ends.
-    const own = before.pages === 0 && n === 1 && hourOf(started) === hourOf(proof.madeAt);
+    // The first try of each step, in the hour of the check, spends what is left of the check's booking. A try again, or a
+    // step in a later hour, books each page before it asks. What was booked twice is given back when the check ends.
+    const own = n === 1 && hourOf(started) === hourOf(proof.madeAt);
     const payer = n === 1 ? proofId : `${proofId} walk-${before.pages} ${n}`;
-    const booked = { points: own ? proof.cost.walk : 0, items: asked.items, more: (points: number) => bookHour(tools, proof.owner, payer, points) };
+    const booked = { points: own ? Math.max(0, proof.cost.walk - before.points) : 0, items: asked.items, more: (points: number) => bookHour(tools, proof.owner, payer, points) };
     // One page in each step. The page shows the ids of a page as soon as they are in, and then asks for the next one.
     const counting = await countOn(before, { ask: askerOf(tools, proof), clock, wait: tools.wait, endsAt: started + STEP_MS, points: left, describer: describerOf(tools, proof), mostPages: 1, ...(proof.origin === 'live' ? { booked } : {}) });
     const walk = walkOf(counting);

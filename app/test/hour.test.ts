@@ -153,6 +153,20 @@ it('our own count stops when its booking is used up, and goes on only with a new
   expect(await run(true)).toMatchObject({ first: { done: false, items: 5_000 }, second: { done: true, items: 15_000 }, pages: 3 });
 });
 
+it('the pages of a list as long as Jira said use what the check booked, and book nothing more', async () => {
+  // 7,000 items come in two pages of up to 5,000, so the count takes two steps.
+  const tools = early(bench(rust, { items: 7_000 }));
+  const proofId = await begin(tools);
+  await runStep(tools, ANNA, { proofId, which: 'old' });
+  const who = ownerOf(await tools.store.salt(), ANNA);
+  const cost = (await tools.store.openProof(who, proofId))?.pointsEstimate ?? 0;
+  expect(cost).toBeGreaterThan(7_000);
+  // The rest of the hour is gone, so one more booking would be a no.
+  await tools.store.book({ id: 'another check', who, points: PERSON_HOUR - cost, free: PERSON_HOUR - cost }, { person: PERSON_HOUR, site: SITE_HOUR });
+  expect(await walkStep(tools, ANNA, { proofId })).toMatchObject({ done: false, items: 5_000 });
+  expect(await walkStep(tools, ANNA, { proofId })).toMatchObject({ done: true, items: 7_000 });
+});
+
 it('a question that got no answer is spent, and nothing of it is given back', async () => {
   const search = 'try { await ask(route`/rest/api/3/search/jql?jql=x&maxResults=5000`); } catch {}';
   const made = app(`${search} ${GOOD_OLD}`, `${search} ${GOOD_NEW}`);
