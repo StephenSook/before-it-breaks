@@ -1,23 +1,11 @@
-import { offline } from './offline.ts';
+import { load } from './load.ts';
 import { RECORDED } from './recorded.ts';
-import { appName, checker, longDay, type Report } from './verify.ts';
-
-// Only these two fixed resources are fetched. Read the fragment after both arrive.
-async function load() {
-  await offline;
-  const options = { credentials: 'omit', redirect: 'error', mode: 'same-origin' } as const;
-  const [wasm, list] = await Promise.all([fetch('/check.wasm', options), fetch('/keys.json', { ...options, cache: 'no-store' })]);
-  if (!wasm.ok || !list.ok) throw Error();
-  const keys = await list.json();
-  const { instance } = await WebAssembly.instantiate(await wasm.arrayBuffer());
-  return { check: checker(instance, keys), hasKeys: Object.keys(keys).length > 0 };
-}
+import { appName, changeOne, filled, longDay, type Field, type Report } from './verify.ts';
 
 const output = document.querySelector<HTMLElement>('#result')!;
 const notes = document.querySelector<HTMLElement>('#notes')!;
 const button = document.querySelector('button')!;
-const labels = { old: 'App today', new: 'Repaired', counted: 'Counted one by one' };
-type Field = keyof typeof labels;
+const labels: Record<Field, string> = { old: 'App today', new: 'Repaired', counted: 'Counted one by one' };
 
 function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text = '', name = '') {
   const element = document.createElement(tag);
@@ -30,9 +18,8 @@ function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K,
 function plot(parent: HTMLElement, value: number | null, top: number) {
   const frame = add(parent, 'div', '', 'frame field');
   frame.setAttribute('aria-hidden', 'true');
-  // One scale across the three bars. Keep one square visible for any positive count.
-  const bar = add(frame, 'div', '', 'squares');
-  bar.style.setProperty('--filled', value ? 'max(2px, ' + (value / top * 100) + '%)' : '0%');
+  // One scale across the three bars.
+  add(frame, 'div', '', 'squares').style.setProperty('--filled', filled(value, top));
 }
 
 function show(record: Report, receipt: string, edit?: Field) {
@@ -134,19 +121,12 @@ async function start() {
         output.textContent = 'No public keys are available to check this receipt.';
         return;
       }
-      const shown = original.shown;
-      const edit = shown && (['new', 'old', 'counted'] as const).find(key => shown[key] !== null);
-      if (changeNumber && edit && shown) {
-        // Rust edits and rechecks a copy. It intentionally returns no data on a bad signature.
-        // Show that edit only over the verified original, never over an incoming bad receipt.
-        const changed = check(receipt, true);
-        if (changed.word !== 'CHANGED AFTER SIGNING') throw Error();
-        const n = shown[edit]!;
-        shown[edit] = n === 0 ? 1 : n - 1;
-        show({ ...original, word: changed.word }, receipt, edit);
+      const change = changeNumber ? changeOne(check, receipt, original) : undefined;
+      if (change) {
+        show(change.record, receipt, change.edit);
       } else {
         show(original, receipt);
-        if (!shown) button.hidden = true;
+        if (!original.shown) button.hidden = true;
       }
       button.onclick = () => render(!changeNumber);
     } catch {
