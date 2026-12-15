@@ -8,6 +8,7 @@ import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
+import { Sent } from './Sent.tsx';
 import { MOVED } from '../words.ts';
 import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
@@ -517,6 +518,7 @@ export function Prove({ state, flow, site }: StepProps) {
               </tbody>
             </table>
           </Fact>
+          <Sent proof={proof} />
           <Fact name={DETAILS.points}>
             <Yours>{number(proof.pointsEstimate)}</Yours>
           </Fact>

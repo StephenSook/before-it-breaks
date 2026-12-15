@@ -2697,6 +2697,31 @@ label.call {
   max-width: 100%;
 }
 
+/* What Jira sent: the old answer and the new one side by side, each a short list of names and numbers. */
+/* It keeps its own height when it opens, so it pushes the facts after it down and never lies over them. */
+.both-sent {
+  flex: none;
+  align-self: stretch;
+}
+
+.both-sent > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  padding-bottom: var(--space-3);
+}
+
+.both-sent h3 {
+  margin-bottom: var(--space-2);
+  font-size: inherit;
+  font-weight: var(--weight-strong);
+}
+
+.both-sent dd {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 /* A narrow window: one column. */
 @container (max-width: 40rem) {
   .screen {
@@ -2705,6 +2730,7 @@ label.call {
 
   .choice,
   .sides,
+  .both-sent > div,
   .change[data-shape] .sides,
   .receipt {
     grid-template-columns: minmax(0, 1fr);

@@ -1,9 +1,11 @@
 // Development and tests only. A pretend backend that plays run records from the golden files.
 // It is never part of the built page: `test/bundle.test.ts` builds the page and looks for it.
 import { CHECKER_URL, type BestInput, type CallFacts, type OtherUse, type PageCalls, type RefusalId, type RepairOutcome, type ScanReport, type StepResult, type Which } from '@bib/contracts';
-import type { Backend, Plant, SavedFilters, Space, Watch } from '../src/calls.ts';
+import type { Backend, More, Plant, SavedFilters, Space, Watch } from '../src/calls.ts';
 import type { Block, Inline, Paragraph, WorkForm } from '../src/form.ts';
 import type { Golden, PlayRow, PlayShape } from './golden.ts';
+
+type Sent = NonNullable<More['runStep']['sent']>;
 
 /** Makes one call go wrong. `skip` lets that many calls through first. `times` is how often it goes wrong. */
 /** `says` is the plain sentence that the backend sends with the failure, for example when a limit is reached. Without it the failure is a bare code. */
@@ -115,6 +117,9 @@ const answers = (row: string[]): Block => ({
 });
 /** A receipt link of the length that our backend sends as a card. */
 const RECEIPT = `${CHECKER_URL}${'pretend-receipt-'.padEnd(400, 'a1B2c3D4')}`;
+
+/** The three headers that a live Jira sends with a call that will stop. */
+const SHUTDOWN = [{ name: 'deprecation' }, { name: 'sunset' }, { name: 'link' }] as const;
 
 /** The most ids that Jira gives in one page of our own count. */
 const WALK_PAGE = 5_000;
@@ -345,8 +350,15 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         if (!read) throw new Error(`The golden row ${row.id} has no ${which} read.`);
         const sunset = play.sunset ?? '2027-01-30';
         const mark = { ...(planted === undefined ? {} : { planted }), ...(played ? { origin: 'simulated' as const } : {}) };
-        if (which === 'old' && sunset !== false) return { ...read, ...mark, sunset };
-        return which === 'new' || which === 'control' ? { ...read, ...mark, controls } : { ...read, ...mark };
+        // What a live Jira sent for the call of this read, as our backend gives it. A played check has none. The hash is
+        // the one of the receipt, which is not the plain hash of the read, so here it is that one turned round.
+        const told = (headers: Sent['headers'], fields: string[], ms: number): { sent?: Sent } =>
+          played ? {} : { sent: { requests: [{ status: read.run.failures[0]?.status ?? 200, ms }], fields, others: 0, rows: Math.min(read.run.items, 50), headers, hash: read.run.answerSha256 === undefined ? null : [...read.run.answerSha256.slice(0, 12)].reverse().join('') } };
+        if (which === 'old') {
+          const headers = sunset === false ? [] : [{ ...SHUTDOWN[0], value: '@1777593600' }, { ...SHUTDOWN[1], value: sunset === '2027-01-30' ? 'Sat, 30 Jan 2027 00:00:00 GMT' : null }, { ...SHUTDOWN[2], value: '<https://developer.atlassian.com/changelog/#CHANGE-3193>; rel="deprecation"; type="text/html"' }];
+          return { ...read, ...mark, ...(sunset === false ? {} : { sunset }), ...told(headers, ['expand', 'startAt', 'maxResults', 'total', 'issues'], 412) };
+        }
+        return which === 'new' || which === 'control' ? { ...read, ...mark, controls, ...(which === 'new' ? told([], ['expand', 'issues', 'isLast', 'nextPageToken'], 388) : {}) } : { ...read, ...mark };
       }),
     walkStep: () =>
       answer('walkStep', undefined, () => {

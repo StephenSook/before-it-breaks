@@ -2,6 +2,7 @@
 // and Jira's request for access is never mistaken for a failure.
 import type { PageCalls } from '@bib/contracts';
 import type { PullCalls } from '../../app/src/deliver/pull-calls.ts';
+import type { Sent } from '../../app/src/proof/sent.ts';
 
 /** A Forge step can die with no reply. After this long the page ends the wait itself. */
 export const NO_REPLY_MS = 30_000;
@@ -116,7 +117,8 @@ export interface More {
   /** A check of a repair that was broken on purpose says so with every answer. It is never signed. */
   planted: { planted?: Plant };
   /** `sunset` is the day that this person's own Jira sent with the old answer, when it sent one. */
-  runStep: { sunset?: string };
+  /** `sent` is what Jira sent for the call of an old or a new read: names, numbers and headers, no text of an item. */
+  runStep: { sunset?: string; sent?: Sent };
   finishProof: { before?: { receipt: string; result: 'SAME' | 'DIFFERENT'; madeAt: number } };
   makePractice: { pending?: boolean; retryMs?: number; before?: number; seen?: Record<'old' | 'new' | 'count' | 'walk', number | null> | null; stop?: string };
   removePractice: { again?: boolean; stop?: string };

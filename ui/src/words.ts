@@ -443,6 +443,24 @@ export const DETAILS = {
   recipe: 'Recipe',
 } as const;
 
+/** What Jira sent for the old and the new address, in Details. Names, numbers and headers only. */
+export const SENT = {
+  open: 'What Jira sent',
+  status: 'Status',
+  fields: 'Fields at the top',
+  missing: 'Not in the new answer',
+  rows: 'Rows',
+  headers: 'Shutdown headers',
+  ms: 'Each request, ms',
+  hash: 'Answer hash, as on the receipt',
+  none: 'none',
+  /** A header whose value has a form that we do not know. Its name is ours, its value stays with us. */
+  hidden: 'not shown',
+  /** Names at the top that Atlassian's pages do not list. */
+  unknown: (n: number): string => `${number(n)} not shown`,
+  more: (n: number): string => `and ${number(n)} more`,
+} as const;
+
 /**
  * The daily read of Atlassian's own lists. It answers the question first, and never counts a list as read that was not.
  */
