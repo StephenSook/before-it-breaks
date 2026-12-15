@@ -1,6 +1,8 @@
 # Check a call or a receipt
 
-Open `/` and choose the sample or paste JavaScript or TypeScript. The browser loads the Rust engine on demand.
+Open `/` and choose the sample or paste JavaScript or TypeScript.
+The first visit of a session opens with the app's way in and loads the Rust engine under it, so the first check is ready.
+Every other visit loads the engine on demand. So does a visitor who asks for less motion or for less data.
 The worker reads the code as text and uses the bundled catalogue. After the first scan, it can work offline.
 The sample comes from [backlog.js](../sample/src/backlog.js) and [its manifest](../sample/manifest.yml) at build time.
 Calls without a repair still appear with their file, line and any date Atlassian gave.
