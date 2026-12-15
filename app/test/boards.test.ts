@@ -93,3 +93,15 @@ describe('when no list can be sized', () => {
     expect(JSON.stringify(line)).not.toMatch(/Board 1|Board 2/);
   });
 });
+
+describe('a site that Atlassian is migrating', () => {
+  const restricted = { status: 403, headers: {}, body: JSON.stringify({ errorMessages: ['Tenant is restricted: migration'] }) };
+  it('names the migration when no list can be sized', async () => {
+    const { found } = pick('S02', [board(1, 60)], { before: ({ path }) => (path.includes('approximate-count') || path.includes('/backlog') ? restricted : undefined) });
+    await expect(found).rejects.toThrow(/migrating this Jira site/);
+  });
+  it('names the migration when the board list is closed', async () => {
+    const { found } = pick('S02', [board(1, 60)], { before: ({ path }) => (path.startsWith('/rest/agile/1.0/board?') ? restricted : undefined) });
+    await expect(found).rejects.toThrow(/migrating this Jira site/);
+  });
+});
