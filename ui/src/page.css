@@ -188,6 +188,20 @@ pre {
   white-space: nowrap;
 }
 
+/* The key to the board: one lit square of the picture, and the number of items it stands for. */
+.key {
+  color: var(--ink);
+}
+
+.key::before {
+  content: '';
+  display: inline-block;
+  width: var(--pin);
+  height: var(--pin);
+  margin-inline-end: var(--space-2);
+  background: var(--ink);
+}
+
 /* An empty note still has a line of text in it, so the row is the same with and without its words. */
 .aside:empty::before {
   content: '\a0';
