@@ -196,11 +196,20 @@ function pageOf({ status, body }: { status: number; body: string }): Page | Fail
   return typeof info.endCursor === 'string' && info.endCursor !== '' ? { links, next: info.endCursor } : { why: 'shape' };
 }
 
-/** Reads the links of the work item from the graph as the person, and says whether ours is there as we added it. */
+/** The longest that a read of the graph may take, for all its pages together. Whatever is waiting for it waits too. */
+export const GRAPH_MS = 4_000;
+const LATE = Symbol('late');
+
+/**
+ * Reads the links of the work item from the graph as the person, and says whether ours is there as we added it. All
+ * pages share one deadline: no page is asked for after it, and an answer that comes after it is dropped.
+ */
 export async function graphCopy(
   graph: Graph, issueId: string, link: Pick<ReceiptLink, 'title' | 'url'>, log: (line: LogLine) => void = () => undefined,
+  limitMs = GRAPH_MS,
 ): Promise<GraphState> {
   const started = Date.now();
+  const deadline = started + limitMs;
   let pages = 0;
   // One line for each read, so that a failure is never silent. It holds no text from the work item or the graph.
   const end = (state: GraphState, failure?: Failure | LogLine) => {
@@ -213,13 +222,24 @@ export async function graphCopy(
   let after: string | undefined;
   let changed = false;
   for (let read = 0; read < PAGES; read++) {
+    const left = deadline - Date.now();
+    if (left <= 0) return end('no-answer', { why: 'timeout' });
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let answer;
     try {
-      answer = await graph.ask(QUERY, { queryKey: graph.queryKey, params, first: PAGE, ...(after ? { after } : {}) }, OPERATION, headers);
+      answer = await Promise.race([
+        graph.ask(QUERY, { queryKey: graph.queryKey, params, first: PAGE, ...(after ? { after } : {}) }, OPERATION, headers),
+        new Promise<typeof LATE>(resolve => {
+          timer = setTimeout(() => resolve(LATE), left);
+        }),
+      ]);
     } catch (error) {
       if (wantsAccess(error)) throw error;
       return end('no-answer', { why: 'throw', kind: error instanceof Error ? error.name : 'unknown' });
+    } finally {
+      clearTimeout(timer);
     }
+    if (answer === LATE) return end('no-answer', { why: 'timeout' });
     pages++;
     const page = pageOf(answer);
     if ('why' in page) return end(page.why === 'errors' && page.lasting ? 'unavailable' : 'no-answer', page);

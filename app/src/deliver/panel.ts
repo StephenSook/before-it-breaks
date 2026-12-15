@@ -84,18 +84,6 @@ const BUSY = 'Jira is busy. Try again in a minute.';
 const MOVED = "This item moved to another space. We can't show its check here.";
 const NOT_YOURS = 'Only the person who approved this item can see its check here. Ask them for the receipt.';
 
-/** The longest that the panel waits for Teamwork Graph. The rest of the panel waits with it. */
-export const GRAPH_MS = 4_000;
-
-/** Gives what `work` gives, or `late` when that takes longer than `ms`. An answer that comes later is dropped. */
-function inTime<T>(work: Promise<T>, ms: number, late: T): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const clock = new Promise<T>(resolve => {
-    timer = setTimeout(() => resolve(late), ms);
-  });
-  return Promise.race([work, clock]).finally(() => clearTimeout(timer));
-}
-
 /** Where the panel stands: the work item, and the path of our own page on this site. */
 export interface Place {
   key: unknown;
@@ -219,9 +207,9 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
   const link = env.graph ? (await take(kv, 'work:link:' + key, now)) as Partial<LinkNote> | undefined : undefined;
   const checking = bound?.proofId ? checkOf(env, bound) : Promise.resolve(undefined);
   // The panel shows what the graph holds under the result of the check. Without that result the graph is not asked.
+  // The read stops at its own deadline, so the panel never waits on the graph for longer than that.
   const reading = checking.then(check => check && env.graph && typeof link?.url === 'string' && typeof link.title === 'string'
-    ? inTime(graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', { title: link.title, url: link.url }, tools.log), GRAPH_MS,
-      'no-answer' as const)
+    ? graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', { title: link.title, url: link.url }, tools.log)
     : undefined);
   const [closed, check, openId, mergeCommit, graph] = await Promise.all([
     take(kv, 'work:closed:' + key, now) as Promise<{ commit?: unknown; updated?: unknown } | undefined>,

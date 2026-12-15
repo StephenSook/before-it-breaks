@@ -2,9 +2,9 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  GRAPH_SAY, QUERY_KEYS, RECEIPT_LINKS, RELATIONSHIP, SETTLE_MS, graphCopy, graphSay, liveGraph, receiptLinkOf, type Graph,
+  GRAPH_MS, GRAPH_SAY, QUERY_KEYS, RECEIPT_LINKS, RELATIONSHIP, SETTLE_MS, graphCopy, graphSay, liveGraph, receiptLinkOf, type Graph,
 } from '../src/deliver/graph.ts';
-import { GRAPH_MS, panelOf, type PanelView } from '../src/deliver/panel.ts';
+import { panelOf, type PanelView } from '../src/deliver/panel.ts';
 import { approveWork, proposeWork, saveRevision, type Delivery } from '../src/deliver/work-item.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { prove, rust, sample } from './help/app.ts';
@@ -182,6 +182,37 @@ describe('the read back', () => {
     // The same row in full is read as before.
     expect(await graphCopy(graphOf(() => row([cell(whole)])).graph, issueId, link)).toBe('same');
   });
+
+  it('keeps one deadline for all pages, logs a timeout once, and drops an answer that comes late', async () => {
+    const after = <T>(ms: number, value: T) => new Promise<T>(resolve => setTimeout(() => resolve(value), ms));
+    const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    const timed = async (answer: (asked: Asked, index: number) => Promise<Answer>, limitMs: number) => {
+      const lines: Record<string, unknown>[] = [];
+      const { graph, asked } = graphOf(answer);
+      const state = await graphCopy(graph, issueId, link, line => lines.push(line), limitMs);
+      await pause(150);
+      return { state, lines, asked };
+    };
+    // No answer at all.
+    const never = await timed(() => new Promise(() => undefined), 50);
+    expect(never.state).toBe('no-answer');
+    expect(never.lines).toEqual([expect.objectContaining({ step: 'graph', state: 'no-answer', why: 'timeout', pages: 0 })]);
+    // The first page comes after the deadline with another page to read: nothing more is asked, and its match is dropped.
+    const late = await timed(() => after(100, page([node(link.title, link.url)], 'cursor-1')), 50);
+    expect(late.state).toBe('no-answer');
+    expect(late.asked).toHaveLength(1);
+    expect(late.lines).toEqual([expect.objectContaining({ why: 'timeout' })]);
+    // Pages that each come in time still share one deadline.
+    const slow = await timed((_, index) => after(40, page([someoneElse], 'cursor-' + (index + 1))), 100);
+    expect(slow.state).toBe('no-answer');
+    expect(slow.asked.length).toBeLessThan(4);
+    expect(slow.lines).toEqual([expect.objectContaining({ why: 'timeout' })]);
+    // In time, it reads as before.
+    const quick = await timed((_, index) => after(10, index === 0 ? page([someoneElse], 'cursor-1') : page([node(link.title, link.url)])), 500);
+    expect(quick.state).toBe('same');
+    expect(quick.lines).toEqual([expect.objectContaining({ state: 'same', pages: 2 })]);
+    expect(GRAPH_MS).toBe(4_000);
+  }, 10_000);
 
   it('says the graph is not available here for a failure that a reload never mends', async () => {
     const failed = (code: string) => () =>
@@ -495,8 +526,8 @@ describe('the panel and the graph', () => {
     expect(tools.lines.filter(line => line.step === 'graph').map(line => line.why)).toEqual(['status', 'throw', 'errors']);
   });
 
-  it('stops waiting for the graph after four seconds, and shows the rest of the panel', async () => {
-    const { run } = await approved(true);
+  it('stops waiting for the graph after four seconds, logs it once, and shows the rest of the panel', async () => {
+    const { run, tools } = await approved(true);
     let asked = 0;
     const never: Graph['ask'] = () => {
       asked++;
@@ -509,5 +540,6 @@ describe('the panel and the graph', () => {
     expect(asked).toBe(1);
     expect(view.result?.result).toBe('SAME');
     expect(view.graph).toEqual({ state: 'no-answer', say: GRAPH_SAY['no-answer'] });
+    expect(tools.lines.filter(line => line.step === 'graph')).toEqual([expect.objectContaining({ state: 'no-answer', why: 'timeout' })]);
   }, 15_000);
 });
