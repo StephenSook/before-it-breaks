@@ -54,16 +54,24 @@ export interface ReceiptLink {
 
 /**
  * What the graph holds for the link that we added. `missing` comes only after every page answered: a permission that the
- * graph lacks also gives empty pages, so it means "not shown to you", never "not there".
+ * graph lacks also gives empty pages, so it means "not shown to you", never "not there". `unavailable` is a failure that a
+ * reload never mends, such as a site without the feature.
  */
-export type GraphState = 'same' | 'different' | 'missing' | 'no-answer';
+export type GraphState = 'same' | 'different' | 'missing' | 'no-answer' | 'unavailable';
 
 export const GRAPH_SAY: Readonly<Record<GraphState, string>> = {
   same: 'Teamwork Graph has this receipt. We read it back as you.',
   different: 'The receipt link in Teamwork Graph is not the one we added.',
   missing: 'Teamwork Graph does not show this receipt yet. Reload in a minute.',
   'no-answer': 'Teamwork Graph gave no answer. Reload in a minute.',
+  unavailable: 'Teamwork Graph is not available to this app on this site.',
 };
+
+/**
+ * The failures of a query that have no retry: the graph, the app's installation or our query is not there for the
+ * caller. https://developer.atlassian.com/platform/teamwork-graph/persisted-cypher-queries/ lists each code.
+ */
+const LASTING = new Set(['FEATURE_UNAVAILABLE', 'INSTALLATION_NOT_FOUND', 'NOT_OWNER', 'QUERY_NOT_ACTIVE', 'QUERY_MALFORMED']);
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const MAX_TITLE = 255;
@@ -122,8 +130,11 @@ async function readBack(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLin
 type Found = { title: unknown; webUrl: unknown; relationship: unknown };
 type Page = { links: Found[]; next: string | undefined };
 
-/** One page of links, or nothing when the reply is anything but a clean answer. The graph sends errors with HTTP 200. */
-function pageOf({ status, body }: { status: number; body: string }): Page | undefined {
+/**
+ * One page of links, `unavailable` for a failure that has no retry, or nothing when the reply is anything else but a
+ * clean answer. The graph sends errors with HTTP 200, with the code of each one in `extensions.code`.
+ */
+function pageOf({ status, body }: { status: number; body: string }): Page | 'unavailable' | undefined {
   if (status !== 200) return undefined;
   let reply;
   try {
@@ -131,7 +142,11 @@ function pageOf({ status, body }: { status: number; body: string }): Page | unde
   } catch {
     return undefined;
   }
-  if (!reply || reply.errors !== undefined && !(Array.isArray(reply.errors) && reply.errors.length === 0)) return undefined;
+  if (!reply) return undefined;
+  if (reply.errors !== undefined && !(Array.isArray(reply.errors) && reply.errors.length === 0)) {
+    const codes = Array.isArray(reply.errors) ? reply.errors.map(error => objectOf(objectOf(error)?.extensions)?.code) : [];
+    return codes.some(code => typeof code === 'string' && LASTING.has(code)) ? 'unavailable' : undefined;
+  }
   const connection = objectOf(objectOf(reply.data)?.customQuery);
   const info = objectOf(connection?.pageInfo);
   if (!connection || !Array.isArray(connection.edges) || typeof info?.hasNextPage !== 'boolean') return undefined;
@@ -165,6 +180,7 @@ export async function graphCopy(graph: Graph, issueId: string, link: ReceiptLink
       return 'no-answer';
     }
     if (!page) return 'no-answer';
+    if (page === 'unavailable') return page;
     for (const found of page.links) {
       if (found.relationship !== RELATIONSHIP) continue;
       if (found.webUrl === link.url && found.title === link.title) return 'same';

@@ -137,6 +137,20 @@ describe('the read back', () => {
     for (const failure of failures) expect(await graphCopy(graphOf(failure).graph, issueId, link)).toBe('no-answer');
   });
 
+  it('says the graph is not available here for a failure that a reload never mends', async () => {
+    const failed = (code: string) => () =>
+      reply(200, { data: { customQuery: null }, errors: [{ message: 'failed', extensions: { code } }] });
+    // The codes that https://developer.atlassian.com/platform/teamwork-graph/persisted-cypher-queries/ gives no retry.
+    for (const code of ['FEATURE_UNAVAILABLE', 'INSTALLATION_NOT_FOUND', 'NOT_OWNER', 'QUERY_NOT_ACTIVE', 'QUERY_MALFORMED']) {
+      expect(await graphCopy(graphOf(failed(code)).graph, issueId, link)).toBe('unavailable');
+    }
+    // A key still on its way to the graph, and storage that is down for a moment, are worth a reload.
+    for (const code of ['QUERY_NOT_FOUND', 'STORAGE_UNAVAILABLE', 'INVALID_REQUEST']) {
+      expect(await graphCopy(graphOf(failed(code)).graph, issueId, link)).toBe('no-answer');
+    }
+    expect(GRAPH_SAY.unavailable).not.toMatch(/reload|minute|again/i);
+  });
+
   it('hands on a request for access, so that Jira can show its own button', async () => {
     const { graph } = graphOf(() => {
       throw authenticationError();
@@ -153,7 +167,7 @@ describe('the read back', () => {
   });
 
   it('has one plain sentence for each answer', () => {
-    expect(Object.keys(GRAPH_SAY).sort()).toEqual(['different', 'missing', 'no-answer', 'same']);
+    expect(Object.keys(GRAPH_SAY).sort()).toEqual(['different', 'missing', 'no-answer', 'same', 'unavailable']);
     for (const say of Object.values(GRAPH_SAY)) expect(say).toMatch(/^[A-Z][^\n]{10,100}\.$/);
   });
 });
@@ -369,6 +383,10 @@ describe('the panel and the graph', () => {
       expect(view.result?.result).toBe('SAME');
       expect(view.graph).toEqual({ state: 'no-answer', say: GRAPH_SAY['no-answer'] });
     }
+    // A site without the feature says so, and never asks the person to reload.
+    const off = async () => reply(200, { data: { customQuery: null }, errors: [{ message: 'off', extensions: { code: 'FEATURE_UNAVAILABLE' } }] });
+    const view = ours(await panelOf({ ...run, graph: { ...run.graph!, ask: off } }, {}, { key, page: null }));
+    expect(view.graph).toEqual({ state: 'unavailable', say: GRAPH_SAY.unavailable });
   });
 
   it('stops waiting for the graph after four seconds, and shows the rest of the panel', async () => {
