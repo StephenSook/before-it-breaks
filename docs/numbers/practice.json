@@ -1,0 +1,57 @@
+{
+  "measuredAt": "2026-12-15T16:44Z",
+  "commit": "7e64d6c33067f14eef932515222e3eac1f60f64d",
+  "script": "none: a person pressed the buttons and read the page",
+  "where": "The production app on a free Jira Cloud site of ours, in a Scrum space with no work items.",
+  "note": "One run by hand on the app's own page. No log record was saved, so the time is to the minute and each value is what the page showed.",
+  "numbers": [
+    {
+      "id": "practice-items-made",
+      "value": 60,
+      "unit": "items",
+      "how": "Practice items the app made after one press of its button."
+    },
+    {
+      "id": "result",
+      "value": "SAME ANSWER",
+      "unit": "word",
+      "how": "The result of the check of the sample app on those items."
+    },
+    {
+      "id": "old-call",
+      "value": 60,
+      "unit": "items",
+      "how": "What the old call said."
+    },
+    {
+      "id": "new-call-total",
+      "value": null,
+      "unit": "items",
+      "how": "The new call sent no total."
+    },
+    {
+      "id": "jira-count",
+      "value": 60,
+      "unit": "items",
+      "how": "What Jira's count call said."
+    },
+    {
+      "id": "counted-one-by-one",
+      "value": 60,
+      "unit": "items",
+      "how": "Our own count of the ids, one by one."
+    },
+    {
+      "id": "hidden-item",
+      "value": "caught",
+      "unit": "word",
+      "how": "The check with one item hidden on purpose."
+    },
+    {
+      "id": "practice-items-removed",
+      "value": 60,
+      "unit": "items",
+      "how": "Practice items the app removed after one more press."
+    }
+  ]
+}
