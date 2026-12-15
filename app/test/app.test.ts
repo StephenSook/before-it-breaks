@@ -1,5 +1,7 @@
-import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -144,6 +146,34 @@ describe('the built app, started the way Forge starts it', () => {
     expect([name, message, stack]).toEqual(['Error', 'We could not see who is signed in, so we can not ask as you. Reload the page.', message]);
     expect(printed.join('')).not.toContain('could not see');
   }, 60_000);
+});
+
+describe('what one use costs', () => {
+  const page = `${root}docs/cost.md`;
+  const run = (...more: string[]) => spawnSync(process.execPath, [`${root}scripts/cost.mjs`, '--check', ...more], { encoding: 'utf8' });
+
+  it('the page says what a run of the built app gives', () => {
+    const { status, stdout, stderr } = run();
+    expect(stdout, stderr).toContain('docs/cost.md says what a run gives.');
+    expect(status).toBe(0);
+    const words = readFileSync(page, 'utf8').replace(/<!--.*?-->/g, '').split(/\s+/).filter((word) => /[A-Za-z0-9]/.test(word));
+    expect(words.length).toBeLessThan(350);
+  }, 120_000);
+
+  it('a page with one wrong number fails, for a count and for a size', () => {
+    const good = readFileSync(page, 'utf8');
+    const folder = mkdtempSync(join(tmpdir(), 'cost-'));
+    try {
+      for (const [was, is] of [['4,964 | 14 |', '4,964 | 15 |'], ['20 KB', '30 KB'], ['A daily read with no news', 'A weekly read with no news']] as const) {
+        expect(good).toContain(was);
+        writeFileSync(join(folder, 'cost.md'), good.replace(was, is));
+        const { status, stdout } = run('--page', join(folder, 'cost.md'));
+        expect([status, stdout.includes('is not what a run gives')], is).toEqual([1, true]);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }, 120_000);
 });
 
 describe('the manifest', () => {

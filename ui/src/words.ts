@@ -262,6 +262,16 @@ export const NO_INPUT = {
   'too-big': 'Every backlog here would use too many Jira points.',
 } as const;
 
+/**
+ * The same three for whoever pressed the sample, when a space can take practice items. It is their first screen on a
+ * new Jira, so it asks for the one thing to do, and it stays true to what is there.
+ */
+export const TRY_IT = {
+  'empty-site': 'This Jira has no backlog with work yet. Add 60 items to try it?',
+  'one-page': 'Every backlog here fits on one page. Add 60 items to try it?',
+  'too-big': 'Every backlog here is too big for one check. Add 60 items to try it?',
+} as const;
+
 export const tooManyPoints = (estimate: number, limit: number): string =>
   `This check would use about ${number(estimate)} Jira points. The limit is ${number(limit)}.`;
 
@@ -424,6 +434,9 @@ export const DETAILS = {
   oldAddress: 'Old address',
   newAddress: 'New address',
   reads: 'Each read',
+  /** One read as a line: how it ended, what it asked and got, how long it took, and its number when it has one. */
+  read: (state: string, requests: number, items: number, ms: number, shown?: number | null): string =>
+    `${state}, ${requests} ${plural(requests, 'request', 'requests')}, ${items} ${plural(items, 'item', 'items')}, ${ms} ms${shown == null ? '' : `, ${number(shown)}`}`,
   source: "Atlassian's words",
   readOn: 'Read on',
   noSource: 'We have no words from Atlassian for this call.',
@@ -441,6 +454,24 @@ export const DETAILS = {
   thenNotProven: 'If this code needs one, the result is not proven.',
   patch: 'Patch',
   recipe: 'Recipe',
+} as const;
+
+/** What Jira sent for the old and the new address, in Details. Names, numbers and headers only. */
+export const SENT = {
+  open: 'What Jira sent',
+  status: 'Status',
+  fields: 'Fields at the top',
+  missing: 'Not in the new answer',
+  rows: 'Rows',
+  headers: 'Shutdown headers',
+  ms: 'Each request, ms',
+  hash: 'Answer hash, as on the receipt',
+  none: 'none',
+  /** A header whose value has a form that we do not know. Its name is ours, its value stays with us. */
+  hidden: 'not shown',
+  /** Names at the top that Atlassian's pages do not list. */
+  unknown: (n: number): string => `${number(n)} not shown`,
+  more: (n: number): string => `and ${number(n)} more`,
 } as const;
 
 /**

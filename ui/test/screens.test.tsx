@@ -222,10 +222,49 @@ describe('a sentence that our backend sends with a failure', () => {
   });
 });
 
+describe('a site with no board that can test the repair', () => {
+  it.each([
+    ['pick-a-space', 'This Jira has no backlog with work yet. Add 60 items to try it?', 'This Jira has no backlog with work in it.'],
+    ['one-page', 'Every backlog here fits on one page. Add 60 items to try it?', 'Every backlog here fits on one page. That can&#x27;t test the repair.'],
+    ['too-big', 'Every backlog here is too big for one check. Add 60 items to try it?', 'Every backlog here would use too many Jira points.'],
+  ] as const)('asks whoever pressed the sample for the one thing to do, and tells a person with an own app the plain reason (%s)', async (play, friendly, plain) => {
+    const sample = html(await reach(play, 'pick', { sample: true }));
+    expect(sample).toMatch(new RegExp(`<h1[^>]*>${friendly.replace(/[.?]/g, '\\$&')}</h1>`));
+    expect(sample).not.toContain(plain);
+    expect(sample).toContain('>Add 60 practice items</button>');
+    expect(countWords(ourText(sample))).toBeLessThanOrEqual(40);
+    const own = html(await reach(play, 'pick', { held: true }));
+    expect(own).toMatch(new RegExp(`<h1[^>]*>${plain.replace(/[.?]/g, '\\$&')}</h1>`));
+    expect(own).not.toContain('to try it?');
+  });
+
+  it('keeps the plain reason for the sample too when no space can take practice items', async () => {
+    const markup = html(await reach('empty-site', 'pick', { sample: true }));
+    expect(markup).toMatch(/<h1[^>]*>This Jira has no backlog with work in it\.<\/h1>/);
+    expect(markup).not.toContain('to try it?');
+    expect(markup).not.toContain('>Add 60 practice items</button>');
+  });
+});
+
 describe('the place under Details', () => {
-  it('is empty on every screen today, so nothing new is drawn', () => {
+  it('holds only the way to remove practice items, and only on the check of a site that has them', async () => {
     expect(states.length).toBeGreaterThan(70);
-    for (const state of states) expect(html(state), state.name).not.toContain('acts-under');
+    for (const state of states) {
+      const markup = html(state);
+      if (!markup.includes('acts-under')) continue;
+      expect(state.flow.state.practice, state.name).toBeTruthy();
+      expect(markup, state.name).toContain('data-place="prove"');
+      expect(markup, state.name).toMatch(/<div class="acts-under">(<button type="button" class="act act-quiet"[^>]*>Remove the practice items<\/button>)?<\/div>/);
+    }
+    // A verdict on a site with practice items has it, as plain text. The same verdict without them has no such row.
+    const run = await reach('film', 'verdict');
+    expect(html(run)).not.toContain('acts-under');
+    run.flow.state.practice = { batchId: 'batch-1', made: 60, ready: true };
+    expect(html(run)).toContain('<div class="acts-under"><button type="button" class="act act-quiet">Remove the practice items</button></div>');
+    expect(html(run).match(/Remove the practice items/g)).toHaveLength(1);
+    // While the check still runs the row is there and empty, so nothing moves when the verdict comes.
+    run.flow.state.proof!.verdict = null;
+    expect(html(run)).toContain('<div class="acts-under"></div>');
   });
 
   it('puts what a screen gives it in a row of its own, after Details and inside the actions', () => {
@@ -1140,6 +1179,17 @@ describe('a pull request', () => {
     const other = html(await reach('pull-other-open', 'hand'));
     expect(other).toContain('<p class="frame pick-no"><bdi>This site already has an open pull request for this patch. Your patch file is ready.</bdi></p>');
     for (const markup of [refused, other]) expect(markup).not.toMatch(/Open a pull request|class="lead"/);
+  });
+
+  it('leads the person who opened one from an earlier check to it, by its number, in the place of the sentence', async () => {
+    const run = await reach('pull-mine-open', 'hand');
+    const markup = html(run);
+    expect(run.flow.state.pull).toEqual({ at: 'open', number: 12, url: 'https://github.com/example/backlog-brief/pull/12', branch: 'bib/821b8c7e6906-7960', state: 'open', fresh: false, where: null });
+    expect(markup).toContain('See the pull request');
+    expect(markup).toContain('<bdi>#12</bdi>');
+    expect(markup).not.toMatch(/pick-no|already has an open pull request|Open a pull request/);
+    // The same sentence with no pull request of this person stays the plain sentence.
+    expect(html(await reach('pull-other-open', 'hand'))).toContain('<p class="frame pick-no"><bdi>This site already has an open pull request for this patch. Your patch file is ready.</bdi></p>');
   });
 
   it('asks for the offer again when it has run out, before the text is shown', async () => {

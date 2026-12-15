@@ -613,6 +613,16 @@ const STATES: Record<string, Reach> = {
     expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://github.com/example/backlog-brief/pull/12']);
     await expect(page.locator('main')).toHaveAttribute('data-place', 'hand:start');
   },
+  'hand-pull-mine-open': async (page) => {
+    // The same person opened it from an earlier check: its number is there, and a press goes to it.
+    await toHand(page, 'pull-mine-open');
+    await expect(page.locator('.pick')).toHaveCount(3);
+    await expect(page.locator('.pick').last()).toContainText('#12');
+    await expect(page.locator('.pick').last()).toContainText('open');
+    await expect(page.locator('.pick-no')).toHaveCount(0);
+    await press(page, 'See the pull request');
+    expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual(['https://github.com/example/backlog-brief/pull/12']);
+  },
   'hand-pull-other-open': async (page) => {
     await toHand(page, 'pull-other-open');
     await expect(page.locator('.pick-no')).toHaveText('This site already has an open pull request for this patch. Your patch file is ready.');

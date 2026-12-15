@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PERSON_HOUR, SITE_HOUR } from '../src/proof/budget.ts';
 import { finishProof, ownerOf, runStep, startProof, walkStep, type Person } from '../src/proof/check.ts';
+import { take } from '../src/store/pack.ts';
 import { ANNA, BEN, bench, carryOn, engineFor, prove, rust, sample, saveApp, type Bench } from './help/app.ts';
+import { readBy } from './help/reads.ts';
 import { app, GOOD_NEW, GOOD_OLD, told } from './help/small.ts';
 
 // The Jira points of one hour. All sites that use this app share them, so one person may never use them up.
@@ -141,12 +143,28 @@ it('our own count stops when its booking is used up, and goes on only with a new
       return { status: 200, headers: {}, body: JSON.stringify({ issues: Array.from({ length: 5_000 }, (_, n) => ({ id: String(at + n) })), isLast: pages === 3, nextPageToken: `t${pages}` }) };
     };
     const first = await walkStep(tools, ANNA, { proofId });
-    const second = first.done ? 'done' : await walkStep(tools, ANNA, { proofId }).catch((error: Error) => error.message);
+    // Each step reads one page. The steps after the first go on until the count is whole or one of them says why not.
+    let second: Awaited<ReturnType<typeof walkStep>> | string = first;
+    while (typeof second !== 'string' && !second.done) second = await walkStep(tools, ANNA, { proofId }).catch((error: Error) => error.message);
     return { first, second, pages };
   };
   // The hour is full, so the pages after the first one have to wait. What was counted stays.
   expect(await run(false)).toEqual({ first: { done: false, items: 5_000, origin: 'live' }, second: expect.stringMatching(MINE), pages: 1 });
-  expect(await run(true)).toMatchObject({ first: { done: true, items: 15_000 }, pages: 3 });
+  expect(await run(true)).toMatchObject({ first: { done: false, items: 5_000 }, second: { done: true, items: 15_000 }, pages: 3 });
+});
+
+it('the pages of a list as long as Jira said use what the check booked, and book nothing more', async () => {
+  // 7,000 items come in two pages of up to 5,000, so the count takes two steps.
+  const tools = early(bench(rust, { items: 7_000 }));
+  const proofId = await begin(tools);
+  await runStep(tools, ANNA, { proofId, which: 'old' });
+  const who = ownerOf(await tools.store.salt(), ANNA);
+  const cost = (await tools.store.openProof(who, proofId))?.pointsEstimate ?? 0;
+  expect(cost).toBeGreaterThan(7_000);
+  // The rest of the hour is gone, so one more booking would be a no.
+  await tools.store.book({ id: 'another check', who, points: PERSON_HOUR - cost, free: PERSON_HOUR - cost }, { person: PERSON_HOUR, site: SITE_HOUR });
+  expect(await walkStep(tools, ANNA, { proofId })).toMatchObject({ done: false, items: 5_000 });
+  expect(await walkStep(tools, ANNA, { proofId })).toMatchObject({ done: true, items: 7_000 });
 });
 
 it('a question that got no answer is spent, and nothing of it is given back', async () => {
@@ -202,4 +220,52 @@ it('no booking is lost when many come at the same moment', async () => {
   const book = (id: string, points: number, free = points) => tools.store.book({ id, who: 'a person', points, free }, most);
   expect(new Set(await Promise.all(Array.from({ length: 30 }, (_, n) => book(`check ${n}`, 100))))).toEqual(new Set([null]));
   expect([await book('too much', 997_001), await book('just right', 997_000)]).toEqual(['person', null]);
+});
+
+it('one booking of points reads the newest sums once, and only a no looks twice', async () => {
+  const tools = bench(rust);
+  const most = { person: PERSON_HOUR, site: SITE_HOUR };
+  const book = (id: string, points: number) => tools.store.book({ id, who: 'a person', points, free: points }, most);
+  for (const id of ['one', 'two', 'three']) {
+    const { names, value } = await readBy(tools.kv, () => book(id, 100));
+    expect([value, names.length]).toEqual([null, 1]);
+  }
+  const no = await readBy(tools.kv, () => book('too much', PERSON_HOUR - 299));
+  expect([no.value, no.names.length]).toEqual(['person', 2]);
+  expect(await book('just right', PERSON_HOUR - 300)).toBeNull();
+});
+
+it('a booking stands when only the copy of the newest sums can not be written', async () => {
+  const tools = bench(rust);
+  const { kv, store } = tools;
+  const most = { person: 1_000, site: 1_000 };
+  const set = kv.set.bind(kv);
+  kv.set = async (key, ...rest) => {
+    if (key.endsWith(':newest')) throw new Error('Storage is busy');
+    return set(key, ...rest);
+  };
+  expect(await store.book({ id: 'one', who: 'a person', points: 600, free: 600 }, most)).toBeNull();
+  // The next booking reads on to the list that was written, so the first one still counts.
+  expect(await store.book({ id: 'two', who: 'a person', points: 600, free: 600 }, most)).toBe('person');
+});
+
+it('a booking on old sums never says no, and never forgets a newer booking', async () => {
+  const tools = bench(rust);
+  const { kv, store } = tools;
+  const most = { person: 1_000, site: 1_000 };
+  const book = (id: string, points: number, free = points) => store.book({ id, who: 'a person', points, free }, most);
+  const newest = () => kv.keys().find((key) => key.endsWith(':newest'))!;
+  await book('one', 900);
+  const old = await kv.get(newest());
+  await store.settle('one', 100);
+  await book('two', 300);
+  // The hint is written after the list, so it can be behind. Here it still says that 900 points are gone.
+  await kv.set(newest(), old, { ttlMs: 1_000_000 });
+  expect(await book('three', 500)).toBeNull();
+  await kv.set(newest(), old, { ttlMs: 1_000_000 });
+  await store.settle('two', 250);
+  await kv.delete(newest());
+  expect([await book('four', 151), await book('five', 150)]).toEqual(['person', null]);
+  const last = (await take(kv, newest(), tools.clock())) as { all: Record<string, unknown> };
+  expect(Object.keys(last.all).sort()).toEqual(['five', 'sum:a person', 'three']);
 });

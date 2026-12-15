@@ -308,6 +308,12 @@ pre {
   background-size: 100% var(--edge-strong), 0;
 }
 
+/* A quiet way as plain text: no frame, and no room of its own beside the letters. */
+.act-quiet {
+  border-color: transparent;
+  padding-inline: 0;
+}
+
 /* The place under Details: a row of its own at the end of the actions, at the same edge as Details. */
 .acts-under {
   display: flex;
@@ -791,8 +797,13 @@ label.call {
   --plot-narrow: var(--practice-narrow);
 }
 
-[data-place='prove']:has(.cleanup:not(:empty)) {
+[data-place='prove']:has(.cleanup:not(:empty), .acts-under) {
   --plot-height: var(--cleanup-height);
+}
+
+/* The row for the way to remove practice items keeps its height while it is empty. */
+[data-place='prove'] .acts-under {
+  min-height: var(--target);
 }
 
 [data-place='prove']:has(.cleanup) .acts {
@@ -908,7 +919,7 @@ label.call {
   color: var(--ink);
 }
 
-[data-place='prove'] .act-more:not(:disabled) {
+[data-place='prove'] :is(.act-more, .act-quiet):not(:disabled) {
   color: var(--ink-quiet);
 }
 
@@ -2697,6 +2708,31 @@ label.call {
   max-width: 100%;
 }
 
+/* What Jira sent: the old answer and the new one side by side, each a short list of names and numbers. */
+/* It keeps its own height when it opens, so it pushes the facts after it down and never lies over them. */
+.both-sent {
+  flex: none;
+  align-self: stretch;
+}
+
+.both-sent > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  padding-bottom: var(--space-3);
+}
+
+.both-sent h3 {
+  margin-bottom: var(--space-2);
+  font-size: inherit;
+  font-weight: var(--weight-strong);
+}
+
+.both-sent dd {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 /* A narrow window: one column. */
 @container (max-width: 40rem) {
   .screen {
@@ -2705,6 +2741,7 @@ label.call {
 
   .choice,
   .sides,
+  .both-sent > div,
   .change[data-shape] .sides,
   .receipt {
     grid-template-columns: minmax(0, 1fr);
@@ -2813,6 +2850,11 @@ label.call {
   .ask,
   .plot canvas {
     animation: reveal var(--time-reveal) var(--ease-in);
+  }
+
+  /* Our own count has its own way in: its squares light up in the order of the ids, so nothing is drawn over that. */
+  [data-which='walk'] canvas {
+    animation: none;
   }
 
   @keyframes descend {
