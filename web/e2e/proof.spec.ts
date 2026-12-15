@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { test, expect, fit, picture, read } from '../tests/site.ts';
+import { test, expect, fit, picture, read, stacks } from '../tests/site.ts';
 import { PULL_REQUEST, RECORDED, RUN_RECORD } from '../recorded.ts';
 
 // The home page shows one check that our app made on a real Jira, as its signed receipt. These tests hold it to
@@ -104,6 +104,26 @@ test('a receipt without that caution gets no such line on the home page', async 
   await expect(signed(page)).toHaveText(['12', '12', '12']);
   await expect(page.locator('#proof figure span')).toHaveText(['', 'Not in the receipt', '', '']);
   await expect(proof(page)).not.toContainText('approximate');
+});
+
+test('on a wide home page each number stands over its picture, and its line is under the picture, as on the board in the app', async ({ page, site }) => {
+  await page.goto(site.origin);
+  await expect(said(page)).toHaveText('SAME ANSWER');
+  const over = 'number over picture';
+  const lined = over + ', line under picture';
+  for (const width of [1440, 1280, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await stacks(page, '#proof figure'), 'at ' + width).toEqual([over, lined, lined, over]);
+    // The four pictures stay level, whatever stands over each one.
+    const tops = await page.locator('#proof .field').evaluateAll(fields => fields.map(field => Math.round(field.getBoundingClientRect().top)));
+    expect(new Set(tops).size, 'at ' + width).toBe(1);
+  }
+  await proof(page).getByRole('button').click();
+  await expect(said(page)).toHaveText('CHANGED AFTER SIGNING');
+  expect(await stacks(page, '#proof figure')).toEqual([over, lined, lined, over]);
+  // On a phone the picture stays beside the number.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await stacks(page, '#proof figure')).map(words => words.split(',')[0])).toEqual(['beside', 'beside', 'beside', 'beside']);
 });
 
 test('change one number on the home page with the keyboard, then restore it in place', async ({ page, site }) => {

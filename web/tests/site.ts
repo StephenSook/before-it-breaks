@@ -101,6 +101,24 @@ export async function capture(page: Page, state: string) {
   }
 }
 
+/**
+ * How each count of a board is laid out: "number over picture" with the name on top, as on the board in the app,
+ * "beside" when the picture stands to the right of the number, or "picture over number". A count that has a line
+ * of words names its place too: "line under picture", "line beside number" above the picture, or "line elsewhere".
+ */
+export function stacks(page: Page, figures: string) {
+  return page.locator(figures).evaluateAll(all => all.map(figure => {
+    const box = (part: string) => figure.querySelector(part)?.getBoundingClientRect();
+    const [name, number, drawn, line] = [box('figcaption')!, box('strong')!, box('.field')!, box('span')];
+    const order = drawn.left >= number.right - 1 ? 'beside'
+      : name.bottom <= number.top + 1 && number.bottom <= drawn.top + 1 ? 'number over picture' : 'picture over number';
+    if (!line || !figure.querySelector('span')!.textContent) return order;
+    const where = line.top >= drawn.bottom - 1 ? 'line under picture'
+      : line.left >= number.right - 1 && line.top < number.bottom && line.bottom <= drawn.top + 1 ? 'line beside number' : 'line elsewhere';
+    return order + ', ' + where;
+  }));
+}
+
 export async function picture(page: Page, state: string) {
   // WebKit injects an inline stylesheet for screenshots, blocked by our policy.
   if (process.env.LOOK !== '1' || page.context().browser()?.browserType().name() !== 'chromium') return;

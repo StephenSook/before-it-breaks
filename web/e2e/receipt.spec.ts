@@ -1,4 +1,4 @@
-import { test, expect, picture, fit, ready, capture } from '../tests/site.ts';
+import { test, expect, picture, fit, ready, capture, stacks } from '../tests/site.ts';
 import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
 import { RECORDED } from '../recorded.ts';
 
@@ -190,6 +190,28 @@ test('a wrong count is marked with a cross, not by red alone', async ({ page, si
   await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
   expect(await marks()).toEqual([false, true, false]);
   await fit(page);
+});
+
+test('on a wide page each number stands over its picture, as on the board in the app', async ({ page, site }) => {
+  await page.goto(site.prefix + site.signed({}));
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  const over = 'number over picture';
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await stacks(page, 'figure'), 'at ' + width).toEqual([over, over, over]);
+  }
+  // The word for a changed count stands beside its number, so the board is no taller with it.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const tall = () => page.locator('.counts').evaluate(board => board.getBoundingClientRect().height);
+  const before = await tall();
+  await page.getByRole('button').click();
+  await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
+  expect(await stacks(page, 'figure')).toEqual([over, over + ', line beside number', over]);
+  expect(await tall()).toBe(before);
+  await fit(page);
+  // On a phone the picture stays beside the number.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await stacks(page, 'figure')).map(words => words.split(',')[0])).toEqual(['beside', 'beside', 'beside']);
 });
 
 test('missing counts, zero and the largest count', async ({ page, site }) => {

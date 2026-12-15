@@ -76,6 +76,15 @@ time { color: var(--ink-quiet); }
 .counts .num { font-size: min(24cqw, 6rem); }
 .counts .long { font-size: min(16cqw, 4rem); }
 .counts span { font-size: var(--size-label); }
+/*
+ * On a wide page the number stands over its picture, right under its name, as on the board in the app. The count is
+ * the answer, so it is read first, and the picture under it shows what was counted. On the receipt page the word for
+ * a wrong count stays beside its number. Each part keeps the room it had, so the board is no taller.
+ */
+@container sheet (width > 42rem) {
+  .counts figcaption { order: -2; }
+  .counts .num, .counts span { order: -1; }
+}
 .wrong { color: var(--stop); }
 .wrong .field, .wrong strong { color: var(--go); --dim: var(--line-quiet); }
 /*
@@ -248,10 +257,12 @@ footer {
 /*
  * The line of a number: that it was changed, that its picture is not in the receipt, or the caution that the receipt
  * carries for it. It keeps its room while empty. The caution is one sentence, and how many lines it takes depends on
- * how wide its picture's column is, so the room is counted from that width.
+ * how wide its picture's column is, so the room is counted from that width. On a wide page it is the last part of
+ * its column, under the picture, where the board in the app has the note of a frame.
  */
 .proof figure span {
   --lines: 1;
+  order: 0;
   position: static;
   grid-column: 1;
   min-height: calc(var(--size-label) * var(--line-text) * var(--lines));
@@ -289,7 +300,7 @@ footer {
 #change[hidden] { display: inline-flex; visibility: hidden; }
 .ways { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 @container sheet (min-width: 42rem) {
-  /* Four pictures side by side, each with its name above and its number below. */
+  /* Four counts side by side: the name, the number, its picture, then the line of that count. */
   .proof .counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .proof figure { gap: var(--space-2); }
   .proof .squares { height: clamp(3.5rem, 9vh, 7.5rem); }
@@ -328,7 +339,7 @@ footer {
 @media (prefers-reduced-motion: no-preference) {
   /*
    * The proof arrives once, after the way in and after our typefaces: the pictures light up one after the other,
-   * each number comes up under its picture, then the word is written. Only how things are drawn changes.
+   * each number comes up with its picture, then the word is written. Only how things are drawn changes.
    */
   @keyframes light { from { --filled: 0%; } }
   @keyframes rise { from { clip-path: inset(0 0 100%); transform: translateY(var(--space-2)); } }
