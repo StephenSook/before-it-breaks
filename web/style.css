@@ -108,6 +108,21 @@ time { color: var(--ink-quiet); }
 .absent { color: var(--ink-quiet); }
 .absent .field { border-style: dashed; }
 .paper button { margin-top: var(--space-6); }
+/* The way back to the first page, for a person who came here from a square code. It is as tall as a finger needs and takes no more room in the line. */
+.what {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-block: calc(var(--space-3) * -1);
+  color: var(--ink-quiet);
+  text-underline-offset: var(--space-1);
+}
+.what:hover { color: var(--go); }
+a.act { text-decoration: none; }
+/* No receipt yet: the question, one field for a link, and a recorded receipt to look at. */
+#result .ask { font-size: clamp(2.5rem, 11cqw, 7.5rem); margin-bottom: var(--space-6); }
+#result label { display: block; margin-bottom: var(--space-2); }
+#result .act { margin-top: var(--space-5); }
 footer {
   border-top: var(--edge) solid var(--line-faint);
   padding-top: var(--space-4);
@@ -134,7 +149,7 @@ footer {
   .counts span { position: absolute; bottom: 0; right: 1rem; background: var(--page); padding-inline: var(--space-2); }
   .field { grid-column: 2; grid-row: 1 / 4; align-self: stretch; }
   .squares { height: auto; position: absolute; inset: var(--plot-mat); }
-  .paper button { width: 100%; justify-content: space-between; }
+  .paper button, #result .act { width: 100%; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes settle { from { transform: translateY(6px); } }
@@ -211,7 +226,7 @@ footer {
 .home .fracture { grid-area: 1 / 2; }
 .paste { grid-column: 1 / -1; }
 .paste label { display: block; margin-bottom: var(--space-2); color: var(--stop); }
-.home textarea {
+.home textarea, .paper input {
   display: block;
   width: 100%;
   min-height: var(--target-main);

@@ -1,4 +1,5 @@
 import { offline } from './offline.ts';
+import { RECORDED } from './recorded.ts';
 import { appName, checker, longDay, type Report } from './verify.ts';
 
 // Only these two fixed resources are fetched. Read the fragment after both arrive.
@@ -82,13 +83,45 @@ function show(record: Report, receipt: string, edit?: Field) {
   add(notes, 'p', agedDays === 0 ? 'Under a day old.' : agedDays + (agedDays === 1 ? ' day old.' : ' days old.'));
 }
 
+/**
+ * The page was opened without a receipt. Nothing was checked, so it shows no result. It asks for a receipt and offers
+ * the recorded one. A link that is pasted here is read here: only the part after the # is used, and it goes after the
+ * # of this page, which the browser does not send.
+ */
+function ask() {
+  if (document.getElementById('link')) return;
+  output.replaceChildren();
+  notes.replaceChildren();
+  button.hidden = true;
+  add(output, 'h1', 'Scan a square or paste a link', 'ask');
+  add(output, 'label', 'Receipt link', 'quiet').htmlFor = 'link';
+  const field = add(output, 'input');
+  field.id = 'link';
+  field.inputMode = 'url';
+  field.autocomplete = 'off';
+  field.autocapitalize = 'off';
+  field.spellcheck = false;
+  const open = () => {
+    const text = field.value.trim();
+    const receipt = text.slice(text.indexOf('#') + 1);
+    if (receipt) location.hash = receipt;
+  };
+  // A paste opens the receipt at once. Typing waits for Enter, so one letter is never read as a receipt.
+  field.oninput = event => { if ((event as InputEvent).inputType === 'insertFromPaste') open(); };
+  field.onkeydown = event => { if (event.key === 'Enter') open(); };
+  add(output, 'a', 'See a recorded receipt', 'act act-main').href = '#' + RECORDED;
+}
+
 async function start() {
   if (typeof WebAssembly === 'undefined') {
     output.textContent = 'This browser needs WebAssembly to check a receipt.';
     return;
   }
+  // No receipt needs no checker, so the question is there at once.
+  if (location.hash.length < 2) ask();
   const { check, hasKeys } = await load();
   const render = (changeNumber = false) => {
+    if (location.hash.length < 2) return ask();
     output.replaceChildren();
     notes.replaceChildren();
     try {

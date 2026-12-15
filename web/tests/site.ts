@@ -26,7 +26,9 @@ async function serve() {
     assert.ok(headers['Content-Security-Policy'].split(';').map((s: string) => s.trim()).includes(rule), rule);
   }
   const data = samples();
-  const files = new Map<string, Buffer | Promise<Buffer>>([['/keys.json', Buffer.from(JSON.stringify(data.keys))]]);
+  // The pages show one recorded receipt of our own app, so the keys we publish are served beside the key of this test.
+  const published: Record<string, string> = JSON.parse(read('keys.json').toString());
+  const files = new Map<string, Buffer | Promise<Buffer>>([['/keys.json', Buffer.from(JSON.stringify({ ...published, ...data.keys }))]]);
   const log: { url: string, method: string, headers: string[], body: string }[] = [];
   const server = createServer(async (req, res) => {
     const url = req.url ?? '';
