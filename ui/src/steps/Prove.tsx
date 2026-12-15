@@ -8,6 +8,7 @@ import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
+import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
 import { MOVED } from '../words.ts';
 import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
@@ -373,7 +374,11 @@ export function Prove({ state, flow, site }: StepProps) {
         </dd>
       </dl>
     ) : (
-      <Mark kind="solid">{VERDICT.SAME}</Mark>
+      <>
+        <Mark kind="solid">{VERDICT.SAME}</Mark>
+        {/* How early that is, and the day for the calendar. It steps aside while the one press plays. */}
+        {state.tour === null ? <Early state={state} site={site} /> : null}
+      </>
     );
     next = (
       <>
@@ -390,8 +395,8 @@ export function Prove({ state, flow, site }: StepProps) {
         ) : null}
         {/* The whole proof in one press. The single steps stay beside it, for a person who wants one at a time. */}
         {playsWhole(state) ? (
-          <button type="button" className="act act-play" onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
-            {PROVE.play}
+          <button type="button" className="act act-play" title={PROVE.play} onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
+            <span>{PROVE.play}</span>
           </button>
         ) : null}
         {verdict.control === 'caught' && coming && proof.testSays === null ? (

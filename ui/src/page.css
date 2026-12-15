@@ -1395,6 +1395,90 @@ label.call {
   margin-top: var(--space-2);
 }
 
+/*
+ * How early the repair is ready, under the result it belongs to. The line is a button: a press saves the day the call
+ * stops as a calendar file. It is drawn as a line of the result and not as a control, with the day as a calendar page.
+ */
+.early {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--size-said);
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.early:hover {
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+}
+
+/* One page of a calendar: a frame with a bar along its top, and the number of the day in it. */
+.early-day {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  border: var(--edge) solid currentColor;
+  border-top-width: var(--space-2);
+  font-size: var(--size-lead);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+}
+
+/*
+ * A narrow window has no row to spare. The line keeps the height that a finger needs, and takes only the room of its
+ * letters: the rest of that height lies over the empty space above and below it. The calendar page is as tall as a letter.
+ */
+@container page (max-width: 48rem) {
+  .early {
+    margin-block: calc((var(--size-lead) * var(--line-text) - var(--target)) / 2);
+    font-size: var(--size-lead);
+  }
+
+  .early-day {
+    width: var(--space-5);
+    height: var(--space-5);
+    border-top-width: var(--space-1);
+    font-size: var(--size-label);
+  }
+
+  /* The room of that line comes from the space around the buttons under it, so the answers above keep their place. */
+  [data-place='prove']:has(.early) .acts {
+    padding-block: var(--space-2);
+  }
+
+  /*
+   * The one press is a picture here, like the square of the receipt beside it: its name is read out and shown on
+   * hover. So the buttons of a result still stand in two rows, and the result above them is never pushed off the screen.
+   */
+  .act-play {
+    width: var(--target);
+    padding: 0;
+  }
+
+  .act-play::before {
+    margin: 0;
+  }
+
+  .act-play span {
+    position: absolute;
+    width: var(--edge);
+    height: var(--edge);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .mark-hollow {
   color: var(--go);
   font-size: var(--size-dispute);

@@ -57,3 +57,27 @@ test('Stop ends the one press on the result, and the single steps are still ther
   await press(page, 'Test it: hide one item');
   await expect(page.locator('.verdict')).toContainText('Caught.');
 });
+
+test('a repair that is ready early says by how many days, and one press saves the day as a calendar file', async ({ page }) => {
+  await page.setViewportSize(STILL_SIZES[0]);
+  // The calendar of this page stands at 15 December 2026. The call stops on 30 January 2027.
+  await toVerdict(page, 'film', '&now=2026-12-15T18:00:00Z');
+  const early = page.getByRole('button', { name: 'Ready 46 days early. Add 30 January to my calendar' });
+  await expect(early).toHaveText('30Ready 46 days early');
+  expect(contrast(...(await lettersOn(page, '.early')).map((colour, n) => (n === 1 ? 'rgb(0, 0, 0)' : colour)) as [string, string])).toBeGreaterThanOrEqual(4.5);
+  await still(page, 'w7-1-ready-early');
+  await early.click();
+  const [file] = await page.evaluate(() => window.pretendSaw.downloads);
+  expect(file?.name).toBe('before-it-breaks.ics');
+  const lines = (file?.text ?? '').split('\r\n');
+  expect(lines).toContain('DTSTART;VALUE=DATE:20270130');
+  expect(lines).toContain('DTEND;VALUE=DATE:20270131');
+  expect(lines).toContain('SUMMARY:Jira stops GET /rest/agile/1.0/board/{boardId}/backlog');
+  // Nothing was asked of the backend for it, and nothing was opened.
+  expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual([]);
+  // On the day itself, and for a result that is no plain SAME ANSWER, the line is not there.
+  await toVerdict(page, 'film', '&now=2027-01-30T00:00:00Z');
+  await expect(page.locator('.early')).toHaveCount(0);
+  await toVerdict(page, 'different', '&now=2026-12-15T18:00:00Z');
+  await expect(page.locator('.early')).toHaveCount(0);
+});

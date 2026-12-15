@@ -387,6 +387,21 @@ export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caugh
 export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }): [string, string] | null =>
   what !== 'item' || key == null ? null : sameTotal ? ['Both totals still match.', 'is gone.'] : ['We hid', 'from the repaired code.'];
 
+/**
+ * A repair that gives the same answer before the day its call stops. The days are counted from today and that day.
+ * The line is also the button that saves that day as a calendar file, and its name says so.
+ */
+export const EARLY = {
+  ready: (days: number): string => `Ready ${number(days)} ${plural(days, 'day', 'days')} early`,
+  file: 'before-it-breaks.ics',
+  /** What the calendar shows on that day, and under it. */
+  event: (call: string): string => `Jira stops ${call}`,
+  notes: (app: string, where: string, days: number): string => `${app}, ${where}\nBefore It Breaks: same answer, ${number(days)} ${plural(days, 'day', 'days')} early.`,
+} as const;
+
+/** The name of that button. The day stands without its year: the status line of the same screen has the whole date. */
+export const addToCalendar = (isoDay: string): string => `Add ${day(isoDay).replace(/ \d{4}$/, '')} to my calendar`;
+
 export const CHANGE = {
   ask: 'What changes in your code?',
   today: 'Today',

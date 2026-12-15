@@ -26,7 +26,8 @@ const site: PageSite = {
   open: (url) => void router.open(url),
   download: (name, text) => {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    // A calendar file says what it is, so a phone offers to add it to the calendar.
+    link.href = URL.createObjectURL(new Blob([text], { type: name.endsWith('.ics') ? 'text/calendar' : 'text/plain' }));
     link.download = name;
     link.click();
     URL.revokeObjectURL(link.href);

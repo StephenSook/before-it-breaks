@@ -106,7 +106,8 @@ describe('one press plays the whole proof', () => {
 describe('the screen of the one press', () => {
   it('has one clear button beside the single steps', async () => {
     const page = html(await reach('film', 'verdict'));
-    expect(page).toContain('<button type="button" class="act act-play">Play the proof</button>');
+    // Its name is in it as text. A narrow window draws it as a picture, and then the same name is read out and shown on hover.
+    expect(page).toContain('<button type="button" class="act act-play" title="Play the proof"><span>Play the proof</span></button>');
     expect(page).toContain('>Test it: hide one item</button>');
     expect(page).toContain('<button type="button" class="act act-main">See the change</button>');
     for (const play of ['asks-as-app', 'call-only'] as const) expect(html(await reach(play, 'verdict')), play).not.toContain('Play the proof');

@@ -3,7 +3,7 @@ import type { BestInput, CallFacts, Level, RepairOutcome, ScanReport, ScanSource
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
-import { entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
+import { daysLeft, entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
 import { CHANGE, FILTERS, FIND, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
@@ -415,6 +415,24 @@ export function playsWhole({ proof }: Pick<State, 'proof'>): boolean {
   if (!proof || !verdict || proof.notFinished || proof.origin !== 'live' || proof.planted !== null || proof.testSays !== null) return false;
   if (verdict.result !== 'SAME' || verdict.control !== 'caught' || verdict.scope !== 'code' || verdict.cautions.includes('asked-as-you-not-as-the-app')) return false;
   return proof.reads.new !== undefined && testsOf(proof.reads.new, proof.controls).length > 0;
+}
+
+/**
+ * How early this repair is ready: the day its call stops, and the whole days from now until then. Only for one plain
+ * SAME ANSWER of a live check of the person's own board, while no other call of the app waits for its check, and
+ * only while that day is still to come. The day is the earlier one of what Jira itself sent and what the catalogue
+ * holds. Nothing here is typed by anybody.
+ */
+export function readyBy(state: State, entries: PageEntry[], now: number): { day: string; days: number } | null {
+  const { proof, practice, gone } = state;
+  const verdict = proof?.verdict;
+  if (!proof || !verdict || gone || practice || proof.origin !== 'live' || proof.planted !== null) return null;
+  if (verdict.result !== 'SAME' || verdict.scope !== 'code' || verdict.cautions.includes('asked-as-you-not-as-the-app')) return null;
+  const call = callOf(state);
+  if (!call || nextCallOf(state)) return null;
+  const [day] = [proof.sunset, entryOf(entries, call)?.planFor ?? null].filter((one): one is string => one !== null).sort();
+  if (day === undefined || hasPassed(day, now)) return null;
+  return { day, days: daysLeft(day, now) };
 }
 
 /**
