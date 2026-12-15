@@ -424,7 +424,7 @@ export function Prove({ state, flow, site }: StepProps) {
         ) : null}
         {/* The whole proof in one press. The single steps stay beside it, for a person who wants one at a time. */}
         {playsWhole(state) ? (
-          <button type="button" className="act act-play" onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
+          <button type="button" className="act act-play" title={PROVE.play} onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
             <span>{PROVE.play}</span>
           </button>
         ) : null}

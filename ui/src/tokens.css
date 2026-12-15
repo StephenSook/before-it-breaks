@@ -122,6 +122,8 @@
   --field-plain: #141110;
   --line-faint: #2b2624;
   --size-verdict: clamp(2rem, min(15cqw, 19vh), 11rem);
+  /* The same word in a wide window that is not tall, when one more line stands under it: smaller by the room of that line. */
+  --size-verdict-early: clamp(2rem, calc(min(15cqw, 19vh) - 2.5rem), 11rem);
   --size-dispute: clamp(2rem, min(8.25cqw, 13vh), 8rem);
   --size-scope: clamp(1.5rem, min(6cqw, 8.5vh), 5rem);
   --size-verdict-narrow: 14.7cqw;

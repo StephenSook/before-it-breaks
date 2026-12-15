@@ -1475,7 +1475,7 @@ label.call {
 /* In the wide one, the result above the line gives up the room that the line takes. So no answer and no button moves. */
 @container page (width > 48rem) and (max-height: 50rem) {
   .verdict > .mark-solid:has(+ .early) {
-    font-size: clamp(2rem, calc(min(15cqw, 19vh) - 2.5rem), 11rem);
+    font-size: var(--size-verdict-early);
   }
 }
 
