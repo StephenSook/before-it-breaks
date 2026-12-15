@@ -127,7 +127,11 @@ export async function addReceiptLink(tools: Pick<Tools, 'ask'>, key: string, lin
   return readBack(tools, key, link);
 }
 
-/** Reads our link on the item once, by its global id. Only the link exactly as we sent it counts as added. */
+/**
+ * Reads our link on the item once, by its global id. Only the link exactly as we sent it counts as added. Only a clear
+ * answer counts as not added: Jira has no link with that id, or it has the link in full with other words or another
+ * address. An answer that can not be read in full is unknown.
+ */
 async function readBack(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLink): Promise<LinkOutcome> {
   let found: unknown;
   try {
@@ -138,10 +142,13 @@ async function readBack(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLin
   } catch {
     return 'unknown';
   }
-  // Jira gives one link for a global id. A list is read the same way.
-  const ours = (Array.isArray(found) ? found : [found]).map(objectOf).find(one => one?.globalId === link.globalId);
-  const object = objectOf(ours?.object);
-  return ours?.relationship === RELATIONSHIP && object?.url === link.url && object.title === link.title ? 'added' : 'not-added';
+  // Jira gives one link for a global id. A list is read the same way, and a list of whole links without ours is a no.
+  const rows = (Array.isArray(found) ? found : [found]).map(objectOf);
+  const ours = rows.find(one => one?.globalId === link.globalId);
+  if (!ours) return Array.isArray(found) && rows.every(one => typeof one?.globalId === 'string') ? 'not-added' : 'unknown';
+  const object = objectOf(ours.object);
+  if (typeof ours.relationship !== 'string' || typeof object?.url !== 'string' || typeof object.title !== 'string') return 'unknown';
+  return ours.relationship === RELATIONSHIP && object.url === link.url && object.title === link.title ? 'added' : 'not-added';
 }
 
 type Found = { title: string; webUrl: string; relationship: string };

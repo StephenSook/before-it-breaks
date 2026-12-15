@@ -2,7 +2,8 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  GRAPH_MS, GRAPH_SAY, QUERY_KEYS, RECEIPT_LINKS, RELATIONSHIP, SETTLE_MS, graphCopy, graphSay, liveGraph, receiptLinkOf, type Graph,
+  GRAPH_MS, GRAPH_SAY, QUERY_KEYS, RECEIPT_LINKS, RELATIONSHIP, SETTLE_MS, addReceiptLink, graphCopy, graphSay, liveGraph, receiptLinkOf,
+  type Graph,
 } from '../src/deliver/graph.ts';
 import { panelOf, type PanelView } from '../src/deliver/panel.ts';
 import { approveWork, proposeWork, saveRevision, type Delivery } from '../src/deliver/work-item.ts';
@@ -73,6 +74,29 @@ describe('the link', () => {
     });
     const undated = receiptLinkOf({ word: 'NOT PROVEN', method: 'GET', path: '/rest/api/2/search', planFor: undefined, url });
     expect(undated.title).toBe('NOT PROVEN: GET /rest/api/2/search');
+  });
+
+  it('after a lost answer, counts as not added only what Jira clearly says, and anything unclear as unknown', async () => {
+    const readBack = async (status: number, body: unknown) => addReceiptLink({
+      ask: async request => {
+        if (request.method === 'POST') throw new Error('socket hang up');
+        return { status, body: typeof body === 'string' ? body : JSON.stringify(body), headers: {} };
+      },
+    }, key, link);
+    const ours = { id: 10133, globalId: link.globalId, relationship: RELATIONSHIP, object: { url: link.url, title: link.title } };
+    expect(await readBack(200, ours)).toBe('added');
+    expect(await readBack(200, [ours])).toBe('added');
+    // Clear answers that our link is not there as we sent it.
+    expect(await readBack(404, { errorMessages: ['none'] })).toBe('not-added');
+    expect(await readBack(200, [])).toBe('not-added');
+    expect(await readBack(200, [{ ...ours, globalId: 'someone:else' }])).toBe('not-added');
+    expect(await readBack(200, { ...ours, object: { url: link.url, title: 'edited by hand' } })).toBe('not-added');
+    // Answers that say nothing clear.
+    for (const unclear of ['<html>', 'null', {}, { ...ours, object: {} }, { ...ours, object: { url: link.url, title: null } },
+      { ...ours, relationship: undefined }, { ...ours, globalId: undefined }, [{ id: 1 }]]) {
+      expect(await readBack(200, unclear)).toBe('unknown');
+    }
+    expect(await readBack(500, {})).toBe('unknown');
   });
 
   it('keeps the title on one line of at most 255 characters', () => {
