@@ -480,6 +480,10 @@ if (!sameDraw || Object.keys(labels).length !== cards.length || Object.keys(refu
   process.exit(2);
 }
 
+// Why the finder missed each real call: read after the labels were frozen and the key was opened. It is
+// optional, and its hash goes into the numbers. Without it, the engine's own view is used.
+const missedPath = join(study, 'missed-why.json');
+const missedRead = existsSync(missedPath) ? JSON.parse(readFileSync(missedPath, 'utf8')) : null;
 const finding = { finder: { real: 0, not: 0, unsure: 0 }, text: { real: 0, not: 0, unsure: 0 }, notReal: {}, missedWhy: {} };
 cards.forEach((card, at) => {
   const label = labels[String(at + 1)];
@@ -490,10 +494,10 @@ cards.forEach((card, at) => {
   if (label.real === false) bump(finding.notReal, `${card.group}: ${label.why}`);
   if (card.group === 'text' && label.real === true) {
     const file = fileOf.get(card.sha);
-    const why = file.report.skipped.length ? 'the finder could not read the file'
+    const seen = file.report.skipped.length ? 'the finder could not read the file'
       : file.report.unreadable.some(({ line }) => line === card.line) ? 'listed as an address made while the code runs'
         : 'not seen by the finder';
-    bump(finding.missedWhy, why);
+    bump(finding.missedWhy, missedRead?.[String(at + 1)] ?? seen);
   }
 });
 const judged = (side) => side.real + side.not;
@@ -536,6 +540,7 @@ number('finder-precision', percent(finding.finder.real, judged(finding.finder)),
 number('finder-precision-interval', wilson(finding.finder.real, judged(finding.finder)), '%', '95% Wilson interval of the share above.');
 number('text-not-reported-real', percent(finding.text.real, judged(finding.text)), '%', `Of ${judged(finding.text)} text lines not reported, drawn at random and judged by reading, the share that is a real request the finder missed. ${finding.text.unsure} could not be told.`);
 number('text-not-reported-real-interval', wilson(finding.text.real, judged(finding.text)), '%', '95% Wilson interval of the share above.');
+if (missedRead) number('missed-why-sha256', fileHash(missedPath), 'sha256', 'Hash of the private file that says why each missed call was missed. Written after the labels were frozen.');
 number('hand-labels', cards.length, 'labels', 'Finding cards read one by one, with no sign of which side drew them, and frozen by SHA-256 before scoring. The reader was an AI coding agent.');
 number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, written to eval/labels.sha256 before any score was made.');
 number('forge-calls-repaired', repaired.length, 'calls', 'Finder calls through Forge that the engine repairs, at the first level it offers.');
