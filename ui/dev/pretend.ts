@@ -346,12 +346,20 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         if (play.tooManyPoints) return { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 };
         return { proofId: `proof-${row.id}${planted ?? ''}${played ? 'played' : ''}`, pointsEstimate: played ? 0 : points, ...(played ? { origin: 'simulated' as const } : {}) };
       }),
-    runStep: ({ which }) =>
+    runStep: ({ which, position }) =>
       answer('runStep', which, () => {
         const read = which === 'control' ? reads.new : reads[which];
         if (!read) throw new Error(`The golden row ${row.id} has no ${which} read.`);
         const sunset = play.sunset ?? '2027-01-30';
         const mark = { ...(planted === undefined ? {} : { planted }), ...(played ? { origin: 'simulated' as const } : {}) };
+        if (which === 'control' && position !== undefined) {
+          // As our backend does it: an item that the repaired code read is hidden and named by its key. For one that it
+          // never read the count is played one lower. A place that holds no item gives no test at all.
+          const item = controls.find(({ run }) => run.hid?.what === 'item');
+          const count = controls.find(({ run }) => run.hid?.what === 'count');
+          if (item?.run.hid && position <= read.run.items) return { ...read, ...mark, controls: [{ ...item, run: { ...item.run, hid: { ...item.run.hid, position } } }], picked: { position, key: `DEMO-${position}` } };
+          return { ...read, ...mark, controls: count && position <= (read.shown ?? 0) ? [count] : [], picked: { position } };
+        }
         // What a live Jira sent for the call of this read, as our backend gives it. A played check has none. The hash is
         // the one of the receipt, which is not the plain hash of the read, so here it is that one turned round.
         const told = (headers: Sent['headers'], fields: string[], ms: number): { sent?: Sent } =>

@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
-import { DotField } from '../DotField.tsx';
+import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
-import { callOf, countsTotal, faultsOf, headline, nextCallOf, playsWhole, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
+import { callOf, countsTotal, faultsOf, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
@@ -10,7 +10,7 @@ import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Sent } from './Sent.tsx';
 import { MOVED } from '../words.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -47,7 +47,7 @@ function Asking({ proof, now }: { proof: Proof; now: () => number }) {
 const dash = <p className="none" aria-hidden="true">-</p>;
 
 /** One of Jira's answers. Before the read comes back it has a dash or the wait, never a number. */
-function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | null, lost: number | null = null, silent = false): Seen {
+function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | null, lost: number | null = null, silent = false, picked: number | null = null): Seen {
   const read: StepResult | undefined = proof.reads[which];
   const over = proof.verdict !== null || proof.notFinished;
   const old = read?.run.failures.filter((failure) => failure.role === 'old-call') ?? [];
@@ -60,7 +60,10 @@ function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | nu
   const rows = test ? test.rows : read?.run.items;
   const valid = read?.run.state === 'ok' && !off;
   const picture = valid ? shown ?? rows ?? null : null;
-  const lit = picture !== null && Number.isSafeInteger(picture) && picture >= 0 ? picture : null;
+  const drawn = picture !== null && Number.isSafeInteger(picture) && picture >= 0 ? picture : null;
+  // The item that a person picked is dark at its own place. When the number went down with it, the board still has
+  // a square for every item up to the number before, and the one that is out is among them.
+  const lit = drawn !== null && test && picked !== null && !test.sameTotal ? drawn + 1 : drawn;
   const missing = valid && wantsTotal && shown === null;
   // Wrong: the total is gone, this is the answer in a test, or the check found that this version gives another answer.
   const other = (which === 'new' ? proof.verdict : which === 'swap' ? proof.swap : null)?.result === 'DIFFERENT';
@@ -69,7 +72,7 @@ function seenOf(proof: Proof, which: Which, wantsTotal: boolean, test: Test | nu
   const today = proof.reads.old;
   const same = test ? test.sameTotal : valid && other && shown != null && today?.run.state === 'ok' && shown === today.shown;
   // `lost` is the row that a repair broken on purpose lost. Its place is marked the same way.
-  const out = test?.sameTotal && test.what === 'item' ? Math.max(0, (test.position ?? 1) - 1) : same ? lost : null;
+  const out = test && picked !== null ? picked - 1 : test?.sameTotal && test.what === 'item' ? Math.max(0, (test.position ?? 1) - 1) : same ? lost : null;
   const base = { lit, wrong: missing || test !== null || (valid && other), same, marked: test !== null, out, right: valid, long: shown != null && number(shown).length > 5 };
   if (proof.asking === which) return { ...base, state: 'asking', value: dash };
   if (read === undefined) {
@@ -137,16 +140,18 @@ interface FrameProps {
   note?: string | null;
   /** True while the one press shows this answer. The others then stand back. */
   lit?: boolean;
+  /** When given, a person can pick the item to hide on this board. Only the repaired answer ever has it. */
+  picks?: Picks | undefined;
 }
 
 /** One frame of the board: its name, its picture and its number. It keeps its size and its place in every state. */
-function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null, lit = false }: FrameProps) {
+function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null, lit = false, picks }: FrameProps) {
   return (
     <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long} data-now={lit || undefined}>
       <figcaption>{label}</figcaption>
       <div className="frame plot">
         {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
-        {seen.state !== 'asking' && seen.lit !== null ? <DotField total={Math.max(total, seen.lit)} lit={seen.lit} marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} /> : null}
+        {seen.state !== 'asking' && seen.lit !== null ? <DotField total={Math.max(total, seen.lit)} lit={seen.lit} marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} picks={picks} /> : null}
       </div>
       <div className="value">{seen.value}</div>
       {note === null ? null : (
@@ -162,6 +167,8 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
 export function Prove({ state, flow, site }: StepProps) {
   // How many items one square stands for. The board says so itself once it is drawn. Until then nothing is said.
   const [each, setEach] = useState(0);
+  // What the board of the repaired answer says and does when a person can pick the item to hide on it.
+  const picks = useMemo((): Picks => ({ onPick: (item) => void flow.hideOne(item), label: PROVE.pickLabel, place: PROVE.place, hint: PROVE.pick }), [flow]);
   const proof = state.proof ?? (state.auto ? NOT_STARTED : null);
   if (proof === null) return null;
   // The sample app is on its way to its check: the scan, the repair and the board are found while the board waits.
@@ -222,7 +229,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
     { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
     { name: 'swap', label: PROVE.swap, seen: seenOf(proof, 'swap', wantsTotal, null) },
-    { name: 'new', label: short ? PLANT.filter : PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost) },
+    { name: 'new', label: short ? PLANT.filter : PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost, false, hidden?.picked ?? null) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
     // calls are compared, because our own function then gives the total back.
     ...((getting && !repair ? !call || wantsTotal : proof.scope === 'call' || repair?.holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
@@ -254,7 +261,16 @@ export function Prove({ state, flow, site }: StepProps) {
     );
   }
   if (hidden) {
-    const [did, word] = test ? tested(test) : ['', TEST.notCaught];
+    const [plain, word] = test ? tested(test) : ['', TEST.notCaught];
+    // An item that the person picked is named by its key, set apart as their own data, between the same words.
+    const around = test ? aroundKey(test) : null;
+    const did = around ? (
+      <span className="named">
+        {around[0]} <Yours>{test?.key}</Yours> {around[1]}
+      </span>
+    ) : (
+      plain
+    );
     result = test?.caught ? (
       <p className="say">
         {did} <strong className="mark caught">{word}</strong>
@@ -405,6 +421,10 @@ export function Prove({ state, flow, site }: StepProps) {
   const tour = state.tour;
   if (tour !== null) next = <Act onPress={flow.stopPlay}>{PROVE.stop}</Act>;
   const beat = tour === null ? 0 : tour.at === 'answers' ? 1 : hidden && hidden.at > 0 ? 3 : 2;
+  // The item to hide can be picked on the board of the repaired answer. One plain SAME ANSWER says so in one line.
+  // A result with a sentence of its own, or a screen that points to another way on, has its line of guidance already.
+  const pickable = picksItem(state);
+  const hint = pickable && !hidden && playsWhole(state) && !nextCallOf(state) && !state.practice;
   const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
   const done = (verdict !== null || proof.notFinished) && proof.hidden === null;
   const noEpic = call?.call.which === '4';
@@ -451,8 +471,9 @@ export function Prove({ state, flow, site }: StepProps) {
       }
       ask={finding ? headline(report, site.entries, site.now(), state.gone) : getting && !call ? FIND.reading : question}
       aside={
-        each > 0 || tour !== null ? (
+        each > 0 || tour !== null || hint ? (
           <>
+            {hint ? <span className="hint">{PROVE.pick}</span> : null}
             {tour === null ? null : (
               <span className="beats" aria-hidden="true">
                 {[1, 2, 3, 4].map((n) => (
@@ -566,7 +587,7 @@ export function Prove({ state, flow, site }: StepProps) {
     >
       <div className="answers" key={proof.attempt} data-tour={tour?.at === 'answers' ? 'answers' : undefined}>
         {frames.map(({ name, label, seen }, i) => (
-          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} lit={tour?.at === 'answers' && tour.frame === name} />
+          <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} lit={tour?.at === 'answers' && tour.frame === name} picks={name === 'new' && pickable ? picks : undefined} />
         ))}
       </div>
       <div className="join" aria-hidden="true" data-on={from === 0}>

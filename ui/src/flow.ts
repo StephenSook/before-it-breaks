@@ -53,13 +53,20 @@ export interface Test {
   position: number | null;
   /** True when the answer came out different, so the check noticed. */
   caught: boolean;
+  /** The key of the hidden item, such as `DEMO-7`. Only for an item that the person picked, when Jira gave it one. */
+  key?: string;
 }
 
 /** The tests of one check and the one that is on the screen now. A person sees them one after the other. */
 export interface Hidden {
   tests: Test[];
   at: number;
+  /** The place of the item that the person picked on the board, counted from 1. Not there for the plain tests. */
+  picked?: number;
 }
+
+/** The form of a work item's key. Nothing else is shown as one. */
+const KEY = /^[A-Z][A-Z0-9_]{0,30}-\d{1,12}$/;
 
 /**
  * How long each beat of the one press stands, in ms. An answer is one number, a test is a word and a sentence, so
@@ -408,6 +415,17 @@ export function playsWhole({ proof }: Pick<State, 'proof'>): boolean {
   if (!proof || !verdict || proof.notFinished || proof.origin !== 'live' || proof.planted !== null || proof.testSays !== null) return false;
   if (verdict.result !== 'SAME' || verdict.control !== 'caught' || verdict.scope !== 'code' || verdict.cautions.includes('asked-as-you-not-as-the-app')) return false;
   return proof.reads.new !== undefined && testsOf(proof.reads.new, proof.controls).length > 0;
+}
+
+/**
+ * Whether a person can pick the item to hide on the board of the repaired answer: where a test of this live check was
+ * caught and can still be shown, and while nothing else is playing or waiting.
+ */
+export function picksItem({ proof, tour }: Pick<State, 'proof' | 'tour'>): boolean {
+  const verdict = proof?.verdict;
+  if (!proof || !verdict || tour !== null || proof.hidden === 'asking' || proof.origin !== 'live' || proof.planted !== null || proof.testSays !== null) return false;
+  const fresh = proof.reads.new;
+  return verdict.result === 'SAME' && verdict.control === 'caught' && fresh?.run.state === 'ok' && fresh.shown !== null && testsOf(fresh, proof.controls).length > 0;
 }
 
 /** The test that is on the screen, if one is. */
@@ -832,29 +850,39 @@ export class Flow {
    * The tests that must fail, done again in front of the person, one with each press. The first press reads the
    * repaired code once more and saves nothing. The next press shows the next test of the same reading.
    */
-  hideOne = async (): Promise<void> => {
+  hideOne = async (picked?: number): Promise<void> => {
     const proof = this.state.proof;
-    if (!proof || proof.hidden === 'asking') return;
-    if (proof.hidden && proof.hidden.at < proof.hidden.tests.length - 1) {
+    // A press hands its own event to whatever it calls. Only a whole place on the board is a pick.
+    const position = typeof picked === 'number' && Number.isSafeInteger(picked) && picked >= 1 ? picked : undefined;
+    if (!proof || proof.hidden === 'asking' || (position !== undefined && !picksItem(this.state))) return;
+    if (position === undefined && proof.hidden && proof.hidden.at < proof.hidden.tests.length - 1) {
       const at = proof.hidden.at + 1;
       this.setProof({ hidden: { ...proof.hidden, at } });
       return this.sayTest(proof.hidden.tests[at]);
     }
     const round = this.round;
     this.setProof({ hidden: 'asking' });
-    const answer = await ask(() => this.calls.runStep({ proofId: proof.proofId, which: 'control' }), this.timers);
+    // With a place, the reading hides the item that the person picked on the board, and only that one.
+    const answer = await ask(() => this.calls.runStep({ proofId: proof.proofId, which: 'control', ...(position === undefined ? {} : { position }) }), this.timers);
     // A person who has put it back, or stopped the one press, does not get the test after all.
     if (round !== this.round || this.state.proof?.proofId !== proof.proofId || this.state.proof.hidden !== 'asking') return;
     if (!answer.ok) {
       this.setProof({ hidden: null });
-      if (answer.why === 'allow') return this.stopWith(answer, this.hideOne);
+      if (answer.why === 'allow') return this.stopWith(answer, () => this.hideOne(position));
       // The backend shows this test a few times for one check. Its sentence stands beside the result, which stays as it is.
       if (answer.says !== undefined) this.setProof({ testSays: answer.says });
       return this.say(answer.says ?? STOP.failed);
     }
-    const { controls = [], ...fresh } = answer.value;
-    const tests = testsOf(fresh, controls);
-    this.setProof({ hidden: { tests, at: 0 } });
+    const { controls = [], picked: told, ...fresh } = answer.value as typeof answer.value & More['runStep'];
+    const plain = testsOf(fresh, controls);
+    if (position === undefined) {
+      this.setProof({ hidden: { tests: plain, at: 0 } });
+      return this.sayTest(plain[0]);
+    }
+    // The key comes from our backend, for the one item of this test. Anything that is not a key is not shown as one.
+    const key = typeof told?.key === 'string' && KEY.test(told.key) ? told.key : undefined;
+    const tests = plain.slice(0, 1).map((test) => (test.what === 'item' && key !== undefined ? { ...test, key } : test));
+    this.setProof({ hidden: { tests, at: 0, picked: position } });
     this.sayTest(tests[0]);
   };
 

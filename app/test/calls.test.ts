@@ -35,7 +35,10 @@ describe('what the page sends', () => {
     ['startProof', [{}, { scanId: ID, callId: 'x', args: 'no list', level: 'cheap', app: '' }, { scanId: ID, callId: 'x', args: Array.from({ length: 21 }), level: 'cheap', app: '' },
       { scanId: ID, callId: 'x', args: [], level: 'best', app: '' }, { scanId: ID, callId: 'x', args: [], level: 'cheap', app: 'a'.repeat(25) }, { scanId: ID, callId: 'x', args: [], level: 'cheap', app: {} },
       { scanId: ID, callId: 'x', args: [], level: 'cheap', app: '', play410: 'yes' }, { scanId: ID, callId: 'x', args: [], level: 'cheap', app: '', play410: null }]],
-    ['runStep', [{}, { proofId: ID }, { proofId: ID, which: 'OLD' }, { proofId: ID, which: ['old'] }, { proofId: ID.toUpperCase() + 'A', which: 'old' }, { proofId: { toString: () => ID }, which: 'old' }]],
+    ['runStep', [{}, { proofId: ID }, { proofId: ID, which: 'OLD' }, { proofId: ID, which: ['old'] }, { proofId: ID.toUpperCase() + 'A', which: 'old' }, { proofId: { toString: () => ID }, which: 'old' },
+      // The place of an item that a person picked: a whole number from 1, and only for the test that is shown.
+      { proofId: ID, which: 'control', position: '7' }, { proofId: ID, which: 'control', position: 0 }, { proofId: ID, which: 'control', position: 1.5 }, { proofId: ID, which: 'control', position: 10_000_001 },
+      { proofId: ID, which: 'control', position: null }, { proofId: ID, which: 'new', position: 7 }]],
     ['walkStep', [{}, { proofId: 5 }, { proofId: 'answer:x' }]],
     ['finishProof', [{}, { proofId: null }, { proofId: '' }]],
     ['practiceSpaces', [null, 5, { projectId: 10001 }, { projectId: '1/../myself' }, { projectId: '' }, { mineOnly: 'yes' }]],

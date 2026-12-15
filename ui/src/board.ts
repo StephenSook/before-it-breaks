@@ -58,6 +58,42 @@ export function layOut(width: number, height: number, total: number, ratio: numb
   return { cols, rows: Math.ceil(cells / cols), step, side: sideOf(step), cells, each };
 }
 
+/** Where the first square stands in a picture of this size. The block sits in the middle of its frame. */
+export function originOf({ cols, rows, step, side }: Board, width: number, height: number): [number, number] {
+  return [Math.floor((width - (cols - 1) * step - side) / 2), Math.floor((height - (rows - 1) * step - side) / 2)];
+}
+
+/**
+ * The square under a point of the picture, counted from 0, or null where there is none. The gap after a square
+ * belongs to that square, so a pointer that is anywhere in the block is on one of them.
+ */
+export function squareAt(board: Board, width: number, height: number, x: number, y: number): number | null {
+  if (board.cells === 0) return null;
+  const [left, top] = originOf(board, width, height);
+  const col = Math.floor((x - left) / board.step);
+  const row = Math.floor((y - top) / board.step);
+  if (col < 0 || row < 0 || col >= board.cols || row >= board.rows) return null;
+  const square = row * board.cols + col;
+  return square < board.cells ? square : null;
+}
+
+/** The first item that a square stands for, counted from 1. */
+export const itemOf = (board: Board, square: number): number => square * board.each + 1;
+
+/** The square that holds an item, when items are counted from 1. */
+export const squareOf = (board: Board, item: number): number => Math.floor((item - 1) / board.each);
+
+/**
+ * Where a key moves to from one square: the arrows go one square or one row, Home and End go to the ends. It stays
+ * among the first `most` squares, which are the ones that can be picked, and any other key moves nothing.
+ */
+export function stepTo(board: Board, from: number, key: string, most: number): number {
+  const last = Math.min(most, board.cells) - 1;
+  const moves: Record<string, number> = { ArrowLeft: from - 1, ArrowRight: from + 1, ArrowUp: from - board.cols, ArrowDown: from + board.cols, Home: 0, End: last };
+  const to = moves[key];
+  return to === undefined || to < 0 || to > last ? from : to;
+}
+
 /**
  * How many squares are lit when `lit` of `total` items came back. One for each item when a square is an item.
  * When a square stands for many, a loss still leaves a dark square, and an answer that brought anything still lights one.

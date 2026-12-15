@@ -26,6 +26,27 @@ describe('the case of the film, from start to end', () => {
     expect(JSON.stringify(await tools.store.openReads(proofId))).toBe(before);
   });
 
+  it('hides the one item that a person picked, names its key to that person, and keeps none of it', async () => {
+    const tools = bench(rust);
+    const { proofId } = await prove(tools, { files: sample, args: ['1'] });
+    const before = JSON.stringify(await tools.store.openReads(proofId));
+    const keysBefore = new Set(tools.kv.keys());
+    // An item of the page that the repaired code read: it goes from the list, and the total from the count stays.
+    const near = await runStep(tools, ANNA, { proofId, which: 'control', position: 7 });
+    expect(near.picked).toEqual({ position: 7, key: 'DEMO-7' });
+    expect(near.controls?.map(({ run, shown }) => [run.hid?.what, run.hid?.position, shown, run.requests])).toEqual([['item', 7, 4641, 0]]);
+    // An item that the repaired code never read: what it holds of that item is the count, so the count is one lower.
+    const far = await runStep(tools, ANNA, { proofId, which: 'control', position: 2317 });
+    expect(far.picked).toEqual({ position: 2317 });
+    expect(far.controls?.map(({ run, shown }) => [run.hid?.what, shown, run.requests])).toEqual([['count', 4640, 0]]);
+    // Nothing of it is saved: not a read, not a test, and not the key.
+    expect(JSON.stringify(await tools.store.openReads(proofId))).toBe(before);
+    const added = tools.kv.keys().filter((key) => !keysBefore.has(key) && !key.includes(':show:'));
+    expect(added.filter((key) => key.startsWith('proof:'))).toEqual([]);
+    // A read of the check itself takes no place: the item is picked only for the test that is shown.
+    expect((await runStep(tools, ANNA, { proofId, which: 'new', position: 7 })).picked).toBeUndefined();
+  });
+
   it.each(['cheap', 'fallback'] as const)('the golden S02 with the %s repair', async (level) => {
     const S02 = shape('S02');
     const tools = bench(engineFor(madeFrom(S02)), S02.mock);

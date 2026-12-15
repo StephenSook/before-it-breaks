@@ -31,6 +31,16 @@ export const projectIdIn = ({ projectId }: Input): string => (typeof projectId =
 export const callIdIn = ({ callId }: Input): string => text(callId, 1_000);
 export const levelIn = ({ level }: Input): Level => oneOf(level, LEVELS);
 export const whichIn = ({ which }: Input): Which => oneOf(which, READS);
+/** No list that a check can read is longer than this, so no place in one is higher. */
+const MOST_PLACES = 10_000_000;
+/**
+ * The place of the item that a person picked for the test that is shown, counted from 1. Only that test takes one.
+ * A page that names none gets the test as our backend picks it.
+ */
+export function positionIn({ position, which }: Input): number | undefined {
+  if (position === undefined) return undefined;
+  return which === 'control' && Number.isSafeInteger(position) && (position as number) >= 1 && (position as number) <= MOST_PLACES ? (position as number) : no();
+}
 export const appIn = ({ app = '' }: Input): string => text(app, 24);
 /** A check is about the maker's code, unless the page asks for the calls alone. */
 export const scopeIn = ({ scope = 'code' }: Input): 'code' | 'call' => oneOf(scope, ['code', 'call'] as const);

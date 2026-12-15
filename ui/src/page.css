@@ -1062,6 +1062,23 @@ label.call {
   max-height: 100%;
 }
 
+/* A board that a person can pick an item from. The pointer shows that a square can be picked, and the keys reach it. */
+.plot canvas[role='slider'] {
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+/* The key of the item that a person picked stays in one piece inside its sentence. */
+.named bdi {
+  white-space: nowrap;
+}
+
+/* The one line that says so, beside the key of the board. */
+.hint {
+  margin-inline-end: var(--space-4);
+  color: var(--ink);
+}
+
 .answer-box[data-state='waiting'] .plot {
   --rail: var(--ink-quiet);
   background-image: var(--pending);

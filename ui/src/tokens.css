@@ -117,6 +117,8 @@
   --square-dim-wrong: var(--line-quiet);
   --square-hollow-wrong: var(--missing);
   --square-mark: var(--ink);
+  /* The line around the square that a person points at, before they pick it. */
+  --square-aim: var(--ink);
   --field-plain: #141110;
   --line-faint: #2b2624;
   --size-verdict: clamp(2rem, min(15cqw, 19vh), 11rem);

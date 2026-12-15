@@ -171,4 +171,37 @@ describe('the hidden item', () => {
     const [found] = await control({ ...S01, mock: { dataset: 'backlog-4641', pageSize: 50 } }, many, ['item']);
     expect(plain(JSON.parse(found?.run?.tagged ?? 'null'))).toEqual([['DEMO-2', 'DEMO-3'], [], ['DEMO-2']]);
   });
+
+  describe('when a person picks the item', () => {
+    const S02 = shapes.find(({ id }) => id === 'S02') as Shape;
+    const total = (tagged: string | undefined): number => (plain(JSON.parse(tagged ?? 'null')) as { total: number }).total;
+
+    it('hides that one item and no other, and names it by its key', async () => {
+      const found = await control(S02, S02.cheap, ['item', 'count'], { pick: 7 });
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ what: 'item', noticed: true, key: 'DEMO-7', hid: { what: 'item', role: 'new-call', position: 7, tried: 1 } });
+      // The quick repair takes its total from the count call, so the total stays and the list is one shorter.
+      expect(total(found[0]?.run?.tagged)).toBe(4641);
+    });
+
+    it('plays the count one lower for an item that the code never read, and gives no key for it', async () => {
+      const found = await control(S02, S02.cheap, ['item', 'count'], { pick: 2317 });
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ what: 'count', noticed: true, hid: { what: 'count', role: 'count-call', position: 4641 } });
+      expect(found[0]?.key).toBeUndefined();
+      expect(total(found[0]?.run?.tagged)).toBe(4640);
+    });
+
+    it('hides an item far down the list from code that reads every page', async () => {
+      const found = await control(S02, S02.fallback as SourceFile[], ['item'], { pick: 2317 });
+      expect(found).toMatchObject([{ what: 'item', noticed: true, key: 'DEMO-2317', hid: { position: 2317, tried: 1 } }]);
+      expect(total(found[0]?.run?.tagged)).toBe(4640);
+    });
+
+    it('shows nothing for a place that holds no item, and never another item in its stead', async () => {
+      for (const pick of [0, -3, 1.5, 4642, 99_999, Number.NaN]) {
+        expect(await control(S02, S02.fallback as SourceFile[], ['item'], { pick }), String(pick)).toEqual([{ what: 'item', noticed: false }]);
+      }
+    });
+  });
 });

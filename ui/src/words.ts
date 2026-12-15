@@ -341,6 +341,13 @@ export const PROVE = {
   scaleMark: (each: number): string => `= ${number(each)}`,
   /** One press for the whole proof: the answers again, both tests, then the receipt. */
   play: 'Play the proof',
+  /**
+   * The same test with an item that the person picks on the board of the repaired answer. The first line is the one
+   * line of guidance. The other two are the board's name and the place the keys stand on, for a screen reader.
+   */
+  pick: 'Click any square.',
+  pickLabel: 'Item to hide',
+  place: (item: number): string => `Item ${number(item)}`,
   hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
   lower: 'Test it: lower the count',
@@ -367,10 +374,18 @@ export const TEST = {
 } as const;
 
 /** The sentence for one test with its last word, the way it is read out. */
-export const tested = ({ what, sameTotal, caught }: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean }): [string, string] => [
-  what === 'count' ? TEST.count : sameTotal ? TEST.itemSameTotal : TEST.item,
-  caught ? TEST.caught : TEST.notCaught,
-];
+export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }): [string, string] => {
+  const { what, sameTotal, caught } = test;
+  const around = aroundKey(test);
+  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? TEST.count : sameTotal ? TEST.itemSameTotal : TEST.item, caught ? TEST.caught : TEST.notCaught];
+};
+
+/**
+ * The same sentence about one item that a person picked, as the words before and after its key. The key is the
+ * person's own data, so a screen sets it apart. Null for a test that has no key to name.
+ */
+export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }): [string, string] | null =>
+  what !== 'item' || key == null ? null : sameTotal ? ['Both totals still match.', 'is gone.'] : ['We hid', 'from the repaired code.'];
 
 export const CHANGE = {
   ask: 'What changes in your code?',

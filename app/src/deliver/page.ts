@@ -115,7 +115,7 @@ const deliver = makeResolver(calls);
 // Check the remaining page calls before forwarding them to their own handlers.
 const fields = {
   getRepair: ['scanId', 'callId', 'level'], bestInput: ['scanId', 'callId', 'scope'],
-  startProof: ['scanId', 'callId', 'args', 'level', 'app', 'scope', 'play410', 'planted'], runStep: ['proofId', 'which'],
+  startProof: ['scanId', 'callId', 'args', 'level', 'app', 'scope', 'play410', 'planted'], runStep: ['proofId', 'which', 'position'],
   walkStep: ['proofId'], finishProof: ['proofId'], makePractice: ['projectId', 'batchId'], removePractice: ['batchId'],
   practiceSpaces: ['projectId', 'mineOnly'],
 } satisfies Record<Exclude<keyof Calls, keyof typeof calls> | 'finishProof', string[]>;
