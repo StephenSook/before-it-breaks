@@ -94,7 +94,10 @@ describe('the link', () => {
     expect(await readBack(200, { ...ours, object: { url: link.url, title: 'edited by hand' } })).toBe('not-added');
     // Answers that say nothing clear.
     for (const unclear of ['<html>', 'null', {}, { ...ours, object: {} }, { ...ours, object: { url: link.url, title: null } },
-      { ...ours, relationship: undefined }, { ...ours, globalId: undefined }, [{ id: 1 }]]) {
+      { ...ours, relationship: undefined }, { ...ours, globalId: undefined }, [{ id: 1 }],
+      // A list says our link is absent only when every entry in it is a whole link.
+      [{ globalId: '' }], [{ globalId: 'someone:else' }], [{ ...ours, globalId: 'someone:else', object: { url: link.url } }],
+      [{ ...ours, globalId: 'someone:else' }, { globalId: '' }]]) {
       expect(await readBack(200, unclear)).toBe('unknown');
     }
     expect(await readBack(500, {})).toBe('unknown');
