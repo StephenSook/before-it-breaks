@@ -49,6 +49,12 @@ export function changeOne(check: ReturnType<typeof checker>, receipt: string, or
   return { record: { ...original, word: changed.word, shown: { ...shown, [edit]: count === 0 ? 1 : count - 1 } }, edit };
 }
 
+/**
+ * The line for the repaired count of a checked receipt that carries the caution "count-is-approximate", or nothing.
+ * The receipt page and the home page say it in these words, and only for a receipt whose signature was checked.
+ */
+export const approximate = (record: Report) => (record.cautions.includes('count-is-approximate') ? 'Atlassian calls the repaired count approximate.' : '');
+
 /** How much of its picture a count fills, on one scale for all the counts. Any count above nothing keeps one square. */
 export const filled = (value: number | null, top: number) => (value ? 'max(2px, ' + (value / top) * 100 + '%)' : '0%');
 

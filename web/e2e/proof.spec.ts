@@ -71,6 +71,41 @@ test('the home page checks the recorded receipt in the browser and shows what it
   for (const part of ['#intro h1', '#proof .counts', '#said']) await expect(page.locator(part)).toBeInViewport({ ratio: 1 });
 });
 
+test('the home page gives the caution of the recorded receipt under its repaired count, in the words of the receipt page', async ({ page, site }) => {
+  const lines = page.locator('#proof figure span');
+  const caution = 'Atlassian calls the repaired count approximate.';
+  await page.goto(site.origin);
+  await expect(said(page)).toHaveText('SAME ANSWER');
+  await expect(lines).toHaveText(['', 'Not in the receipt', caution, '']);
+  // The page's own text does not hold it. It is there only after the receipt was checked.
+  expect(read('index.html').toString()).not.toContain('approximate');
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await fit(page);
+  }
+  // A changed copy says that it was changed, and gives no caution for a number that nobody signed.
+  await proof(page).getByRole('button').click();
+  await expect(lines).toHaveText(['', 'Not in the receipt', 'Changed', '']);
+  await proof(page).getByRole('button').click();
+  await expect(lines).toHaveText(['', 'Not in the receipt', caution, '']);
+  // The receipt page says the same sentence for the same receipt.
+  await page.getByRole('link', { name: 'Open the receipt' }).click();
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await expect(page.locator('#notes p').filter({ hasText: 'approximate' })).toHaveText(caution);
+});
+
+test('a receipt without that caution gets no such line on the home page', async ({ page, site }) => {
+  // The page script is served with another signed receipt in the place of the recorded one. It carries no caution.
+  const script = read('home.js').toString();
+  expect(script).toContain(RECORDED);
+  site.files.set('/home.js', Buffer.from(script.replace(RECORDED, site.signed({ cautions: [], shown: { old: 12, new: 12, counted: 12 } }))));
+  await page.goto(site.origin);
+  await expect(said(page)).toHaveText('SAME ANSWER');
+  await expect(signed(page)).toHaveText(['12', '12', '12']);
+  await expect(page.locator('#proof figure span')).toHaveText(['', 'Not in the receipt', '', '']);
+  await expect(proof(page)).not.toContainText('approximate');
+});
+
 test('change one number on the home page with the keyboard, then restore it in place', async ({ page, site }) => {
   await page.goto(site.origin);
   await expect(said(page)).toHaveText('SAME ANSWER');

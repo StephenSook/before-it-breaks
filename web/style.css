@@ -245,15 +245,21 @@ footer {
 .proof .unsigned .num { font-size: calc(var(--size) * .66); word-spacing: var(--word-gap); text-transform: uppercase; }
 /* The name of that picture keeps the room of its cross from the start, so the name breaks the same way with it. */
 .unsigned figcaption::before { content: ''; display: inline-block; width: .68em; height: .68em; margin-right: var(--space-2); }
-/* The line under a number: what was changed, or that this picture is not in the receipt. It keeps its room while empty. */
+/*
+ * The line of a number: that it was changed, that its picture is not in the receipt, or the caution that the receipt
+ * carries for it. It keeps its room while empty. The caution is one sentence, and how many lines it takes depends on
+ * how wide its picture's column is, so the room is counted from that width.
+ */
 .proof figure span {
+  --lines: 1;
   position: static;
   grid-column: 1;
-  min-height: calc(var(--size-label) * var(--line-text));
+  min-height: calc(var(--size-label) * var(--line-text) * var(--lines));
   padding: 0;
   background: none;
   line-height: var(--line-text);
 }
+.proof figure:not(.wrong) span { color: var(--ink-quiet); }
 /* A picture that the receipt does not sign has a broken frame. */
 .unsigned .field { border-style: dashed; }
 .said {
@@ -266,8 +272,8 @@ footer {
   display: flex;
   align-items: center;
   gap: .28em;
-  height: min(6.6cqw, 10vh);
-  font-size: min(6.6cqw, 10vh);
+  height: min(6.6cqw, 9.2vh);
+  font-size: min(6.6cqw, 9.2vh);
   white-space: nowrap;
 }
 #said[data-word='SAME ANSWER']::after {
@@ -286,8 +292,11 @@ footer {
   /* Four pictures side by side, each with its name above and its number below. */
   .proof .counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .proof figure { gap: var(--space-2); }
-  .proof .squares { height: clamp(3.5rem, 11vh, 7.5rem); }
-  .proof figure span { grid-column: 1 / -1; }
+  .proof .squares { height: clamp(3.5rem, 9vh, 7.5rem); }
+  /* All four lines keep the same room, so the four columns stay level. */
+  .proof figure span { --lines: 4; grid-column: 1 / -1; }
+  @container (min-width: 10.5rem) { .proof figure span { --lines: 3; } }
+  @container (min-width: 15rem) { .proof figure span { --lines: 2; } }
 }
 /* On a page this narrow one name takes two lines, so all four keep the room of two. */
 @container sheet (min-width: 42rem) and (max-width: 62rem) {
@@ -296,8 +305,12 @@ footer {
 @container sheet (max-width: 42rem) {
   /* Four rows: the name, the number and its line on the left, the picture on the right. */
   .proof figure { grid-template-rows: auto auto auto; }
-  .proof .num { --size: min(15cqw, 7vh); }
+  .proof .num { --size: min(13cqw, 7vh); }
   .proof .field { grid-row: 1 / 4; }
+  /* Here each count is a row of its own, and only the repaired count can carry the caution. */
+  .proof [data-field='new'] span { --lines: 4; }
+  @container (min-width: 20rem) { .proof [data-field='new'] span { --lines: 3; } }
+  @container (min-width: 28.5rem) { .proof [data-field='new'] span { --lines: 2; } }
   #said { height: 13.4cqw; font-size: 13.4cqw; }
   #said[data-word='CHANGED AFTER SIGNING'] { font-size: 9.2cqw; }
   /* The line under the word may take two lines here, so it has the room of two from the start. */

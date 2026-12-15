@@ -1,6 +1,6 @@
 import { load } from './load.ts';
 import { RECORDED } from './recorded.ts';
-import { appName, changeOne, filled, longDay, type Field, type Report } from './verify.ts';
+import { appName, approximate, changeOne, filled, longDay, type Field, type Report } from './verify.ts';
 
 const output = document.querySelector<HTMLElement>('#result')!;
 const notes = document.querySelector<HTMLElement>('#notes')!;
@@ -65,7 +65,7 @@ function show(record: Report, receipt: string, edit?: Field) {
     add(notes, 'p', 'Asked as you: ' + word);
     add(notes, 'p', 'Asked as the app: NOT PROVEN');
   }
-  if (cautions.includes('count-is-approximate')) add(notes, 'p', 'Atlassian calls the repaired count approximate.');
+  if (approximate(record)) add(notes, 'p', approximate(record));
   add(notes, 'p', 'Signed by our app. It shows this receipt was not changed. It does not prove our app is right.');
   add(notes, 'p', agedDays === 0 ? 'Under a day old.' : agedDays + (agedDays === 1 ? ' day old.' : ' days old.'));
 }

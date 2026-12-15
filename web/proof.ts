@@ -1,6 +1,6 @@
 import { load } from './load.ts';
 import { RECORDED } from './recorded.ts';
-import { changeOne, filled, longDay, type Field, type Report } from './verify.ts';
+import { approximate, changeOne, filled, longDay, type Field, type Report } from './verify.ts';
 
 // The recorded check on the home page. The receipt is checked here, in this browser, by the checker and with the keys
 // that the receipt page uses. Every number and the day are read out of the receipt after its signature has been
@@ -48,7 +48,9 @@ function paint(state: keyof typeof lines, record?: Report, edit?: Field) {
     part(figure, '.squares').style.setProperty('--filled', filled(value, top));
     // The picture without a field is not in the receipt. It holds words and no number, and it says where it stands.
     part(figure, 'strong').textContent = !shown ? ' ' : field === undefined ? 'No total' : (value?.toLocaleString('en-US') ?? 'No count');
-    part(figure, 'span').textContent = !shown ? '' : field === undefined ? 'Not in the receipt' : field === edit ? 'Changed' : '';
+    // The line of a signed count: that a copy of it was changed, or the caution that the checked receipt carries for it.
+    const line = field === edit ? 'Changed' : field === 'new' && record ? approximate(record) : '';
+    part(figure, 'span').textContent = !shown ? '' : field === undefined ? 'Not in the receipt' : line;
   }
 }
 
