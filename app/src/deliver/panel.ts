@@ -204,14 +204,17 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
   const url = sourceOf(binding);
   // Our own note of the link we added. Without it there is nothing to compare, so the graph is not asked.
   const link = env.graph ? (await take(kv, 'work:link:' + key, now)) as ReceiptLink | undefined : undefined;
+  const checking = bound?.proofId ? checkOf(env, bound) : Promise.resolve(undefined);
+  // The panel shows what the graph holds under the result of the check. Without that result the graph is not asked.
+  const reading = checking.then(check => check && env.graph && typeof link?.url === 'string' && typeof link.title === 'string'
+    ? graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', link) : undefined);
   const [closed, check, openId, mergeCommit, graph] = await Promise.all([
     take(kv, 'work:closed:' + key, now) as Promise<{ commit?: unknown; updated?: unknown } | undefined>,
-    bound?.proofId ? checkOf(env, bound) : undefined,
+    checking,
     !done && !guidance ? opening(env, salt, key) : undefined,
     !done && !guidance && bound?.proofId && bound.patch && url
       ? mergeCommitOf(env, saved.owner, bound.proofId, bound.patch, url) : undefined,
-    env.graph && typeof link?.url === 'string' && typeof link.title === 'string'
-      ? graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', link) : undefined,
+    reading,
   ]);
   const checked = done && typeof closed?.updated === 'string' && closed.updated === current.fields!.updated &&
     typeof closed.commit === 'string' && /^[a-f0-9]{40}$/.test(closed.commit);

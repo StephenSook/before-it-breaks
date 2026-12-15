@@ -346,3 +346,16 @@ describe('a second approval of the same call', () => {
     expect(first.links).toHaveLength(0);
   });
 });
+
+describe('the panel and the graph', () => {
+  it('asks the graph nothing when the panel could not show the answer, because the check no longer opens', async () => {
+    const { run, graph } = await approved(true);
+    // New permissions for the app give the person a new name in our checks, so an older check no longer opens.
+    const later: Delivery = { ...run, person: { ...run.person, scopes: ['["read:graph:issue:jira"]'] } };
+    const view = ours(await panelOf(later, {}, { key, page: null }));
+    expect(view.result).toBeNull();
+    expect(view.gone).toBe(true);
+    expect(view).not.toHaveProperty('graph');
+    expect(graph.asked).toHaveLength(0);
+  });
+});
