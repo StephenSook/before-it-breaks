@@ -967,7 +967,12 @@ export class Flow {
   /** The answer to a preview as the page holds it. Anything less than a whole offer is a no, with the backend's sentence. */
   private offered(answer: Asked<Awaited<ReturnType<NonNullable<Backend['previewPull']>>>>, at: 'offered' | 'review'): Pull {
     if (!answer.ok) return { at: 'no', why: answer.why === 'allow' ? STOP.allow : (answer.says ?? STOP.failed) };
-    const { proposalId, preview, say, repo, base, branch, patch, until, refused } = answer.value;
+    const { proposalId, preview, say, repo, base, branch, patch, until, refused, mine } = answer.value;
+    // This person opened one for the same patch in an earlier check. It is shown as the open one, and a press goes to
+    // it. Only an address of a pull request on GitHub is taken. Anybody else gets the sentence below.
+    if (refused !== undefined && mine && Number.isSafeInteger(mine.number) && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(mine.url)) {
+      return { at: 'open', number: mine.number, url: mine.url, branch: mine.branch, state: 'open', fresh: false, where: null };
+    }
     if (refused !== undefined || !proposalId || !preview || !repo || !base || !branch || !patch || until === undefined) return { at: 'no', why: refused ?? say };
     return { at, proposalId, preview, say, repo, base, branch, patchSha256: patch.patchSha256, until };
   }

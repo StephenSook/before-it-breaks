@@ -1181,6 +1181,17 @@ describe('a pull request', () => {
     for (const markup of [refused, other]) expect(markup).not.toMatch(/Open a pull request|class="lead"/);
   });
 
+  it('leads the person who opened one from an earlier check to it, by its number, in the place of the sentence', async () => {
+    const run = await reach('pull-mine-open', 'hand');
+    const markup = html(run);
+    expect(run.flow.state.pull).toEqual({ at: 'open', number: 12, url: 'https://github.com/example/backlog-brief/pull/12', branch: 'bib/821b8c7e6906-7960', state: 'open', fresh: false, where: null });
+    expect(markup).toContain('See the pull request');
+    expect(markup).toContain('<bdi>#12</bdi>');
+    expect(markup).not.toMatch(/pick-no|already has an open pull request|Open a pull request/);
+    // The same sentence with no pull request of this person stays the plain sentence.
+    expect(html(await reach('pull-other-open', 'hand'))).toContain('<p class="frame pick-no"><bdi>This site already has an open pull request for this patch. Your patch file is ready.</bdi></p>');
+  });
+
   it('asks for the offer again when it has run out, before the text is shown', async () => {
     const run = await reach('pull', 'hand');
     const asked: unknown[] = [];

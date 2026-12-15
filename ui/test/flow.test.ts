@@ -891,3 +891,31 @@ describe("a person's saved filters", () => {
     expect(run.flow.state.saved.list?.hits).toHaveLength(4);
   });
 });
+
+describe('a pull request that the same person opened from an earlier check', () => {
+  const SAID = 'This site already has an open pull request for this patch. Your patch file is ready.';
+  const toHand = async (play: Case) => {
+    const run = start(play);
+    await run.flow.scan({ kind: 'sample' });
+    await run.flow.toPick();
+    await run.flow.prove();
+    run.flow.go('hand');
+    await settle();
+    return run.flow.state.pull;
+  };
+
+  it('is held as the open one, with its number and its address', async () => {
+    expect(await toHand(CASES['pull-mine-open'])).toEqual({ at: 'open', number: 12, url: 'https://github.com/example/backlog-brief/pull/12', branch: 'bib/821b8c7e6906-7960', state: 'open', fresh: false, where: null });
+  });
+
+  it.each(['javascript:alert(1)', 'https://github.com.evil.invalid/a/b/pull/1', 'https://outside.invalid/example/backlog-brief/pull/12', 'https://github.com/example/backlog-brief/pull/12?x=<b>', 'http://github.com/example/backlog-brief/pull/12'])(
+    'is only the sentence when its address is no pull request on GitHub: %s',
+    async (hostile) => {
+      expect(await toHand({ ...CASES['pull-mine-open'], hostile })).toEqual({ at: 'no', why: SAID });
+    },
+  );
+
+  it('is only the sentence for anybody else', async () => {
+    expect(await toHand(CASES['pull-other-open'])).toEqual({ at: 'no', why: SAID });
+  });
+});

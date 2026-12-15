@@ -55,10 +55,11 @@ export interface Case {
   lags?: boolean;
   /**
    * What the backend says about a pull request. `ready`: it can open one. `asking`: its answer does not come.
-   * `open`: this check has one already. `other-open`: this patch has one that another check opened. `refused`: it can't.
+   * `open`: this check has one already. `other-open`: this patch has one that another person opened. `mine-open`: this
+   * patch has one that the same person opened from an earlier check. `refused`: it can't.
    * Without it the backend has no pull request calls at all.
    */
-  pull?: 'ready' | 'asking' | 'open' | 'other-open' | 'refused';
+  pull?: 'ready' | 'asking' | 'open' | 'other-open' | 'mine-open' | 'refused';
   /** The spaces that can take a work item, in Jira's own order by name. Each may be a service desk. */
   workSpaces?: { id: string; name: string; key: string; desk?: boolean }[];
   /** The key of the space that the checked board lies in. `null` is a board whose space takes no work item from this person. */
@@ -428,6 +429,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
               if (play.pull === 'refused') return { refused: 'Scan a GitHub branch or open the sample first.', say: 'Scan a GitHub branch or open the sample first.' };
               const said = 'This site already has an open pull request for this patch. Your patch file is ready.';
               if (play.pull === 'other-open') return { refused: said, say: said };
+              if (play.pull === 'mine-open') return { refused: said, say: said, mine: { number: PULLED.number, url: play.hostile ?? PULLED.url, branch: PULLED.branch } };
               const shape = shapes[0];
               const diff = shape?.cheap.kind === 'patched' ? shape.cheap.diff : '';
               const title = `Jira repair checked on ${(old?.shown ?? 0).toLocaleString('en-US')} items: SAME ANSWER`;
