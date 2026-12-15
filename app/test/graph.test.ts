@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   GRAPH_SAY, QUERY_KEYS, RECEIPT_LINKS, RELATIONSHIP, graphCopy, liveGraph, receiptLinkOf, type Graph,
 } from '../src/deliver/graph.ts';
-import { panelOf, type PanelView } from '../src/deliver/panel.ts';
+import { GRAPH_MS, panelOf, type PanelView } from '../src/deliver/panel.ts';
 import { approveWork, proposeWork, saveRevision, type Delivery } from '../src/deliver/work-item.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { prove, rust, sample } from './help/app.ts';
@@ -358,4 +358,32 @@ describe('the panel and the graph', () => {
     expect(view).not.toHaveProperty('graph');
     expect(graph.asked).toHaveLength(0);
   });
+
+  it('shows the check and no answer from the graph when the graph fails', async () => {
+    const { run, made } = await approved(true);
+    expect(made).toEqual({ key, say: 'Saved as approved.' });
+    for (const ask of [async () => reply(500, { message: 'down' }), async () => {
+      throw new Error('socket hang up');
+    }]) {
+      const view = ours(await panelOf({ ...run, graph: { ...run.graph!, ask } }, {}, { key, page: null }));
+      expect(view.result?.result).toBe('SAME');
+      expect(view.graph).toEqual({ state: 'no-answer', say: GRAPH_SAY['no-answer'] });
+    }
+  });
+
+  it('stops waiting for the graph after four seconds, and shows the rest of the panel', async () => {
+    const { run } = await approved(true);
+    let asked = 0;
+    const never: Graph['ask'] = () => {
+      asked++;
+      return new Promise(() => undefined);
+    };
+    const started = Date.now();
+    const view = ours(await panelOf({ ...run, graph: { ...run.graph!, ask: never } }, {}, { key, page: null }));
+    expect(Date.now() - started).toBeGreaterThanOrEqual(GRAPH_MS - 50);
+    expect(GRAPH_MS).toBe(4_000);
+    expect(asked).toBe(1);
+    expect(view.result?.result).toBe('SAME');
+    expect(view.graph).toEqual({ state: 'no-answer', say: GRAPH_SAY['no-answer'] });
+  }, 15_000);
 });
