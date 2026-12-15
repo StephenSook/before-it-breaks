@@ -223,9 +223,24 @@ describe('a sentence that our backend sends with a failure', () => {
 });
 
 describe('the place under Details', () => {
-  it('is empty on every screen today, so nothing new is drawn', () => {
+  it('holds only the way to remove practice items, and only on the check of a site that has them', async () => {
     expect(states.length).toBeGreaterThan(70);
-    for (const state of states) expect(html(state), state.name).not.toContain('acts-under');
+    for (const state of states) {
+      const markup = html(state);
+      if (!markup.includes('acts-under')) continue;
+      expect(state.flow.state.practice, state.name).toBeTruthy();
+      expect(markup, state.name).toContain('data-place="prove"');
+      expect(markup, state.name).toMatch(/<div class="acts-under">(<button type="button" class="act act-quiet"[^>]*>Remove the practice items<\/button>)?<\/div>/);
+    }
+    // A verdict on a site with practice items has it, as plain text. The same verdict without them has no such row.
+    const run = await reach('film', 'verdict');
+    expect(html(run)).not.toContain('acts-under');
+    run.flow.state.practice = { batchId: 'batch-1', made: 60, ready: true };
+    expect(html(run)).toContain('<div class="acts-under"><button type="button" class="act act-quiet">Remove the practice items</button></div>');
+    expect(html(run).match(/Remove the practice items/g)).toHaveLength(1);
+    // While the check still runs the row is there and empty, so nothing moves when the verdict comes.
+    run.flow.state.proof!.verdict = null;
+    expect(html(run)).toContain('<div class="acts-under"></div>');
   });
 
   it('puts what a screen gives it in a row of its own, after Details and inside the actions', () => {

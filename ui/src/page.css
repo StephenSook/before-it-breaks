@@ -308,6 +308,12 @@ pre {
   background-size: 100% var(--edge-strong), 0;
 }
 
+/* A quiet way as plain text: no frame, and no room of its own beside the letters. */
+.act-quiet {
+  border-color: transparent;
+  padding-inline: 0;
+}
+
 /* The place under Details: a row of its own at the end of the actions, at the same edge as Details. */
 .acts-under {
   display: flex;
@@ -791,8 +797,13 @@ label.call {
   --plot-narrow: var(--practice-narrow);
 }
 
-[data-place='prove']:has(.cleanup:not(:empty)) {
+[data-place='prove']:has(.cleanup:not(:empty), .acts-under) {
   --plot-height: var(--cleanup-height);
+}
+
+/* The row for the way to remove practice items keeps its height while it is empty. */
+[data-place='prove'] .acts-under {
+  min-height: var(--target);
 }
 
 [data-place='prove']:has(.cleanup) .acts {
@@ -908,7 +919,7 @@ label.call {
   color: var(--ink);
 }
 
-[data-place='prove'] .act-more:not(:disabled) {
+[data-place='prove'] :is(.act-more, .act-quiet):not(:disabled) {
   color: var(--ink-quiet);
 }
 

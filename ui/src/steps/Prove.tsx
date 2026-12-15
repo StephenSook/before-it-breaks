@@ -448,9 +448,11 @@ export function Prove({ state, flow, site }: StepProps) {
           {done && nextCallOf(state) ? (
             <Act onPress={() => void flow.nextCall()} disabled={state.busy !== null}>{FIND.next}</Act>
           ) : null}
-          {verdict && !hidden && state.practice ? <Remove state={state} flow={flow} /> : null}
         </>
       }
+      // Under the buttons, as plain text: the row of buttons is full, and this one must never fall off the screen.
+      // Its row is there for the whole check of a site with practice items, so nothing moves when it comes.
+      under={state.practice ? verdict && !hidden ? <Remove quiet state={state} flow={flow} /> : <></> : null}
       details={
         <dl>
           {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}

@@ -102,3 +102,28 @@ test('the field of 60 squares is drawn once and stays while the steps and the co
   await expect(field).toHaveAttribute('data-lit', '60');
   await expect(field).toHaveAttribute('data-first', 'yes');
 });
+
+test('the way to remove the practice items is quiet and in view at every size, also beside every other action', async ({ page }) => {
+  await open(page, 'practice-two-calls', '&no-space');
+  await sample(page);
+  await press(page, 'Add 60 practice items');
+  await expect(page.locator('.mark-solid').first()).toHaveText(/Same answer/i);
+  const remove = page.getByRole('button', { name: 'Remove the practice items', exact: true });
+  // Every action of a verdict is there at once: the change, the receipt, the test, the next call and Details.
+  await expect(page.locator('.acts > .act')).toHaveCount(5);
+  await expect(page.getByRole('button', { name: 'Check the next call', exact: true })).toBeVisible();
+  for (const size of [...SIZES, { name: '1280x749', width: 1280, height: 749 }]) {
+    await page.setViewportSize(size);
+    const box = (await remove.boundingBox())!;
+    expect(box.y + box.height, `in view at ${size.name}`).toBeLessThanOrEqual(size.height);
+    expect(box.y, `in view at ${size.name}`).toBeGreaterThanOrEqual(0);
+    // Plain text under the buttons: no frame around it, and it is not one of them.
+    expect(await remove.evaluate((button) => [getComputedStyle(button).borderTopColor, button.parentElement!.className]), size.name).toEqual(['rgba(0, 0, 0, 0)', 'acts-under']);
+    // The verdict above still has its room.
+    const verdict = (await page.locator('.verdict .mark-solid').first().boundingBox())!;
+    expect(verdict.y + verdict.height, `verdict at ${size.name}`).toBeLessThanOrEqual((await page.locator('.acts').boundingBox())!.y + 1);
+  }
+  await page.setViewportSize(SIZES[0]);
+  await remove.click();
+  await expect(page.locator('main')).toContainText('Removed 58. We left 2');
+});
