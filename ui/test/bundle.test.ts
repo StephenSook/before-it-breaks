@@ -37,6 +37,23 @@ describe('the built page', () => {
     for (const mark of MARKS) expect(dev.includes(mark), `"${mark}" should be findable`).toBe(true);
   });
 
+  it('holds the data of the catalogue and none of its own code, which needs fields that the page leaves out', () => {
+    const built = textOf(out);
+    // The code that looks a call up reads the path of every entry as it loads. The page has no such field any more,
+    // so that code in the page would stop it before the first screen. These marks are in that code and in no data.
+    const LOOKUP = ['${...}', 'wiki\\/api\\/v2'];
+    const code = readFileSync(join(ui, '..', 'packages', 'catalogue', 'src', 'index.ts'), 'utf8');
+    for (const mark of LOOKUP) {
+      expect(code.includes(mark), `"${mark}" should be in the catalogue's code`).toBe(true);
+      expect(built.includes(mark), `"${mark}" of the catalogue's code is in the built page`).toBe(false);
+    }
+    // The entries themselves are there: an address of a call that stops, and a day it stops on.
+    expect(built).toContain('/rest/agile/1.0/board/{boardId}/backlog');
+    expect(built).toContain('2027-01-30');
+    // What the build leaves out of each entry is not there under its own name.
+    for (const field of ['countCall', 'replacements', 'builtAt']) expect(built.includes(`${field}:`) || built.includes(`"${field}"`), field).toBe(false);
+  });
+
   it('is one page with no script or style written into it, and only relative addresses', () => {
     const pages = files(out).filter((file) => file.endsWith('.html'));
     expect(pages.map((file) => file.slice(out.length + 1))).toEqual(['index.html']);
