@@ -1,19 +1,24 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appIdOf, LISTING_APP, onlyAppIdDiffers, sameFilesApartFromManifest, withAppId } from './deploy.mjs';
 
 // The real deploy script runs here in a small throwaway repo. Only `forge` and the build are stand-ins that write down each call.
-let box, repo, calls;
+let box, repo, calls, seen, log;
 const said = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []);
+/** What the stand-in forge found in the folder it was started in, once for each call. */
+const forgeSaw = () => (existsSync(seen) ? readFileSync(seen, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+/** Copies of the app that are still on disk. */
+const leftovers = () => (existsSync(join(repo, 'build')) ? readdirSync(join(repo, 'build')) : []);
 const git = (...args) => {
   const run = spawnSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd: repo, encoding: 'utf8' });
   if (run.status !== 0) throw new Error(run.stderr);
   return run.stdout.trim();
 };
-const standIn = (body = '') => `import { appendFileSync, writeFileSync } from 'node:fs';
+const standIn = (body = '') => `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2).join(' ');
 ${body}
 `;
@@ -25,15 +30,33 @@ function deploy(...args) {
   return { code: run.status, text: run.stdout + run.stderr };
 }
 
+const JUDGES = '19d68ee0-6bcf-4267-b66d-f8e806285716';
+const manifest = (id, more = '') => `# every module\nmodules: {}\napp:\n  id: ari:cloud:ecosystem::app/${id}\n  runtime:\n    name: nodejs24.x\n${more}`;
+
+/** An app with an id, whose build writes a file that git ignores, like the real build does. */
+function appWithId(text = manifest(JUDGES)) {
+  writeFileSync(join(repo, '.gitignore'), 'app/src/dist/\nbuild/\n');
+  writeFileSync(join(repo, 'app', 'manifest.yml'), text);
+  writeFileSync(
+    join(repo, 'scripts', 'build-app.mjs'),
+    standIn(`${log}'build\\n'); mkdirSync('app/src/dist', { recursive: true }); writeFileSync('app/src/dist/index.js', 'export const page = 1;\\n');`),
+  );
+  git('add', '.');
+  git('commit', '-q', '-m', 'an app with an id');
+  return text;
+}
+
 beforeEach(() => {
   box = mkdtempSync(join(tmpdir(), 'bib-deploy-'));
   repo = join(box, 'repo');
   calls = join(box, 'calls.txt');
-  const log = `appendFileSync(${JSON.stringify(calls)}, `;
+  seen = join(box, 'seen.txt');
+  log = `appendFileSync(${JSON.stringify(calls)}, `;
+  const look = `appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ args, cwd: process.cwd(), manifest: existsSync('manifest.yml') ? readFileSync('manifest.yml', 'utf8') : null, built: existsSync('src/dist/index.js') }) + '\\n');`;
   mkdirSync(join(box, 'bin'));
   mkdirSync(join(repo, 'scripts'), { recursive: true });
   mkdirSync(join(repo, 'app'));
-  writeFileSync(join(box, 'bin', 'forge.mjs'), standIn(`${log}'forge ' + args + '\\n'); process.exit(args.startsWith(process.env.FORGE_FAILS ?? 'never') ? 1 : 0);`));
+  writeFileSync(join(box, 'bin', 'forge.mjs'), standIn(`${log}'forge ' + args + '\\n'); ${look} process.exit(args.startsWith(process.env.FORGE_FAILS ?? 'never') ? 1 : 0);`));
   writeFileSync(join(box, 'bin', 'forge.cmd'), '@node "%~dp0forge.mjs" %*\r\n');
   writeFileSync(join(box, 'bin', 'forge'), '#!/bin/sh\nexec node "$(dirname "$0")/forge.mjs" "$@"\n');
   chmodSync(join(box, 'bin', 'forge'), 0o755);
@@ -111,8 +134,149 @@ describe('scripts/deploy.mjs', () => {
     expect(said().at(-1)).toBe(`forge deploy --non-interactive --environment ${environment}`);
   });
 
-  it.each([[[]], [['--env']], [['--env', 'somewhere; echo']], [['--env', 'development', '--force']]])('refuses the words %j', (args) => {
+  it.each([
+    [[]],
+    [['--env']],
+    [['--env', 'somewhere; echo']],
+    [['--env', 'development', '--force']],
+    [['--env', 'production', '--as']],
+    [['--env', 'production', '--as', 'judges']],
+    [['--env', 'production', '--as', 'listing', '--as', 'listing']],
+    [['--env', 'production', '--dry-run', '--dry-run']],
+    [['--as', 'listing', '--env', 'production']],
+  ])('refuses the words %j', (args) => {
     expect(deploy(...args).code).toBe(2);
     expect(said()).toEqual([]);
+  });
+
+  it('prints the commands on a dry run and runs no forge', () => {
+    const { code, text } = deploy('--env', 'development', '--dry-run');
+    expect(said()).toEqual(['build']);
+    expect(text).toContain('Would run in app: forge lint --non-interactive --environment development');
+    expect(text).toContain('Would run in app: forge deploy --non-interactive --environment development');
+    expect(text).toContain('Nothing was deployed');
+    expect(text).not.toContain('Deployed ');
+    expect(code).toBe(0);
+  });
+});
+
+describe('scripts/deploy.mjs --as listing', () => {
+  it('deploys the same build under the listing app id, from a copy that it removes', () => {
+    const text = appWithId();
+    const { code, text: out } = deploy('--env', 'production', '--as', 'listing');
+    expect(said()).toEqual(['build', 'forge lint --non-interactive --environment production', 'forge deploy --non-interactive --environment production']);
+    const [lint, ship] = forgeSaw();
+    expect(ship.cwd).toBe(lint.cwd);
+    expect([basename(dirname(ship.cwd)), basename(ship.cwd).startsWith('listing-app-')]).toEqual(['build', true]);
+    expect(ship.manifest).toBe(text.replace(JUDGES, LISTING_APP));
+    expect(ship.built).toBe(true);
+    expect(existsSync(ship.cwd)).toBe(false);
+    expect(leftovers()).toEqual([]);
+    expect(readFileSync(join(repo, 'app', 'manifest.yml'), 'utf8')).toBe(text);
+    expect(git('status', '--porcelain', '--untracked-files=all')).toBe('');
+    expect(out).toContain(`Deployed ${git('rev-parse', '--short=7', 'HEAD')} to production as the listing copy, app ${LISTING_APP}.`);
+    expect(code).toBe(0);
+  });
+
+  it('leaves a plain deploy in app/ with the id from git', () => {
+    const text = appWithId();
+    expect(deploy('--env', 'production').code).toBe(0);
+    const [lint, ship] = forgeSaw();
+    expect(realpathSync.native(ship.cwd)).toBe(realpathSync.native(join(repo, 'app')));
+    expect([lint.manifest, ship.manifest]).toEqual([text, text]);
+  });
+
+  it.each(['lint', 'deploy'])('removes the copy and never says "Deployed" when forge %s fails', (step) => {
+    appWithId();
+    process.env.FORGE_FAILS = step;
+    const { code, text } = deploy('--env', 'production', '--as', 'listing');
+    const last = forgeSaw().at(-1);
+    expect(last.args.startsWith(step)).toBe(true);
+    expect(last.manifest).toContain(LISTING_APP);
+    expect(existsSync(last.cwd)).toBe(false);
+    expect(leftovers()).toEqual([]);
+    expect(text).not.toContain('Deployed');
+    expect(code).toBe(1);
+  });
+
+  it('builds and checks the copy on a dry run, prints the commands, runs no forge and removes the copy', () => {
+    appWithId();
+    const { code, text } = deploy('--env', 'production', '--as', 'listing', '--dry-run');
+    expect(said()).toEqual(['build']);
+    expect(text).toMatch(/Would run in build[\\/]listing-app-\w+: forge lint --non-interactive --environment production/);
+    expect(text).toMatch(/Would run in build[\\/]listing-app-\w+: forge deploy --non-interactive --environment production/);
+    expect(text).toContain(`${JUDGES} became ${LISTING_APP}`);
+    expect(text).toContain('Nothing was deployed');
+    expect(text).not.toContain('Deployed ');
+    expect(leftovers()).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it.each([
+    ['no app id', 'modules: {}\n'],
+    ['two app id lines', manifest(JUDGES, `  id: ari:cloud:ecosystem::app/${JUDGES}\n`)],
+    ['the listing id already', manifest(LISTING_APP)],
+  ])('refuses a manifest with %s and starts nothing', (_, text) => {
+    appWithId(text);
+    const { code, text: out } = deploy('--env', 'production', '--as', 'listing');
+    expect(out).toContain('app/manifest.yml');
+    expect(said()).toEqual([]);
+    expect(leftovers()).toEqual([]);
+    expect(code).toBe(1);
+  });
+});
+
+describe('the app id swap', () => {
+  const text = manifest(JUDGES);
+
+  it('changes the app id line and nothing else, also with Windows line ends', () => {
+    const copy = withAppId(text, LISTING_APP);
+    expect([appIdOf(text), appIdOf(copy)]).toEqual([JUDGES, LISTING_APP]);
+    expect(onlyAppIdDiffers(text, copy, LISTING_APP)).toBe(true);
+    const windows = text.replaceAll('\n', '\r\n');
+    expect(withAppId(windows, LISTING_APP)).toBe(copy.replaceAll('\n', '\r\n'));
+    expect(onlyAppIdDiffers(windows, withAppId(windows, LISTING_APP), LISTING_APP)).toBe(true);
+  });
+
+  it.each([
+    ['nothing changed', text],
+    ['another line changed too', withAppId(text, LISTING_APP).replace('nodejs24.x', 'nodejs22.x')],
+    ['a third app id', withAppId(text, '00000000-0000-4000-8000-000000000000')],
+    ['a line added', withAppId(text, LISTING_APP) + 'extra: 1\n'],
+    ['the id line moved in', withAppId(text, LISTING_APP).replace('  id:', '   id:')],
+  ])('says no when the copy has %s', (_, copy) => {
+    expect(onlyAppIdDiffers(text, copy, LISTING_APP)).toBe(false);
+  });
+
+  it('refuses a manifest without exactly one app id line', () => {
+    expect(() => appIdOf('modules: {}\n')).toThrow(/exactly one/);
+    expect(() => appIdOf(text + text)).toThrow(/exactly one/);
+  });
+});
+
+describe('the check of the copied files', () => {
+  let a, b;
+  beforeEach(() => {
+    a = join(box, 'a');
+    b = join(box, 'b');
+    for (const folder of [a, b]) {
+      mkdirSync(join(folder, 'src', 'dist'), { recursive: true });
+      writeFileSync(join(folder, 'src', 'dist', 'index.js'), 'export const page = 1;\n');
+      writeFileSync(join(folder, 'manifest.yml'), manifest(JUDGES));
+    }
+    writeFileSync(join(b, 'manifest.yml'), manifest(LISTING_APP));
+  });
+
+  it('takes two folders that differ only in manifest.yml', () => {
+    expect(sameFilesApartFromManifest(a, b)).toBe(true);
+  });
+
+  it.each([
+    ['a missing file', () => rmSync(join(b, 'src', 'dist', 'index.js'))],
+    ['an extra file', () => writeFileSync(join(b, 'src', 'extra.js'), '')],
+    ['one changed byte', () => writeFileSync(join(b, 'src', 'dist', 'index.js'), 'export const page = 2;\n')],
+  ])('says no to %s', (_, change) => {
+    change();
+    expect(sameFilesApartFromManifest(a, b)).toBe(false);
   });
 });
