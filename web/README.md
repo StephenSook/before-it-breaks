@@ -1,6 +1,9 @@
 # Check a call or a receipt
 
-Open `/` and choose the sample or paste JavaScript or TypeScript.
+Open `/`. Under the question it shows one check that our app made on a real Jira, as its signed receipt ([recorded.ts](recorded.ts)).
+The browser checks that receipt with the checker and the keys of `/r`, and only then writes its three counts and its day.
+The picture named "New address, no repair" is not in a receipt. It holds no number and says so.
+A visitor who asks for less data starts that check with a button. Then choose the sample or paste JavaScript or TypeScript.
 The first visit of a session opens with the app's way in and loads the Rust engine under it, so the first check is ready.
 Every other visit loads the engine on demand. So does a visitor who asks for less motion or for less data.
 The worker reads the code as text and uses the bundled catalogue. After the first scan, it can work offline.
