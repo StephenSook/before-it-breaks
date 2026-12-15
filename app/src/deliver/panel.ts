@@ -7,13 +7,15 @@ import { ownerOf } from '../proof/check.ts';
 import { ANSWER_MS } from '../store/index.ts';
 import { put, take } from '../store/pack.ts';
 import { closeGuidance, sourceOf } from './close.ts';
+import { GRAPH_SAY, graphCopy, type GraphState, type ReceiptLink } from './graph.ts';
 import { mergeCommitOf } from './pull-record.ts';
 import { historyOf, who } from './history.ts';
 import { issue, issueKey, oneLine } from './jira.ts';
 import { just, type Delivery, type Saved } from './work-item.ts';
 
 // What the panel on a work item shows. One read: our own note of the item, then one question to Jira as the person
-// who looks. It never repeats text from the work item, and it changes nothing in Jira.
+// who looks. When we added the receipt to the item as a link, also one question to Teamwork Graph as that person.
+// It never repeats text from the work item, and it changes nothing in Jira.
 
 /** The saved result that a work item was made with. It says what held on that day, so it is never shown without `at`. */
 export interface PanelResult {
@@ -61,6 +63,8 @@ export type PanelView =
       approvedBy: string;
       /** Only on an item that an agent proposed: which agent, and what it said it read. */
       agent?: { proposedBy: string; read: string };
+      /** Only on an item that got the receipt as a link: what Teamwork Graph holds for it, read as the person. */
+      graph?: { state: GraphState; say: string };
       next: PanelNext;
       page: string | null;
     };
@@ -103,7 +107,7 @@ export function placeOf(context: { extension?: unknown }, app: App = getAppConte
   }
 }
 
-type Ticket = { key?: unknown; fields?: { project?: { id?: unknown }; status?: { statusCategory?: { key?: unknown } }; updated?: unknown } };
+type Ticket = { id?: unknown; key?: unknown; fields?: { project?: { id?: unknown }; status?: { statusCategory?: { key?: unknown } }; updated?: unknown } };
 
 /** The item as the person may see it now. `closed` is every answer that means "not for you", and it tells no more. */
 async function live({ tools }: Delivery, key: string): Promise<Ticket | 'closed' | 'busy'> {
@@ -198,12 +202,16 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
   const bound = 'agent' in binding ? undefined : binding;
   const guidance = closeGuidance(binding);
   const url = sourceOf(binding);
-  const [closed, check, openId, mergeCommit] = await Promise.all([
+  // Our own note of the link we added. Without it there is nothing to compare, so the graph is not asked.
+  const link = env.graph ? (await take(kv, 'work:link:' + key, now)) as ReceiptLink | undefined : undefined;
+  const [closed, check, openId, mergeCommit, graph] = await Promise.all([
     take(kv, 'work:closed:' + key, now) as Promise<{ commit?: unknown; updated?: unknown } | undefined>,
     bound?.proofId ? checkOf(env, bound) : undefined,
     !done && !guidance ? opening(env, salt, key) : undefined,
     !done && !guidance && bound?.proofId && bound.patch && url
       ? mergeCommitOf(env, saved.owner, bound.proofId, bound.patch, url) : undefined,
+    env.graph && typeof link?.url === 'string' && typeof link.title === 'string'
+      ? graphCopy(env.graph, typeof current.id === 'string' ? current.id : '', link) : undefined,
   ]);
   const checked = done && typeof closed?.updated === 'string' && closed.updated === current.fields!.updated &&
     typeof closed.commit === 'string' && /^[a-f0-9]{40}$/.test(closed.commit);
@@ -221,6 +229,7 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
     approvedAt,
     approvedBy: person.account,
     ...(agent ? { agent: { proposedBy: oneLine(agent.proposedBy).slice(0, 200), read: oneLine(agent.read).slice(0, 200) } } : {}),
+    ...(graph ? { graph: { state: graph, say: GRAPH_SAY[graph] } } : {}),
     next, page,
   };
 }

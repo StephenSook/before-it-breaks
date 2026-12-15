@@ -1,0 +1,177 @@
+import api, { getAppContext } from '@forge/api';
+import { wantsAccess } from '../jira/ask.ts';
+import type { Tools } from '../proof/check.ts';
+import { issue, oneLine } from './jira.ts';
+
+// Puts the receipt of a finished check on its work item as a Jira link, and reads that link back from Teamwork Graph as
+// the person who looks. Jira hands its links to the graph by itself, so nothing here writes to the graph directly.
+// https://developer.atlassian.com/platform/teamwork-graph/api-reference/relationship-types/jira-work-item-links-jira-work-item-remote-link/
+
+/** How Jira groups the link on the work item. Only a link with these words can be ours. */
+export const RELATIONSHIP = 'Before It Breaks receipt';
+
+/** One receipt link per work item. Jira updates the link with this id instead of adding a second one. */
+const GLOBAL_ID = 'before-it-breaks:receipt';
+
+/**
+ * The links of one work item. Atlassian lets a new app run only Cypher that was registered for it ahead of time:
+ * https://developer.atlassian.com/platform/teamwork-graph/persisted-cypher-queries/
+ * This text was registered on 15 December 2026 for both copies of the app. One changed letter needs new keys.
+ */
+export const RECEIPT_LINKS =
+  'MATCH (item:JiraWorkItem {ari: $item})-[:jira_work_item_links_jira_work_item_remote_link]->(link:JiraWorkItemRemoteLink) RETURN link';
+
+/** The key of `RECEIPT_LINKS` for each copy of the app. Only the app that a key belongs to may run it. */
+export const QUERY_KEYS: Readonly<Record<string, string>> = {
+  '19d68ee0-6bcf-4267-b66d-f8e806285716': '818f883c-8cd6-47a3-bd0f-7f30977ed8d2',
+  '097fb0b2-e261-4693-84cb-e2b9e42965f2': 'd2341070-bc50-4c63-8558-0bc8e227dbb3',
+};
+
+/** An operation name must look like `company_operation`, or the graph fails with HTTP 200. */
+const OPERATION = 'beforeitbreaks_receiptLinks';
+const QUERY = `query ${OPERATION}($queryKey: String!, $params: CypherRequestParams, $first: Int, $after: String) {
+  customQuery(queryKey: $queryKey, queryParams: $params, first: $first, after: $after) {
+    edges { node { columns { key value { ... on CypherQueryResultNode { data { __typename ... on JiraWorkItemRemoteLink { title webUrl relationship } } } } } } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+/** 25 links a page is the most the graph gives. A work item that we made has one or two. */
+const PAGE = 25;
+const PAGES = 4;
+
+export interface Graph {
+  /** Asks Teamwork Graph as the person who looks. It never runs as the app. */
+  ask(query: string, variables: object, operationName: string, headers: Record<string, string>): Promise<{ status: number; body: string }>;
+  queryKey: string;
+  cloudId: string;
+}
+
+export interface ReceiptLink {
+  globalId: string;
+  title: string;
+  url: string;
+}
+
+/**
+ * What the graph holds for the link that we added. `missing` comes only after every page answered: a permission that the
+ * graph lacks also gives empty pages, so it means "not shown to you", never "not there".
+ */
+export type GraphState = 'same' | 'different' | 'missing' | 'no-answer';
+
+export const GRAPH_SAY: Readonly<Record<GraphState, string>> = {
+  same: 'Teamwork Graph has this receipt. We read it back as you.',
+  different: 'The receipt link in Teamwork Graph is not the one we added.',
+  missing: 'Teamwork Graph does not show this receipt yet. Reload in a minute.',
+  'no-answer': 'Teamwork Graph gave no answer. Reload in a minute.',
+};
+
+const DAY = /^\d{4}-\d\d-\d\d$/;
+const MAX_TITLE = 255;
+
+/** The link that goes on the work item: the result, the call and the day it stops, and the receipt itself. */
+export function receiptLinkOf({ word, method, path, planFor, url }: { word: string; method: string; path: string; planFor: string | null | undefined; url: string }): ReceiptLink {
+  const time = planFor && DAY.test(planFor) ? Date.parse(planFor) : NaN;
+  const stops = Number.isFinite(time)
+    ? ', stops ' + new Date(time).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const head = [...oneLine(word + ': ' + method + ' ' + path)];
+  const room = MAX_TITLE - stops.length;
+  const title = (head.length > room ? head.slice(0, room - 3).join('') + '...' : head.join('')) + stops;
+  return { globalId: GLOBAL_ID, title, url };
+}
+
+/** Adds the link to the work item as the person. Jira updates it on a second try. False when Jira did not take it. */
+export async function addReceiptLink(tools: Pick<Tools, 'ask'>, key: string, link: ReceiptLink): Promise<boolean> {
+  const body = JSON.stringify({ globalId: link.globalId, relationship: RELATIONSHIP, object: { url: link.url, title: link.title } });
+  try {
+    const answer = await tools.ask({ method: 'POST', path: issue + '/' + key + '/remotelink', body });
+    return answer.status === 200 || answer.status === 201;
+  } catch {
+    // The item is already made. A lost link must not turn that into a failure.
+    return false;
+  }
+}
+
+type Found = { title: unknown; webUrl: unknown; relationship: unknown };
+type Page = { links: Found[]; next: string | undefined };
+
+const objectOf = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+
+/** One page of links, or nothing when the reply is anything but a clean answer. The graph sends errors with HTTP 200. */
+function pageOf({ status, body }: { status: number; body: string }): Page | undefined {
+  if (status !== 200) return undefined;
+  let reply;
+  try {
+    reply = objectOf(JSON.parse(body));
+  } catch {
+    return undefined;
+  }
+  if (!reply || reply.errors !== undefined && !(Array.isArray(reply.errors) && reply.errors.length === 0)) return undefined;
+  const connection = objectOf(objectOf(reply.data)?.customQuery);
+  const info = objectOf(connection?.pageInfo);
+  if (!connection || !Array.isArray(connection.edges) || typeof info?.hasNextPage !== 'boolean') return undefined;
+  const links: Found[] = [];
+  for (const edge of connection.edges) {
+    const columns = objectOf(objectOf(edge)?.node)?.columns;
+    if (!Array.isArray(columns)) return undefined;
+    for (const column of columns) {
+      const data = objectOf(objectOf(objectOf(column)?.value)?.data);
+      if (data?.__typename !== 'JiraWorkItemRemoteLink') return undefined;
+      links.push({ title: data.title, webUrl: data.webUrl, relationship: data.relationship });
+    }
+  }
+  if (!info.hasNextPage) return { links, next: undefined };
+  return typeof info.endCursor === 'string' && info.endCursor !== '' ? { links, next: info.endCursor } : undefined;
+}
+
+/** Reads the links of the work item from the graph as the person, and says whether ours is there as we added it. */
+export async function graphCopy(graph: Graph, issueId: string, link: ReceiptLink): Promise<GraphState> {
+  if (!/^[1-9]\d{0,18}$/.test(issueId)) return 'no-answer';
+  const params = { item: 'ari:cloud:jira:' + graph.cloudId + ':issue/' + issueId };
+  const headers = { 'X-Query-Context': 'ari:cloud:platform::site/' + graph.cloudId };
+  let after: string | undefined;
+  let changed = false;
+  for (let read = 0; read < PAGES; read++) {
+    let page;
+    try {
+      page = pageOf(await graph.ask(QUERY, { queryKey: graph.queryKey, params, first: PAGE, ...(after ? { after } : {}) }, OPERATION, headers));
+    } catch (error) {
+      if (wantsAccess(error)) throw error;
+      return 'no-answer';
+    }
+    if (!page) return 'no-answer';
+    for (const found of page.links) {
+      if (found.relationship !== RELATIONSHIP) continue;
+      if (found.webUrl === link.url && found.title === link.title) return 'same';
+      changed = true;
+    }
+    if (page.next === undefined) return changed ? 'different' : 'missing';
+    after = page.next;
+  }
+  return 'no-answer';
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const askAsUser: Graph['ask'] = async (query, variables, operationName, headers) => {
+  const answer = await api.asUser().requestTeamworkGraph(query, variables, operationName, undefined, headers);
+  return { status: answer.status, body: await answer.text() };
+};
+
+/** The graph for a copy of the app that has its query registered, on a site that Forge names. Otherwise none. */
+export function liveGraph(
+  context: { cloudId?: unknown },
+  app: () => { appAri: { appId: string } } = getAppContext,
+  ask: Graph['ask'] = askAsUser,
+): Graph | undefined {
+  const { cloudId } = context;
+  if (typeof cloudId !== 'string' || !UUID.test(cloudId)) return undefined;
+  let appId;
+  try {
+    appId = app().appAri.appId;
+  } catch {
+    return undefined;
+  }
+  const queryKey = Object.hasOwn(QUERY_KEYS, appId) ? QUERY_KEYS[appId] : undefined;
+  return queryKey ? { ask, queryKey, cloudId } : undefined;
+}

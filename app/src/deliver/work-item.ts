@@ -13,6 +13,7 @@ import type { Kv } from '../store/kv.ts';
 import { lock, put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
 import { itemDocument, previewText } from './document.ts';
+import { addReceiptLink, receiptLinkOf, type Graph, type ReceiptLink } from './graph.ts';
 import { issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields } from './jira.ts';
 import { patchFile, type Revision } from './patch.ts';
 import { sampleRepo } from './pull-check.ts';
@@ -25,6 +26,8 @@ export interface Delivery {
   kv: Kv;
   version: string;
   repo?: typeof loadRepo;
+  /** Teamwork Graph, read as the person. Only with it does an item with a receipt also get the receipt as a link. */
+  graph?: Graph;
 }
 
 export const PREVIEW_MS = 15 * 60_000;
@@ -132,16 +135,21 @@ async function prepare(env: Delivery, salt: string, input: Input) {
     ...(due ? { duedate: due } : {}),
     summary: title, description,
   };
+  // The receipt also goes on the item as a link, so that Teamwork Graph holds it. The person sees that before approving.
+  const summary = 'check' in data ? data.check?.summary : undefined;
+  const link: ReceiptLink | undefined = env.graph && summary?.receipt
+    ? receiptLinkOf({ word: summary.word, method: data.entry.method, path: data.entry.path, planFor: data.entry.planFor, url: summary.receipt })
+    : undefined;
   const form: WorkForm = {
     warning: 'proofId' in input && input.proofId ? await warning(tools, data.board, projectId) : null,
     destination: 'Space ' + project.name + ' (' + project.key + '). ' + oneLine(type.name) + '. Assigned to you. ' +
-      (due ? 'Due ' + due + ' UTC.' : 'No due date.'),
+      (due ? 'Due ' + due + ' UTC.' : 'No due date.') + (link ? ' Adds the receipt to the item as a link.' : ''),
     title, description,
   };
   const { binding } = data;
   // One person has one item for a call in a space. What somebody else on this site has made is never looked at.
   const operation = hashParts(['work', salt, person.site, person.account, projectId, binding.revision.url ?? binding.source, binding.callId]);
-  return { fields, form, preview: previewText(form), body: JSON.stringify({ fields }), operation, binding };
+  return { fields, form, preview: previewText(form), body: JSON.stringify({ fields }), operation, binding, ...(link ? { link } : {}) };
 }
 
 type Prepared = Awaited<ReturnType<typeof prepare>>;
@@ -274,7 +282,7 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
   const record: Saved = { key, owner: draft.owner, binding: item.binding, projectId: draft.input.projectId, approvedAt, proposalId: id };
   // A storage reply can also get lost. Writing the same note twice does no harm.
-  const save = async (name: string, value: Saved | string) => {
+  const save = async (name: string, value: Saved | string | ReceiptLink) => {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await put(kv, name, value, keep);
@@ -286,7 +294,12 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   if (!await save(doneKey, record) || !await save('work:item:' + key, operation)) {
     return { key, say: 'Created ' + key + ', but we could not save our note of it. Keep this key.' };
   }
-  return verify(tools, key, fields);
+  const saved = await verify(tools, key, fields);
+  if (!item.link) return saved;
+  // Only after Jira made the item. The panel later compares what the graph holds with this note.
+  if (!await addReceiptLink(tools, key, item.link)) return { key, say: saved.say + ' The receipt link was not added.' };
+  await save('work:link:' + key, item.link);
+  return saved;
 }
 
 export async function approveWork(env: Delivery, raw: unknown) {

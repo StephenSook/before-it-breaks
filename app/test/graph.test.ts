@@ -1,0 +1,260 @@
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  GRAPH_SAY, QUERY_KEYS, RECEIPT_LINKS, RELATIONSHIP, graphCopy, liveGraph, receiptLinkOf, type Graph,
+} from '../src/deliver/graph.ts';
+import { panelOf, type PanelView } from '../src/deliver/panel.ts';
+import { approveWork, proposeWork, saveRevision, type Delivery } from '../src/deliver/work-item.ts';
+import { receiptWriter } from '../src/receipt.ts';
+import { prove, rust, sample } from './help/app.ts';
+import { authenticationError } from './help/jira.ts';
+import { desk, key, reply } from './deliver-help.ts';
+
+vi.setConfig({ testTimeout: 90_000 });
+
+const cloud = '8690cb29-31d6-462f-93cc-75d37e6e3afa';
+/** What the registration of the query gave back for each copy of the app. Only that app can run it, so it is no secret. */
+const registered = '818f883c-8cd6-47a3-bd0f-7f30977ed8d2';
+const listed = 'd2341070-bc50-4c63-8558-0bc8e227dbb3';
+const issueId = '66400';
+const item = 'ari:cloud:jira:' + cloud + ':issue/' + issueId;
+const url = 'https://beforeitbreaks.vercel.app/r#' + 'A'.repeat(500);
+const link = receiptLinkOf({ word: 'SAME ANSWER', method: 'GET', path: '/rest/agile/1.0/board/{boardId}/backlog', planFor: '2027-01-30', url });
+
+type Answer = { status: number; body: string };
+interface Asked { query: string; variables: Record<string, unknown>; operationName: string; headers: Record<string, string> }
+
+/** A pretend Teamwork Graph. `answer` sees every question and gives the reply. */
+function graphOf(answer: (asked: Asked, index: number) => Answer | Promise<Answer>) {
+  const asked: Asked[] = [];
+  const graph: Graph = {
+    queryKey: registered, cloudId: cloud,
+    ask: async (query, variables, operationName, headers) => {
+      const question = { query, variables: variables as Record<string, unknown>, operationName, headers };
+      asked.push(question);
+      return answer(question, asked.length - 1);
+    },
+  };
+  return { graph, asked };
+}
+
+const node = (title: string, webUrl: string, relationship = RELATIONSHIP) => ({
+  node: { columns: [{ key: 'link', value: { id: item + '-link', data: { __typename: 'JiraWorkItemRemoteLink', title, webUrl, relationship } } }] },
+});
+const page = (edges: unknown[], next?: string) =>
+  reply(200, { data: { customQuery: { edges, pageInfo: { hasNextPage: next !== undefined, endCursor: next ?? null } } } });
+const someoneElse = node('Design doc', 'https://example.com/doc', 'mentioned in');
+
+describe('the query', () => {
+  it('is the exact text registered for each copy of the app, with a key for the app in the manifest', () => {
+    // The hash that /gateway/api/twg/cypher-queries gave back on 15 December 2026 for both apps.
+    expect(createHash('sha256').update(RECEIPT_LINKS).digest('hex')).toBe('3ae4598d6c58c23e49348629742ac776ff0c2ce3b22f4b5c2c36b53f53d1b743');
+    const manifest = readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8');
+    const appId = /ari:cloud:ecosystem::app\/([0-9a-f-]{36})/.exec(manifest)![1]!;
+    expect(QUERY_KEYS[appId]).toBe(registered);
+    expect(Object.keys(QUERY_KEYS).sort()).toEqual(['097fb0b2-e261-4693-84cb-e2b9e42965f2', '19d68ee0-6bcf-4267-b66d-f8e806285716']);
+    for (const value of Object.values(QUERY_KEYS)) expect(value).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+
+  it('reads Jira scopes that the manifest asks for, and no others', () => {
+    const scopes = readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8').match(/read:graph:[a-z-]+:[a-z]+/g);
+    expect(scopes?.sort()).toEqual(['read:graph:issue-remote-link:jira', 'read:graph:issue:jira']);
+    expect(RECEIPT_LINKS).toContain('JiraWorkItem');
+    expect(RECEIPT_LINKS).toContain('JiraWorkItemRemoteLink');
+  });
+});
+
+describe('the link', () => {
+  it('names the result, the call and the day it stops, and carries the receipt unchanged', () => {
+    expect(link).toEqual({
+      globalId: 'before-it-breaks:receipt', url,
+      title: 'SAME ANSWER: GET /rest/agile/1.0/board/{boardId}/backlog, stops 30 Jan 2027',
+    });
+    const undated = receiptLinkOf({ word: 'NOT PROVEN', method: 'GET', path: '/rest/api/2/search', planFor: undefined, url });
+    expect(undated.title).toBe('NOT PROVEN: GET /rest/api/2/search');
+  });
+
+  it('keeps the title on one line of at most 255 characters', () => {
+    const long = receiptLinkOf({ word: 'DIFFERENT ANSWER', method: 'GET', path: '/x\n' + String.fromCharCode(0x2028) + '/' + 'y'.repeat(400), planFor: '2027-01-30', url });
+    expect(long.title.length).toBeLessThanOrEqual(255);
+    expect(long.title).not.toMatch(/[\n\u2028]/);
+    expect(long.title.startsWith('DIFFERENT ANSWER: GET /x')).toBe(true);
+  });
+});
+
+describe('the read back', () => {
+  it('asks once, as the person, for the links of this item with our own query, and finds ours', async () => {
+    const { graph, asked } = graphOf(() => page([someoneElse, node(link.title, link.url)]));
+    expect(await graphCopy(graph, issueId, link)).toBe('same');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({
+      operationName: 'beforeitbreaks_receiptLinks',
+      variables: { queryKey: registered, params: { item }, first: 25 },
+      headers: { 'X-Query-Context': 'ari:cloud:platform::site/' + cloud },
+    });
+    expect(asked[0]!.query).toMatch(/query beforeitbreaks_receiptLinks\b[\s\S]*customQuery\(queryKey: \$queryKey/);
+    expect(asked[0]!.variables).not.toHaveProperty('after');
+  });
+
+  it('says different when the graph holds our link with other words or another address', async () => {
+    for (const changed of [node(link.title + '!', link.url), node(link.title, link.url.slice(0, -1)), node('SAME ANSWER', 'https://example.com')]) {
+      expect(await graphCopy(graphOf(() => page([changed])).graph, issueId, link)).toBe('different');
+    }
+    // Ours next to a changed copy still counts: the graph has the link we added.
+    expect(await graphCopy(graphOf(() => page([node('old', link.url), node(link.title, link.url)])).graph, issueId, link)).toBe('same');
+  });
+
+  it('says missing only after every page answered, and never takes another link for ours', async () => {
+    expect(await graphCopy(graphOf(() => page([])).graph, issueId, link)).toBe('missing');
+    // Somebody else's link to the same receipt is not the one we added.
+    expect(await graphCopy(graphOf(() => page([someoneElse, node(link.title, link.url, 'links to')])).graph, issueId, link)).toBe('missing');
+  });
+
+  it('follows the next page, and gives no answer when four pages were not enough', async () => {
+    const two = graphOf((_, index) => (index === 0 ? page([someoneElse], 'cursor-1') : page([node(link.title, link.url)])));
+    expect(await graphCopy(two.graph, issueId, link)).toBe('same');
+    expect(two.asked.map(a => a.variables.after)).toEqual([undefined, 'cursor-1']);
+    const endless = graphOf((_, index) => page([someoneElse], 'cursor-' + (index + 1)));
+    expect(await graphCopy(endless.graph, issueId, link)).toBe('no-answer');
+    expect(endless.asked).toHaveLength(4);
+  });
+
+  it('gives no answer for every failure, and never calls a failure missing', async () => {
+    const failures: (() => Answer)[] = [
+      () => reply(200, { data: { customQuery: null }, errors: [{ message: 'QUERY_NOT_FOUND', extensions: { code: 'QUERY_NOT_FOUND' } }] }),
+      () => reply(200, { data: { customQuery: { edges: [], pageInfo: { hasNextPage: false } } }, errors: [{ message: 'partial' }] }),
+      () => reply(200, { errors: [{ message: 'User is not permitted to query this organization' }] }),
+      () => reply(500, { message: 'down' }),
+      () => reply(429, {}),
+      () => ({ status: 200, body: '<html>' }),
+      () => reply(200, { data: { customQuery: { edges: 'x', pageInfo: { hasNextPage: false } } } }),
+      () => reply(200, { data: { customQuery: { edges: [{ node: null }], pageInfo: { hasNextPage: false } } } }),
+      () => {
+        throw new Error('socket hang up');
+      },
+    ];
+    for (const failure of failures) expect(await graphCopy(graphOf(failure).graph, issueId, link)).toBe('no-answer');
+  });
+
+  it('hands on a request for access, so that Jira can show its own button', async () => {
+    const { graph } = graphOf(() => {
+      throw authenticationError();
+    });
+    await expect(graphCopy(graph, issueId, link)).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
+  });
+
+  it('asks nothing for an item id that is not a Jira number', async () => {
+    for (const bad of ['', '66400/x', '0', 'WORK-41']) {
+      const { graph, asked } = graphOf(() => page([node(link.title, link.url)]));
+      expect(await graphCopy(graph, bad, link)).toBe('no-answer');
+      expect(asked).toHaveLength(0);
+    }
+  });
+
+  it('has one plain sentence for each answer', () => {
+    expect(Object.keys(GRAPH_SAY).sort()).toEqual(['different', 'missing', 'no-answer', 'same']);
+    for (const say of Object.values(GRAPH_SAY)) expect(say).toMatch(/^[A-Z][^\n]{10,100}\.$/);
+  });
+});
+
+describe('the live capability', () => {
+  const app = (appId: string) => () => ({ appAri: { appId } });
+  it('is there only for a known copy of the app on a known site', () => {
+    const ask = vi.fn();
+    expect(liveGraph({ cloudId: cloud }, app('19d68ee0-6bcf-4267-b66d-f8e806285716'), ask)).toMatchObject({ cloudId: cloud, queryKey: registered });
+    expect(liveGraph({ cloudId: cloud }, app('097fb0b2-e261-4693-84cb-e2b9e42965f2'), ask)?.queryKey).toBe(listed);
+    expect(liveGraph({ cloudId: cloud }, app('00000000-0000-4000-8000-000000000000'), ask)).toBeUndefined();
+    for (const cloudId of [undefined, '', 'site-1', cloud + '/x']) {
+      expect(liveGraph({ cloudId }, app('19d68ee0-6bcf-4267-b66d-f8e806285716'), ask)).toBeUndefined();
+    }
+    expect(liveGraph({ cloudId: cloud }, () => {
+      throw new Error('not in Forge');
+    }, ask)).toBeUndefined();
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+type Ours = Extract<PanelView, { is: 'ours' }>;
+const ours = (view: PanelView): Ours => {
+  if (view.is !== 'ours') throw new Error('Expected our item, got ' + JSON.stringify(view));
+  return view;
+};
+
+/** A work item approved for a finished live check with a receipt, with or without the graph. */
+async function approved(withGraph: boolean, linkStatus = 201) {
+  const d = await desk();
+  const { tools, env, input, owner } = d;
+  const { privateKey } = generateKeyPairSync('ed25519');
+  tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
+  const proof = await prove(tools, { files: sample, args: ['1'] });
+  const scanId = (await tools.store.openProof(owner, proof.proofId))!.scanId;
+  await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url: 'https://github.com/example/sample' });
+  const links: { path: string; body: Record<string, unknown> }[] = [];
+  const base = tools.jira.before!;
+  tools.jira.before = (request, n) => {
+    if (request.method === 'POST' && request.path.endsWith('/remotelink')) {
+      links.push({ path: request.path, body: JSON.parse(request.body!) as Record<string, unknown> });
+      return reply(linkStatus, { id: 10133 });
+    }
+    const answer = base(request, n) as ReturnType<typeof reply> | undefined;
+    // Jira gives the number of an item with every read of it.
+    if (answer && request.method === 'GET' && request.path.split('?')[0] === '/rest/api/3/issue/' + key) {
+      return { ...answer, body: JSON.stringify({ id: issueId, ...JSON.parse(answer.body) as object }) };
+    }
+    return answer;
+  };
+  const graph = graphOf(() => page(links.map(l => node((l.body.object as { title: string }).title, (l.body.object as { url: string }).url, l.body.relationship as string))));
+  const run: Delivery = withGraph ? { ...env, graph: graph.graph } : env;
+  const { proposalId, preview } = await proposeWork(run, { ...input, scanId, proofId: proof.proofId });
+  const made = await approveWork(run, { proposalId });
+  return { ...d, run, made, preview, links, graph };
+}
+
+describe('a work item made with a receipt', () => {
+  it('gets the receipt as a link after the item is made, and the panel reads the same link back from the graph', async () => {
+    const { run, made, preview, links, graph, tools } = await approved(true);
+    expect(made).toEqual({ key, say: 'Saved as approved.' });
+    expect(preview).toContain('Adds the receipt to the item as a link.');
+    expect(links).toHaveLength(1);
+    expect(links[0]!.path).toBe('/rest/api/3/issue/' + key + '/remotelink');
+    const body = links[0]!.body as { globalId: string; relationship: string; object: { url: string; title: string } };
+    expect(body.globalId).toBe('before-it-breaks:receipt');
+    expect(body.relationship).toBe(RELATIONSHIP);
+    expect(body.object.title).toBe('SAME ANSWER: GET /rest/agile/1.0/board/{boardId}/backlog, stops 30 Jan 2027');
+    expect(body.object.url).toMatch(/^https:\/\/beforeitbreaks\.vercel\.app\/r#[A-Za-z0-9_-]{390,540}$/);
+    // The link goes on only after Jira made the item.
+    const posts = tools.jira.log.filter(r => r.method === 'POST').map(r => r.path);
+    expect(posts).toEqual(['/rest/api/3/issue', '/rest/api/3/issue/' + key + '/remotelink']);
+    const view = ours(await panelOf(run, {}, { key, page: null }));
+    expect(view.result?.receipt).toBe(body.object.url);
+    expect(view.graph).toEqual({ state: 'same', say: GRAPH_SAY.same });
+    expect(graph.asked.at(-1)!.variables).toMatchObject({ params: { item } });
+  });
+
+  it('shows what the graph says when the link is not there yet, or was changed in Jira', async () => {
+    const { run, links } = await approved(true);
+    const saved = [...links];
+    links.length = 0;
+    expect(ours(await panelOf(run, {}, { key, page: null })).graph).toEqual({ state: 'missing', say: GRAPH_SAY.missing });
+    links.push({ ...saved[0]!, body: { ...saved[0]!.body, object: { ...(saved[0]!.body.object as object), title: 'edited by hand' } } });
+    expect(ours(await panelOf(run, {}, { key, page: null })).graph).toEqual({ state: 'different', say: GRAPH_SAY.different });
+  });
+
+  it('keeps the item and says so when Jira refuses the link, and then asks the graph nothing', async () => {
+    const { run, made, graph } = await approved(true, 403);
+    expect(made).toEqual({ key, say: 'Saved as approved. The receipt link was not added.' });
+    const view = ours(await panelOf(run, {}, { key, page: null }));
+    expect(view).not.toHaveProperty('graph');
+    expect(graph.asked).toHaveLength(0);
+  });
+
+  it('without the graph, adds no link, says nothing about one and shows no graph line', async () => {
+    const { run, made, preview, links, tools } = await approved(false);
+    expect(made).toEqual({ key, say: 'Saved as approved.' });
+    expect(preview).not.toContain('as a link');
+    expect(links).toHaveLength(0);
+    expect(tools.jira.log.filter(r => r.method === 'POST').map(r => r.path)).toEqual(['/rest/api/3/issue']);
+    expect(ours(await panelOf(run, {}, { key, page: null }))).not.toHaveProperty('graph');
+  });
+});
