@@ -20,9 +20,8 @@ export function Early({ state, site }: Pick<StepProps, 'state' | 'site'>) {
   useEffect(() => {
     if (day === null || !call) return undefined;
     let here = true;
-    const summary = EARLY.event(`${call.call.method} ${call.call.path}`);
-    const notes = EARLY.notes(appName, `${call.file}:${call.line}`, days);
-    void import('../calendar.ts').then(({ icsOf }) => here && setFile(icsOf({ day, summary, notes, uid: proofId, stamp: site.now() })));
+    const facts = { day, days, app: appName, where: `${call.file}:${call.line}`, call: `${call.call.method} ${call.call.path}`, uid: proofId, stamp: site.now() };
+    void import('../calendar.ts').then(({ stopDayFile }) => here && setFile(stopDayFile(facts)));
     return () => {
       here = false;
     };

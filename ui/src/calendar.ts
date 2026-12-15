@@ -57,3 +57,24 @@ export function icsOf({ day, summary, notes, uid, stamp }: CalendarDay): string 
   ];
   return `${lines.flatMap(folded).join('\r\n')}\r\n`;
 }
+
+/** What a result knows of the day its call stops. All of it stands on the person's own screen already. */
+export interface StopDay {
+  day: string;
+  /** How many whole days before that day the repair gave the same answer. */
+  days: number;
+  app: string;
+  /** The file and the line of the call, such as `src/backlog.ts:21`. */
+  where: string;
+  /** The call that stops, such as `GET /rest/agile/1.0/board/{boardId}/backlog`. */
+  call: string;
+  uid: string;
+  stamp: number;
+}
+
+/**
+ * The calendar file for the day a call stops. Its words are for a calendar and stand on no screen, so they are kept
+ * here, beside the file they go into, and come to the page only when a result has such a day.
+ */
+export const stopDayFile = ({ day, days, app, where, call, uid, stamp }: StopDay): string =>
+  icsOf({ day, uid, stamp, summary: `Jira stops ${call}`, notes: `${app}, ${where}\nBefore It Breaks: same answer, ${days} ${days === 1 ? 'day' : 'days'} early.` });

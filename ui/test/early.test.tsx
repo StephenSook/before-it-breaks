@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
-import { icsOf } from '../src/calendar.ts';
+import { icsOf, stopDayFile } from '../src/calendar.ts';
 import { readyBy } from '../src/flow.ts';
 import { EARLY, addToCalendar, countWords } from '../src/words.ts';
 import { reach, type Reached } from './states.ts';
@@ -93,6 +93,21 @@ describe('the calendar file', () => {
     for (const line of wide.split('\r\n')) expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
     expect(wide.replaceAll('\r\n ', '')).toContain(`SUMMARY:${'żółć 開発 '.repeat(12)}\r\n`);
     expect(new TextDecoder('utf-8', { fatal: true }).decode(new TextEncoder().encode(wide))).toBe(wide);
+  });
+});
+
+describe('the calendar file of a result', () => {
+  const facts = { day: '2027-01-30', days: 46, app: 'your-app', where: 'src/backlog.ts:21', call: 'GET /rest/agile/1.0/board/{boardId}/backlog', uid: 'proof-1', stamp: 0 };
+
+  it('names the call that stops, the app and the file of the call, and how early the repair was ready', () => {
+    const file = stopDayFile(facts).replaceAll('\r\n ', '');
+    expect(file).toContain('DTSTART;VALUE=DATE:20270130\r\n');
+    expect(file).toContain('SUMMARY:Jira stops GET /rest/agile/1.0/board/{boardId}/backlog\r\n');
+    expect(file).toContain('DESCRIPTION:your-app\\, src/backlog.ts:21\\nBefore It Breaks: same answer\\, 46 days early.\r\n');
+    expect(stopDayFile({ ...facts, days: 1 }).replaceAll('\r\n ', '')).toContain('same answer\\, 1 day early.\r\n');
+    // Its words stand on no screen, so the rule for every sentence of the page is checked for them here.
+    expect(file).not.toMatch(new RegExp(`[${String.fromCharCode(0x2012)}-${String.fromCharCode(0x2015)}${String.fromCharCode(0x2018)}-${String.fromCharCode(0x201f)}]`));
+    expect(file).not.toMatch(/\b(safe|certified|guaranteed?)\b/i);
   });
 });
 

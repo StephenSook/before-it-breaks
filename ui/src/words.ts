@@ -394,9 +394,6 @@ export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sa
 export const EARLY = {
   ready: (days: number): string => `Ready ${number(days)} ${plural(days, 'day', 'days')} early`,
   file: 'before-it-breaks.ics',
-  /** What the calendar shows on that day, and under it. */
-  event: (call: string): string => `Jira stops ${call}`,
-  notes: (app: string, where: string, days: number): string => `${app}, ${where}\nBefore It Breaks: same answer, ${number(days)} ${plural(days, 'day', 'days')} early.`,
 } as const;
 
 /** The name of that button. The day stands without its year: the status line of the same screen has the whole date. */
