@@ -78,7 +78,7 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
         const from = request.headers.findIndex(h => /^referer$/i.test(h));
         const own = request.url === '/sw.js' && [site.origin + '/sw.js', site.origin + '/'].includes(request.headers[from + 1] ?? '');
         expect(from >= 0 && !own, carried).toBe(false);
-        expect(request.url).toMatch(/^\/(?:r|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|first\.js|fonts\.js|home\.js|scan\.js|engine\.bin)?$/);
+        expect(request.url).toMatch(/^\/(?:r|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|preview\.png|first\.js|fonts\.js|home\.js|scan\.js|engine\.bin)?$/);
       }
       const sent = JSON.stringify(site.log);
       for (const [, receipt] of site.cases) expect(sent).not.toContain(receipt.slice(0, 20));

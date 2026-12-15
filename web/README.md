@@ -25,6 +25,8 @@ Every page waits for our two typefaces before it is drawn, for 1.2 seconds at mo
 3. Run `node web/build.mjs`. The files in `web/dist` are the static site. An empty key list cannot verify a signature.
 4. Check that the Vercel project owns the host in `CHECKER_URL`. Publish **only** `web/dist` as a static folder with its `vercel.json`.
    Keep the internal rewrite from `/r` to `/receipt.html` and the response headers. Disable injected scripts and analytics.
+   `web/preview.png` is the picture for link previews. `node --experimental-strip-types web/preview.ts` draws it again
+   from the built site and the recorded receipt. Do that after the recorded receipt or the look changes, and look at it.
 5. Open a signed link in a signed-out browser. Check its date and numbers, then use **Change one number**.
    Check that the result becomes CHANGED AFTER SIGNING. Check the same link with each phone camera.
 

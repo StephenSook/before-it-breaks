@@ -58,6 +58,8 @@ const assets = {
   'icon.svg': readFileSync(join(root, 'app', 'icons', 'icon.svg')),
   'icon-192.png': icon(192),
   'icon-512.png': icon(512),
+  // The picture for link previews. web/preview.ts draws it from the recorded receipt, and it is kept in the repository.
+  'preview.png': readFileSync(join(web, 'preview.png')),
   'index.html': readFileSync(join(web, 'index.html')),
   'receipt.html': readFileSync(join(web, 'receipt.html')),
   'privacy.html': readFileSync(join(web, 'privacy.html')),
@@ -74,7 +76,8 @@ for (const [name, key] of Object.entries(keys)) {
 if (!Object.keys(keys).length) console.warn('No public keys yet. Add the app public keys before publishing.');
 const release = createHash('sha256');
 for (const [name, data] of Object.entries(assets)) release.update(name).update(data);
-const pages = Object.keys(assets).filter(name => name !== 'vercel.json')
+// The offline copy holds what a person uses on the site. The preview picture is only for other sites.
+const pages = Object.keys(assets).filter(name => name !== 'vercel.json' && name !== 'preview.png')
   .map(name => ({ 'index.html': '/', 'receipt.html': '/r', 'privacy.html': '/privacy', 'terms.html': '/terms' })[name] ?? '/' + name);
 assets['sw.js'] = await bundle('sw.js', {
   VERSION: JSON.stringify(release.digest('hex')), PAGES: JSON.stringify(pages),
