@@ -3,7 +3,7 @@ import { Plain } from '../plain.ts';
 import { PROOF_MS } from '../store/index.ts';
 import { put, take } from '../store/pack.ts';
 import type { Delivery } from './work-item.ts';
-import type { PullRecord } from './pull-calls.ts';
+import type { Mine, PullRecord } from './pull-calls.ts';
 import { connect, type GitHub } from './github-app.ts';
 import { findPull, head, verifyPull, type Pull, type Target } from './pull-git.ts';
 
@@ -14,7 +14,17 @@ export type Attempt = {
 export const attemptId = (owner: string, project: string, patch: string) => hashParts([owner, project.toLowerCase(), patch]);
 const key = (id: string) => 'pull:attempt:' + id;
 const busy = () => new Plain('A request for this patch is in progress. Check again in a minute.');
-const open = () => new Plain('This site already has an open pull request for this patch. Your patch file is ready.');
+/**
+ * One is open already. When the person who asks opened it, it comes with its number and address, so the page can lead
+ * there. An attempt is kept under its own person, so nobody gets this about the request of somebody else.
+ */
+export class OpenAlready extends Plain {
+  readonly mine: Mine;
+  constructor(mine: Mine) {
+    super('This site already has an open pull request for this patch. Your patch file is ready.');
+    this.mine = mine;
+  }
+}
 
 // Attempts belong to one person. Only the final publication is shared across the install.
 // A dead function cannot keep the lock. Its bucket is never reused after the full 25 second invocation.
@@ -43,7 +53,7 @@ export async function previous(env: Delivery, git: GitHub, id: string, proposalI
   const tip = await head(git, prior.target.branch);
   const row = await findPull(git, prior.target, prior.commit);
   if (row && prior.proposalId === proposalId) return { prior, row };
-  if (row?.state === 'open') throw open();
+  if (row?.state === 'open') throw new OpenAlready({ number: row.number, url: row.html_url, branch: prior.target.branch });
   if (!row && tip && tip !== prior.commit) throw new Plain('The repair branch changed. Review it on GitHub.');
   if (!row && tip && prior.proposalId === proposalId && env.tools.clock() - prior.at < 30_000) return { prior };
   if (!row && tip && env.tools.clock() - prior.at < 60_000) throw busy();

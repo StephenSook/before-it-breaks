@@ -411,6 +411,23 @@ it('closes a sample item after a new check against the merged files in its publi
   expect(await panelOf(env, {}, here)).toMatchObject({ next: { step: 'checked', commit } });
 });
 
+it('tells the person who opened the pull request its number and address, and anybody else only that one is open', async () => {
+  const { env, input, tools, restart } = await setup(own, site);
+  const opened = await openPull(env, press(await previewPull(env, input)));
+  expect(opened).toMatchObject({ number: 1, url: 'https://github.com/' + demoProject + '/pull/1' });
+  // The same person asks again: no second one is offered, and the one that is open comes with its number.
+  const again = await previewPull(restart(), input);
+  expect(again.proposalId).toBeUndefined();
+  expect(again.say).toMatch(/already.*open/i);
+  expect(again.mine).toEqual({ number: 1, url: 'https://github.com/' + demoProject + '/pull/1', branch: (opened as { branch: string }).branch });
+  // Without this person's own record of it, the same open request is somebody else's: the sentence and nothing more.
+  for (const key of tools.kv.keys().filter(key => key.startsWith('pull:attempt:'))) await env.kv.delete(key);
+  const other = await previewPull(restart(), input);
+  expect(other.say).toMatch(/already.*open/i);
+  expect(other).not.toHaveProperty('mine');
+  expect(JSON.stringify(other)).not.toContain('/pull/1');
+});
+
 it('reserves one open request per install and patch across independent previews', async () => {
   const { env, input, restart, pulls, writes } = await setup();
   const a = press(await previewPull(env, input));
