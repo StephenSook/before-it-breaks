@@ -4,6 +4,7 @@ import { makeDescriber } from '../proof/describe.ts';
 import { countOn, startCounting, walkOf } from '../proof/walk.ts';
 import { wantsAccess } from './ask.ts';
 import { askPatiently, retryAfterMs } from './door.ts';
+import { RESTRICTED, isRestricted } from './restricted.ts';
 import { TITLES } from './practice-titles.ts';
 
 // Practice items, for a Jira where no list is long enough to check anything. A person picks a space and presses once. We
@@ -201,9 +202,16 @@ type Found = Omit<Batch, 'id' | 'label' | 'closing'>;
 
 /** Everything that must be true of a space before one item may go in. The first thing that is not comes back as a sentence. */
 async function look(tools: Tools, projectId: string, endsAt: number): Promise<(Found & { key: string; single: boolean }) | { no: string }> {
-  const get = (path: string) => ask(tools, 'GET', path, endsAt);
+  // A site that Atlassian is migrating closes some reads to apps. Remember it, so no sentence below blames the space.
+  let moving = false;
+  const get = async (path: string) => {
+    const answer = await ask(tools, 'GET', path, endsAt);
+    if (isRestricted(answer.status, firstError(answer.body))) moving = true;
+    return answer;
+  };
   const space = await get(`/rest/api/3/project/${projectId}`);
   if (space.status === 429) return { no: BUSY };
+  if (moving) return { no: RESTRICTED };
   if (space.status !== 200 || String(space.body.id) !== projectId) return { no: "You can't open this space." };
   const name = String(space.body.name ?? '').slice(0, 80);
   if (space.body.projectTypeKey === 'service_desk') return { no: 'This space is a service desk, and its customers could get mail. Pick another space.' };
@@ -227,11 +235,14 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
     if (items > MOST_THERE) long = true;
     else board = { boardId: String(row.id), board: String(row.name ?? '').slice(0, 80), items };
   }
+  if (!board && moving) return { no: RESTRICTED };
   if (!board) return { no: long ? 'The backlog of this space is long enough already. It needs no practice items.' : 'This space has no board with a backlog. Pick another one.' };
 
   const types = await get(`/rest/api/3/issue/createmeta/${projectId}/issuetypes?maxResults=50`);
   // Why each kind was passed over: statuses, counts and field ids only, never names or text.
   const seen: string[] = [];
+  // A kind that Jira did not describe was not refused for its fields. Only a kind we could read may say so.
+  let unread = types.status === 200 ? 0 : 1;
   for (const type of rowsIn(types.body.issueTypes)) {
     // The name of a type changes with the language of the site. Its id and its level do not.
     if (type.subtask === true || (type.hierarchyLevel ?? 0) !== 0 || typeof type.id !== 'string') continue;
@@ -241,9 +252,12 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
     const ours = new Set(['summary', 'project', 'issuetype', 'labels', 'reporter']);
     const wants = fields.filter(({ required, hasDefaultValue, fieldId }) => required === true && hasDefaultValue !== true && !ours.has(String(fieldId)));
     if (status === 200 && has('summary') && has('labels') && wants.length === 0) return { projectId, name, ...board, key: String(space.body.key ?? ''), single: rowsIn(boards.body.values).length === 1 && boards.body.isLast !== false, typeId: type.id, bare: has('assignee') };
+    if (status !== 200) unread++;
     seen.push([status, fields.length, has('summary') ? 's' : '-', has('labels') ? 'l' : '-', ...wants.map(({ fieldId }) => String(fieldId).slice(0, 40))].join(':'));
   }
   tools.log({ step: 'practice-types', status: types.status, error: firstError(types.body), types: rowsIn(types.body.issueTypes).length, seen: seen.slice(0, 10).join(' ') });
+  if (moving) return { no: RESTRICTED };
+  if (unread > 0) return { no: 'Jira did not tell us what a new work item in this space needs. Try again.' };
   return { no: 'Every kind of work item in this space needs fields that only you can fill in. Pick another one.' };
 }
 

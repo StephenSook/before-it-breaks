@@ -1,6 +1,7 @@
 import type { BestInput, CallFacts, Entry, EntryPoint, Patched } from '@bib/contracts';
 import { costOf, pageOf, START_LIMIT } from '../proof/budget.ts';
-import { sizeWithStatus } from '../proof/size.ts';
+import { errorOf, sizeWithStatus } from '../proof/size.ts';
+import { RESTRICTED, isRestricted } from './restricted.ts';
 import { Plain } from '../plain.ts';
 import { askPatiently, type GuardInput } from './door.ts';
 
@@ -36,11 +37,11 @@ const readList = (body: string): { values: Record<string, unknown>[]; isLast: bo
 };
 
 /** Every row of a list that Jira gives in pages by `startAt`. A list that fails gives what came before. */
-async function rowsOf(tools: Tools, path: string, endsAt: number, most: number): Promise<{ rows: Record<string, unknown>[]; status: number }> {
+async function rowsOf(tools: Tools, path: string, endsAt: number, most: number): Promise<{ rows: Record<string, unknown>[]; status: number; error?: string }> {
   const rows: Record<string, unknown>[] = [];
   for (;;) {
     const { answer } = await askPatiently({ method: 'GET', path: `${path}${path.includes('?') ? '&' : '?'}startAt=${rows.length}&maxResults=50` }, { ...tools, endsAt });
-    if (answer.status !== 200) return { rows, status: answer.status };
+    if (answer.status !== 200) return { rows, status: answer.status, error: errorOf(answer.body) };
     const { values, isLast } = readList(answer.body);
     rows.push(...values);
     if (isLast || values.length === 0 || rows.length >= most || tools.clock() >= endsAt) return { rows, status: 200 };
@@ -52,7 +53,8 @@ const nameOf = ({ name }: Record<string, unknown>): string => (typeof name === '
 
 async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: number): Promise<Choice[]> {
   if (kind === 'jql') return [{ id: 'created >= "2000-01-01"', label: 'Every item you can see' }];
-  const { rows, status } = await rowsOf(tools, '/rest/agile/1.0/board', endsAt, MOST_BOARDS);
+  const { rows, status, error } = await rowsOf(tools, '/rest/agile/1.0/board', endsAt, MOST_BOARDS);
+  if (rows.length === 0 && isRestricted(status, error ?? '')) throw new Plain(RESTRICTED);
   if (rows.length === 0 && status !== 200) throw new Plain(status === 429 ? 'Jira is busy. Try again in a minute.' : 'Jira did not give us the list of your boards. Try again.');
   const boards = rows.flatMap((row) => (idOf(row) === null ? [] : [{ id: idOf(row) as string, label: nameOf(row) }]));
   if (kind === 'board') return boards;
@@ -81,11 +83,15 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   let asked = 0;
   // Why lists could not be sized: Jira's status and the start of its error text, never a name.
   const failed: string[] = [];
+  let moving = false;
   for (let at = 0; at < all.length && tools.clock() < endsAt; at += AT_ONCE) {
     const some = all.slice(at, at + AT_ONCE);
     asked += some.length;
     const answers = await Promise.all(some.map((one) => sizeWithStatus(tools, known, facts, entry, [one.id])));
-    for (const { count, status, error } of answers) if (count === null) failed.push(`${status}${error ? ' ' + error : ''}`);
+    for (const { count, status, error } of answers) {
+      if (count === null) failed.push(`${status}${error ? ' ' + error : ''}`);
+      if (isRestricted(status, error)) moving = true;
+    }
     const counts = answers.map(({ count }) => count);
     for (const [n, items] of counts.entries()) {
       // A board without a backlog says 400, and one that this person can't open says 403 or 404.
@@ -100,7 +106,7 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
   if (all.length > 0 && sized.length === 0) {
     tools.log?.({ step: 'pick-sizes', lists: all.length, failed: failed.slice(0, 5).join(' | ') });
-    throw new Plain('We could not get the size of any of these lists. Try again.');
+    throw new Plain(moving ? RESTRICTED : 'We could not get the size of any of these lists. Try again.');
   }
   if (sized.length === 0 || (!facts.alreadyMoved && sized.every(({ items }) => items === 0))) return none('empty-site');
   if (long.length === 0) return none('one-page');
