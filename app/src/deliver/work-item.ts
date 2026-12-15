@@ -143,7 +143,7 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   const receipt = env.graph && summary?.receipt
     ? receiptLinkOf({ word: summary.word, method: data.entry.method, path: data.entry.path, planFor: data.entry.planFor, url: summary.receipt })
     : undefined;
-  const link: ReceiptLink | undefined = receipt && await linkPlanned(env, operation, binding) ? receipt : undefined;
+  const link: ReceiptLink | undefined = receipt && await createsItem(env, operation) ? receipt : undefined;
   const form: WorkForm = {
     warning: 'proofId' in input && input.proofId ? await warning(tools, data.board, projectId) : null,
     destination: 'Space ' + project.name + ' (' + project.key + '). ' + oneLine(type.name) + '. Assigned to you. ' +
@@ -154,16 +154,19 @@ async function prepare(env: Delivery, salt: string, input: Input) {
 }
 
 /**
- * Whether approving puts the receipt on the item. A second approval of the same call finds the item that the first one
- * made. It adds the link there only when that item lost it, and only for the same check: the item names that check, and
- * the receipt of another check would not match it.
+ * Whether approving makes a new item. Only a new item gets the receipt as a link: an item that this call already has
+ * keeps what it has. One that was deleted is made again, with the receipt of the check that is approved now. Without a
+ * clear answer from Jira, nothing is promised.
  */
-async function linkPlanned({ kv, tools }: Delivery, operation: string, binding: Saved['binding']): Promise<boolean> {
-  const now = tools.clock();
-  const done = await take(kv, 'work:done:' + operation, now) as Saved | undefined;
+async function createsItem({ kv, tools }: Delivery, operation: string): Promise<boolean> {
+  const done = await take(kv, 'work:done:' + operation, tools.clock()) as Saved | undefined;
   if (!done) return true;
-  const proofOf = (bound: Saved['binding']) => (bound as { proofId?: unknown }).proofId;
-  return proofOf(done.binding) === proofOf(binding) && await take(kv, 'work:link:' + done.key, now) === undefined;
+  try {
+    return (await tools.ask({ method: 'GET', path: issue + '/' + done.key + '?fields=project' })).status === 404;
+  } catch (error) {
+    if (wantsAccess(error)) throw error;
+    return false;
+  }
 }
 
 type Prepared = Awaited<ReturnType<typeof prepare>>;
@@ -253,13 +256,13 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
     }
     return false;
   };
-  // Only after Jira made the item. The panel later compares what the graph holds with the note, which goes under the
-  // key that the item was made with. Gives the words to add to what the person is told.
-  const addLink = async (key: string, madeAs: string, link: ReceiptLink) => {
+  // Only on an item that this approval made, after Jira made it. The panel later compares what the graph holds with the
+  // note. Gives the words to add to what the person is told.
+  const addLink = async (key: string, link: ReceiptLink) => {
     const outcome = await addReceiptLink(tools, key, link);
     if (outcome === 'added') {
       // With its time, so that the panel says "yet" only while the link is new.
-      await save('work:link:' + madeAs, { ...link, at: tools.clock() });
+      await save('work:link:' + key, { ...link, at: tools.clock() });
       return '';
     }
     return outcome === 'unknown' ? ' The receipt link may not have been added.' : ' The receipt link was not added.';
@@ -269,11 +272,10 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   if (done) {
     const earlier = await tools.ask({ method: 'GET', path: issue + '/' + done.key + '?fields=project' });
     if (earlier.status === 200) {
-      // An item that moved to another space has a new key there.
+      // An item that moved to another space has a new key there. It keeps what it has: no link is written here.
       const { key } = JSON.parse(earlier.body) as { key?: unknown };
       if (typeof key !== 'string' || !issueKey.test(key)) throw new Plain(uncertain);
-      // The preview promised the link here only when the first approval lost it, for the same check.
-      return { key, say: key + ' already covers this call.' + (item.link ? await addLink(key, done.key, item.link) : '') };
+      return { key, say: key + ' already covers this call.' };
     }
     if (earlier.status !== 404) throw new Plain(uncertain);
   }
@@ -320,10 +322,11 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   if (!await save(doneKey, record) || !await save('work:item:' + key, operation)) {
     return { key, say: 'Created ' + key + ', but we could not save our note of it. Keep this key.' };
   }
-  const saved = await verify(tools, key, fields);
-  if (!item.link) return saved;
-  const said = await addLink(key, key, item.link);
-  return said ? { key, say: saved.say + said } : saved;
+  const { say, inPlace } = await verify(tools, key, fields);
+  if (!item.link) return { key, say };
+  // Never on an item that is in another space than the one approved, or when Jira gave no clear answer about it.
+  if (!inPlace) return { key, say: say + ' The receipt link was not added.' };
+  return { key, say: say + await addLink(key, item.link) };
 }
 
 export async function approveWork(env: Delivery, raw: unknown) {

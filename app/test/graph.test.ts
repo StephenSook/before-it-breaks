@@ -238,8 +238,11 @@ const ours = (view: PanelView): Ours => {
   return view;
 };
 
-/** How the pretend Jira takes the link: whether it keeps it, what it answers, and whether a read of the link fails. */
-interface LinkJira { keep: boolean; status: number; lost?: boolean; readFails?: boolean }
+/**
+ * How the pretend Jira takes the link: whether it keeps it, what it answers, and whether a read of the link fails.
+ * `verify` is what Jira says when the app reads the new item back: that it is in another space, or nothing clear.
+ */
+interface LinkJira { keep: boolean; status: number; lost?: boolean; readFails?: boolean; verify?: 'moved' | 'failed' }
 const taken = (): LinkJira => ({ keep: true, status: 201 });
 
 /** A work item approved for a finished live check with a receipt, with or without the graph. */
@@ -272,7 +275,10 @@ async function approved(withGraph: boolean, jira: LinkJira = taken()) {
     const answer = base(request, n) as ReturnType<typeof reply> | undefined;
     // Jira gives the number of an item with every read of it.
     if (answer && request.method === 'GET' && request.path.split('?')[0] === '/rest/api/3/issue/' + key) {
-      return { ...answer, body: JSON.stringify({ id: issueId, ...JSON.parse(answer.body) as object }) };
+      const read = { id: issueId, ...JSON.parse(answer.body) as { fields?: Record<string, unknown> } };
+      if (request.path.includes('fields=summary') && jira.verify === 'failed') return reply(503, {});
+      if (request.path.includes('fields=summary') && jira.verify === 'moved') read.fields = { ...read.fields, project: { id: '99999' } };
+      return { ...answer, body: JSON.stringify(read) };
     }
     return answer;
   };
@@ -350,6 +356,17 @@ describe('a work item made with a receipt', () => {
     expect(graph.asked).toHaveLength(0);
   });
 
+  it('adds no link when Jira says the new item is in another space, or gives no clear answer about it', async () => {
+    const linkPosts = (tools: Awaited<ReturnType<typeof approved>>['tools']) =>
+      tools.jira.log.filter(r => r.method === 'POST' && r.path.endsWith('/remotelink'));
+    const moved = await approved(true, { ...taken(), verify: 'moved' });
+    expect(moved.made).toEqual({ key, say: 'Saved but different: space. The receipt link was not added.' });
+    expect(linkPosts(moved.tools)).toHaveLength(0);
+    const unclear = await approved(true, { ...taken(), verify: 'failed' });
+    expect(unclear.made).toEqual({ key, say: 'Could not check. Look in Jira before you try again. The receipt link was not added.' });
+    expect(linkPosts(unclear.tools)).toHaveLength(0);
+  });
+
   it('without the graph, adds no link, says nothing about one and shows no graph line', async () => {
     const { run, made, preview, links, tools } = await approved(false);
     expect(made).toEqual({ key, say: 'Saved as approved.' });
@@ -364,24 +381,44 @@ describe('a second approval of the same call', () => {
   const linkPosts = (tools: Awaited<ReturnType<typeof approved>>['tools']) =>
     tools.jira.log.filter(r => r.method === 'POST' && r.path.endsWith('/remotelink'));
 
-  it('adds the receipt link that the first approval lost, to the item that the first one made', async () => {
+  it('writes no link on the item that the first approval made, and promises none, even when that one lost its link', async () => {
     const first = await approved(true, { keep: false, status: 403 });
     expect(first.made).toEqual({ key, say: 'Saved as approved. The receipt link was not added.' });
     Object.assign(first.jira, taken());
     const { proposalId, preview } = await proposeWork(first.run, { ...first.input, scanId: first.scanId, proofId: first.proof.proofId });
-    expect(preview).toContain('Adds the receipt to the item as a link.');
+    expect(preview).not.toContain('as a link');
     expect(await approveWork(first.run, { proposalId })).toEqual({ key, say: key + ' already covers this call.' });
-    // Still one item. The link went on that item.
     expect(first.tools.jira.log.filter(r => r.method === 'POST' && r.path === '/rest/api/3/issue')).toHaveLength(1);
-    expect(linkPosts(first.tools).map(r => r.path)).toEqual(['/rest/api/3/issue/' + key + '/remotelink', '/rest/api/3/issue/' + key + '/remotelink']);
-    expect(first.links).toHaveLength(1);
-    expect(ours(await panelOf(first.run, {}, { key, page: null })).graph?.state).toBe('same');
+    expect(linkPosts(first.tools)).toHaveLength(1);
+    expect(first.links).toHaveLength(0);
   });
 
-  it('says when that link is lost again', async () => {
-    const first = await approved(true, { keep: false, status: 403 });
-    const { proposalId } = await proposeWork(first.run, { ...first.input, scanId: first.scanId, proofId: first.proof.proofId });
-    expect(await approveWork(first.run, { proposalId })).toEqual({ key, say: key + ' already covers this call. The receipt link was not added.' });
+  it('gives the item that replaces a deleted one the link of the new check, whatever the old note says', async () => {
+    const first = await approved(true);
+    expect(first.links).toHaveLength(1);
+    const oldUrl = (first.links[0]!.body.object as { url: string }).url;
+    const proof = await prove(first.tools, { files: sample, args: ['1'] });
+    const scanId = (await first.tools.store.openProof(first.owner, proof.proofId))!.scanId;
+    await saveRevision(first.env, scanId, { kind: 'commit', name: 'b'.repeat(40), url: 'https://github.com/example/sample' });
+    // Somebody deleted the item. Jira knows it no longer, until the app makes the new one.
+    const inner = first.tools.jira.before!;
+    let gone = true;
+    first.tools.jira.before = (request, n) => {
+      if (gone && request.method === 'GET' && request.path.split('?')[0] === '/rest/api/3/issue/' + key) return reply(404, { errorMessages: ['Issue does not exist'] });
+      if (request.method === 'POST' && request.path === '/rest/api/3/issue') gone = false;
+      return inner(request, n);
+    };
+    // The first approval holds its claim on this and the next 30-second slot after a success.
+    first.tools.later(61_000);
+    const { proposalId, preview } = await proposeWork(first.run, { ...first.input, scanId, proofId: proof.proofId });
+    expect(preview).toContain('Adds the receipt to the item as a link.');
+    expect(await approveWork(first.run, { proposalId })).toEqual({ key, say: 'Saved as approved.' });
+    expect(first.tools.jira.log.filter(r => r.method === 'POST' && r.path === '/rest/api/3/issue')).toHaveLength(2);
+    expect(linkPosts(first.tools)).toHaveLength(2);
+    const view = ours(await panelOf(first.run, {}, { key, page: null }));
+    expect((first.links[0]!.body.object as { url: string }).url).toBe(view.result?.receipt);
+    expect(view.result?.receipt).not.toBe(oldUrl);
+    expect(view.graph?.state).toBe('same');
   });
 
   it('promises no link when the item already has it, and adds no second one', async () => {
