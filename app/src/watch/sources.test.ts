@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { daily, page } from './daily.ts';
 import replay from './december.json' with { type: 'json' };
 import { compare, feedIndex, noticeText, specIndex, specifications } from './sources.ts';
 
@@ -53,6 +54,28 @@ const notice = (words: string, key = 'CHANGE-1') => ({
   description: { type: 'doc', content: [{ type: 'text', text: 'GET /old' }] },
   moreDetails: { type: 'doc', content: [{ type: 'text', text: words }] },
 });
+it('keeps conflicting stop dates for GET /old with the day each source was read', async () => {
+  const later = '2026-12-14T09:00:00Z';
+  const spec = { openapi: '3.0.1', paths: { '/old': { get: { description: 'Will be removed on 2027-01-30.' } } } };
+  const first = await daily({
+    sources: {
+      'jira-software': { index: calls({ '/old': { get: {} } }), lastRead: '2026-12-12T00:00:00Z' },
+      feed: { index: feedIndex([]), lastRead: '2026-12-12T00:00:00Z' },
+    },
+    changes: [],
+  }, async url => url === specifications['jira-software'] ? Response.json(spec) : new Response(null, { status: 503 }), when);
+  const second = await daily(first.state, async url => url === specifications['jira-software']
+    ? new Response(null, { status: 503 })
+    : Response.json({ offset: 0, totalCount: 1, changes: [notice('GET /old will be removed on 2027-03-01.')] }), later);
+
+  const watch = page(second.state, later);
+  expect(watch.changes).toMatchObject([
+    { source: 'jira-software', key: 'GET /old', after: { date: '2027-01-30' }, observedAt: when },
+    { source: 'feed', key: 'CHANGE-1', words: 'GET /old will be removed on 2027-03-01.', after: { date: '2027-03-01' }, observedAt: later },
+  ]);
+  expect(watch.sources).toMatchObject([{ name: 'jira-software', lastRead: when }, { name: 'feed', lastRead: later }]);
+});
+
 it('shows the edited words from deep in moreDetails when the retirement date is unchanged', () => {
   const read = (path: string) => feedIndex([{
     ...notice('Unchanged text. '.repeat(60) + 'Use GET /' + path + '.'),

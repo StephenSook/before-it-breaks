@@ -353,6 +353,35 @@ describe('the wait', () => {
     expect(new Set(waited.map(({ seen }) => seen?.[way]))).toEqual(new Set([0]));
   });
 
+  it.each(['one item indexed late', 'one id repeated on page two'] as const)(
+    'waits for the one-by-one count with %s and never creates another item', async problem => {
+      const tools = world();
+      const batch = last(await setUp(tools, SHOP.id, ANNA, 2));
+      expect(batch).toMatchObject({ made: 60, ready: false });
+      const writes = posts(tools);
+      const rows = [...tools.spaces.made.keys()].map(id => ({ id }));
+      const tokens: (string | null)[] = [];
+      tools.spaces.before = ({ path }) => {
+        const query = new URLSearchParams(path.split('?')[1]);
+        if (!path.includes('/backlog?') || query.get('maxResults') !== '5000') return;
+        const token = query.get('nextPageToken');
+        tokens.push(token);
+        // All the other counts say 60. Only 59 different ids are visible to our walk.
+        const page = problem === 'one item indexed late' ? { issues: rows.slice(0, -1), isLast: true }
+          : token === null ? { issues: rows.slice(0, 30), isLast: false, nextPageToken: 'second' }
+          : { issues: rows.slice(29, -1), isLast: true };
+        return { status: 200, headers: {}, body: JSON.stringify(page) };
+      };
+      const press = () => makePractice(tools, ANNA, { projectId: SHOP.id, batchId: batch.batchId });
+      expect(await press()).toMatchObject({ ready: false, seen: { old: 60, count: 60, new: 60, walk: 59 } });
+      expect(tokens).toEqual(problem === 'one item indexed late' ? [null] : [null, 'second']);
+      tools.spaces.before = undefined;
+      expect(await press()).toMatchObject({ ready: true, made: 60, seen: { walk: 60 } });
+      expect(posts(tools)).toEqual(writes);
+      expect(tools.spaces.made.size).toBe(60);
+    },
+  );
+
   it('does not take four equal old numbers for the new one', async () => {
     const tools = world();
     Object.assign(tools.spaces.late, { old: 10_000, new: 10_000, count: 10_000 });
@@ -438,6 +467,36 @@ describe('a setup that stopped in the middle', () => {
     expect([soon.made, tools.spaces.made.size]).toEqual([20, 30]);
     tools.later(DIED_MS);
     expect(last(await setUp(tools))).toMatchObject({ batchId: mine?.batchId, ready: true, made: 60 });
+    expect(tools.spaces.made.size).toBe(60);
+  });
+
+  it('waits after a lost reply when a late search hit is repeated on the second page', async () => {
+    const tools = world();
+    loseReply(tools);
+    const press = () => makePractice(tools, ANNA, { projectId: SHOP.id });
+    await expect(press()).rejects.toThrow('dead');
+    tools.later(DIED_MS);
+    const writes = posts(tools);
+    const { ask } = tools;
+    const pages: (string | null)[] = [];
+    tools.ask = async request => {
+      const answer = await ask(request);
+      if (!request.path.startsWith('/rest/api/3/search/jql')) return answer;
+      const { issues } = JSON.parse(answer.body) as { issues: { id: string }[] };
+      const token = new URLSearchParams(request.path.split('?')[1]).get('nextPageToken');
+      pages.push(token);
+      // The first bulk reply was lost. Its first id is missing, then on both pages.
+      const page = pages.length === 1 ? { issues: issues.slice(1), isLast: true }
+        : token === null ? { issues: issues.slice(0, 1), isLast: false, nextPageToken: 'again' }
+        : { issues, isLast: true };
+      return { ...answer, body: JSON.stringify(page) };
+    };
+    expect(await press()).toMatchObject({ ready: false, pending: true, made: 29 });
+    expect(await press()).toMatchObject({ ready: false, pending: true, made: 29 });
+    expect(pages).toEqual([null, null, 'again']);
+    expect(posts(tools)).toEqual(writes);
+    tools.ask = ask;
+    expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
     expect(tools.spaces.made.size).toBe(60);
   });
 
