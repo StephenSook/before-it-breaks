@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CHECKER_URL } from '@bib/contracts';
 import { getProof, nextBreaks, page } from '../src/index.ts';
@@ -9,6 +9,9 @@ import { forgeKv } from '../src/store/forge.ts';
 import { PROOF_MS, SCAN_MS } from '../src/store/index.ts';
 import { ANNA, BEN, bench, carryOn, rust, sample } from './help/app.ts';
 import { startScan } from '../src/deliver/page.ts';
+import { approveWork, proposeWork } from '../src/deliver/work-item.ts';
+import { desk, key, projectId } from './deliver-help.ts';
+import { take } from '../src/store/pack.ts';
 
 afterEach(() => vi.restoreAllMocks());
 vi.setConfig({ testTimeout: 90_000 });
@@ -17,8 +20,7 @@ const first = 'Run a check first.';
 const call = 'GET /rest/agile/1.0/board/{boardId}/backlog';
 const about = call + ' is in src/backlog.js, line 5. Plan for 30 January 2027, from the Jira response header and the Atlassian API specification.';
 
-function setup() {
-  const tools = bench(rust, { items: 101 });
+function setup(tools = bench(rust, { items: 101 })) {
   const { kv } = tools;
   vi.spyOn(live, 'personOf').mockImplementation(({ accountId, installContext }) => ({
     account: String(accountId), site: String(installContext), scopes: ANNA.scopes,
@@ -41,6 +43,70 @@ function setup() {
   };
   return { env, tools, scan, finish, run };
 }
+
+it('keeps a folder marker out of saved results, logs, Jira, receipts and tool answers', async () => {
+  const { tools, posts, owner } = await desk(sample, 'gone');
+  const { env, finish } = setup(tools);
+  const marker = 'folder-marker-' + randomUUID();
+  const files = sample.map(file => file.path === 'src/backlog.js'
+    ? { ...file, text: file.text.replace('  const answer =', `  console.log('${marker}');\n  const answer =`) }
+    : file);
+  const scanned = await startScan(env, { source: { kind: 'files', files } });
+  const { scanId, report } = scanned;
+  const { id: callId, line } = report.calls.find(one => one.file === 'src/backlog.js')!;
+  const scanKey = 'scan:' + scanId;
+  // Positive control: the parser saw the extra line and the temporary scan really contains it.
+  expect(line).toBe(6);
+  expect(JSON.stringify(await tools.store.openScan(owner, scanId))).toContain(marker);
+  // Read every visible key. Unpack compressed records too, including any split across keys.
+  const records = async () => {
+    const all = new Map<string, unknown>();
+    for (const name of tools.kv.keys()) {
+      const value = await tools.kv.get(name);
+      if (value === undefined) continue;
+      if (value && typeof value === 'object' && 'parts' in value) {
+        const opened = await take(tools.kv, name, tools.clock());
+        expect(opened, name).toBeDefined();
+        all.set(name, [value, opened]);
+      } else all.set(name, value);
+    }
+    return all;
+  };
+  const onlyInScan = async () => {
+    const hits = [...await records()].filter(row => JSON.stringify(row).includes(marker));
+    expect(hits.map(([name]) => name)).toEqual([scanKey]);
+  };
+  const { privateKey } = generateKeyPairSync('ed25519');
+  tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
+  const started = await startProof(tools, ANNA, { scanId, callId, level: 'cheap', args: ['1'], app: 'Folder' });
+  if (!('proofId' in started)) throw new Error('No proof');
+  const { proofId } = started;
+  const done = await carryOn(tools, proofId, { before: onlyInScan });
+  const finished = await finish(proofId);
+  expect(done.verdict.result).toBe('SAME');
+  expect(done.ended.receipt).toBeTruthy();
+  expect(Buffer.from(done.ended.receipt!, 'base64url').toString('utf8')).not.toContain(marker);
+  const draft = await proposeWork(env, { scanId, callId, proofId, projectId });
+  const saved = await approveWork(env, { proposalId: draft.proposalId });
+  expect(saved).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+  const proof = await getProof({ proof_id: proofId }, context);
+  const latest = await nextBreaks({}, context);
+  expect(proof).toMatchObject({ known: true, complete: true, proofId });
+  expect(latest.say).toContain(CHECKER_URL + done.ended.receipt);
+  expect(tools.lines).toContainEqual(expect.objectContaining({ step: 'finish' }));
+  expect(JSON.stringify([scanned, started, done, finished, draft, saved, posts, tools.lines, tools.jira.log, proof, latest])).not.toContain(marker);
+
+  await onlyInScan();
+  tools.later(SCAN_MS + 1);
+  expect(await tools.store.openScan(owner, scanId)).toBeUndefined();
+  expect(await tools.kv.get(scanKey)).toBeUndefined();
+  const kept = await records();
+  expect(kept.has('proof:' + proofId + ':end')).toBe(true);
+  expect([...kept.keys()].some(name => name.startsWith('work:done:'))).toBe(true);
+  expect(JSON.stringify([...kept])).not.toContain(marker);
+  expect(await nextBreaks({}, context)).toEqual(latest);
+});
 
 it('reads the last scan and matching check after the files expire, without Jira or any writes', async () => {
   const { tools, scan, run } = setup();
