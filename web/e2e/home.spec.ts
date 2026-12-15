@@ -71,6 +71,9 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   expect(site.log.some(r => r.url === '/engine.bin')).toBe(true);
   await context.setOffline(true);
   await page.reload();
+  // The recorded receipt is checked again offline, with the checker and the keys that the device kept.
+  await expect(page.locator('#said')).toHaveText('SAME ANSWER');
+  await expect(page.locator('#proof figure[data-field] strong')).toHaveText(['4,641', '4,641', '4,641']);
   await page.getByRole('button', { name: 'Show me on a sample app' }).click();
   await expect(patch).toBeVisible();
 });
