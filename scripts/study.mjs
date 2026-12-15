@@ -5,8 +5,8 @@
 //
 // The folder is private and stays private. It holds index.json (one row for each file: repo, path, sha), files/<sha>,
 // known.json (the repositories of the known cases our own tests are built on) and known/ (their files).
-// "sample" draws the files a person reads and writes them to <folder>/study/. Nothing in them says how the finder did.
-// The person writes <folder>/study/labels.json and refusal-labels.json, and their SHA-256 goes into the file named by
+// "sample" draws the files a reader reads and writes them to <folder>/study/. Nothing in them says how the finder did.
+// A reader writes <folder>/study/labels.json and refusal-labels.json, and their SHA-256 goes into the file named by
 // --frozen before anything is scored. The second run scores the labels, runs every repair it can in the box against
 // the pretend Jira of tests/mock-jira, and writes counts to docs/numbers/study.json, or to --out.
 // No name, path or line of the private files is ever written outside the folder, and the script checks that.
@@ -536,7 +536,7 @@ number('finder-precision', percent(finding.finder.real, judged(finding.finder)),
 number('finder-precision-interval', wilson(finding.finder.real, judged(finding.finder)), '%', '95% Wilson interval of the share above.');
 number('text-not-reported-real', percent(finding.text.real, judged(finding.text)), '%', `Of ${judged(finding.text)} text lines not reported, drawn at random and judged by reading, the share that is a real request the finder missed. ${finding.text.unsure} could not be told.`);
 number('text-not-reported-real-interval', wilson(finding.text.real, judged(finding.text)), '%', '95% Wilson interval of the share above.');
-number('hand-labels', cards.length, 'labels', 'Finding cards read by a person with no sign of which side drew them. Frozen by SHA-256 before scoring.');
+number('hand-labels', cards.length, 'labels', 'Finding cards read one by one, with no sign of which side drew them, and frozen by SHA-256 before scoring. The reader was an AI coding agent.');
 number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, written to eval/labels.sha256 before any score was made.');
 number('forge-calls-repaired', repaired.length, 'calls', 'Finder calls through Forge that the engine repairs, at the first level it offers.');
 number('forge-calls-refused', refused.length, 'calls', 'Finder calls through Forge that the engine refuses to repair.');
@@ -559,7 +559,7 @@ const record = {
   limits: [
     'Each file is read alone, not as part of its app, so calls that cross files can be missed or refused.',
     'The box results come from a pretend Jira. They are not results on real Jira.',
-    'One person read and labelled the cards. Nobody checked the labels a second time.',
+    'One reader labelled every card, an AI coding agent. Nobody has checked the labels a second time.',
     'A text line counts as reported when the finder reports the same address in that file, so a second, missed call in the same file is not seen.',
   ],
   numbers,
