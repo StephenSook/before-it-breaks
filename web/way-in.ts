@@ -9,6 +9,9 @@ const eases = {
 /** How far a step is, from 0 to 1, when it began at `from` and lasts `length`. */
 const part = (now: number, from: number, length: number) => Math.min(1, Math.max(0, (now - from) / length));
 
+/** How far in from the edge a side of the frame begins at this size, in whole pixels. `full` is its room. */
+const inset = (full: number, size: number) => Math.min(full / 2, Math.round((full * (100 - size)) / 200));
+
 /**
  * The way in of the public page, once in a session. It is the way in of the app (ui/src/start.tsx), made again for a
  * plain page, without a library. The corner squares are in the page from its first paint. The bar runs up to what is
@@ -36,6 +39,7 @@ export function wayIn(root: HTMLElement, weights: Record<string, number>, done: 
   let shown = 0;
   let before = born + time.first;
   let left: number | undefined;
+  let room: DOMRect | undefined;
   let frame = requestAnimationFrame(step);
 
   function step() {
@@ -58,8 +62,15 @@ export function wayIn(root: HTMLElement, weights: Record<string, number>, done: 
     line.style.visibility = 'hidden';
     const grows = opens + time.open + time.pause;
     const size = 35 * eases['power3.out'](part(now, opens, time.open)) + 65 * eases['power3.out'](part(now, grows, time.grow));
+    // The frame is only drawn. The style sheet draws it from these four numbers, so nothing in the page is laid out
+    // again while it opens, and nothing moves.
+    room ??= aperture.parentElement!.getBoundingClientRect();
+    const x = inset(room.width, size);
+    const y = inset(room.height, size);
+    for (const [name, px] of [['--x', x], ['--y', y], ['--w', room.width - 2 * x], ['--h', room.height - 2 * y]] as const) {
+      aperture.style.setProperty(name, px + 'px');
+    }
     aperture.style.visibility = 'visible';
-    aperture.style.width = aperture.style.height = size + '%';
     if (now >= grows + time.grow) end();
   }
 

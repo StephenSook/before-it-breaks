@@ -32,7 +32,8 @@ const seenOf = (page: Page) =>
       return part !== null && part.getClientRects().length > 0 &&
         getComputedStyle(part).visibility === 'visible' && Number(getComputedStyle(part).opacity) > 0.01;
     };
-    const frame = document.querySelector('.aperture')?.getBoundingClientRect();
+    const box = document.querySelector('.aperture');
+    const frame = box ? parseFloat(getComputedStyle(box).getPropertyValue('--w')) : 0;
     const track = document.querySelector('.aperture-track')?.getBoundingClientRect();
     const top = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
     return {
@@ -42,14 +43,23 @@ const seenOf = (page: Page) =>
       bar: shown('.loading-line'),
       percent: document.querySelector('.percent')?.textContent ?? null,
       lit: document.querySelectorAll('.blocks [data-done="true"]').length,
-      frame: shown('.aperture') && frame && track?.width ? Math.round((frame.width * 100) / track.width) : 0,
+      frame: shown('.aperture') && frame && track?.width ? Math.round((frame * 100) / track.width) : 0,
     };
   });
 
 const gone = { loader: false, covers: false };
 const ready = (page: Page) => page.locator('.way-in');
 
-test('the first visit shows the way in, loads the engine under it and does not replay', async ({ page, site }) => {
+test('the first visit shows the way in, loads the engine under it and does not replay', async ({ page, site, browserName }) => {
+  // Chromium says how far things in the page were moved by a new layout. Other browsers do not measure this.
+  await page.addInitScript(() => {
+    let moved = 0;
+    Object.assign(window, { moved: () => moved });
+    if (!PerformanceObserver.supportedEntryTypes.includes('layout-shift')) return;
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) moved += (entry as PerformanceEntry & { value: number }).value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
   await page.goto(site.origin);
   await expect(ready(page)).toBeVisible();
   expect(await seenOf(page)).toMatchObject({ loader: true, covers: true, corners: true });
@@ -57,6 +67,10 @@ test('the first visit shows the way in, loads the engine under it and does not r
   await expect(page.getByRole('heading')).toHaveText('Will your Jira app still give the right answer?');
   await expect(ready(page)).toHaveCount(0);
   expect(await seenOf(page)).toMatchObject(gone);
+  // The frame opened over the whole screen and nothing in the page was moved by it.
+  const measures = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+  expect(measures).toBe(browserName === 'chromium');
+  expect(await page.evaluate(() => (window as unknown as { moved: () => number }).moved())).toBeLessThan(0.01);
   // The bar counted a real download: the reader and the engine are here before anyone asks.
   await expect.poll(() => ['/scan.js', '/engine.bin'].every(url => site.log.some(r => r.url === url))).toBe(true);
   const before = site.log.length;

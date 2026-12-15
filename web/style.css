@@ -130,6 +130,35 @@ footer {
   background: var(--page);
 }
 [data-way-in] .ask { animation: none; }
+/*
+ * The frame of the way in is drawn, not laid out: four lines and four corner squares, the way the corner squares of
+ * every frame are drawn. Only where they are drawn changes while it opens, so nothing in the page moves or is
+ * measured again. way-in.ts says how wide and tall it is now, and how far in from the edge, in whole pixels.
+ */
+[data-way-in] .aperture {
+  --ink: linear-gradient(var(--line) 0 0);
+  --near: calc(var(--pin) / 2);
+  --left: calc(var(--pin) + var(--x));
+  --top: calc(var(--pin) + var(--y));
+  --right: calc(var(--left) + var(--w));
+  --bottom: calc(var(--top) + var(--h));
+  position: absolute;
+  inset: calc(var(--pin) * -1);
+  width: auto;
+  height: auto;
+  border: 0;
+  background:
+    var(--ink) calc(var(--left) - var(--near)) calc(var(--top) - var(--near)) / var(--pin) var(--pin),
+    var(--ink) calc(var(--right) - var(--near)) calc(var(--top) - var(--near)) / var(--pin) var(--pin),
+    var(--ink) calc(var(--left) - var(--near)) calc(var(--bottom) - var(--near)) / var(--pin) var(--pin),
+    var(--ink) calc(var(--right) - var(--near)) calc(var(--bottom) - var(--near)) / var(--pin) var(--pin),
+    var(--ink) var(--left) var(--top) / var(--w) var(--edge),
+    var(--ink) var(--left) calc(var(--bottom) - var(--edge)) / var(--w) var(--edge),
+    var(--ink) var(--left) var(--top) / var(--edge) var(--h),
+    var(--ink) calc(var(--right) - var(--edge)) var(--top) / var(--edge) var(--h);
+  background-repeat: no-repeat;
+}
+[data-way-in] .aperture::before { content: none; }
 /* If the page script never comes, the way in steps aside by itself and the page can be used. */
 @keyframes step-aside { to { clip-path: inset(50%); pointer-events: none; } }
 [data-way-in='wait'] .way-in { animation: step-aside 0s calc(var(--time-limit) * 3) forwards; }
