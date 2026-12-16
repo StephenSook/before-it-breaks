@@ -315,10 +315,12 @@ pre {
   padding: 0;
 }
 
-.act-square svg {
+.act-square::before {
+  content: '';
   width: var(--stamp);
   height: var(--stamp);
-  fill: currentColor;
+  background: currentColor;
+  mask: url('./receipt.svg?no-inline') center / contain no-repeat;
 }
 
 /* The one press that plays the whole proof. It is light, so it is seen first among the quiet ways beside it. */
