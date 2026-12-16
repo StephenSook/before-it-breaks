@@ -13,7 +13,7 @@ interface Drawn {
 
 /** The board of the repaired answer as it is drawn now, laid out here by the same arithmetic as the page uses. */
 async function boardOf(page: Page): Promise<Drawn> {
-  const canvas = page.locator('[data-which="new"] canvas');
+  const canvas = page.locator('[data-which="new"] .plot > canvas');
   const drawn = await canvas.evaluate((node: HTMLCanvasElement) => {
     const { left, top, width } = node.getBoundingClientRect();
     return { left, top, shown: width, width: node.width, height: node.height, ratio: window.devicePixelRatio, lit: Number(node.dataset.lit) };

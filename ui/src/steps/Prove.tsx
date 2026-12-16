@@ -151,6 +151,9 @@ interface FrameProps {
 function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null, lit = false, picks, under = null }: FrameProps) {
   const missing = name !== 'walk' && proof.reads[name]?.shown === null && seen.state === 'back' && seen.lit !== null && !seen.marked
     ? total - seen.lit : 0;
+  const test = name === 'new' ? testOf(proof) : null;
+  const picked = test?.caught && test.what === 'item' && seen.out !== null
+    ? test.key ?? (test.position ? PROVE.place(test.position) : null) : null;
   return (
     <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long} data-now={lit || undefined}>
       <figcaption>{label}</figcaption>
@@ -160,6 +163,12 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
         {seen.state !== 'asking' && seen.lit !== null ? (
           <DotField total={Math.max(total, seen.lit)} lit={seen.lit} read={proof.reads.new?.run.items ?? proof.reads.swap?.run.items ?? 0}
             outline={missing > 0} marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} picks={picks} />
+        ) : null}
+        {picked ? (
+          <span className="loupe" aria-hidden="true">
+            <canvas />
+            <Yours>{picked}</Yours>
+          </span>
         ) : null}
       </div>
       <div className="value">

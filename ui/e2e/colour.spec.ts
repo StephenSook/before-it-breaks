@@ -16,7 +16,7 @@ const coloursOf = (page: Page, which: string): Promise<string[]> =>
 
 /** Count the painted pixels for wrong answers, rows read from Jira and the remaining lit squares. */
 const drawn = (page: Page, which: string): Promise<{ red: number; gold: number; light: number }> =>
-  page.locator(`[data-which="${which}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
+  page.locator(`[data-which="${which}"] .plot > canvas`).evaluate((canvas: HTMLCanvasElement) => {
     const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
     let red = 0;
     let gold = 0;

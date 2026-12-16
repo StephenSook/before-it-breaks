@@ -155,7 +155,19 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
     ring(paper, boxX, boxY, size, line);
   };
   const place = gone >= 0 ? gone : marked && on < cells ? on : -1;
-  if (place >= 0) around(place, '--square-mark');
+  if (place >= 0) {
+    const lens = frame.querySelector<HTMLCanvasElement>('.loupe canvas');
+    if (lens) {
+      // Copy the picked square and its neighbours before either pointer or mark covers them.
+      const [x, y] = at(place);
+      const step = board.step;
+      lens.width = lens.height = 2 * step + side;
+      lens.getContext('2d')?.drawImage(canvas, step - x, step - y);
+      frame.style.setProperty('--pick-x', `calc(${canvas.style.left} + ${(x + side / 2) / ratio}px)`);
+      frame.style.setProperty('--pick-y', `calc(${canvas.style.top} + ${(y + side / 2) / ratio}px)`);
+    }
+    around(place, '--square-mark');
+  }
   // Where a person points. It has the light of the board and not the red of a loss, so it is never taken for one.
   const aimed = aim === null ? -1 : squareOf(board, aim);
   if (aimed >= 0 && aimed < on && aimed !== place) around(aimed, '--square-aim', true);

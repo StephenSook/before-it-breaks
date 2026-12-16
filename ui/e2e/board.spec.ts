@@ -20,7 +20,7 @@ interface Drawn {
 
 /** What is really drawn in one frame, read from its own pixels. */
 const drawn = (page: Page, which: string): Promise<Drawn> =>
-  page.locator(`[data-which="${which}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
+  page.locator(`[data-which="${which}"] .plot > canvas`).evaluate((canvas: HTMLCanvasElement) => {
     const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
     const seen = new Map<string, number>();
     for (let i = 0; i < data.length; i += 4) {
@@ -152,7 +152,7 @@ test('the missing row is the first square of the first page, and the lower count
   await toVerdict(page, 'film');
   /** Where the dark squares are in the repaired answer's picture, as parts of its width and height. */
   const darkAt = (): Promise<{ x: number; y: number; n: number }> =>
-    page.locator('[data-which="new"] canvas').evaluate((canvas: HTMLCanvasElement) => {
+    page.locator('[data-which="new"] .plot > canvas').evaluate((canvas: HTMLCanvasElement) => {
       const probe = document.createElement('i');
       canvas.parentElement!.append(probe);
       probe.style.color = getComputedStyle(canvas).getPropertyValue('--square-dim');

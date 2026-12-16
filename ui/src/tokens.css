@@ -120,6 +120,7 @@
   /* The line around the square that a person points at, before they pick it. */
   --square-aim: var(--ink);
   --row-ink: #ffbf47;
+  --lens-width: 9.75rem;
   --field-plain: #141110;
   --line-faint: #2b2624;
   --size-verdict: clamp(2rem, min(15cqw, 19vh), 11rem);
