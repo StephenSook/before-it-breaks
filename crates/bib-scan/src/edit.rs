@@ -230,6 +230,7 @@ pub(crate) fn finish(
         needs.push(Need::TotalOverOnePage);
     }
     if recipe == RecipeId::A11 && f.r#loop.kind != LoopKind::None {
+        needs.push(Need::WalkRequestCount);
         diff.insert_str(0, "NOT PROVEN. Each page starts a new walk. Check the result and the extra requests before using this repair.\n\n");
     }
     if recipe == RecipeId::A4

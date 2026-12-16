@@ -430,6 +430,8 @@ pub enum Need {
     TotalOverOnePage,
     #[serde(rename = "two-pages")]
     TwoPages,
+    #[serde(rename = "walk-request-count")]
+    WalkRequestCount,
     #[serde(rename = "zero-and-some")]
     ZeroAndSome,
     #[serde(rename = "fields-present")]

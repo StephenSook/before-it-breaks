@@ -21,7 +21,9 @@ describe('what a read tested', () => {
   });
 
   it('a second page with new items', () => {
-    expect(seen([call(), call({ newItems: 50 })])).toContain('two-pages');
+    const twoPages = seen([call(), call({ newItems: 50 })]);
+    expect(twoPages).toContain('two-pages');
+    expect(twoPages).not.toContain('walk-request-count');
     expect(seen([call(), call({ newItems: 0 })])).not.toContain('two-pages');
     expect(seen([call({ items: 0, newItems: 0 }), call()])).not.toContain('two-pages');
     expect(seen([call(), call({ targetSha256: 'another' })])).not.toContain('two-pages');

@@ -180,9 +180,12 @@ const newAgrees = ({ news, first }) => news.every((run) => run.answerSha256 === 
 // 10
 function needNotTested(facts) {
   if (!newAgrees(facts)) return;
-  const missing = facts.needs.filter((need) => !facts.olds.every((run) => run.covers.includes(need)));
+  const missing = facts.needs.filter((need) => need === 'walk-request-count' || !facts.olds.every((run) => run.covers.includes(need)));
   if (!missing.includes('not-empty') && !notEmpty(facts)) missing.unshift('not-empty');
-  if (missing.length > 0) return notProven('need-not-tested', `The answers match, but this data never tested ${missing.map((need) => NEED_WORDS[need]).join(' or ')}. Pick a bigger one.`);
+  const next = missing.includes('walk-request-count')
+    ? 'Each page starts over.'
+    : 'Pick a bigger one.';
+  if (missing.length > 0) return notProven('need-not-tested', `The answers match, but this data never tested ${missing.map((need) => NEED_WORDS[need]).join(' or ')}. ${next}`);
 }
 
 /**
@@ -199,6 +202,7 @@ const NEED_WORDS = {
   'not-empty': 'a list with items in it',
   'total-over-one-page': 'a total bigger than one page',
   'two-pages': 'a second page',
+  'walk-request-count': 'extra requests on larger lists',
   'zero-and-some': 'both an empty list and a full one',
   'fields-present': 'every field the code reads',
   'scope-seen': 'both kinds of workflow',

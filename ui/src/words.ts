@@ -1,5 +1,5 @@
 // Every sentence the page says. Screens hold no text of their own, so one test can count and check all of it.
-import type { OtherUse, ReasonId, RefusalId, StepResult, Verdict } from '@bib/contracts';
+import type { Need, OtherUse, ReasonId, RefusalId, StepResult, Verdict } from '@bib/contracts';
 import type { Origin } from './calls.ts';
 
 export const number = (n: number): string => n.toLocaleString('en-US');
@@ -79,7 +79,10 @@ const oldIsSilent = (reads: StepResult[]): boolean => {
  * The line for this result. The reason gives the general line. What the reads show can make it exact:
  * a board the person can't open, Jira asking us to slow down, a read that ran out of time or points.
  */
-export function why(reason: NotProven, reads: (StepResult & { origin?: Origin })[]): { say: string; next: Next } {
+export function why(reason: NotProven, reads: (StepResult & { origin?: Origin })[], needs: readonly Need[] = []): { say: string; next: Next } {
+  if (reason === 'need-not-tested' && needs.includes('walk-request-count')) {
+    return { say: 'Each page starts over. Larger lists can need too many requests.', next: 'change' };
+  }
   const line = WHY[reason];
   // Nothing here happened on this site, so no line about this site may stand there.
   if (reason === 'old-call-gone' && reads.some(({ origin }) => origin === 'simulated')) return { say: PLAY.say, next: 'change' };

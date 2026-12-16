@@ -2,13 +2,13 @@ import type { CallFacts, Need, Pins, TapeEntry } from '@bib/contracts';
 
 /**
  * What this read really tested, worked out from the calls that we recorded. The maker's code has no say in it.
- * `zero-and-some` needs two inputs, one empty and one full. A check has one input, so it is never covered yet.
+ * One tape cannot test both empty and full lists or show how requests grow as a list gets longer.
  */
 export function covers(tape: readonly TapeEntry[], facts: Pick<CallFacts, 'reads'>, mustCatch: Pins['mustCatch']): Need[] {
   const good = tape.filter(({ status, bodyValid }) => status >= 200 && status <= 299 && bodyValid);
   const olds = good.filter(({ role }) => role === 'old-call');
   const news = good.filter(({ role }) => role === 'new-call');
-  const found: Need[] = [];
+  const found: Exclude<Need, 'zero-and-some' | 'walk-request-count'>[] = [];
 
   const items = [...olds, ...news].some((call) => call.items > 0);
   const number = good.some(({ role, total }) => (role === 'old-call' || role === 'count-call') && (total ?? 0) >= 1);

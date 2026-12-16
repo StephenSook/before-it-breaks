@@ -1,4 +1,5 @@
 mod common;
+use bib_core::types::Need;
 use bib_scan::{Level, repair, scan};
 use common::{catalogue, fixture};
 
@@ -30,21 +31,7 @@ export async function read() {
 #[test]
 fn plain_page_loop_keeps_the_limit_and_error_exit() {
     let cat = catalogue();
-    let source = r#"import api, {route} from '@forge/api';
-export async function run() {
-  let offset = 0;
-  const keys = [];
-  while (keys.length < 250) {
-    const address = route`/rest/api/3/search?jql=project=X&startAt=${offset}&maxResults=50`;
-    const r = await api.asUser().requestJira(address);
-    if (!r.ok) break;
-    const page = await r.json();
-    keys.push(...page.issues.map(i => i.key));
-    offset += page.issues.length;
-    if (offset >= page.total || !page.issues.length) break;
-  }
-  return keys;
-}"#;
+    let source = include_str!("../../../tests/fixtures/offset-loop.js");
     let get =
         "requestJira(route`/rest/api/3/search?jql=project=X&startAt=${offset}&maxResults=50`)";
     let post = "requestJira('/rest/api/3/search', {method: 'POST', body: JSON.stringify({jql:'project=X', startAt:offset, maxResults:50})})";
@@ -69,7 +56,8 @@ export async function run() {
             panic!("offset page")
         };
         assert!(!patch.uses_approximate && patch.holds_total);
-        assert!(patch.needs.contains(&bib_core::types::Need::TwoPages));
+        assert!(patch.needs.contains(&Need::TwoPages));
+        assert!(patch.needs.contains(&Need::WalkRequestCount));
         assert!(patch.must_catch.contains(&bib_core::types::HidWhat::Item));
         assert!(patch.diff.starts_with("NOT PROVEN."));
         let text = &patch.files[0].text;

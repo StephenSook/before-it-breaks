@@ -198,7 +198,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const fresh = proof.reads.new;
   const tests = hidden ? hidden.tests : fresh ? testsOf(fresh, proof.controls) : [];
   const coming = tests[hidden ? hidden.at + 1 : 0];
-  const line = reason ? why(reason, reads) : null;
+  const line = reason ? why(reason, reads, proof.scope === 'code' ? repair?.needs : undefined) : null;
 
   const plain = verdict?.firstDifference ? plainOf(verdict.firstDifference) : null;
   // A repair that we broke by losing one row: the difference names the row, so its place on the board is known.
