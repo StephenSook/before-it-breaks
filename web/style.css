@@ -117,6 +117,27 @@ time { color: var(--ink-quiet); }
 .absent { color: var(--ink-quiet); }
 .absent .field { border-style: dashed; }
 .paper button { margin-top: var(--space-6); }
+.paper .item-fold { border: 0; margin-bottom: var(--space-3); color: var(--ink); }
+.paper .item-fold summary:hover { color: var(--go); }
+.site-row {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--space-2) var(--gap);
+  padding-block: var(--space-4);
+  border-block-start: var(--edge) solid var(--line);
+}
+.site-row h2 { margin: 0; font-size: var(--size-lead); }
+.site-row time, .site-row dt { font-size: var(--size-label); color: var(--ink-quiet); }
+.site-row .mark { display: block; margin-top: var(--space-2); font-size: var(--size-question); }
+.site-row dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); align-items: end; }
+.site-row .num { font-size: min(4.3cqw, 3.5rem); }
+.site-row > p { grid-column: 1 / -1; }
+.site-row .problem { color: var(--stop); }
+@container sheet (max-width: 42rem) {
+  .site-row { grid-template-columns: 1fr; }
+  .site-row h2 { display: inline; margin-right: var(--space-3); }
+  .site-row .num { font-size: 6.5cqw; }
+}
 /* The way back to the first page, for a person who came here from a square code. It is as tall as a finger needs and takes no more room in the line. */
 .what {
   display: inline-flex;
