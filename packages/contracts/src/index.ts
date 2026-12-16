@@ -106,7 +106,7 @@ export interface ScanReport {
 }
 
 /** What the data must test before equal answers mean anything. A closed list. */
-export type Need = 'not-empty' | 'total-over-one-page' | 'two-pages' | 'zero-and-some' | 'fields-present' | 'scope-seen';
+export type Need = 'not-empty' | 'total-over-one-page' | 'two-pages' | 'walk-request-count' | 'zero-and-some' | 'fields-present' | 'scope-seen';
 
 export type Level = 'cheap' | 'fallback';
 export type RecipeId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'W1';

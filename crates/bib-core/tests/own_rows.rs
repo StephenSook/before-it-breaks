@@ -656,6 +656,21 @@ fn one_input_cannot_prove_both_zero_and_some() {
 }
 
 #[test]
+fn one_input_cannot_prove_the_walk_request_count() {
+    let mut c = Case::good();
+    c.needs.push(Need::TwoPages);
+    for r in &mut c.runs {
+        r.covers.push(Need::TwoPages);
+        r.covers.push(Need::WalkRequestCount);
+    }
+    c.check(Why::Same);
+    c.needs.push(Need::WalkRequestCount);
+    let verdict = c.check(Why::NeedNotTested);
+    assert!(verdict.say.contains("requests"));
+    assert!(!verdict.say.contains("Pick a bigger one"));
+}
+
+#[test]
 fn no_union_of_coverage_and_no_required_old_page_on_new() {
     for need in [
         Need::TotalOverOnePage,

@@ -64,6 +64,17 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
+      "text": "**{missed} of {text}** unreported lines led to real requests. All **{real} of {draw}** sampled finder calls were real.",
+      "numbers": {
+        "missed": { "key": "parts.holdout.missed", "as": "count" },
+        "text": { "key": "parts.holdout.textDraw", "as": "count" },
+        "real": { "key": "parts.holdout.real", "as": "count" },
+        "draw": { "key": "parts.holdout.finderDraw", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
       "text": "on {files} public JavaScript and TypeScript files asking Jira",
       "numbers": {
         "files": { "key": "numbers[id=files-studied].value", "as": "count" }
@@ -80,29 +91,215 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
-      "text": "The {known} known cases behind our tests, and their copies, were left out: {out} file.",
+      "text": "We left out {out} file after checking for the {known} known cases",
       "numbers": {
-        "known": { "key": "numbers[id=known-cases-left-out].how", "find": "the (\\d+) known cases", "as": "count" },
-        "out": { "key": "numbers[id=known-cases-left-out].value", "as": "count" }
+        "out": { "key": "numbers[id=known-cases-left-out].value", "as": "word" },
+        "known": { "key": "numbers[id=known-cases-left-out].how", "find": "the (\\d+) known cases", "as": "count" }
       }
     },
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
-      "text": "a text search sought the same {addresses} addresses",
+      "text": "looked for the same {addresses} addresses",
       "numbers": {
-        "addresses": { "key": "numbers[id=text-lines].how", "find": "the same (\\w+) addresses", "as": "text" }
+        "addresses": { "key": "numbers[id=text-lines].how", "find": "the same (\\w+) addresses" }
       }
     },
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
-      "text": "{calls} finder calls and {lines} text lines the finder did not report were drawn at random. One reader, an AI coding agent, labelled each; for {side} of the {labels} it saw the side.",
+      "text": "read the {cards} shuffled cards",
       "numbers": {
-        "calls": { "key": "numbers[id=finder-precision].how", "find": "Of (\\d+) finder calls", "as": "count" },
-        "lines": { "key": "numbers[id=text-not-reported-real].how", "find": "Of (\\d+) text lines", "as": "count" },
-        "side": { "key": "numbers[id=hand-labels].how", "find": "On (\\d+) of the", "as": "count" },
-        "labels": { "key": "numbers[id=hand-labels].value", "as": "count" }
+        "cards": { "key": "numbers[id=hand-labels].value", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Files | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.files", "as": "count" },
+        "held": { "key": "parts.holdout.files", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Files the finder could not read | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.notRead", "as": "count" },
+        "held": { "key": "parts.holdout.notRead", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Calls reported | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.finderHits", "as": "count" },
+        "held": { "key": "parts.holdout.finderHits", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Real calls in the finder sample | {dev}/{devDraw} | {held}/{heldDraw} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.real", "as": "count" },
+        "devDraw": { "key": "parts.dev.finderDraw", "as": "count" },
+        "held": { "key": "parts.holdout.real", "as": "count" },
+        "heldDraw": { "key": "parts.holdout.finderDraw", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Text lines | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.textLines", "as": "count" },
+        "held": { "key": "parts.holdout.textLines", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Unreported lines | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.textNotReported", "as": "count" },
+        "held": { "key": "parts.holdout.textNotReported", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Real requests in the unreported sample | {dev}/{devDraw} | {held}/{heldDraw} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.missed", "as": "count" },
+        "devDraw": { "key": "parts.dev.textDraw", "as": "count" },
+        "held": { "key": "parts.holdout.missed", "as": "count" },
+        "heldDraw": { "key": "parts.holdout.textDraw", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Forge calls repaired | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.repaired", "as": "count" },
+        "held": { "key": "parts.holdout.repaired", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Forge calls refused | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.refused", "as": "count" },
+        "held": { "key": "parts.holdout.refused", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| SAME | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.box.SAME", "as": "count" },
+        "held": { "key": "parts.holdout.box.SAME", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| DIFFERENT | {dev} | None |",
+      "numbers": {
+        "dev": { "key": "parts.dev.box.DIFFERENT", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| NOT PROVEN | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.box.NOT PROVEN", "as": "count" },
+        "held": { "key": "parts.holdout.box.NOT PROVEN", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Box refused | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.box.refused by the box", "as": "count" },
+        "held": { "key": "parts.holdout.box.refused by the box", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Box did not run | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.box.not run", "as": "count" },
+        "held": { "key": "parts.holdout.box.not run", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "The finder reported {calls} calls across both parts. Text search found {lines} lines, including {unmatched} without a match.",
+      "numbers": {
+        "calls": { "key": "numbers[id=finder-hits].value", "as": "count" },
+        "lines": { "key": "numbers[id=text-lines].value", "as": "count" },
+        "unmatched": { "key": "numbers[id=text-lines-not-reported].value", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "Of the {lines} unmatched held-out lines, {fresh} were eligible",
+      "numbers": {
+        "lines": { "key": "parts.holdout.textNotReported", "as": "count" },
+        "fresh": { "key": "parts.holdout.freshText", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "On the held-out draw, {rate}% of unmatched lines led to real requests ({level}% Wilson interval {low}% to {high}%).",
+      "numbers": {
+        "rate": { "key": "numbers[id=text-not-reported-real].value" },
+        "level": { "key": "numbers[id=text-not-reported-real-interval].how", "find": "(\\d+)% Wilson" },
+        "low": { "key": "numbers[id=text-not-reported-real-interval].value.0" },
+        "high": { "key": "numbers[id=text-not-reported-real-interval].value.1" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "among reported calls was {rate}% ({low}% to {high}%).",
+      "numbers": {
+        "rate": { "key": "numbers[id=finder-precision].value" },
+        "low": { "key": "numbers[id=finder-precision-interval].value.0" },
+        "high": { "key": "numbers[id=finder-precision-interval].value.1" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "The engine repaired {made} of {total} Forge calls and refused {refused}.",
+      "numbers": {
+        "made": { "key": "numbers[id=forge-calls-repaired].value", "as": "count" },
+        "total": { "key": "numbers[id=finder-hits-forge].value", "as": "count" },
+        "refused": { "key": "numbers[id=forge-calls-refused].value", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "In a draw of {read} refusals, the reader agreed with {right} and disputed {wrong}.",
+      "numbers": {
+        "read": { "key": "numbers[id=refusals-judged-right].how", "find": "Of (\\d+) refusals" },
+        "right": { "key": "numbers[id=refusals-judged-right].value", "as": "count" },
+        "wrong": { "key": "numbers[id=refusals-judged-right].how", "find": "(\\d+) should have been repaired" }
       }
     },
     {
@@ -119,61 +316,21 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
-      "text": "Finder: {hits} calls. {real} of {drawn} drawn were real ({level}% interval {low} to {high}%).",
-      "numbers": {
-        "hits": { "key": "numbers[id=finder-hits].value", "as": "count" },
-        "real": {
-          "key": "numbers[id=finder-precision].value",
-          "times": { "key": "numbers[id=finder-precision].how", "find": "Of (\\d+) finder calls" },
-          "percent": true,
-          "as": "count"
-        },
-        "drawn": { "key": "numbers[id=finder-precision].how", "find": "Of (\\d+) finder calls", "as": "count" },
-        "level": { "key": "numbers[id=finder-precision-interval].how", "find": "(\\d+)% Wilson", "as": "count" },
-        "low": { "key": "numbers[id=finder-precision-interval].value.0", "round": "near", "as": "count" },
-        "high": { "key": "numbers[id=finder-precision-interval].value.1", "round": "near", "as": "count" }
-      }
-    },
-    {
-      "file": "eval/README.md",
-      "from": "docs/numbers/study.json",
-      "text": "Text search: {lines} lines, {quiet} not reported. {missed} of {drawn} drawn were real calls the finder missed (interval {low} to {high}%)",
-      "numbers": {
-        "lines": { "key": "numbers[id=text-lines].value", "as": "count" },
-        "quiet": { "key": "numbers[id=text-lines-not-reported].value", "as": "count" },
-        "missed": {
-          "key": "numbers[id=text-not-reported-real].value",
-          "times": { "key": "numbers[id=text-not-reported-real].how", "find": "Of (\\d+) text lines" },
-          "percent": true,
-          "as": "count"
-        },
-        "drawn": { "key": "numbers[id=text-not-reported-real].how", "find": "Of (\\d+) text lines", "as": "count" },
-        "low": { "key": "numbers[id=text-not-reported-real-interval].value.0", "round": "near", "as": "count" },
-        "high": { "key": "numbers[id=text-not-reported-real-interval].value.1", "round": "near", "as": "count" }
-      }
-    },
-    {
-      "file": "eval/README.md",
-      "from": "docs/numbers/study.json",
-      "text": "Repairs: {made} made, {refused} refused. Of {read} refusals read, {right} were right; {wrong} page reads deserved a repair.",
-      "numbers": {
-        "made": { "key": "numbers[id=forge-calls-repaired].value", "as": "count" },
-        "refused": { "key": "numbers[id=forge-calls-refused].value", "as": "count" },
-        "read": { "key": "numbers[id=refusals-judged-right].how", "find": "Of (\\d+) refusals", "as": "count" },
-        "right": { "key": "numbers[id=refusals-judged-right].value", "as": "count" },
-        "wrong": { "key": "numbers[id=refusals-judged-right].how", "find": "(\\d+) should have been repaired", "as": "count" }
-      }
-    },
-    {
-      "file": "eval/README.md",
-      "from": "docs/numbers/study.json",
-      "text": "Box: {same} SAME, {different} DIFFERENT, {notProven} NOT PROVEN, {refused} refused by the box, {notRun} not run",
+      "text": "It gave {same} SAME, {different} DIFFERENT and {notProven} NOT PROVEN results. It refused {refused} checks and could not run {notRun}.",
       "numbers": {
         "same": { "key": "numbers[id=box-same].value", "as": "count" },
         "different": { "key": "numbers[id=box-different].value", "as": "count" },
         "notProven": { "key": "numbers[id=box-not-proven].value", "as": "count" },
         "refused": { "key": "numbers[id=box-refused-by-the-box].value", "as": "count" },
         "notRun": { "key": "numbers[id=box-not-run].value", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "All {same} SAME results matched the baseline file, call ID and patch hash.",
+      "numbers": {
+        "same": { "key": "numbers[id=box-same].value", "as": "count" }
       }
     },
     {

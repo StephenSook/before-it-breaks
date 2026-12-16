@@ -165,10 +165,14 @@ fn count_disagrees(p: &Pins, reads: &[&RunRecord], walk: Option<&Walk>) -> bool 
         })
 }
 
-// 10. The caller derives coverage from the tape. A single set of inputs
-// cannot demonstrate both halves of the empty/nonempty case.
+// 10. A tape covers one input. It cannot show how requests grow with the
+// list size or test both empty and nonempty lists, even if a read claims it.
+fn one_run_cannot_cover(need: &Need) -> bool {
+    matches!(need, Need::ZeroAndSome | Need::WalkRequestCount)
+}
+
 fn need_not_tested(p: &Pins, needs: &[Need], reads: &[&RunRecord]) -> bool {
-    needs.contains(&Need::ZeroAndSome)
+    needs.iter().any(one_run_cannot_cover)
         || reads.iter().any(|r| {
             let positive_total = r.jira_total.is_some_and(|n| n > 0);
             let not_empty = if old(r.which) {
@@ -390,7 +394,7 @@ fn untested(needs: &[Need], reads: &[&RunRecord]) -> String {
     let missing: Vec<_> = needs
         .iter()
         .filter(|need| {
-            **need == Need::ZeroAndSome
+            one_run_cannot_cover(need)
                 || reads
                     .iter()
                     .any(|r| old(r.which) && !r.covers.contains(need))
@@ -399,6 +403,7 @@ fn untested(needs: &[Need], reads: &[&RunRecord]) -> String {
             Need::NotEmpty => "a list with items in it",
             Need::TotalOverOnePage => "a total bigger than one page",
             Need::TwoPages => "a second page",
+            Need::WalkRequestCount => "extra requests on larger lists",
             Need::ZeroAndSome => "both an empty list and a full one",
             Need::FieldsPresent => "every field the code reads",
             Need::ScopeSeen => "both kinds of workflow",
@@ -409,7 +414,12 @@ fn untested(needs: &[Need], reads: &[&RunRecord]) -> String {
     } else {
         missing.join(" or ")
     };
-    format!("The answers match, but this data never tested {what}. Pick a bigger one.")
+    let next = if needs.contains(&Need::WalkRequestCount) {
+        "Each page starts over."
+    } else {
+        "Pick a bigger one."
+    };
+    format!("The answers match, but this data never tested {what}. {next}")
 }
 
 fn why_not_caught(p: &Pins, runs: &[RunRecord]) -> &'static str {
