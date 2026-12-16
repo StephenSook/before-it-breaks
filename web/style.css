@@ -119,6 +119,16 @@ time { color: var(--ink-quiet); }
 .paper button { margin-top: var(--space-6); }
 .paper .item-fold { border: 0; margin-bottom: var(--space-3); color: var(--ink); }
 .paper .item-fold summary:hover { color: var(--go); }
+footer:has(.badge[open]) #privacy { display: none; }
+.badge > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.paper .badge button { margin: 0; min-height: var(--target-main); }
+.badge input { margin-top: var(--space-1); text-overflow: ellipsis; }
 .site-row {
   display: grid;
   grid-template-columns: 1fr 2fr;

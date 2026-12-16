@@ -1,3 +1,5 @@
+import { CHECKER_URL } from '../packages/contracts/src/index.ts';
+import { badgeUrl } from './badge.ts';
 import { load } from './load.ts';
 import { RECORDED, RECORDED_SET } from './recorded.ts';
 import {
@@ -26,7 +28,7 @@ function plot(parent: HTMLElement, value: number | null, top: number) {
   add(frame, 'div', '', 'squares').style.setProperty('--filled', filled(value, top));
 }
 
-function show(record: Report, app: string, edit?: Field) {
+function show(record: Report, app: string, receipt: string, edit?: Field) {
   const { word, message, madeAt, agedDays, shown, scope, cautions } = record;
   const title = add(output, 'h1', word, 'mark');
   title.id = 'word';
@@ -62,6 +64,7 @@ function show(record: Report, app: string, edit?: Field) {
     add(notes, 'p', 'You changed one number in a copy. The signature no longer matches.');
     return;
   }
+  offerBadge(receipt);
   offerAnother();
   add(notes, 'p', scope === 'call'
     ? 'We checked one Jira call. Your code was not run.'
@@ -133,6 +136,37 @@ function offerAnother() {
   receiptField(more, location.hash.slice(1) + '~');
 }
 
+function offerBadge(receipt: string) {
+  const fold = add(notes, 'details', '', 'item-fold badge');
+  add(fold, 'summary', 'Make a badge');
+  fold.ontoggle = () => {
+    if (!fold.open || fold.querySelector('input')) return;
+    add(fold, 'p', 'Opening this badge or preview link sends the receipt to our server.');
+    // Plain text only. Even opening this panel offline must work without requesting the image.
+    const markdown = '[![before it breaks](' + badgeUrl(receipt) + ')](' + CHECKER_URL + receipt + ')';
+    const preview = new URL('/p?r=' + receipt, CHECKER_URL).href;
+    for (const [name, value] of [['Markdown', markdown], ['Preview link', preview]] as const) {
+      const row = add(fold, 'div');
+      const label = add(row, 'label', name);
+      const field = add(label, 'input');
+      field.readOnly = true;
+      field.autocomplete = 'off';
+      field.value = value;
+      const copy = add(row, 'button', 'Copy', 'act');
+      copy.setAttribute('aria-label', 'Copy ' + name);
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          copy.textContent = 'Copied';
+        } catch {
+          field.focus();
+          field.select();
+        }
+      };
+    }
+  };
+}
+
 // Only use the fragment of a pasted link. Never navigate to the pasted address.
 function receiptField(parent: HTMLElement, prefix = '') {
   add(parent, 'label', 'Receipt link', 'quiet').htmlFor = 'link';
@@ -197,7 +231,7 @@ async function start() {
         return;
       }
       const change = changeNumber ? changeOne(check, receipts[0]!, original) : undefined;
-      show(change?.record ?? original, fields?.app ?? '', change?.edit);
+      show(change?.record ?? original, fields?.app ?? '', receipts[0]!, change?.edit);
       if (!original.shown) button.hidden = true;
       button.onclick = () => render(!changeNumber);
     } catch {
