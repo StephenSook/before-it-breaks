@@ -159,10 +159,11 @@ async function closeExample(git: GitHub, candidate: Pull, deadline: number) {
   try {
     closed = await git.patch<Pull>(path, { state: 'closed' });
   } catch (error) {
-    if (!(error instanceof GitFailure && error.status === 422)) throw error;
-    const latest = await git.get<Pull>(path);
-    if (latest.number === candidate.number && latest.state === 'closed') return false;
-    throw error;
+    if (!uncertain(error)) throw error;
+    closed = await git.get<Pull>(path);
+    if (closed.number !== candidate.number || closed.state !== 'closed') throw error;
+    // A rejection means another caller closed it. A lost reply may hide our own close.
+    if (error instanceof GitFailure && error.status === 422) return false;
   }
   if (closed.number !== candidate.number || closed.state !== 'closed' || !ours(git, closed)) throw invalid();
   // GitHub times have second precision. A prior close or a merge is not ours to announce.
@@ -176,6 +177,18 @@ async function hasClosingNote(git: GitHub, path: string) {
     if (!Array.isArray(comments)) throw invalid();
     if (comments.some(c => c.user?.login === git.bot && c.body === closingNote)) return true;
     if (comments.length < pageSize) return false;
+  }
+}
+
+async function postClosingNote(git: GitHub, number: number) {
+  const path = '/issues/' + number + '/comments';
+  if (await hasClosingNote(git, path)) return;
+  try {
+    await git.post(path, { body: closingNote });
+  } catch (error) {
+    if (!(error instanceof GitFailure && (error.status === 0 || error.status >= 500))) throw error;
+    // The first POST may have reached GitHub. Check before retrying once.
+    if (!await hasClosingNote(git, path)) await git.post(path, { body: closingNote });
   }
 }
 
@@ -193,8 +206,7 @@ async function makeRoom(git: GitHub, marker: string, room: Room, { branch, pendi
     const candidate = room.eligible[0]!;
     const { number } = candidate;
     if (await closeExample(git, candidate, deadline)) {
-      const path = '/issues/' + number + '/comments';
-      if (!await hasClosingNote(git, path)) await git.post(path, { body: closingNote });
+      await postClosingNote(git, number);
       // Another install may have taken priority while the PATCH was in flight.
       const latest = await git.get<Ref[]>(sampleRefs);
       if (latest.some(r => !known.has(r.ref) && branchName.test(branchOf(r)) && branchOf(r) < branch)) throw full();

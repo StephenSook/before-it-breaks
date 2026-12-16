@@ -515,17 +515,56 @@ it('rechecks both repositories before closing a sample request', async () => {
   expect(writes.filter(w => /issues|pulls/.test(w))).toEqual([]);
 });
 
-it('never comments on an unconfirmed close even if the change reached GitHub', async () => {
-  const { env, input, app, pulls, comments } = await examples([48]);
+it.each(['network', '503', 'already noted'])('confirms a lost close reply and leaves one note (%s)', async fault => {
+  const { env, input, app, pulls, comments, writes } = await examples([48]);
   const respond = app.respond;
   app.respond = (method, path, data) => {
     const response = respond(method, path, data);
-    if (method === 'PATCH') throw new Error('Lost reply');
-    return response;
+    if (method !== 'PATCH') return response;
+    if (fault === 'network') throw new Error('Lost reply');
+    if (fault === 'already noted') comments.push({ number: 1, body: closingNote });
+    return gitReply(503, {});
   };
-  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused', githubUnavailable);
+  const result = await openPull(env, press(await previewPull(env, input)));
   expect(pulls[0]!.state).toBe('closed');
+  expect(comments).toEqual([{ number: 1, body: closingNote }]);
+  expect(app.events.filter(e => e.startsWith('GET ') && e.endsWith('/pulls/1'))).toHaveLength(2);
+  expect(writes.filter(w => w.startsWith('PATCH'))).toEqual(['PATCH /pulls/1']);
+  expect(result).toHaveProperty('number', 21);
+});
+
+it.each(['open', 'merged'])('leaves no note when the request is %s after a lost close reply', async state => {
+  const { env, input, app, pulls, comments } = await examples([48]);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    if (method !== 'PATCH') return respond(method, path, data);
+    if (state === 'merged') Object.assign(pulls[0]!, { state: 'closed', merged: true, closed_at: new Date(lastDay).toISOString() });
+    return gitReply(502, {});
+  };
+  const result = await openPull(env, press(await previewPull(env, input)));
+  expect(app.events.filter(e => e.startsWith('GET ') && e.endsWith('/pulls/1'))).toHaveLength(2);
   expect(comments).toEqual([]);
+  if (state === 'open') expect(result).toHaveProperty('refused', githubUnavailable);
+  else expect(result).toHaveProperty('number', 21);
+});
+
+it.each(['network', '503'])('checks for the note before retrying a failed comment (%s)', async fault => {
+  const { env, input, app, comments } = await examples([48]);
+  const respond = app.respond;
+  let posts = 0;
+  app.respond = (method, path, data) => {
+    if (method === 'POST' && path === '/issues/1/comments' && ++posts === 1) {
+      if (fault === '503') return gitReply(503, {});
+      respond(method, path, data);
+      throw new Error('Lost reply');
+    }
+    return respond(method, path, data);
+  };
+  const result = await openPull(env, press(await previewPull(env, input)));
+  expect(comments).toEqual([{ number: 1, body: closingNote }]);
+  expect(posts).toBe(fault === '503' ? 2 : 1);
+  expect(app.events.filter(e => e.startsWith('GET ') && e.includes('/issues/1/comments'))).toHaveLength(2);
+  expect(result).toHaveProperty('number', 21);
 });
 
 it.each(['bib/000000000000-0000', 'bib/000-other'])('checks a branch that arrived during the close (%s)', async branch => {
