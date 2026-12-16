@@ -11,13 +11,19 @@ pub(super) fn fields(p: &Parsed<'_>, call: &CallExpression<'_>, f: &CallFacts) -
     {
         return None;
     }
-    let Expression::TaggedTemplateExpression(tag) = call.arguments.first()?.as_expression()? else {
-        return None;
+    let span = match call
+        .arguments
+        .first()?
+        .as_expression()?
+        .get_inner_expression()
+    {
+        Expression::TaggedTemplateExpression(tag) if p.src(tag.tag.span()) == "route" => {
+            tag.quasi.span
+        }
+        e @ (Expression::StringLiteral(_) | Expression::TemplateLiteral(_)) => e.span(),
+        _ => return None,
     };
-    if p.src(tag.tag.span()) != "route" {
-        return None;
-    }
-    let raw = p.src(tag.quasi.span);
+    let raw = p.src(span);
     let (_, query) = raw.split_once('?')?;
     if query.contains('#')
         || query
@@ -26,7 +32,7 @@ pub(super) fn fields(p: &Parsed<'_>, call: &CallExpression<'_>, f: &CallFacts) -
     {
         return None;
     }
-    let at = tag.quasi.span.end - 1;
+    let at = span.end - 1;
     Some(Edit {
         span: Span::new(at, at),
         text: if !f.reads.field_paths.is_empty()
