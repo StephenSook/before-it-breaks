@@ -5,8 +5,10 @@ export function badgeUrl(receipt: string) {
   return new URL('/badge.svg?r=' + receipt, CHECKER_URL).href;
 }
 
-export function badgeText({ word, shown }: Report) {
-  if (!shown) return word;
+export function badgeText({ word, shown, madeAt }: Report) {
+  if (!shown || madeAt === undefined) return word;
+  const day = new Date(madeAt).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
   const count = shown.new ?? shown.old ?? shown.counted;
-  return count === null ? word : word + ' ' + count.toLocaleString('en-US');
+  const result = count === null ? word : word + ' ' + count.toLocaleString('en-US');
+  return result + ', ' + day.toUpperCase();
 }

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 import { engine, samples } from './samples.ts';
 import { CHECKER_URL, type Check, type Receipt } from '../../packages/contracts/src/index.ts';
 import { RECORDED_SET } from '../recorded.ts';
@@ -13,25 +13,29 @@ import { checker } from '../verify.ts';
 let data: ReturnType<typeof samples>;
 beforeAll(() => {
   execFileSync(process.execPath, ['web/build.mjs'], { stdio: 'inherit' });
+  // Hold the check time fixed so the signed samples and their ages stay reproducible.
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 16, 12));
   data = samples();
+  return () => { clock.mockRestore(); };
 }, 240_000);
 
 test('the card icon is the same mark Jira uses for the app', () => {
   expect(readFileSync('web/dist/icon.svg')).toEqual(readFileSync('app/icons/icon.svg'));
 });
 
-test('badge text comes only from checked counts, including zero and missing counts', () => {
+test('badge text includes the signed UTC day for zero and missing counts', () => {
   const module = new WebAssembly.Module(readFileSync('web/dist/check.wasm'));
   const check = checker(new WebAssembly.Instance(module), { ...JSON.parse(readFileSync('web/keys.json', 'utf8')), ...data.keys });
   const text = (receipt: string) => badgeText(check(receipt, false));
-  expect(RECORDED_SET.split('~').map(text)).toEqual(['SAME ANSWER 4,641', 'SAME ANSWER 60']);
+  expect(RECORDED_SET.split('~').map(text)).toEqual(['SAME ANSWER 4,641, 16 DEC 2026', 'SAME ANSWER 60, 16 DEC 2026']);
   expect(text(data.signed({
     result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 4641, new: 50, counted: 4641 },
-  }))).toBe('DIFFERENT ANSWER 50');
+  }))).toBe('DIFFERENT ANSWER 50, 16 DEC 2026');
   expect(text(data.signed({
     result: 'NOT PROVEN', reason: 'read-failed', shown: { old: 0, new: null, counted: null },
-  }))).toBe('NOT PROVEN 0');
-  expect(text(data.signed({ shown: { old: null, new: null, counted: null } }))).toBe('SAME ANSWER');
+  }))).toBe('NOT PROVEN 0, 16 DEC 2026');
+  expect(text(data.signed({ shown: { old: null, new: null, counted: null } }))).toBe('SAME ANSWER, 16 DEC 2026');
+  expect(text(data.cases[3][1])).toBe('SAME ANSWER 4,641, 29 FEB 2024');
   expect(text(data.cases[1][1])).toBe('CHANGED AFTER SIGNING');
   expect(text(data.cases[2][1])).toBe('NOT SIGNED BY US');
   expect(text(data.cases[4][1])).toBe('NOT PROVEN');
@@ -57,7 +61,8 @@ test('the built routes serve the badge and preview with the published checker an
     expect(route('?r=' + first, 'HEAD').body).toBeNull();
   }
   for (const [fragment, text] of [
-    [first!, 'SAME ANSWER 4,641'], [second!, 'SAME ANSWER 60'], [forged, 'CHANGED AFTER SIGNING'],
+    [first!, 'SAME ANSWER 4,641, 16 DEC 2026'], [second!, 'SAME ANSWER 60, 16 DEC 2026'],
+    [forged, 'CHANGED AFTER SIGNING'],
     ['garbage', 'NOT PROVEN'], [data.cases[0][1], 'NOT SIGNED BY US'],
   ] as const) {
     const query = '?r=' + fragment;
@@ -72,11 +77,14 @@ test('the built routes serve the badge and preview with the published checker an
     expect(svg).toContain('>before it breaks</text>');
     expect(svg).toContain('>' + text + '</text>');
     expect(svg).not.toContain(fragment);
+    expect(svg).not.toContain(original.app);
     if (fragment === forged) expect(svg).toContain('fill="#ff1207"');
     if (fragment === 'garbage') expect(svg).toMatch(/<rect x="[^"]+"[^>]+fill="#ffc454"/);
     expect(page.headers.get('content-type')).toMatch(/^text\/html/);
     const html = await page.text();
-    expect(html).toContain('property="og:title" content="' + text);
+    expect(html).not.toContain(original.app);
+    expect(html).toContain('<title>' + text + ' | Before It Breaks</title>');
+    expect(html).toContain('property="og:title" content="' + text + ' | Before It Breaks"');
     expect(html).toContain('property="og:description" content="');
     expect(html).toContain('property="og:image" content="https://beforeitbreaks.vercel.app/badge.svg' + query + '"');
     expect(html).toContain('http-equiv="refresh" content="0;url=/r#' + fragment + '"');
