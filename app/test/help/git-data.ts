@@ -68,7 +68,7 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
         const head = url.searchParams.get('head')?.split(':')[1];
         const state = url.searchParams.get('state') ?? 'open';
         if (comments.length && state === 'open' && mode.lose === 'recount') return reply(503, {});
-        if (comments.length && state === 'closed' && mode.lose === 'reservations') return reply(403, {});
+        if (state === 'closed' && mode.lose === 'reservations') return reply(403, {});
         const per = Number(url.searchParams.get('per_page') ?? '30');
         const at = (Number(url.searchParams.get('page') ?? '1') - 1) * per;
         const found = pulls.filter(row => (!head || row.head.ref === head) && (state === 'all' || row.state === state));

@@ -550,14 +550,16 @@ it('retries a temporary sample branch read failure before opening', async () => 
 });
 
 it.each(['comment', 'close', 'recount', 'reservations'])('stops at a failed sample %s and offers the patch', async fault => {
-  const { env, input, mode, writes, pulls } = await examples([48, 36], fault === 'reservations' ? 20 : 21);
+  const { env, input, mode, writes, pulls, branches } = await examples([48, 36], 21);
+  if (fault === 'reservations') branches.set('bib/abcabcabcabc-9999', base);
   const preview = await previewPull(env, input);
   mode.lose = fault;
   const refused = fault === 'recount' ? githubUnavailable : 'GitHub refused the app key.';
   expect(await openPull(env, press(preview))).toMatchObject({ refused, patch: preview.patch });
   const attempted = ['POST /issues/1/comments', 'PATCH /pulls/1'];
-  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(attempted.slice(0, fault === 'comment' ? 1 : 2));
-  const closed = fault === 'comment' || fault === 'close' ? [] : [1];
+  const attempts = fault === 'reservations' ? 0 : fault === 'comment' ? 1 : 2;
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(attempted.slice(0, attempts));
+  const closed = fault === 'recount' ? [1] : [];
   expect(pulls.filter(p => p.state === 'closed').map(p => p.number)).toEqual(closed);
 });
 
@@ -574,22 +576,38 @@ it('stops closing sample requests after 15 February UTC', async () => {
   expect(writes).toEqual([]);
 });
 
-it('closes at most five examples per approval even when the sample stays full', async () => {
-  const { env, input, comments, pulls } = await examples([25, 26, 27, 28, 29, 30], 25);
+it('leaves all examples open when even five closes cannot make room', async () => {
+  const { env, input, writes, pulls } = await examples([25, 26, 27, 28, 29, 30], 25);
   expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused', fullMessage);
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual([]);
+  expect(pulls.filter(p => p.state === 'open')).toHaveLength(25);
+});
+
+it('frees exactly five places when that is enough, oldest first', async () => {
+  const { env, input, comments, pulls } = await examples([25, 26, 27, 28, 29, 30], 24);
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 25);
   expect(comments.map(c => c.number)).toEqual([6, 5, 4, 3, 2]);
   expect(pulls.filter(p => p.state === 'open')).toHaveLength(20);
 });
 
-it('recounts after closure and still reserves the last place for a branch in progress', async () => {
-  const { env, input, app, branches, commits, comments, writes } = await examples([48, 36]);
+it('keeps the only old example when a fresh reservation requires two places', async () => {
+  const { env, input, branches, commits, writes, pulls } = await examples([48]);
   branches.set('bib/abcabcabcabc-9999', base);
-  Object.assign(commits.get(base)!, { committer: { date: new Date(lastDay).toISOString() } });
+  Object.assign(commits.get(base)!, { committer: { date: new Date(lastDay - 59_000).toISOString() } });
   expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused', fullMessage);
-  expect(comments.map(c => c.number)).toEqual([1]);
-  expect(writes).not.toContain('POST /pulls');
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual([]);
+  expect(pulls.filter(p => p.state === 'open')).toHaveLength(20);
+});
+
+it.each([0, 61_000])('counts the other branch before closing when it is %i ms old', async age => {
+  const { env, input, app, branches, commits, comments } = await examples([48, 36]);
+  branches.set('bib/abcabcabcabc-9999', base);
+  Object.assign(commits.get(base)!, { committer: { date: new Date(lastDay - age).toISOString() } });
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
+  expect(comments.map(c => c.number)).toEqual(age === 0 ? [1, 2] : [1]);
   const closed = app.events.findIndex(e => e.endsWith('/pulls/1') && e.startsWith('PATCH '));
   expect(closed).toBeGreaterThan(0);
+  expect(app.events.slice(0, closed).some(e => e.includes('/pulls?state=closed'))).toBe(true);
   expect(app.events.slice(closed + 1).some(e => e.includes('/pulls?state=open'))).toBe(true);
 });
 
