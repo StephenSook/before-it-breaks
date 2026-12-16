@@ -47,6 +47,7 @@ function Result({ view }: { view: Ours }) {
       </Inline>
       {numbers === null ? null : <Text>{numbers}</Text>}
       {result.receipt === null ? <Text>{NO_RECEIPT}</Text> : <Text><Link href={result.receipt} openNewTab>Receipt</Link></Text>}
+      {view.graph === undefined ? null : <Text>{view.graph.say}</Text>}
     </Stack>
   );
 }
