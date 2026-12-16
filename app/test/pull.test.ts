@@ -475,6 +475,18 @@ it('comments on the oldest sample request and closes just that one after approva
   expect(app.bad).toBe(0);
 });
 
+it.each([undefined, '1', '2027-02-01T12:00:00', '2026-02-30T12:00:00Z', '2027-02-01T12:00:00+00:00'])(
+  'keeps a sample request without a valid UTC creation time (%s)', async created => {
+    const { env, input, pulls, writes } = await examples([48]);
+    if (created === undefined) Reflect.deleteProperty(pulls[0]!, 'created_at');
+    else pulls[0]!.created_at = created;
+    const preview = await previewPull(env, input);
+    expect(preview.say).toBe(fullMessage);
+    expect(preview.proposalId).toBeUndefined();
+    expect(writes).toEqual([]);
+  },
+);
+
 it('counts open sample requests at GitHub, including a race for the last place', async () => {
   const { env, input, pulls, writes } = await examples([24]);
   const full = await previewPull(env, input);

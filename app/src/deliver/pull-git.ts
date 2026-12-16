@@ -116,6 +116,14 @@ async function list(git: GitHub, query: string, { forCapacity = false, pages = 1
   throw invalid();
 }
 
+function oldEnough(row: Pull, cutoff: number) {
+  const value = row.created_at;
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value)) return false;
+  const time = Date.parse(value);
+  // Date.parse can roll an impossible day into the next month.
+  return time < cutoff && new Date(time).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
 /** Preview may offer a place that can be freed, but only publication may close a request. */
 export async function available(git: GitHub, sample: boolean, marker: string) {
   const active = (await list(git, 'state=open', { forCapacity: sample })).filter(row => row.state === 'open');
@@ -126,7 +134,7 @@ export async function available(git: GitHub, sample: boolean, marker: string) {
   const now = Date.now();
   if (now >= retireAt) throw full();
   const cutoff = now - sampleAgeHours * 3_600_000;
-  const oldest = active.filter(row => typeof row.created_at === 'string' && Date.parse(row.created_at) < cutoff)
+  const oldest = active.filter(row => oldEnough(row, cutoff))
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.number - b.number)[0];
   if (!oldest || !Number.isSafeInteger(oldest.number) || oldest.number < 1) throw full();
   return { active, oldest };
