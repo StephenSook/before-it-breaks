@@ -93,6 +93,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
 
+      # The runner image lists Microsoft's package source, which has answered 403 and stopped apt.
+      # Nothing here installs from it, so drop it before the browser dependencies are installed.
+      - name: Drop the Microsoft package source
+        if: env.MODE == 'heavy'
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+
       - name: Download Chromium and WebKit and install system dependencies
         if: env.MODE == 'heavy' && steps.browsers.outputs.cache-hit != 'true'
         timeout-minutes: 8
@@ -149,6 +155,11 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
+
+      # The runner image lists Microsoft's package source, which has answered 403 and stopped apt.
+      # Nothing here installs from it, so drop it before the browser dependencies are installed.
+      - name: Drop the Microsoft package source
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
 
       - name: Download Chromium and WebKit and install system dependencies
         if: steps.browsers.outputs.cache-hit != 'true'
