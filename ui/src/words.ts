@@ -370,10 +370,7 @@ export const GUESS = {
   wrong: 'Not what you said.',
 } as const;
 
-/**
- * The two tests that must fail, each said for what it did. Both are a replay of answers we already have: Jira is
- * never asked again and never changed.
- */
+/** Both tests replay one fresh read of Jira. The changes stay in the replay. */
 export const TEST = {
   item: 'We hid one item from the repaired code.',
   /** The row is gone and the total did not move, so a look at the number alone would have passed. */
@@ -495,7 +492,7 @@ export const DETAILS = {
   watched: (calls: number): string => `We can't read the address of ${number(calls)} ${plural(calls, 'call', 'calls')} in this code. We watched every request of this check, and none went to another call that stops.`,
   cost: 'Cost',
   points: 'Jira points, estimated',
-  playback: 'Same answers, played back with 1 item hidden. Jira was not asked again.',
+  playback: 'We read Jira again. Only the replay hides an item.',
   /** What the code does that our checker has no way to run. If the checked code needs it, the result is NOT PROVEN. */
   cantFollow: "Our checker can't run",
   thenNotProven: 'If this code needs one, the result is not proven.',
