@@ -17,7 +17,8 @@ export function Square({ text }: { text: string }) {
       here = false;
     };
   }, [square]);
-  // An empty tile of the same size holds the place, so nothing jumps.
+  if (!square && loads > 0) return <span role="alert">{RECEIPT.failed}</span>;
+  // An empty tile of the same size holds the place only while the code loads.
   if (!square) return <svg className="square" viewBox="0 0 1 1" aria-hidden="true" />;
   const { size, path } = square;
   return (

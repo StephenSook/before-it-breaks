@@ -406,6 +406,7 @@ export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sa
 export const EARLY = {
   ready: (days: number): string => `Ready ${number(days)} ${plural(days, 'day', 'days')} early`,
   file: 'before-it-breaks.ics',
+  failed: 'Calendar unavailable.',
 } as const;
 
 /** The name of that button. The day stands without its year: the status line of the same screen has the whole date. */
@@ -432,9 +433,12 @@ export const RECEIPT = {
   hand: 'Hand it over',
   none: 'This result has no receipt.',
   square: 'A square code that holds the receipt',
+  failed: 'The square code did not load.',
 } as const;
 
 export const HAND = {
+  loading: 'Loading the handover...',
+  failed: 'The handover did not load.',
   ask: 'Where should this go?',
   work: 'Make a Jira work item',
   approve: 'Approve',

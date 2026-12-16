@@ -45,6 +45,12 @@ export default defineConfig(({ command }) => ({
   build: {
     outDir: '../app/static/page',
     emptyOutDir: true,
-    rolldownOptions: { output: { comments: { legal: true } } },
+    rolldownOptions: {
+      output: {
+        comments: { legal: true },
+        // Keep the first screen's shared imports together. Otherwise the handover splits them into a second preload.
+        codeSplitting: { groups: [{ name: 'page', tags: ['$initial'] }] },
+      },
+    },
   },
 }));

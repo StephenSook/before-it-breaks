@@ -1,15 +1,14 @@
 import type { create } from 'qrcode';
 
-// The part that draws the receipt's square is heavy, and only one screen needs it. It loads while the person reads the
-// change, so the first screen never waits for it.
+// Load only the matrix builder while the person reads the change, or when they go straight to the receipt.
 
 let make: typeof create | undefined;
 let loading: Promise<void> | undefined;
 
 export function loadSquare(): Promise<void> {
-  loading ??= import('qrcode').then(
+  loading ??= import('qrcode/lib/core/qrcode.js').then(
     (part) => {
-      make = part.create ?? part.default.create;
+      make = part.default.create;
     },
     () => {
       // Without it the receipt still has its link. The next visit to the screen tries again.

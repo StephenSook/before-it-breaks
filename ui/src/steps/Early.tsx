@@ -11,7 +11,7 @@ export function Early({ state, site }: Pick<StepProps, 'state' | 'site'>) {
   const ready = readyBy(state, site.entries, site.now());
   const call = callOf(state);
   /** The file, and the result and day it was made for. A file of another result is never the one that is saved. */
-  const [file, setFile] = useState<{ of: string; text: string } | null>(null);
+  const [file, setFile] = useState<{ of: string; text: string | null } | null>(null);
   const day = ready?.day ?? null;
   const days = ready?.days ?? 0;
   const { appName } = state;
@@ -24,12 +24,16 @@ export function Early({ state, site }: Pick<StepProps, 'state' | 'site'>) {
     if (day === null || !call) return undefined;
     let here = true;
     const facts = { day, days, app: appName, where: `${call.file}:${call.line}`, call: `${call.call.method} ${call.call.path}`, uid: proofId, stamp: site.now() };
-    import('../calendar.ts').then(({ stopDayFile }) => here && setFile({ of, text: stopDayFile(facts) }), () => undefined);
+    import('../calendar.ts').then(
+      ({ stopDayFile }) => here && setFile({ of, text: stopDayFile(facts) }),
+      () => here && setFile({ of, text: null }),
+    );
     return () => {
       here = false;
     };
   }, [day, days, call, appName, proofId, site, of]);
   if (!ready) return null;
+  if (file?.of === of && file.text === null) return <span className="early" role="alert">{EARLY.ready(ready.days)}. {EARLY.failed}</span>;
   const made = file?.of === of ? file.text : null;
   return (
     <button type="button" className="early" aria-label={`${EARLY.ready(ready.days)}. ${addToCalendar(ready.day)}`} title={addToCalendar(ready.day)} disabled={made === null} onClick={() => made !== null && site.download(EARLY.file, made)}>
