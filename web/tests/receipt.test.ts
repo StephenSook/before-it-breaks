@@ -35,7 +35,7 @@ test('badge text comes only from checked counts, including zero and missing coun
   expect(text(data.cases[1][1])).toBe('CHANGED AFTER SIGNING');
   expect(text(data.cases[2][1])).toBe('NOT SIGNED BY US');
   expect(text(data.cases[4][1])).toBe('NOT PROVEN');
-  expect(text('garbage')).toBe('NOT A RECEIPT');
+  expect(text('garbage')).toBe('NOT PROVEN');
 });
 
 test('the built routes serve the badge and preview with the published checker and keys', async () => {
@@ -58,7 +58,7 @@ test('the built routes serve the badge and preview with the published checker an
   }
   for (const [fragment, text] of [
     [first!, 'SAME ANSWER 4,641'], [second!, 'SAME ANSWER 60'], [forged, 'CHANGED AFTER SIGNING'],
-    ['garbage', 'NOT A RECEIPT'], [data.cases[0][1], 'NOT SIGNED BY US'],
+    ['garbage', 'NOT PROVEN'], [data.cases[0][1], 'NOT SIGNED BY US'],
   ] as const) {
     const query = '?r=' + fragment;
     const image = badge(query);
@@ -73,6 +73,7 @@ test('the built routes serve the badge and preview with the published checker an
     expect(svg).toContain('>' + text + '</text>');
     expect(svg).not.toContain(fragment);
     if (fragment === forged) expect(svg).toContain('fill="#ff1207"');
+    if (fragment === 'garbage') expect(svg).toMatch(/<rect x="[^"]+"[^>]+fill="#ffc454"/);
     expect(page.headers.get('content-type')).toMatch(/^text\/html/);
     const html = await page.text();
     expect(html).toContain('property="og:title" content="' + text);
@@ -81,9 +82,9 @@ test('the built routes serve the badge and preview with the published checker an
     expect(html).toContain('http-equiv="refresh" content="0;url=/r#' + fragment + '"');
   }
   for (const query of ['', '?r=' + first + '&r=' + second, '?r=' + 'A'.repeat(535), '?r=%22%3E%3Cscript%3E']) {
-    expect(await badge(query).text()).toContain('>NOT A RECEIPT</text>');
+    expect(await badge(query).text()).toContain('>NOT PROVEN</text>');
     const html = await preview(query).text();
-    expect(html).toContain('NOT A RECEIPT');
+    expect(html).toContain('<title>NOT PROVEN | Before It Breaks</title>');
     expect(html).not.toContain('<script>');
   }
 });

@@ -17,8 +17,7 @@ function badge(text: string) {
   const left = label.length * 7 + 14;
   const right = text.length * 7 + 14;
   const color = text.startsWith('SAME ANSWER') ? '#f5ece8'
-    : text.startsWith('NOT PROVEN') ? '#ffc454'
-    : text === 'NOT A RECEIPT' ? '#b3a39e' : '#ff1207';
+    : text.startsWith('NOT PROVEN') ? '#ffc454' : '#ff1207';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${left + right}" height="22" role="img" aria-label="${label}: ${text}">
 <rect width="${left}" height="22" fill="#000"/>
 <rect x="${left}" width="${right}" height="22" fill="${color}"/>
