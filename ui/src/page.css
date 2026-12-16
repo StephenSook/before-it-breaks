@@ -1775,6 +1775,16 @@ label.call {
   color: var(--page);
 }
 
+/* In a whole block of new code the frame and its label carry the change. */
+.inserted {
+  margin-bottom: var(--space-2);
+}
+
+.inserted mark {
+  background: none;
+  color: var(--ink);
+}
+
 /* The receipt: the square first, the words beside it. */
 .receipt {
   display: grid;
@@ -3006,7 +3016,7 @@ label.call {
   .choice,
   .sides,
   .both-sent > div,
-  .change[data-shape] .sides,
+  .change[data-shape][data-more] .sides,
   .receipt {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -655,6 +655,16 @@ describe('the change', () => {
     expect(markup.match(/<pre class="code">/g)?.length).toBeGreaterThanOrEqual(4);
   });
 
+  it('keeps the inserted count together before the changed return', async () => {
+    const page = html(await reach('film', 'change'));
+    expect(page.match(/>Added<\/p>/g)).toHaveLength(1);
+    const inserted = />Added<\/p><pre class="code">(.*?)<\/pre>/s.exec(page)?.[1];
+    expect(inserted).toContain('approximate-count');
+    expect(inserted).toContain('const total');
+    expect(inserted).not.toContain('return ');
+    expect(page.indexOf('>Added<')).toBeLessThan(page.indexOf('return body;'));
+  });
+
   it('may break a long address after a slash, so no word is cut', async () => {
     const markup = html(await reach('film', 'change'));
     expect(markup).toContain('/<wbr/>rest/<wbr/>');
