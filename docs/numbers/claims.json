@@ -21,6 +21,15 @@
     },
     {
       "file": "README.md",
+      "from": "app/src/deliver/pull-git.ts",
+      "text": "When the app has {limit} open sample pull requests, it can close those over {hours} hours old, oldest first.",
+      "numbers": {
+        "limit": { "find": "const sampleLimit = (\\d+)", "as": "count" },
+        "hours": { "find": "const sampleAgeHours = (\\d+)", "as": "count" }
+      }
+    },
+    {
+      "file": "README.md",
       "from": "docs/numbers/public-apps.json",
       "text": "| {past} of {apps}, one in {share} |",
       "numbers": {

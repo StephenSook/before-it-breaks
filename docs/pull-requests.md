@@ -25,9 +25,11 @@ The public request shows the check time and a signed receipt without the maker's
 | --- | --- |
 | Metadata, read | Read the repository ID and default branch. |
 | Contents, write | Check file hashes and create the repair commit on one new branch. |
-| Pull requests, write | Open the request and read its status. |
+| Pull requests, write | Open the request and read its status. In the sample only, comment on and close old requests from the App. |
 
-Each token covers one repository. The App uses a read-only token to check the repository and the request status. It asks for write access only after you approve and the checks pass. The App checks GitHub for an open request for the same Jira installation and patch. The sample allows up to 20 open requests from the App. At either limit, download the patch instead.
+Each token covers one repository. The App uses a read-only token to check the repository and the request status. It asks for write access only after you approve and the checks pass. The App checks GitHub for an open request for the same Jira installation and patch. The sample allows up to 20 open requests from the App.
+
+Through 15 February 2027 UTC, the App can free space by closing up to five of its own sample requests over 24 hours old, oldest first. If you still cannot open a request, download the patch instead.
 
 If a reply is lost, check the request status first. An interrupted request can leave a branch without a pull request.
 
