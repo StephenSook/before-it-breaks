@@ -920,11 +920,10 @@ export class Flow {
    * The tests that must fail, done again in front of the person, one with each press. The first press reads the
    * repaired code once more and saves nothing. The next press shows the next test of the same reading.
    */
-  hideOne = async (picked?: number): Promise<void> => {
+  hideOne = async (position?: number): Promise<void> => {
     const proof = this.state.proof;
-    // A press hands its own event to whatever it calls. Only a whole place on the board is a pick.
-    const position = typeof picked === 'number' && Number.isSafeInteger(picked) && picked >= 1 ? picked : undefined;
-    if (!proof || proof.hidden === 'asking' || (position !== undefined && !picksItem(this.state))) return;
+    if (!proof || proof.hidden === 'asking') return;
+    if (position !== undefined && (!Number.isSafeInteger(position) || position < 1 || position > (proof.reads.new?.shown ?? 0) || !picksItem(this.state))) return;
     if (position === undefined && proof.hidden && proof.hidden.at < proof.hidden.tests.length - 1) {
       const at = proof.hidden.at + 1;
       this.setProof({ hidden: { ...proof.hidden, at } });
@@ -948,15 +947,14 @@ export class Flow {
     const { controls = [], picked: told, ...fresh } = answer.value as typeof answer.value & More['runStep'];
     // The other frames still show the original proof. A later answer cannot stand beside them as a match.
     const original = proof.reads.new;
-    const plain = original && original.shown === fresh.shown && original.run.answerSha256 === fresh.run.answerSha256 ? testsOf(fresh, controls) : [];
-    if (position === undefined) {
-      this.setProof({ hidden: { tests: plain, at: 0 } });
-      return this.sayTest(plain[0]);
+    const tests = original && original.shown === fresh.shown && original.run.answerSha256 === fresh.run.answerSha256 ? testsOf(fresh, controls) : [];
+    if (position !== undefined) {
+      // A count has no row key. An item must match both the echoed pick and the row removed in playback.
+      const test = tests[0];
+      if (told?.position !== position || tests.length !== 1 || !test || (test.what === 'item' && test.position !== position)) tests.length = 0;
+      else if (test.what === 'item' && typeof told.key === 'string' && KEY.test(told.key)) test.key = told.key;
     }
-    // The key comes from our backend, for the one item of this test. Anything that is not a key is not shown as one.
-    const key = typeof told?.key === 'string' && KEY.test(told.key) ? told.key : undefined;
-    const tests = plain.slice(0, 1).map((test) => (test.what === 'item' && key !== undefined ? { ...test, key } : test));
-    this.setProof({ hidden: { tests, at: 0, picked: position } });
+    this.setProof({ hidden: { tests, at: 0, ...(position === undefined ? {} : { picked: position }) } });
     this.sayTest(tests[0]);
   };
 

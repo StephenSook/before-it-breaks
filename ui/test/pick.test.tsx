@@ -71,6 +71,29 @@ describe('the arrow keys on the board', () => {
 });
 
 describe('the item a person picks', () => {
+  it('never turns an invalid position into a request for the default test', async () => {
+    const asked: unknown[] = [];
+    const { flow } = await reach('film', 'verdict', { calls: (inner) => ({ ...inner, runStep: (input) => (input.which === 'control' && asked.push(input), inner.runStep(input)) }) });
+    for (const position of [0, -1, 1.5, NaN, 4642]) await flow.hideOne(position);
+    expect(asked).toEqual([]);
+  });
+
+  it.each(['pick', 'row'] as const)('ignores a key when the %s position differs', async (wrong) => {
+    const run = await reach('film', 'verdict', {
+      calls: (inner) => ({
+        ...inner,
+        runStep: async (input) => {
+          if (input.which !== 'control') return inner.runStep(input);
+          const answer = await inner.runStep({ ...input, position: wrong === 'row' ? 8 : 7 });
+          return { ...answer, picked: { position: wrong === 'pick' ? 8 : 7, key: 'DEMO-8' } };
+        },
+      }),
+    });
+    await run.flow.hideOne(7);
+    expect(run.flow.state.said.text).toBe('Could not replay this test.');
+    expect(html(run)).not.toContain('DEMO-8');
+  });
+
   it('is hidden in a reading of its own, with its key, and it can be put back', async () => {
     const asked: unknown[] = [];
     const run = await reach('film', 'verdict', { calls: (inner) => ({ ...inner, runStep: (input) => (input.which === 'control' && asked.push(input), inner.runStep(input)) }) });
