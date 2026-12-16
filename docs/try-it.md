@@ -13,9 +13,11 @@ You need a Jira Cloud site where you may install apps. The app reads Jira as you
 1. Press **Install on your Jira** on the front page. The install page lists every permission. The reason for each one is in [permissions.md](permissions.md).
 2. In Jira open **Apps**, then **Before It Breaks**.
 3. Press **Show me on a sample app**. The first time, Jira asks you to allow access. Press **Allow access**.
-4. The page finds an old call in a small app of ours, writes the repair, and asks your own Jira three times: with the old code, with only the address changed, and with the repaired code. Beside them stands our own count.
-5. Read the one big line: **SAME ANSWER**, **DIFFERENT ANSWER** or **NOT PROVEN**.
-6. Press **Test it: hide one item**. We take one item out on purpose. The check has to notice.
+4. Compare the three answers with our count.
+5. Read the result. Look for **SAME ANSWER**, **DIFFERENT ANSWER** or **NOT PROVEN**.
+6. On **SAME ANSWER**, press **Test it: hide one item** to let the app pick.
+7. Click a square under **Repaired** to pick the item yourself. Press **Put it back**.
+8. Press **Play the proof** to watch the tests and see the receipt.
 
 **Is your Jira empty?** The page offers to add 60 practice items to a space that you choose. One press removes them again.
 
