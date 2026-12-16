@@ -33,16 +33,17 @@ function Loader({ context, fonts, done }: { context: boolean; fonts: boolean; do
     const bar = root.querySelector<HTMLElement>('.loading-line')!.style;
     const frame = root.querySelector<HTMLElement>('.aperture')!.style;
     const leave = () => {
-      // Only two numbers change. The timeline drives them directly, with no CSS parser.
-      const view = { opacity: 1, size: 0 };
+      // Animate plain values so the two pages share the same frame sizes without a CSS parser.
+      const view = { opacity: 1, width: '0%', height: '0%' };
       const grow = () => {
         frame.visibility = 'visible';
-        frame.width = frame.height = view.size + '%';
+        frame.width = view.width;
+        frame.height = view.height;
       };
       gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: done })
         .to(view, { opacity: 0, duration: seconds('--time-out'), ease: 'power1.in', onUpdate: () => { bar.opacity = String(view.opacity); } })
-        .to(view, { size: 35, duration: seconds('--time-open'), onUpdate: grow })
-        .to(view, { size: 100, duration: seconds('--time-grow'), onUpdate: grow }, '+=' + seconds('--time-pause'));
+        .to(view, { width: '35%', height: '35%', duration: seconds('--time-open'), onUpdate: grow })
+        .to(view, { width: '100%', height: '100%', duration: seconds('--time-grow'), onUpdate: grow }, '+=' + seconds('--time-pause'));
     };
     // The corner squares have the screen to themselves for a moment. Then the bar comes and starts to run.
     born.current ??= gsap.ticker.time;
