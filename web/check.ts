@@ -1,11 +1,15 @@
 import { load } from './load.ts';
 import { RECORDED } from './recorded.ts';
-import { appName, approximate, changeOne, filled, longDay, type Field, type Report } from './verify.ts';
+import {
+  approximate, changeOne, filled, longDay, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
+} from './verify.ts';
 
 const output = document.querySelector<HTMLElement>('#result')!;
 const notes = document.querySelector<HTMLElement>('#notes')!;
+const privacy = document.querySelector<HTMLElement>('#privacy')!;
 const button = document.querySelector('button')!;
 const labels: Record<Field, string> = { old: 'App today', new: 'Repaired', counted: 'Counted one by one' };
+const maxSites = 5;
 
 function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text = '', name = '') {
   const element = document.createElement(tag);
@@ -22,7 +26,7 @@ function plot(parent: HTMLElement, value: number | null, top: number) {
   add(frame, 'div', '', 'squares').style.setProperty('--filled', filled(value, top));
 }
 
-function show(record: Report, receipt: string, edit?: Field) {
+function show(record: Report, app: string, edit?: Field) {
   const { word, message, madeAt, agedDays, shown, scope, cautions } = record;
   const title = add(output, 'h1', word, 'mark');
   title.id = 'word';
@@ -34,7 +38,7 @@ function show(record: Report, receipt: string, edit?: Field) {
     return;
   }
   const row = add(output, 'div', '', 'byline');
-  add(row, 'bdi', appName(receipt) || 'Unnamed app');
+  add(row, 'bdi', app || 'Unnamed app');
   add(row, 'time', longDay(madeAt)).dateTime = new Date(madeAt).toISOString().slice(0, 10);
   const board = add(output, 'div', '', 'counts');
   const top = Math.max(...Object.values(shown).map(n => n ?? 0));
@@ -58,6 +62,7 @@ function show(record: Report, receipt: string, edit?: Field) {
     add(notes, 'p', 'You changed one number in a copy. The signature no longer matches.');
     return;
   }
+  offerAnother();
   add(notes, 'p', scope === 'call'
     ? 'We checked one Jira call. Your code was not run.'
     : 'We compared what the original code and the repair returned for one input, person and time.');
@@ -70,19 +75,68 @@ function show(record: Report, receipt: string, edit?: Field) {
   add(notes, 'p', agedDays === 0 ? 'Under a day old.' : agedDays + (agedDays === 1 ? ' day old.' : ' days old.'));
 }
 
-/**
- * The page was opened without a receipt. Nothing was checked, so it shows no result. It asks for a receipt and offers
- * the recorded one. A link that is pasted here is read here: only the part after the # is used, and it goes after the
- * # of this page, which the browser does not send.
- */
-function ask() {
-  if (document.getElementById('link')) return;
-  output.replaceChildren();
-  notes.replaceChildren();
-  button.hidden = true;
-  add(output, 'h1', 'Scan a square or paste a link', 'ask');
-  add(output, 'label', 'Receipt link', 'quiet').htmlFor = 'link';
-  const field = add(output, 'input');
+function showSet(rows: CheckedReceipt[]) {
+  const problems = setProblems(rows);
+  const valid = problems.every(list => !list.length);
+  const sharedCaution = rows.every(({ record }) => approximate(record)) ? approximate(rows[0]!.record) : '';
+  add(output, 'h1', valid ? 'One repair, ' + rows.length + ' sites' : 'Set not proven', 'ask');
+  rows.forEach(({ record }, index) => {
+    const { word, madeAt, shown } = record;
+    const row = add(output, 'article', '', 'site-row');
+    const heading = add(row, 'div');
+    add(heading, 'h2', 'Site ' + (index + 1));
+    if (madeAt !== undefined) add(heading, 'time', longDay(madeAt)).dateTime = new Date(madeAt).toISOString().slice(0, 10);
+    add(heading, 'p', word, 'mark');
+    if (shown) {
+      const counts = add(row, 'dl');
+      for (const field of Object.keys(labels) as Field[]) {
+        const pair = add(counts, 'div');
+        add(pair, 'dt', labels[field]);
+        add(pair, 'dd', shown[field]?.toLocaleString('en-US') ?? 'No count', 'num');
+      }
+      const scope = record.scope === 'call' ? 'One Jira call only.' : '';
+      const who = record.cautions.includes('asked-as-you-not-as-the-app') ? 'Asked as you.' : '';
+      const note = [scope, who, sharedCaution ? '' : approximate(record)].filter(Boolean).join(' ');
+      if (note) add(row, 'p', note, 'quiet');
+    }
+    for (const problem of problems[index]!) add(row, 'p', problem, 'problem');
+  });
+  if (sharedCaution) add(output, 'p', sharedCaution, 'quiet');
+  if (!valid) return;
+  offerCopy(location.href);
+  if (rows.length < maxSites) offerAnother();
+}
+
+function offerCopy(link: string) {
+  const copy = add(output, 'button', 'Copy set link', 'act act-main');
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      copy.textContent = 'Copied';
+    } catch {
+      if (!copy.isConnected) return;
+      const field = add(output, 'input');
+      field.readOnly = true;
+      field.setAttribute('aria-label', 'Set link');
+      field.value = link;
+      copy.textContent = 'Select set link';
+      copy.onclick = () => field.select();
+      field.focus();
+      field.select();
+    }
+  };
+}
+
+function offerAnother() {
+  const more = add(notes, 'details', '', 'item-fold');
+  add(more, 'summary', 'Add a receipt from another site');
+  receiptField(more, location.hash.slice(1) + '~');
+}
+
+// Only use the fragment of a pasted link. Never navigate to the pasted address.
+function receiptField(parent: HTMLElement, prefix = '') {
+  add(parent, 'label', 'Receipt link', 'quiet').htmlFor = 'link';
+  const field = add(parent, 'input');
   field.id = 'link';
   field.inputMode = 'url';
   field.autocomplete = 'off';
@@ -91,11 +145,20 @@ function ask() {
   const open = () => {
     const text = field.value.trim();
     const receipt = text.slice(text.indexOf('#') + 1);
-    if (receipt) location.hash = receipt;
+    if (receipt) location.hash = prefix + receipt;
   };
   // A paste opens the receipt at once. Typing waits for Enter, so one letter is never read as a receipt.
   field.oninput = event => { if ((event as InputEvent).inputType === 'insertFromPaste') open(); };
   field.onkeydown = event => { if (event.key === 'Enter') open(); };
+}
+
+function ask() {
+  if (output.querySelector('#link')) return;
+  output.replaceChildren();
+  notes.replaceChildren();
+  button.hidden = true;
+  add(output, 'h1', 'Scan a square or paste a link', 'ask');
+  receiptField(output);
   add(output, 'a', 'See a recorded receipt', 'act act-main').href = '#' + RECORDED;
 }
 
@@ -108,26 +171,33 @@ async function start() {
   if (location.hash.length < 2) ask();
   const { check, hasKeys } = await load();
   const render = (changeNumber = false) => {
+    privacy.textContent = location.hash.includes('~') ? 'Receipts stay on your device.' : 'The receipt stays on your device.';
     if (location.hash.length < 2) return ask();
     output.replaceChildren();
     notes.replaceChildren();
     try {
-      const hash = location.hash;
-      const receipt = hash.length > 535 ? '' : hash.slice(1);
-      const original = check(receipt, false);
-      if (!original?.word) throw Error();
+      // Keep empty entries so a broken receipt cannot silently disappear from a set.
+      const receipts = location.hash.slice(1).split('~', maxSites + 1);
+      if (receipts.length > maxSites) {
+        button.hidden = true;
+        add(output, 'h1', 'Up to ' + maxSites + ' receipts per set', 'ask');
+        return;
+      }
+      const rows = receipts.map(receipt => readReceipt(check, receipt));
+      if (rows.length > 1) {
+        button.hidden = true;
+        if (!hasKeys) add(notes, 'p', 'No public keys are available to check these receipts.');
+        return showSet(rows);
+      }
+      const { record: original, fields } = rows[0]!;
       if (!hasKeys && original.word === 'NOT SIGNED BY US') {
         button.hidden = true;
         output.textContent = 'No public keys are available to check this receipt.';
         return;
       }
-      const change = changeNumber ? changeOne(check, receipt, original) : undefined;
-      if (change) {
-        show(change.record, receipt, change.edit);
-      } else {
-        show(original, receipt);
-        if (!original.shown) button.hidden = true;
-      }
+      const change = changeNumber ? changeOne(check, receipts[0]!, original) : undefined;
+      show(change?.record ?? original, fields?.app ?? '', change?.edit);
+      if (!original.shown) button.hidden = true;
       button.onclick = () => render(!changeNumber);
     } catch {
       button.hidden = true;

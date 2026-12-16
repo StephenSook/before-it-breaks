@@ -167,6 +167,41 @@ test('with no receipt the page asks for one, offers a recorded one and says what
   expect(JSON.stringify(site.log)).not.toContain(RECORDED.slice(0, 20));
 });
 
+test('paste another link and copy the set without sending either receipt', async ({ page, site }) => {
+  const first = site.signed({});
+  const second = site.signed({ siteHash: '12'.repeat(32) });
+  const link = site.prefix + first + '~' + second;
+  await page.goto(site.prefix + first);
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await ready(page);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (text: string) => { Reflect.set(window, 'copied', text); },
+    } });
+  });
+  const count = site.log.length;
+  await page.getByText('Add a receipt from another site').click();
+  const field = page.getByRole('textbox', { name: 'Receipt link' });
+  await expect(field).toBeVisible();
+  await fit(page);
+  await field.evaluate((el, value) => {
+    (el as HTMLInputElement).value = value;
+    el.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true }));
+  }, CHECKER_URL + second);
+  await expect(page).toHaveURL(link);
+  await expect(page.locator('h1')).toHaveText('One repair, 2 sites');
+  await page.getByRole('button', { name: 'Copy set link' }).click();
+  expect(await page.evaluate(() => Reflect.get(window, 'copied'))).toBe(link);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.getByRole('button', { name: 'Copied' }).click();
+  await expect(page.getByRole('textbox', { name: 'Set link' })).toHaveValue(link);
+  await page.goBack();
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await expect(page.getByRole('button', { name: 'Change one number' })).toBeVisible();
+  expect(site.log.slice(count).filter(r => !['/favicon.ico', '/sw.js'].includes(r.url))).toEqual([]);
+  for (const fragment of [first, second]) expect(JSON.stringify(site.log)).not.toContain(fragment);
+});
+
 test('a wrong count is marked with a cross, not by red alone', async ({ page, site }) => {
   // The page is red on black, so a red number alone does not say "wrong". A cross lies over the picture of that
   // count and stands before its name.
