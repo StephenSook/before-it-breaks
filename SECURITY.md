@@ -20,3 +20,13 @@ Say what you found, how to see it again, and what it could reach. We answer with
 - Keys live in Forge's encrypted variables. Receipts hold only salted hashes.
 
 Details: [docs/permissions.md](docs/permissions.md).
+
+## Receipt key fingerprints
+
+Save [the site's public keys](https://beforeitbreaks.vercel.app/keys.json) as `keys.json`, run `node scripts/key-fingerprints.mjs keys.json`, and compare the fingerprint for your receipt's key ID with this table.
+
+| Key ID | SHA-256 of the decoded public key |
+| --- | --- |
+| `dev1` | `ed4bcc3f8b150932324f233a19dc28d21bcd41e0db2e8227fc9dcf7cf13fec22` |
+| `bib1` | `bd785bd7372ec8ef64544967d2bd3bfc91d93e66e57d42fcb59f53c7dab47743` |
+| `bib2` | `322a31b82836ffe8feb11127e2cda796acc6c149558c805528dd182ba052a7ca` |
