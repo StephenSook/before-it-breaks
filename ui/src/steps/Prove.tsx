@@ -4,7 +4,7 @@ import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
 import { callOf, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
-import { entryOf, hasPassed } from '../schedule.ts';
+import { daysLeft, entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
@@ -260,7 +260,8 @@ export function Prove({ state, flow, site }: StepProps) {
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
   const stops = entry?.planFor ?? null;
-  const passed = hasPassed(stops, site.now());
+  const now = site.now();
+  const passed = hasPassed(stops, now);
   const points = getting ? (state.input?.pointsEstimate ?? 0) : proof.pointsEstimate;
   // A read waits inside its own frame. Every wait that has no frame of its own to wait in is said under the board,
   // in room that is always there, so no frame moves.
@@ -276,7 +277,7 @@ export function Prove({ state, flow, site }: StepProps) {
 
   let result = null;
   let next = null;
-  // While it runs: what it will use, and the way out.
+  // While it runs, keep the way out beside the guess.
   if (verdict === null && !proof.notFinished && points > 0) {
     next = (
       <>
@@ -289,7 +290,6 @@ export function Prove({ state, flow, site }: StepProps) {
             <Act onPress={() => flow.guess('none')}>{PROVE.noTotal}</Act>
           </>
         ) : null}
-        <p className="cost">{PROVE.cost(points)}</p>
         <Act onPress={flow.stopCheck}>{PROVE.stop}</Act>
       </>
     );
@@ -490,6 +490,12 @@ export function Prove({ state, flow, site }: StepProps) {
               <Yours>{sent}</Yours>
             </span>
           )}
+          {points > 0 && proof.origin === 'live' ? (
+            <span className="weight">
+              <span className="cost"><Yours>{PROVE.cost(points)}</Yours></span>
+              {stops && !passed && !state.gone ? <Yours>{PROVE.left(daysLeft(stops, now))}</Yours> : null}
+            </span>
+          ) : null}
           {/* The board and the time are in Details too, so a narrow window leaves them there. */}
           {state.input ? (
             <span className="if-wide">

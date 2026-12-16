@@ -949,7 +949,18 @@ label.call {
   display: none;
 }
 
-/* What a check that runs will use, beside the way out of it. */
+.weight {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.weight > bdi {
+  border-inline-start: var(--edge) solid var(--ink-quiet);
+  padding-inline-start: var(--space-3);
+}
 .cost {
   color: var(--ink-quiet);
   font-family: var(--font-data);
