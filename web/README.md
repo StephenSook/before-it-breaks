@@ -17,14 +17,29 @@ Anyone with the link can read the receipt, including the app name and counts.
 The receipt page has no way in. A person points a phone at a code to see one check, so nothing stands before the answer.
 Every page waits for our two typefaces before it is drawn, for 1.2 seconds at most, so no line moves when they arrive.
 
+## Share one receipt
+
+Nothing changes for a normal `/r#...` link. The fragment stays in the browser.
+After one receipt verifies, **Make a badge** prepares README Markdown and a preview link on the device.
+Copying either sends no request. Opening the badge or preview sends the receipt to the server in the query string.
+That includes requests from chat previews and image proxies. Share only receipts you want others to read.
+
+Both functions use the same Rust checker and public keys as the browser. The badge shows the repaired count,
+then falls back to the original or independent count if needed. It omits the number when all three are absent.
+The preview sends the reader on to the normal receipt page.
+The functions neither save nor log receipts and return `Cache-Control: private, no-store, max-age=0`.
+[Vercel runtime logs](https://vercel.com/docs/logs/runtime) can include query parameters. Check host logging before publication.
+
 ## Build and publish
 
 1. Run `npm ci` at the repository root. Install the Rust toolchain in `rust-toolchain.toml`.
 2. Add each app's **public** Ed25519 key to `web/keys.json`. Map its name to the unpadded base64url of the 32 raw public bytes.
    The public JWK field `x` has this form. Give a new key a new name. Keep earlier trusted keys for old receipts.
-3. Run `node web/build.mjs`. The files in `web/dist` are the static site. An empty key list cannot verify a signature.
-4. Check that the Vercel project owns the host in `CHECKER_URL`. Publish **only** `web/dist` as a static folder with its `vercel.json`.
-   Keep the internal rewrite from `/r` to `/receipt.html` and the response headers. Disable injected scripts and analytics.
+3. Run `node web/build.mjs`. It writes the static site and two self-contained functions to `web/dist`.
+   Rebuild when keys change. An empty key list cannot verify a signature.
+4. Check that the Vercel project owns the host in `CHECKER_URL`. Run `vercel deploy --prod` from **only** `web/dist`.
+   Include `vercel.json` and the `api` folder. The rewrites send `/badge.svg` to `/api/badge` and `/p` to `/api/p`.
+   Keep the page rewrites and response headers. Disable injected scripts and analytics.
    `web/preview.png` is the picture for link previews. `node --experimental-strip-types web/preview.ts` draws it again
    from the built site and the recorded receipt. Do that after the recorded receipt or the look changes, and look at it.
 5. Open a signed link in a signed-out browser. Check its date and numbers, then use **Change one number**.
