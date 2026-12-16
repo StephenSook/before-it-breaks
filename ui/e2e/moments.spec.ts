@@ -58,19 +58,30 @@ test('Stop ends the one press on the result, and the single steps are still ther
   await expect(page.locator('.verdict')).toContainText('Caught.');
 });
 
-test('short windows keep the full verdict and hide the calendar only below 800 pixels', async ({ page }) => {
-  const size = () => page.locator('.verdict .mark').evaluate((mark) => getComputedStyle(mark).fontSize);
-  for (const width of [1120, 390]) {
-    for (const height of [799, 800]) {
-      await page.setViewportSize({ width, height });
-      // The same verdict on the stop day has no calendar line. It gives the normal size at this width and height.
-      await toVerdict(page, 'film', '&now=2027-01-30T00:00:00Z');
-      const full = await size();
-      await toVerdict(page, 'film', '&now=2026-12-15T18:00:00Z');
-      await expect(page.locator('.early')).toHaveCount(1);
-      await expect(page.locator('.early')).toBeVisible({ visible: height >= 800 });
-      expect(await size()).toBe(full);
-    }
+test('short windows keep the full verdict and the calendar clear of the buttons', async ({ page }) => {
+  const mark = page.locator('.verdict .mark');
+  const size = () => mark.evaluate((node) => getComputedStyle(node).fontSize);
+  for (const [width, height] of [[1280, 720], [1366, 768], [1280, 650], [1366, 650], [1120, 799], [1120, 800], [390, 799], [390, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    // The stop day has no calendar. It gives the normal verdict size at this width and height.
+    await toVerdict(page, 'film', '&now=2027-01-30T00:00:00Z');
+    const full = await size();
+    await toVerdict(page, 'film', '&now=2026-12-15T18:00:00Z');
+    const early = page.getByRole('button', { name: 'Ready 46 days early. Add 30 January to my calendar' });
+    await expect(early).toBeVisible();
+    await expect(mark).toHaveText('Same answer');
+    expect(await size()).toBe(full);
+    const screen = `${width}x${height}`;
+    const verdict = (await mark.boundingBox())!;
+    const calendar = (await early.boundingBox())!;
+    const actions = (await page.locator('.acts').boundingBox())!;
+    expect(verdict.x + verdict.width <= calendar.x || verdict.y + verdict.height <= calendar.y, screen).toBe(true);
+    expect(Math.max(verdict.y + verdict.height, calendar.y + calendar.height), screen).toBeLessThanOrEqual(actions.y);
+    expect(calendar.x + calendar.width, screen).toBeLessThanOrEqual(width);
+    expect(actions.y + actions.height, screen).toBeLessThanOrEqual(height);
+    if (process.env.STILLS_DIR) await page.screenshot({ path: `${process.env.STILLS_DIR}/w7-ready-${screen}.png` });
+    await early.click();
+    expect(await page.evaluate(() => window.pretendSaw.downloads[0]?.name)).toBe('before-it-breaks.ics');
   }
 });
 
