@@ -41,7 +41,7 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
     };
   }
   const pulls: ReturnType<typeof pull>[] = [];
-  const comments: { number: number; body: string }[] = [];
+  const comments: { number: number; body: string; login?: string }[] = [];
   const writes: string[] = [];
   const mode = { move: false, edit: false, remove: false, lose: '', offline: false, fork: false };
   const refOf = (name: string, sha: string) => ({ ref: 'refs/heads/' + name, object: { type: 'commit', sha } });
@@ -63,6 +63,13 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
       if (path.startsWith('/git/commits/') && commits.has(id)) return reply(200, commits.get(id));
       if (path.startsWith('/git/trees/') && trees.has(id) && url.searchParams.get('recursive') === '1') {
         return reply(200, { sha: id, tree: [...trees.get(id)!.values()], truncated: false });
+      }
+      if (path.startsWith('/issues/') && id === 'comments') {
+        const number = Number(path.split('/')[2]);
+        const per = Number(url.searchParams.get('per_page') ?? '30');
+        const at = (Number(url.searchParams.get('page') ?? '1') - 1) * per;
+        const found = comments.filter(c => c.number === number).slice(at, at + per);
+        return reply(200, found.map(({ body, login = bot }) => ({ body, user: { login } })));
       }
       if (path === '/pulls') {
         const head = url.searchParams.get('head')?.split(':')[1];

@@ -169,6 +169,16 @@ async function closeExample(git: GitHub, candidate: Pull, deadline: number) {
   return !closed.merged && !!closed.closed_at && Date.parse(closed.closed_at) >= Math.floor(start / 1000) * 1000;
 }
 
+async function hasClosingNote(git: GitHub, path: string) {
+  type Comment = { body: string; user: { login: string } | null };
+  for (let page = 1; ; page++) {
+    const comments = await git.get<Comment[]>(path + '?per_page=' + pageSize + '&page=' + page);
+    if (!Array.isArray(comments)) throw invalid();
+    if (comments.some(c => c.user?.login === git.bot && c.body === closingNote)) return true;
+    if (comments.length < pageSize) return false;
+  }
+}
+
 type Reservations = { branch: string; pending: Set<string>; known: Set<string> };
 
 async function makeRoom(git: GitHub, marker: string, room: Room, { branch, pending, known }: Reservations, deadline: number) {
@@ -183,10 +193,11 @@ async function makeRoom(git: GitHub, marker: string, room: Room, { branch, pendi
     const candidate = room.eligible[0]!;
     const { number } = candidate;
     if (await closeExample(git, candidate, deadline)) {
+      const path = '/issues/' + number + '/comments';
+      if (!await hasClosingNote(git, path)) await git.post(path, { body: closingNote });
       // Another install may have taken priority while the PATCH was in flight.
       const latest = await git.get<Ref[]>(sampleRefs);
       if (latest.some(r => !known.has(r.ref) && branchName.test(branchOf(r)) && branchOf(r) < branch)) throw full();
-      await git.post('/issues/' + number + '/comments', { body: closingNote });
     }
     room = await available(git, true, marker);
     if (room.active.some(row => row.number === number)) throw full();

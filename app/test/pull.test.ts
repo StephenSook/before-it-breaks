@@ -536,13 +536,38 @@ it.each(['bib/000000000000-0000', 'bib/000-other'])('checks a branch that arrive
     return respond(method, path, data);
   };
   const result = await openPull(env, press(await previewPull(env, input)));
-  if (branch === 'bib/000-other') {
-    expect(result).toHaveProperty('number', 21);
-    expect(comments.map(c => c.number)).toEqual([1]);
-  } else {
-    expect(result).toHaveProperty('refused', fullMessage);
-    expect(comments).toEqual([]);
-  }
+  if (branch === 'bib/000-other') expect(result).toHaveProperty('number', 21);
+  else expect(result).toHaveProperty('refused', fullMessage);
+  expect(comments.map(c => c.number)).toEqual([1]);
+});
+
+it('posts the note before a failed branch recheck can stop publication', async () => {
+  const { env, input, app, pulls, comments } = await examples([48]);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    if (path.startsWith('/git/matching-refs/') && pulls[0]!.state === 'closed') return gitReply(503, {});
+    return respond(method, path, data);
+  };
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused', githubUnavailable);
+  expect(comments.map(c => c.number)).toEqual([1]);
+});
+
+const closingNote = 'Closed after one day, so the example has room for the next person. The repair and the receipt above still check.';
+
+it('skips the note if the bot already posted it on a later page', async () => {
+  const { env, input, comments, writes } = await examples([48]);
+  for (let i = 0; i < 50; i++) comments.push({ number: 1, body: 'Another comment' });
+  comments.push({ number: 1, body: closingNote });
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
+  expect(writes).not.toContain('POST /issues/1/comments');
+});
+
+it('checks the issue, author and text before skipping the note', async () => {
+  const { env, input, comments } = await examples([48]);
+  comments.push({ number: 2, body: closingNote }, { number: 1, login: 'reader', body: closingNote },
+    { number: 1, body: 'Another comment' });
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
+  expect(comments.slice(3)).toEqual([{ number: 1, body: closingNote }]);
 });
 
 it('lets only one of two independent stores close and comment on each old example', async () => {
@@ -562,9 +587,7 @@ it('closes the oldest sample request before commenting and only after approval',
   const approval = press(await previewPull(env, input));
   expect(writes).toEqual([]);
   expect(await openPull(env, approval)).toHaveProperty('number', 21);
-  expect(comments).toEqual([{
-    number: 2, body: 'Closed after one day, so the example has room for the next person. The repair and the receipt above still check.',
-  }]);
+  expect(comments).toEqual([{ number: 2, body: closingNote }]);
   expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(['PATCH /pulls/2', 'POST /issues/2/comments', 'POST /pulls']);
   const read = app.events.findIndex(e => e.startsWith('GET ') && e.endsWith('/pulls/2'));
   expect(read).toBeGreaterThan(0);
