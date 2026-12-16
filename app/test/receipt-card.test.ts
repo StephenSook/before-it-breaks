@@ -47,7 +47,7 @@ it('uses every Rust word, preserves limits and never cuts a number in half', () 
   const urls = cases.map(([, text]) => CHECKER_URL + text);
   const cards = resolve(request(urls)).entities;
   for (const [i, [, , word]] of cases.entries()) expect(cards[i]!.entity!.displayName.startsWith(word)).toBe(true);
-  const caution = cards.at(-1)!.entity!;
+  const caution = cards[cases.findIndex(([name]) => name === 'cautions')]!.entity!;
   expect(caution.description).toMatch(/Asked as the app: NOT PROVEN/);
   expect(caution.description).toMatch(/call only/i);
   expect(caution.description).toMatch(/approximate/);
