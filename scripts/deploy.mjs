@@ -174,18 +174,23 @@ function main(words) {
   run('The build', 'node scripts/build-app.mjs', root);
   if (cleanCommit('after the build') !== commit) stop('The commit changed during the build. Nothing was deployed.');
 
+  const short = git('rev-parse', '--short=7', commit);
   const folder = listing ? listingCopy(app, manifest) : app;
-  // Forge's lint also fails on new permissions, so both commands get the same words.
+  // Only lint and deploy take the environment and its permission approval.
   const flags = `--non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE' : ''}`;
+  const lint = `forge lint ${flags}`;
+  const build = `forge build --tag ${short} --non-interactive`;
+  const deploy = `forge deploy --tag ${short} ${flags}`;
   if (dryRun) {
-    for (const step of ['lint', 'deploy']) console.log(`Would run in ${relative(root, folder)}: forge ${step} ${flags}`);
+    for (const command of [lint, build, deploy]) console.log(`Would run in ${relative(root, folder)}: ${command}`);
     removeCopy();
     console.log('Dry run. Nothing was deployed.');
     return;
   }
-  run('forge lint', `forge lint ${flags}`, folder);
-  run('forge deploy', `forge deploy ${flags}`, folder);
-  const short = git('rev-parse', '--short=7', commit);
+  run('forge lint', lint, folder);
+  run('forge build', build, folder);
+  if (cleanCommit('after forge build') !== commit) stop('The commit changed during forge build. Nothing was deployed.');
+  run('forge deploy', deploy, folder);
   if (!listing) {
     console.log(`Deployed ${short} to ${environment}.`);
     return;
