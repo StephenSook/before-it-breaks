@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { layOut, originOf, type Board } from '../src/board.ts';
+import { layOut, offsetOf, originOf, type Board } from '../src/board.ts';
 import { open, press, sample, toVerdict } from './helpers.ts';
 import { STILL_SIZES, still } from './stills.ts';
 
@@ -13,15 +13,18 @@ interface Drawn {
 
 /** The board of the repaired answer as it is drawn now, laid out here by the same arithmetic as the page uses. */
 async function boardOf(page: Page): Promise<Drawn> {
-  const canvas = page.locator('[data-which="new"] canvas');
+  const canvas = page.locator('[data-which="new"] .plot > canvas');
   const drawn = await canvas.evaluate((node: HTMLCanvasElement) => {
     const { left, top, width } = node.getBoundingClientRect();
     return { left, top, shown: width, width: node.width, height: node.height, ratio: window.devicePixelRatio, lit: Number(node.dataset.lit) };
   });
-  const board = layOut(drawn.width, drawn.height, Math.max(4641, drawn.lit), drawn.ratio);
+  const board = layOut(drawn.width, drawn.height, Math.max(4641, drawn.lit), drawn.ratio, 50);
   const [left, top] = originOf(board, drawn.width, drawn.height);
   const scale = drawn.shown / drawn.width;
-  const inside = (square: number): [number, number] => [left + (square % board.cols) * board.step + board.side / 2, top + Math.floor(square / board.cols) * board.step + board.side / 2];
+  const inside = (square: number): [number, number] => {
+    const [x, y] = offsetOf(board, square);
+    return [left + x + board.side / 2, top + y + board.side / 2];
+  };
   return {
     board,
     at: (square) => ({ x: drawn.left + inside(square)[0] * scale, y: drawn.top + inside(square)[1] * scale }),
@@ -153,7 +156,7 @@ test('the keys go on from the square under the pointer, and Enter hides the one 
   await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-8 is gone. Caught.');
 });
 
-// Read the painted squares left to right, then top to bottom. Do not use the layout code to choose click points.
+// Read pixels in screen order, then assemble the 10 by 5 pages without using the layout code.
 async function painted(page: Page, which: string) {
   return page.locator(`[data-which="${which}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
     const { width, height } = canvas;
@@ -170,6 +173,13 @@ async function painted(page: Page, which: string) {
         y: box.top + (Math.floor(i / width) + side / 2) * box.height / height,
         colour: pixels.slice(i * 4, i * 4 + 3).join(','),
       });
+    }
+    if (squares.length === 4641) {
+      const rows = [...new Set(squares.map((s) => s.y))];
+      const pageRow = (y: number) => Math.floor(rows.indexOf(y) / 5);
+      const columns = [...new Set(squares.map((s) => s.x))].sort((a, b) => a - b);
+      const group = (x: number) => Math.floor(columns.indexOf(x) / 10);
+      squares.sort((a, b) => pageRow(a.y) - pageRow(b.y) || group(a.x) - group(b.x) || a.y - b.y || a.x - b.x);
     }
     return { squares, lit: Number(canvas.dataset.lit) };
   });
@@ -194,6 +204,17 @@ for (const [width, height] of [[205, 205], [300, 300], [157, 92], [960, 737]] as
     }
     const picture = await painted(page, 'new');
     expect(picture.lit).toBe(4641);
+    if (width === 205 || inFrame) {
+      // The page boundary has a wider gap than the space between two items.
+      const first = picture.squares[0]!;
+      const step = picture.squares[1]!.x - first.x;
+      expect(picture.squares[50]!.x - picture.squares[9]!.x).toBeGreaterThan(step + 1);
+      const page = picture.squares.filter((s) => s.colour === first.colour);
+      expect(page).toHaveLength(50);
+      expect(new Set(page.map((s) => s.x)).size).toBe(10);
+      expect(new Set(page.map((s) => s.y)).size).toBe(5);
+      await expect(slider.locator('..').locator('.read-page')).toBeVisible();
+    }
     const positions = [1, 50, 51, 203];
     for (const position of positions) {
       const { x, y } = picture.squares[position - 1]!;
@@ -211,8 +232,8 @@ for (const [width, height] of [[205, 205], [300, 300], [157, 92], [960, 737]] as
     await page.keyboard.press('Home');
     await page.keyboard.press('Enter');
     await expect(page.locator('.verdict')).toContainText('DEMO-1 is gone.');
-    // At 157 by 92, 52 columns and 31 rows leave 1,562 squares for the 4,591 counted items.
-    const each = width === 157 ? Math.ceil((4641 - 50) / (52 * 31 - 50)) : 1;
+    // At 157 by 92 the first 50 keep their own squares, then ten squares make a page.
+    const each = width === 157 ? 5 : 1;
     expect(picture.squares).toHaveLength(50 + Math.ceil((4641 - 50) / each));
     expect(await page.evaluate(() => window.pretendSaw.picks)).toEqual([1, 50, 51, 51 + (203 - 51) * each, 1]);
   });

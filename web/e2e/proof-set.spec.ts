@@ -26,8 +26,24 @@ test('both production receipts verify for the same source and repair on distinct
   await expect(page.locator('article dd')).toHaveText(['4,641', '4,641', '4,641', '60', '60', '60']);
   await expect(page.getByText('Atlassian calls the repaired count approximate.')).toHaveCount(1);
   await expect(page.locator('body')).toContainText('Receipts stay on your device.');
+  await expect(page.getByText('Your browser checked the signatures.', { exact: true })).toBeVisible();
   for (const fragment of fragments) expect(JSON.stringify(site.log)).not.toContain(fragment);
   await capture(page, 'recorded-set');
+});
+
+test('the previous signature claim is gone when a new receipt becomes current', async ({ page, site }) => {
+  const message = 'Your browser checked the signatures.';
+  await page.goto(site.prefix + RECORDED_SET);
+  await expect(page.getByText(message)).toBeVisible();
+  // A history change can reach the page before the queued hashchange.
+  await page.evaluate(text => {
+    window.addEventListener('popstate', () => {
+      document.body.dataset.stale = String(document.body.innerText.includes(text));
+    }, { once: true });
+  }, message);
+  await page.goto(site.prefix + RECORDED_SET + '~!');
+  await expect(page.locator('h1')).toHaveText('Set not proven');
+  await expect(page.locator('body')).toHaveAttribute('data-stale', 'false');
 });
 
 const otherSite = 'de'.repeat(31) + 'df';
@@ -83,6 +99,7 @@ test('without published keys each receipt stays unverified', async ({ page, site
   await page.goto(site.prefix + RECORDED_SET);
   await expect(page.locator('article')).toContainText(['Receipt 1', 'Receipt 2']);
   await expect(page.locator('body')).toContainText('No public keys');
+  await expect(page.getByText('Your browser checked the signatures.')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('One repair');
   await expect(page.locator('dd, time')).toHaveCount(0);
 });
@@ -98,6 +115,7 @@ test('forged, unknown and broken receipts show no unverified counts or date', as
     await expect(rows).toHaveCount(2);
     await expect(rows.last()).toContainText(reason);
     await expect(rows.last()).toContainText('Receipt 2');
+    await expect(page.getByText('Your browser checked the signatures.')).toHaveCount(0);
     await expect(rows.last().locator('dd, time')).toHaveCount(0);
     await expect(rows.first().locator('dd')).toHaveCount(3);
     await expect(page.locator('body')).not.toContainText('One repair');

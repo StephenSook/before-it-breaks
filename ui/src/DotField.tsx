@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { itemOf, layOut, litSquares, originOf, squareAt, squareOf, stepTo, type Board } from './board.ts';
+import { itemOf, layOut, litSquares, offsetOf, originOf, squareAt, squareOf, stepTo, type Board } from './board.ts';
 import { milliseconds } from './wayin.ts';
 
 /** What a board says and does when a person can pick one of its items. */
@@ -21,6 +21,8 @@ interface FieldProps {
   lit: number;
   /** How many rows the code read individually, before the items known only by count. */
   read?: number;
+  /** Empty spaces for the items beyond the rows returned. */
+  outline?: boolean;
   /** Marks the place of the first item that is not there. For the test that hides one. */
   marked?: boolean;
   /** One item that is out although the count is whole, counted from 0. Its square goes dark and its place is marked. */
@@ -80,7 +82,7 @@ interface Drawn {
 }
 
 /** Draws the board and says what it laid out. `aim` is the item that a person points at or stands on, counted from 1. */
-function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: number, marked: boolean, out: number | null, aim: number | null): Drawn | null {
+function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: number, outline: boolean, marked: boolean, out: number | null, aim: number | null): Drawn | null {
   const paper = canvas.getContext('2d');
   if (!paper) return null;
   const ratio = window.devicePixelRatio || 1;
@@ -91,29 +93,44 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
   paper.clearRect(0, 0, width, height);
   canvas.dataset.lit = String(lit);
   const board = layOut(width, height, total, ratio, read);
-  const { cols, step, side, cells } = board;
+  const { side, cells } = board;
   if (cells === 0) return null;
 
   const [left, top] = originOf(board, width, height);
-  const at = (i: number): [number, number] => [left + (i % cols) * step, top + Math.floor(i / cols) * step];
+  const at = (i: number): [number, number] => {
+    const [x, y] = offsetOf(board, i);
+    return [left + x, top + y];
+  };
   const on = litSquares(board, total, lit);
   const look = getComputedStyle(canvas);
   // The square of the one item that is out. It is one of the squares that would be lit.
   const gone = out !== null && out >= 0 && on > 0 ? Math.min(on - 1, squareOf(board, out + 1)) : -1;
 
-  paper.fillStyle = look.getPropertyValue('--square-read').trim() || look.color;
+  const gold = look.getPropertyValue('--square-read').trim();
+  const frame = canvas.parentElement!;
+  const highlight = board.page && gold && read === 50 && on >= read;
+  frame.toggleAttribute('data-page', !!highlight);
+  if (highlight) {
+    const [x, y] = offsetOf(board, read - 1);
+    frame.style.setProperty('--page-x', `calc(${canvas.style.left} + ${left / ratio}px)`);
+    frame.style.setProperty('--page-y', `calc(${canvas.style.top} + ${top / ratio}px)`);
+    frame.style.setProperty('--page-w', `${(x + side) / ratio}px`);
+    frame.style.setProperty('--page-h', `${(y + side) / ratio}px`);
+  }
+  paper.fillStyle = gold || look.color;
   for (let i = 0; i < on; i += 1) {
     if (i === board.singles) paper.fillStyle = look.color;
     if (i !== gone) paper.fillRect(...at(i), side, side);
   }
 
-  // What did not come back. A big square is drawn as an outline, so it is told apart by shape. A small one is dark.
+  // For tiny missing rows, share edges in the gaps. Keep the centre empty even at one pixel.
   const hollow = side >= 6 * ratio;
   const thin = Math.max(1, Math.round(ratio));
   paper.fillStyle = look.getPropertyValue(hollow ? '--square-hollow' : '--square-dim').trim();
   const dark = (i: number): void => {
     const [x, y] = at(i);
     if (hollow) ring(paper, x, y, side, thin);
+    else if (outline) ring(paper, x - 1, y - 1, side + 2, 1);
     else paper.fillRect(x, y, side, side);
   };
   if (gone >= 0) dark(gone);
@@ -122,7 +139,7 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
   /** Keep the mark centred. At an edge the canvas clips the line instead of drawing it over the item. */
   const around = (place: number, colour: string, alone = false): void => {
     const [x, y] = at(place);
-    const room = Math.round((hollow ? 3 : 7) * ratio);
+    const room = Math.round((hollow ? 3 : 8) * ratio);
     const line = Math.max(2, Math.round(2 * ratio));
     const size = side + (room + line) * 2;
     const boxX = x - room - line;
@@ -138,7 +155,19 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
     ring(paper, boxX, boxY, size, line);
   };
   const place = gone >= 0 ? gone : marked && on < cells ? on : -1;
-  if (place >= 0) around(place, '--square-mark');
+  if (place >= 0) {
+    const lens = frame.querySelector<HTMLCanvasElement>('.loupe canvas');
+    if (lens) {
+      // Copy the picked square and its neighbours before either pointer or mark covers them.
+      const [x, y] = at(place);
+      const step = board.step;
+      lens.width = lens.height = 2 * step + side;
+      lens.getContext('2d')?.drawImage(canvas, step - x, step - y);
+      frame.style.setProperty('--pick-x', `calc(${canvas.style.left} + ${(x + side / 2) / ratio}px)`);
+      frame.style.setProperty('--pick-y', `calc(${canvas.style.top} + ${(y + side / 2) / ratio}px)`);
+    }
+    around(place, '--square-mark');
+  }
   // Where a person points. It has the light of the board and not the red of a loss, so it is never taken for one.
   const aimed = aim === null ? -1 : squareOf(board, aim);
   if (aimed >= 0 && aimed < on && aimed !== place) around(aimed, '--square-aim', true);
@@ -150,7 +179,7 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
  * The number beside it says the same thing in text, so the picture is hidden from a screen reader, unless a person
  * can pick an item from it. Then it has a name, and the keys move over its items.
  */
-export function DotField({ total, lit, read = 0, marked = false, out = null, onScale, fill = false, picks }: FieldProps) {
+export function DotField({ total, lit, read = 0, outline = false, marked = false, out = null, onScale, fill = false, picks }: FieldProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   /** How many items are drawn as lit now. While the squares fill it runs up to `lit`, and it is never above it. */
   const shown = useRef(0);
@@ -169,7 +198,7 @@ export function DotField({ total, lit, read = 0, marked = false, out = null, onS
     const canvas = ref.current;
     if (!canvas) return undefined;
     const draw = (): void => {
-      drawn.current = paint(canvas, total, Math.floor(shown.current), read, marked, out, aim);
+      drawn.current = paint(canvas, total, Math.floor(shown.current), read, outline, marked, out, aim);
       if (drawn.current) onScale?.(drawn.current.board.each);
     };
     again.current = draw;
@@ -194,7 +223,7 @@ export function DotField({ total, lit, read = 0, marked = false, out = null, onS
       cancelAnimationFrame(next);
       observer.disconnect();
     };
-  }, [total, lit, read, marked, out, onScale, fill, aim]);
+  }, [total, lit, read, outline, marked, out, onScale, fill, aim]);
 
   if (!picks) return <canvas ref={ref} aria-hidden="true" />;
 

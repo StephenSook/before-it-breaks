@@ -65,6 +65,10 @@ export function Change({ state, flow, site }: StepProps) {
     >
       {changes.map((change) => {
         const { shape, gone, came } = sidesOf(change);
+        // A patch can insert several statements immediately before replacing a return.
+        // Keep the two returns side by side, with the new statements in source order above them.
+        const beforeReturn = gone.length === 1 && came.length > 1 &&
+          [change.gone[0], change.came.at(-1)].every((line) => line && /^\s*return\b/.test(line));
         return (
           <figure className="change" key={`${change.path}:${change.line}`} data-shape={shape} data-more={came.length > gone.length ? 'new' : 'old'}>
             <figcaption>
@@ -72,7 +76,12 @@ export function Change({ state, flow, site }: StepProps) {
                 {change.path}:{change.line}
               </Yours>
             </figcaption>
-            {/* A line that was only added has no old line beside it, so it gets no empty frame either. */}
+            {beforeReturn ? (
+              <div className="frame side side-new inserted">
+                <p className="side-name">{CHANGE.added}</p>
+                <Code lines={came.slice(0, -1)} />
+              </div>
+            ) : null}
             <div className="sides">
               {gone.length > 0 ? (
                 <div className="frame side side-old">
@@ -83,7 +92,7 @@ export function Change({ state, flow, site }: StepProps) {
               {came.length > 0 ? (
                 <div className="frame side side-new">
                   <p className="side-name">{gone.length > 0 ? CHANGE.fixed : CHANGE.added}</p>
-                  <Code lines={came} />
+                  <Code lines={beforeReturn ? came.slice(-1) : came} />
                 </div>
               ) : null}
             </div>

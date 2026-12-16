@@ -4,7 +4,7 @@ import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
 import { callOf, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
-import { entryOf, hasPassed } from '../schedule.ts';
+import { daysLeft, entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
@@ -149,17 +149,32 @@ interface FrameProps {
 
 /** One frame of the board: its name, its picture and its number. It keeps its size and its place in every state. */
 function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null, lit = false, picks, under = null }: FrameProps) {
+  const missing = name !== 'walk' && proof.reads[name]?.shown === null && seen.state === 'back' && seen.lit !== null && !seen.marked
+    ? total - seen.lit : 0;
+  const test = name === 'new' ? testOf(proof) : null;
+  const picked = test?.caught && test.what === 'item' && seen.out !== null
+    ? test.key ?? (test.position ? PROVE.place(test.position) : null) : null;
   return (
     <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long} data-now={lit || undefined}>
       <figcaption>{label}</figcaption>
       <div className="frame plot">
+        {name === 'new' || name === 'swap' ? <i className="read-page" aria-hidden="true" /> : null}
         {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
         {seen.state !== 'asking' && seen.lit !== null ? (
           <DotField total={Math.max(total, seen.lit)} lit={seen.lit} read={proof.reads.new?.run.items ?? proof.reads.swap?.run.items ?? 0}
-            marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} picks={picks} />
+            outline={missing > 0} marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} picks={picks} />
+        ) : null}
+        {picked ? (
+          <span className="loupe" aria-hidden="true">
+            <canvas />
+            <Yours>{picked}</Yours>
+          </span>
         ) : null}
       </div>
-      <div className="value">{seen.value}</div>
+      <div className="value">
+        {seen.value}
+        {missing > 0 ? <p className="missing"><Yours>{PROVE.outOfSight(missing)}</Yours></p> : null}
+      </div>
       {note === null ? null : (
         <p className="sent">
           <Yours>{note}</Yours>
@@ -260,7 +275,8 @@ export function Prove({ state, flow, site }: StepProps) {
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
   const stops = entry?.planFor ?? null;
-  const passed = hasPassed(stops, site.now());
+  const now = site.now();
+  const passed = hasPassed(stops, now);
   const points = getting ? (state.input?.pointsEstimate ?? 0) : proof.pointsEstimate;
   // A read waits inside its own frame. Every wait that has no frame of its own to wait in is said under the board,
   // in room that is always there, so no frame moves.
@@ -276,7 +292,7 @@ export function Prove({ state, flow, site }: StepProps) {
 
   let result = null;
   let next = null;
-  // While it runs: what it will use, and the way out.
+  // While it runs, keep the way out beside the guess.
   if (verdict === null && !proof.notFinished && points > 0) {
     next = (
       <>
@@ -289,7 +305,6 @@ export function Prove({ state, flow, site }: StepProps) {
             <Act onPress={() => flow.guess('none')}>{PROVE.noTotal}</Act>
           </>
         ) : null}
-        <p className="cost">{PROVE.cost(points)}</p>
         <Act onPress={flow.stopCheck}>{PROVE.stop}</Act>
       </>
     );
@@ -490,9 +505,15 @@ export function Prove({ state, flow, site }: StepProps) {
               <Yours>{sent}</Yours>
             </span>
           )}
+          {points > 0 && proof.origin === 'live' ? (
+            <span className="weight">
+              <span className="cost"><Yours>{PROVE.cost(points)}</Yours></span>
+              {stops && !passed && !state.gone ? <Yours>{PROVE.left(daysLeft(stops, now))}</Yours> : null}
+            </span>
+          ) : null}
           {/* The board and the time are in Details too, so a narrow window leaves them there. */}
           {state.input ? (
-            <span className="if-wide">
+            <span className="if-wide board-label">
               <Yours>{state.input.label}</Yours>
             </span>
           ) : null}

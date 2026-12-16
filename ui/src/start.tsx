@@ -30,17 +30,25 @@ function Loader({ context, fonts, done }: { context: boolean; fonts: boolean; do
     const blocks = [...root.querySelectorAll<HTMLElement>('.blocks i')];
     const number = root.querySelector('.percent')!;
     const paint = () => paintBar(number, blocks, shown.current.percent);
+    const bar = root.querySelector<HTMLElement>('.loading-line')!.style;
+    const frame = root.querySelector<HTMLElement>('.aperture')!.style;
     const leave = () => {
+      // Animate plain values so the two pages share the same frame sizes without a CSS parser.
+      const view = { opacity: 1, width: '0%', height: '0%' };
+      const grow = () => {
+        frame.visibility = 'visible';
+        frame.width = view.width;
+        frame.height = view.height;
+      };
       gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: done })
-        .to('.loading-line', { autoAlpha: 0, duration: seconds('--time-out'), ease: 'power1.in' })
-        // The frame stays shut and out of sight until the bar has gone.
-        .fromTo('.aperture', { width: 0, height: 0, autoAlpha: 1 }, { width: '35%', height: '35%', duration: seconds('--time-open'), immediateRender: false })
-        .to('.aperture', { width: '100%', height: '100%', duration: seconds('--time-grow') }, '+=' + seconds('--time-pause'));
+        .to(view, { opacity: 0, duration: seconds('--time-out'), ease: 'power1.in', onUpdate: () => { bar.opacity = String(view.opacity); } })
+        .to(view, { width: '35%', height: '35%', duration: seconds('--time-open'), onUpdate: grow })
+        .to(view, { width: '100%', height: '100%', duration: seconds('--time-grow'), onUpdate: grow }, '+=' + seconds('--time-pause'));
     };
     // The corner squares have the screen to themselves for a moment. Then the bar comes and starts to run.
     born.current ??= gsap.ticker.time;
     const first = Math.max(0, seconds('--time-first') - (gsap.ticker.time - born.current));
-    gsap.set('.loading-line', { autoAlpha: 1, delay: first });
+    gsap.delayedCall(first, () => { bar.visibility = 'visible'; });
     run.current?.kill();
     run.current = gsap.to(shown.current, {
       percent: progress,

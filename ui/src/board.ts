@@ -14,6 +14,8 @@ export interface Board {
   singles: number;
   /** How many items a square after those rows stands for, at most. */
   each: number;
+  /** Number of squares in a group and distance to the next group, on each axis. */
+  page?: { wide: number; high: number; dx: number; dy: number };
 }
 
 /** The biggest step, in page pixels, however few items there are. */
@@ -25,12 +27,43 @@ const sideOf = (step: number): number => step - Math.max(1, Math.round(step * 0.
 /** How many squares fit along one edge. The last square needs no gap after it. */
 const along = (length: number, step: number): number => Math.max(0, Math.floor((length - sideOf(step)) / step) + 1);
 
+// A Jira page has 50 items. Lay pages out left to right, then down. On a phone keep
+// the first 50 distinct on the top line. Counted groups must divide a page exactly.
+function pages(width: number, height: number, total: number, ratio: number, read: number): Board | null {
+  const gap = Math.max(3, Math.round(3 * ratio));
+  const least = Math.max(2, Math.floor(2 * ratio));
+  for (const each of [1, 5, 10, 25]) {
+    if (each > 1 && read !== 50) break;
+    const wide = each === 1 ? 10 : 50 / each;
+    const high = each === 1 ? 5 : 1;
+    const cells = read + Math.ceil((total - read) / each);
+    const groups = Math.ceil(cells / (wide * high));
+    for (let step = Math.round(STEP_MAX * ratio); step >= least; step--) {
+      const across = each === 1 ? Math.min(groups, Math.floor(width / (wide * step + gap))) : each;
+      if (!across) continue;
+      const down = Math.ceil(groups / across);
+      const dx = Math.floor(width / across);
+      const dy = Math.floor(height / down);
+      if (dx < wide * step + gap || dy < high * step + (each === 1 ? gap : least)) continue;
+      return {
+        cols: across * wide, rows: down * high, cells, singles: read, each, step, side: sideOf(step),
+        page: { wide, high, dx, dy },
+      };
+    }
+  }
+  return null;
+}
+
 /**
  * The board for `total` items in a box of `width` by `height` screen pixels. `ratio` is how many screen pixels
  * make one page pixel. Reserve a square per row read before grouping the items known only by count.
  */
 export function layOut(width: number, height: number, total: number, ratio: number, read = 0): Board {
   if (!(width > 0) || !(height > 0) || !(total > 0) || !(ratio > 0)) return NOTHING;
+  if (read > 0 && read <= total && total > 50) {
+    const grouped = pages(width, height, total, ratio, read);
+    if (grouped) return grouped;
+  }
   const room = (step: number): number => along(width, step) * along(height, step);
   // Use a finer grid when it lets every item fit. Keep a gap of at least one screen pixel.
   const normal = Math.max(3, Math.floor(3 * ratio));
@@ -61,8 +94,22 @@ export function layOut(width: number, height: number, total: number, ratio: numb
 }
 
 /** Where the first square stands in a picture of this size. The block sits in the middle of its frame. */
-export function originOf({ cols, rows, step, side }: Board, width: number, height: number): [number, number] {
+export function originOf({ cols, rows, step, side, page }: Board, width: number, height: number): [number, number] {
+  if (page) {
+    const { wide, high, dx, dy } = page;
+    return [Math.floor((width - (cols / wide - 1) * dx - (wide - 1) * step - side) / 2),
+      Math.floor((height - (rows / high - 1) * dy - (high - 1) * step - side) / 2)];
+  }
   return [Math.floor((width - (cols - 1) * step - side) / 2), Math.floor((height - (rows - 1) * step - side) / 2)];
+}
+
+/** Position within the block, in the same order Jira returned its pages. */
+export function offsetOf({ page, cols, step }: Board, i: number): [number, number] {
+  if (!page) return [(i % cols) * step, Math.floor(i / cols) * step];
+  const { wide, high, dx, dy } = page;
+  const group = Math.floor(i / (wide * high));
+  return [(group % (cols / wide)) * dx + (i % wide) * step,
+    Math.floor(group / (cols / wide)) * dy + (Math.floor(i / wide) % high) * step];
 }
 
 /**
@@ -72,6 +119,16 @@ export function originOf({ cols, rows, step, side }: Board, width: number, heigh
 export function squareAt(board: Board, width: number, height: number, x: number, y: number): number | null {
   if (board.cells === 0) return null;
   const [left, top] = originOf(board, width, height);
+  if (board.page) {
+    const { wide, high, dx, dy } = board.page;
+    const col = Math.floor((x - left) / dx);
+    const row = Math.floor((y - top) / dy);
+    const u = Math.floor(((x - left) % dx) / board.step);
+    const v = Math.floor(((y - top) % dy) / board.step);
+    if (col < 0 || row < 0 || col * wide >= board.cols || row * high >= board.rows || u >= wide || v >= high) return null;
+    const i = (row * board.cols + col * wide) * high + v * wide + u;
+    return i < board.cells ? i : null;
+  }
   const col = Math.floor((x - left) / board.step);
   const row = Math.floor((y - top) / board.step);
   if (col < 0 || row < 0 || col >= board.cols || row >= board.rows) return null;
@@ -93,7 +150,10 @@ export const squareOf = ({ singles, each }: Board, item: number): number =>
  */
 export function stepTo(board: Board, from: number, key: string, most: number): number {
   const last = Math.min(most, board.cells) - 1;
-  const moves: Record<string, number> = { ArrowLeft: from - 1, ArrowRight: from + 1, ArrowUp: from - board.cols, ArrowDown: from + board.cols, Home: 0, End: last };
+  const { wide, high } = board.page ?? { wide: board.cols, high: 1 };
+  const row = Math.floor(from / wide) % high;
+  const next = (board.cols - wide) * high + wide;
+  const moves: Record<string, number> = { ArrowLeft: from - 1, ArrowRight: from + 1, ArrowUp: from - (row ? wide : next), ArrowDown: from + (row === high - 1 ? next : wide), Home: 0, End: last };
   const to = moves[key];
   return to === undefined || to < 0 || to > last ? from : to;
 }

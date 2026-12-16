@@ -532,12 +532,20 @@ describe('the sample app in one press', () => {
     expect(html(await reach('old-call-gone', 'verdict'))).not.toContain('<bdi>stops ');
   });
 
-  it('shows what the check will use and a way out while it runs, and neither once it is over', async () => {
+  it('keeps the estimate in the header when Stop goes away, with days left only before the deadline', async () => {
     const running = html(await reach('slow', 'verdict', { sample: true, pass: 0 }));
-    expect(running).toMatch(/<p class="cost">about [\d,]+ Jira points<\/p><button type="button" class="act">Stop<\/button>/);
-    const over = html(await reach('film', 'verdict', { sample: true }));
-    expect(over).not.toContain('class="cost"');
+    expect(running).toMatch(/<header[^>]*>.*?about [\d,]+ Jira points.*?<\/header>/s);
+    expect(running).toContain('<button type="button" class="act">Stop</button>');
+    const run = await reach('film', 'verdict', { sample: true, now: '2027-01-29T23:59:59Z' });
+    const over = html(run);
+    const header = /<header.*?<\/header>/s.exec(over)?.[0];
+    expect(header).toContain('about ' + number(run.flow.state.proof!.pointsEstimate) + ' Jira points');
+    expect(header).toContain('1 day left');
     expect(over).not.toContain('>Stop</button>');
+    for (const play of ['film', 'old-call-gone'] as const) {
+      const now = play === 'film' ? '2027-01-30T00:00:00Z' : '2026-12-16T00:00:00Z';
+      expect(html(await reach(play, 'verdict', { now }))).not.toMatch(/days? left/);
+    }
   });
 
   it('stops on the same screen as before when there is no board', async () => {
@@ -653,6 +661,16 @@ describe('the change', () => {
     // Every frame holds code. None is drawn empty.
     expect(markup).not.toMatch(/<pre class="code"><\/pre>/);
     expect(markup.match(/<pre class="code">/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('keeps the inserted count together before the changed return', async () => {
+    const page = html(await reach('film', 'change'));
+    expect(page.match(/>Added<\/p>/g)).toHaveLength(1);
+    const inserted = />Added<\/p><pre class="code">(.*?)<\/pre>/s.exec(page)?.[1];
+    expect(inserted).toContain('approximate-count');
+    expect(inserted).toContain('const total');
+    expect(inserted).not.toContain('return ');
+    expect(page.indexOf('>Added<')).toBeLessThan(page.indexOf('return body;'));
   });
 
   it('may break a long address after a slash, so no word is cut', async () => {

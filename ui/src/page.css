@@ -949,7 +949,34 @@ label.call {
   display: none;
 }
 
-/* What a check that runs will use, beside the way out of it. */
+/* Keep the check time on its line as it arrives. Details has the complete board name. */
+.board-label {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container page (max-width: 66rem) {
+  .board-label {
+    display: none;
+  }
+}
+
+.weight {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.weight > bdi {
+  border-inline-start: var(--edge) solid var(--ink-quiet);
+  padding-inline-start: var(--space-3);
+}
+
 .cost {
   color: var(--ink-quiet);
   font-family: var(--font-data);
@@ -1063,11 +1090,55 @@ label.call {
  * The picture is put on whole screen pixels by the code that draws it, so it has no size of its own here.
  * It can never be bigger than its frame, also in the moment between a change of size and the next drawing.
  */
-.plot canvas {
+.plot > canvas {
   position: absolute;
   display: block;
   max-width: 100%;
   max-height: 100%;
+}
+
+.loupe {
+  position: absolute;
+  left: clamp(var(--space-1), calc(var(--pick-x) - var(--space-5)), 100% - var(--lens-width) - var(--space-1));
+  top: clamp(var(--space-1), calc(var(--pick-y) - var(--space-5)), 100% - var(--target-main) - var(--space-1));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  max-width: min(100% - var(--space-2), var(--lens-width));
+  border: var(--edge-strong) solid var(--go);
+  background: var(--page);
+  color: var(--ink);
+  font-size: var(--size-label);
+  font-weight: var(--weight-strong);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.loupe canvas {
+  width: var(--space-6);
+  height: var(--space-6);
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.read-page {
+  display: none;
+}
+
+.plot[data-page] .read-page {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  left: var(--page-x);
+  top: var(--page-y);
+  /* The frame can shrink before the next resize observer callback. */
+  width: min(var(--page-w), 100% - var(--page-x) - var(--space-1));
+  height: min(var(--page-h), 100% - var(--page-y) - var(--space-1));
+  outline: var(--edge-strong) solid var(--row-ink);
+  outline-offset: var(--edge);
+  background: var(--row-field);
 }
 
 /* A board that a person can pick an item from. The pointer shows that a square can be picked, and the keys reach it. */
@@ -1138,6 +1209,29 @@ label.call {
 /* The number, or the word that stands where a number would. Its room is always the same, so nothing moves when it comes. */
 .value {
   height: var(--value-height);
+}
+
+.value:has(.missing) {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: var(--space-2);
+}
+
+.value:has(.missing) .word {
+  flex-basis: 100%;
+  font-size: max(var(--size-label), min(var(--size-word), var(--value-height) - 2 * var(--space-4)));
+}
+
+@container (min-width: 13rem) {
+  .value:has(.missing) .word {
+    font-size: min(var(--size-word), var(--value-height) - var(--space-4));
+  }
+}
+
+.value:has(.missing) :is(.sub, .missing) {
+  font-size: var(--size-rows);
+  line-height: 1.25;
 }
 
 .num,
@@ -1773,6 +1867,16 @@ label.call {
 .side-new mark {
   background: var(--ink);
   color: var(--page);
+}
+
+/* In a whole block of new code the frame and its label carry the change. */
+.inserted {
+  margin-bottom: var(--space-2);
+}
+
+.inserted mark {
+  background: none;
+  color: var(--ink);
 }
 
 /* The receipt: the square first, the words beside it. */
@@ -3006,7 +3110,7 @@ label.call {
   .choice,
   .sides,
   .both-sent > div,
-  .change[data-shape] .sides,
+  .change[data-shape][data-more] .sides,
   .receipt {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3111,8 +3215,17 @@ label.call {
     to { clip-path: inset(0); }
   }
 
+  @keyframes magnify {
+    from { transform: scale(0.65); }
+  }
+
+  .loupe {
+    transform-origin: var(--space-5) center;
+    animation: magnify var(--time-grow) var(--ease-in);
+  }
+
   .ask,
-  .plot canvas {
+  .plot > canvas {
     animation: reveal var(--time-reveal) var(--ease-in);
   }
 
