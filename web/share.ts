@@ -7,6 +7,11 @@ declare const PUBLIC_KEYS: Record<string, string>;
 declare const PREVIEW: boolean;
 const module = new WebAssembly.Module(Buffer.from(CHECK_WASM, 'base64'));
 
+// The words come from a fixed set today. Escape them anyway, so a later word can never become markup.
+function escape(text: string) {
+  return text.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+}
+
 function badge(text: string) {
   const label = 'before it breaks';
   const left = label.length * 7 + 14;
@@ -52,7 +57,7 @@ export default {
     const receipt = values.length === 1 && /^[A-Za-z0-9_-]{1,534}$/.test(values[0]!) ? values[0]! : '';
     // Reuse compiled code, never a previous request's memory.
     const check = checker(new WebAssembly.Instance(module), PUBLIC_KEYS);
-    const text = badgeText(check(receipt, false));
+    const text = escape(badgeText(check(receipt, false)));
     headers.set('Content-Type', (PREVIEW ? 'text/html' : 'image/svg+xml') + '; charset=utf-8');
     const body = PREVIEW ? preview(text, receipt) : badge(text);
     return new Response(request.method === 'HEAD' ? null : body, { headers });
