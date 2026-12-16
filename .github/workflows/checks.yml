@@ -80,9 +80,28 @@ jobs:
           path: ${{ runner.temp }}/sample.sarif
           if-no-files-found: error
 
-      - name: Install the browsers
+      - name: Read the locked Playwright version
         if: env.MODE == 'heavy'
+        id: playwright
+        run: node -p "'version=' + require('./package-lock.json').packages['node_modules/playwright'].version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium and WebKit
+        if: env.MODE == 'heavy'
+        id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
+
+      - name: Download Chromium and WebKit and install system dependencies
+        if: env.MODE == 'heavy' && steps.browsers.outputs.cache-hit != 'true'
+        timeout-minutes: 8
         run: npx playwright install --with-deps chromium webkit
+
+      - name: Install system dependencies for cached Chromium and WebKit
+        if: env.MODE == 'heavy' && steps.browsers.outputs.cache-hit == 'true'
+        timeout-minutes: 8
+        run: npx playwright install-deps chromium webkit
 
       - name: Run the checks
         run: node scripts/gate.mjs "$MODE"
@@ -120,8 +139,26 @@ jobs:
       - name: Install packages
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Install the browsers
+      - name: Read the locked Playwright version
+        id: playwright
+        run: node -p "'version=' + require('./package-lock.json').packages['node_modules/playwright'].version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium and WebKit
+        id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
+
+      - name: Download Chromium and WebKit and install system dependencies
+        if: steps.browsers.outputs.cache-hit != 'true'
+        timeout-minutes: 8
         run: npx playwright install --with-deps chromium webkit
+
+      - name: Install system dependencies for cached Chromium and WebKit
+        if: steps.browsers.outputs.cache-hit == 'true'
+        timeout-minutes: 8
+        run: npx playwright install-deps chromium webkit
 
       - name: Run the browser tests
         run: node scripts/gate.mjs heavy --only browser

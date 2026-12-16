@@ -15,6 +15,7 @@ import { page as other } from '../resolvers/index.ts';
 import { liveTools, personOf, sample } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
 import { checkShipped, closeWork, openWork } from './close.ts';
+import { liveGraph } from './graph.ts';
 import { read, spaceDetails, uncertain } from './jira.ts';
 import { panelOf, placeOf, type PanelCalls } from './panel.ts';
 import { patchFile } from './patch.ts';
@@ -89,7 +90,8 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
     try {
       const person = personOf(context);
       if (!person.site) throw new Plain('Open the page on your Jira site.');
-      return await run({ person, tools: liveTools(), kv: forgeKv, version: COMMIT }, payload);
+      const graph = liveGraph(context as { cloudId?: unknown });
+      return await run({ person, tools: liveTools(), kv: forgeKv, version: COMMIT, ...(graph ? { graph } : {}) }, payload);
     } catch (error) {
       if (wantsAccess(error)) throw error;
       // A resolver's general failure text assumes a read. A write can lose its reply after Jira saved it.

@@ -1,5 +1,6 @@
-import { test, expect, picture, fit, ready, capture } from '../tests/site.ts';
-import type { Check } from '../../packages/contracts/src/index.ts';
+import { test, expect, picture, fit, ready, capture, stacks } from '../tests/site.ts';
+import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
+import { RECORDED } from '../recorded.ts';
 
 for (const mode of ['online', 'worker']) {
   test('the server sees no receipt with ' + mode + ' checks', async ({ page, site }) => {
@@ -21,7 +22,10 @@ for (const mode of ['online', 'worker']) {
       await page.goto(prefix + receipt);
       await expect(word).toHaveText(expected);
       if (label === 'old') {
-        await expect(body).toContainText('2024-02-29');
+        // The day is written the way the app writes it, and a machine can still read it.
+        await expect(page.locator('time')).toHaveText('29 February 2024');
+        await expect(page.locator('time')).toHaveAttribute('datetime', '2024-02-29');
+        await expect(body).not.toContainText('2024-02-29');
         await expect(body).toContainText('days old');
       }
       if (label === 'conflict') await expect(body).toContainText('this receipt does not add up');
@@ -36,7 +40,7 @@ for (const mode of ['online', 'worker']) {
       }
       await fit(page);
     }
-    for (const bad of [good.slice(0, -1), '!', '', good + 'a']) {
+    for (const bad of [good.slice(0, -1), '!', good + 'a']) {
       await page.goto(prefix + bad);
       await expect(body).toContainText('broken or cut short');
       await expect(body).not.toContainText('SAME');
@@ -111,6 +115,103 @@ test('edit one count with the keyboard, then restore it in place', async ({ page
     await expect(button).toHaveText('Change one number');
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   }
+});
+
+test('with no receipt the page asks for one, offers a recorded one and says what it is', async ({ page, site }) => {
+  const good = site.cases[0][1];
+  const body = page.locator('body');
+  const title = page.getByRole('heading');
+  for (const bare of [site.origin + '/r', site.prefix]) {
+    await page.goto(bare);
+    await expect(title).toHaveText('Scan a square or paste a link');
+    // Nothing was checked, so no result is shown. NOT PROVEN is a result.
+    await expect(body).not.toContainText('NOT PROVEN');
+    await expect(body).not.toContainText('broken or cut short');
+    await expect(page.getByRole('button')).toHaveCount(0);
+  }
+  await expect(page.getByRole('link', { name: 'What is this?' })).toHaveAttribute('href', '/');
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    await fit(page);
+    if (width === 390 || width === 1440) await picture(page, 'empty');
+  }
+  // A pasted link is read here. The part after the # never leaves the device.
+  const field = page.getByRole('textbox', { name: 'Receipt link' });
+  await field.evaluate((el, value) => {
+    (el as HTMLInputElement).value = value;
+    el.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true }));
+  }, CHECKER_URL + good);
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await expect(page).toHaveURL(site.prefix + good);
+  await expect(page.getByRole('link', { name: 'What is this?' })).toBeVisible();
+  await page.goBack();
+  await expect(title).toHaveText('Scan a square or paste a link');
+  // Typed and entered works as well, with the part after the # alone. A letter typed does not start a check.
+  await field.pressSequentially(good.slice(0, 3));
+  await expect(title).toHaveText('Scan a square or paste a link');
+  await field.fill(good);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await page.goBack();
+  await field.fill('not a receipt');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#word')).toHaveText('NOT PROVEN');
+  await expect(body).toContainText('broken or cut short');
+  await page.goBack();
+  // The recorded receipt is the one our app put in a public pull request. The keys we publish sign it.
+  await page.getByRole('link', { name: 'See a recorded receipt' }).click();
+  await expect(page).toHaveURL(site.prefix + RECORDED);
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await expect(page.locator('figure strong')).toHaveText(['4,641', '4,641', '4,641']);
+  await expect(page.locator('time')).toHaveText('16 December 2026');
+  expect(JSON.stringify(site.log)).not.toContain(RECORDED.slice(0, 20));
+});
+
+test('a wrong count is marked with a cross, not by red alone', async ({ page, site }) => {
+  // The page is red on black, so a red number alone does not say "wrong". A cross lies over the picture of that
+  // count and stands before its name.
+  const marks = () => page.locator('figure').evaluateAll(figures => figures.map(figure => {
+    const over = getComputedStyle(figure.querySelector('.field')!, '::after');
+    const before = getComputedStyle(figure.querySelector('figcaption')!, '::before');
+    return over.content !== 'none' && over.backgroundImage.includes('gradient') && before.content !== 'none' && before.clipPath !== 'none';
+  }));
+  await page.goto(site.prefix + site.signed({ result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 4641, new: 50, counted: 4641 } }));
+  await expect(page.locator('#word')).toHaveText('DIFFERENT ANSWER');
+  expect(await marks()).toEqual([false, true, false]);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    if (width !== 320) await picture(page, 'crossed');
+  }
+  await page.goto(site.prefix + site.signed({}));
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  expect(await marks()).toEqual([false, false, false]);
+  await page.getByRole('button').click();
+  await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
+  expect(await marks()).toEqual([false, true, false]);
+  await fit(page);
+});
+
+test('on a wide page each number stands over its picture, as on the board in the app', async ({ page, site }) => {
+  await page.goto(site.prefix + site.signed({}));
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  const over = 'number over picture';
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await stacks(page, 'figure'), 'at ' + width).toEqual([over, over, over]);
+  }
+  // The word for a changed count stands beside its number, so the board is no taller with it.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const tall = () => page.locator('.counts').evaluate(board => board.getBoundingClientRect().height);
+  const before = await tall();
+  await page.getByRole('button').click();
+  await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
+  expect(await stacks(page, 'figure')).toEqual([over, over + ', line beside number', over]);
+  expect(await tall()).toBe(before);
+  await fit(page);
+  // On a phone the picture stays beside the number.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await stacks(page, 'figure')).map(words => words.split(',')[0])).toEqual(['beside', 'beside', 'beside']);
 });
 
 test('missing counts, zero and the largest count', async ({ page, site }) => {

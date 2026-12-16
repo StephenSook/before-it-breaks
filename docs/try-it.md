@@ -2,15 +2,15 @@
 
 ## Without an account, 1 minute
 
-1. Open [beforeitbreaks.vercel.app](https://beforeitbreaks.vercel.app). Choose an example, or paste a file of your own.
+1. Open [beforeitbreaks.vercel.app](https://beforeitbreaks.vercel.app). It shows a real check, recorded on a Jira site, and checks its signature in your browser. Press **Change one number** to see that check fail. Then press **Show me on a sample app**, or paste a file of your own.
 2. The page names each call that Atlassian retires, with its day. Where we have a repair, it shows the change. Your code stays in your browser.
-3. Open the receipt link in [this pull request](https://github.com/StephenSook/backlog-brief/pull/1). The page checks the signature on your device. Press **Change one number** to see a forged receipt fail.
+3. Open the receipt link in [this pull request](https://github.com/StephenSook/backlog-brief/pull/3). The page checks the signature on your device. Press **Change one number** to see a forged receipt fail.
 
 ## In your own Jira, 3 minutes
 
 You need a Jira Cloud site where you may install apps. The app reads Jira as you, so it sees only what you see.
 
-1. Install the app with the link on the front page. The install page lists every permission. The reason for each one is in [permissions.md](permissions.md).
+1. Press **Install on your Jira** on the front page. The install page lists every permission. The reason for each one is in [permissions.md](permissions.md).
 2. In Jira open **Apps**, then **Before It Breaks**.
 3. Press **Show me on a sample app**. The first time, Jira asks you to allow access. Press **Allow access**.
 4. The page finds an old call in a small app of ours, writes the repair, and asks your own Jira three times: with the old code, with only the address changed, and with the repaired code. Beside them stands our own count.
@@ -29,4 +29,24 @@ To find the same calls in your own pull requests, without Jira: [use-in-ci.md](u
 
 - **Make a Jira work item** puts the repair, the day and the receipt in front of the person who does the work. You see the exact text first. You approve it once.
 - Paste a receipt link in a Jira comment. It becomes a card that checks itself.
-- In Rovo, choose the agent **Before It Breaks** and ask **What breaks next in my app?** A basic question uses 10 Rovo credits of your site.
+- In Rovo, choose the agent **Before It Breaks** and ask **What breaks next in my app?** A basic question uses 10 Rovo credits of your site. The agent and the weekly rule below need Rovo on your site. Everything else works without it.
+
+## From an AI assistant (MCP)
+
+The app gives six tools to any MCP client: **Check calls**, **Get repair**, **Check repair**, **Get proof**, **Propose work** and **What breaks next**. Each tool reads Jira as you, so it sees only what you see. **Propose work** shows a person the work items first and writes nothing until they approve.
+
+1. An admin turns the tools on once per site. In Atlassian Administration open **Apps**, then **Sites**, your site, then **Connected apps**. Choose **Before It Breaks**, open its details and turn on its tools.
+2. Add this address to your client as a remote MCP server: `https://mcp.atlassian.com/forge/19d68ee0-6bcf-4267-b66d-f8e806285716`
+3. Your client opens an Atlassian page. Choose your site and approve.
+4. Ask: **What breaks next in my app?**
+
+## Every Monday, by itself (Jira Automation)
+
+1. Make a rule in Jira Automation. Trigger: **Scheduled**, every Monday at 9:00, with a JQL search for the work item that gets the note, for example your epic.
+2. Add the action **Use agent** and choose **Before It Breaks**. The first time, Automation asks an admin to connect it to Rovo. Ask: **What breaks next in my app?**
+3. Add the action **Comment on work item** with the text `{{agentResponse}}`.
+4. Press **Run now**. The work item gets a comment with the call, the file and line, the day it stops and the receipt.
+
+## Come back on 30 January 2027
+
+Atlassian turns off the first eight of these calls on 30 January 2027. Our daily check reads one of the old calls and records the day it stops answering: [monitor.md](monitor.md).

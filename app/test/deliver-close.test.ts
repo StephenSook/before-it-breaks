@@ -1,6 +1,8 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
-import { approveWork, proposeWork, saveRevision } from '../src/deliver/work-item.ts';
+import { approveWork, PREVIEW_MS, proposeWork, saveRevision, type Saved, type Source } from '../src/deliver/work-item.ts';
+import { receiptWriter } from '../src/receipt.ts';
 import { put, take } from '../src/store/pack.ts';
 import { BEN, prove, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
@@ -69,13 +71,14 @@ it('requires an open item, a fresh proof of the same change, shipped bytes and a
   expect(await openWork(env, press)).toMatchObject({ checked: false });
 });
 
-async function closable() {
+async function closable(revision: Source = { kind: 'commit', name: 'b'.repeat(40), url }, sign?: ReturnType<typeof receiptWriter>) {
   const d = await desk();
   const { tools, env, input, owner } = d;
+  if (sign) tools.receipt = sign;
   const proveAgain = async () => (await prove(tools, { files: sample, args: ['1'] })).proofId;
   const proofId = await proveAgain();
   const scanId = (await tools.store.openProof(owner, proofId))!.scanId;
-  await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url });
+  await saveRevision(env, scanId, revision);
   const { proposalId } = await proposeWork(env, { ...input, scanId, proofId });
   expect(await approveWork(env, { proposalId })).toMatchObject({ key });
   const repair = rust.repair(sample, input.callId, 'cheap');
@@ -83,8 +86,64 @@ async function closable() {
   env.repo = async () => ({ commit, label: 'test', files: repair.files, skipped: [], found: repair.files.length });
   const { openId } = await openWork(env, press);
   const request = async () => ({ openId, commit, proofId: await proveAgain() });
-  return { ...d, request };
+  return { ...d, request, originalProofId: proofId };
 }
+
+it('treats each changed binding as historical and keeps both receipts after a fresh check', { timeout: 90_000 }, async () => {
+  const pkcs8 = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+  const sign = receiptWriter(rust, JSON.stringify({ name: 'test-1', pkcs8 }));
+  const { env, tools, request, posts, mode, as, originalProofId } = await closable({ kind: 'branch', name: 'main', url }, sign);
+  const original = (await tools.store.openEnd(originalProofId))!.receipt;
+  expect(original).toBeTruthy();
+  const fresh = await request();
+  const receipt = (await tools.store.openEnd(fresh.proofId))!.receipt;
+  expect(receipt).toBeTruthy();
+  expect(receipt).not.toBe(original);
+  expect(fresh.proofId).not.toBe(originalProofId);
+  const walk = await tools.store.openWalk(fresh.proofId);
+  if (!walk) throw new Error('Expected a one-by-one count');
+  const changedCount = { ...tools.store, openWalk: async (id: string) =>
+    id === fresh.proofId ? { ...walk, uniqueIds: walk.uniqueIds - 1 } : tools.store.openWalk(id) };
+  const now = tools.clock();
+  const name = 'work:done:' + await take(env.kv, 'work:item:' + key, now);
+  const saved = await take(env.kv, name, now) as Saved;
+  const { binding } = saved;
+  if ('agent' in binding) throw new Error('Expected a checked repair');
+  const write = (change: Partial<typeof binding>) =>
+    put(env.kv, name, { ...saved, binding: { ...binding, ...change } }, { now, ttlMs: 2 * PREVIEW_MS });
+  const updated = mode.updated;
+  const other = 'f'.repeat(64);
+  // Each row starts from the same approved item. Only the last one advances the clock.
+  const cases = [
+    ['code', () => write({ source: other })],
+    ['patch', () => write({ patch: other })],
+    ['branch', () => write({ revision: { ...binding.revision, name: 'next' } })],
+    ['query', () => write({ target: other })],
+    ['arguments', () => write({ args: other })],
+    ['counted data', undefined, { ...env, tools: { ...tools, store: changedCount } }],
+    ['Jira item', () => { mode.updated = '2026-12-14T12:01:00Z'; }],
+    ['rule', () => write({ recipe: binding.recipe === 'A1' ? 'A2' : 'A1' })],
+    ['version', undefined, { ...env, version: 'next' }],
+    ['site', undefined, as({ ...env.person, site: 'other' })],
+    ['person', undefined, as(BEN)],
+    ['permissions', undefined, as({ ...env.person, scopes: [] })],
+    ['time window', () => tools.later(PREVIEW_MS)],
+  ] as const;
+  for (const [label, change, context = env] of cases) {
+    const { closeId } = await checkShipped(env, fresh);
+    await change?.();
+    await expect(closeWork(context, { closeId }), label).rejects.toThrow('Open the work item and check the shipped commit again.');
+    expect(posts, label).toHaveLength(1);
+    mode.updated = updated;
+    await write({});
+  }
+  expect(await openWork(env, press)).toMatchObject({ checked: false, originalProofId });
+  const renewed = await checkShipped(env, fresh);
+  expect(await closeWork(env, { closeId: renewed.closeId })).toMatchObject({ say: 'Saved as approved.' });
+  expect(await openWork(env, press)).toMatchObject({ checked: true, originalProofId, proofId: fresh.proofId });
+  expect((await tools.store.openEnd(originalProofId))!.receipt).toBe(original);
+  expect((await tools.store.openEnd(fresh.proofId))!.receipt).toBe(receipt);
+});
 
 it('serializes close presses for one item even with different proofs', { timeout: 90_000 }, async () => {
   const { env, request, posts } = await closable();

@@ -1,6 +1,9 @@
 import { changedLines } from '../ui/src/diff.ts';
 import { offline } from './offline.ts';
+// The recorded check under the question. It checks its receipt by itself.
+import './proof.ts';
 import type { Finding, Reply } from './scan.ts';
+import { longDay } from './verify.ts';
 import { wayIn } from './way-in.ts';
 
 declare const ENGINE_BYTES: number;
@@ -72,8 +75,7 @@ function patch(diff: string) {
 }
 
 function date(day: string | null) {
-  if (!day) return 'No date given';
-  return new Date(day).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+  return day ? longDay(day) : 'No date given';
 }
 
 function select(row: HTMLElement, finding: Finding) {

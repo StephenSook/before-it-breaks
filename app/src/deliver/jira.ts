@@ -99,11 +99,12 @@ function sameDescription(actual: Fields['description'], expected: Fields['descri
   }
 }
 
-export async function verify(tools: Tools, key: string, expected: Fields) {
+/** What Jira holds for the new item. `inPlace` is true only when Jira answered and the item is in the approved space. */
+export async function verify(tools: Tools, key: string, expected: Fields): Promise<{ key: string; say: string; inPlace: boolean }> {
   try {
     const saved = await read<{ key: string; fields: Fields & { assignee: { accountId?: string } | null } }>(
       tools, issue + '/' + key + '?fields=summary,description,project,issuetype,assignee,duedate');
-    if (saved.key !== key || !saved.fields) return { key, say: uncertain };
+    if (saved.key !== key || !saved.fields) return { key, say: uncertain, inPlace: false };
     const actual = saved.fields;
     const differences = [
       actual.summary !== expected.summary && 'title',
@@ -113,9 +114,12 @@ export async function verify(tools: Tools, key: string, expected: Fields) {
       actual.issuetype?.id !== expected.issuetype.id && 'type',
       (actual.duedate ?? undefined) !== expected.duedate && 'due date',
     ].filter(Boolean);
-    return { key, say: differences.length ? 'Saved but different: ' + differences.join(', ') + '.' : 'Saved as approved.' };
+    return {
+      key, say: differences.length ? 'Saved but different: ' + differences.join(', ') + '.' : 'Saved as approved.',
+      inPlace: !differences.includes('space'),
+    };
   } catch (error) {
     if (wantsAccess(error)) throw error;
-    return { key, say: uncertain };
+    return { key, say: uncertain, inPlace: false };
   }
 }

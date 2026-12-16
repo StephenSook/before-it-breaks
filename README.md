@@ -15,8 +15,12 @@ Before It Breaks is a Jira app for people who make Jira apps. It finds those cal
 | | |
 |---|---|
 | Paste a file and see the repair | [beforeitbreaks.vercel.app](https://beforeitbreaks.vercel.app). The engine runs in your browser. Your code stays on your computer |
-| A repair it opened on GitHub | [backlog-brief, pull request 1](https://github.com/StephenSook/backlog-brief/pull/1), opened from inside Jira. Its text holds the receipt link |
+| A repair it opened on GitHub | [backlog-brief, pull request 3](https://github.com/StephenSook/backlog-brief/pull/3), opened from inside Jira. Its text holds the receipt link |
 | Checks on a real Jira, request by request | [docs/runs](docs/runs/README.md) |
+
+## Ask it from an AI assistant
+
+The app gives six tools to MCP clients, and a Rovo agent that answers "What breaks next in my app?". An admin turns the tools on once per site. Then a client connects to `https://mcp.atlassian.com/forge/19d68ee0-6bcf-4267-b66d-f8e806285716`. The steps, and a weekly Jira Automation rule that asks the agent for you: [docs/try-it.md](docs/try-it.md).
 
 ## How one check works
 
@@ -70,7 +74,7 @@ Every permission, and the part that uses it: [docs/permissions.md](docs/permissi
 
 ## Build and test
 
-You need Node 22.12 or newer and Rust. `rust-toolchain.toml` picks the version.
+You need Node 22.23.4 or newer and Rust. `rust-toolchain.toml` picks the version.
 
 ```
 npm ci

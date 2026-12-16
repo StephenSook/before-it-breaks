@@ -24,7 +24,7 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-export async function reach(play: CaseName, upto: Upto, options: { now?: string; noSpace?: boolean; pass?: number; held?: boolean; sample?: boolean; calls?: (inner: Backend) => Backend } = {}): Promise<Reached> {
+export async function reach(play: CaseName, upto: Upto, options: { now?: string; noSpace?: boolean; pass?: number; held?: boolean; sample?: boolean; calls?: (inner: Backend) => Backend; wrap?: (inner: Backend) => Backend } = {}): Promise<Reached> {
   // A clock that only moves when the test says so, so "slow" and "no reply" can be reached without waiting.
   let now = Date.parse(options.now ?? '2026-12-14T15:00:00Z');
   let ids = 0;
@@ -32,7 +32,8 @@ export async function reach(play: CaseName, upto: Upto, options: { now?: string;
   const timers: Timers = { now: () => now, set: (run, ms) => (waiting.set((ids += 1), { at: now + ms, run }), ids), clear: (id) => void waiting.delete(id as number) };
   const site: PageSite = { project: options.noSpace ? null : { id: '10000', key: 'DEMO' }, entries: catalogue.entries, now: () => now, open: () => {}, download: () => {} };
   const backend = pretend(golden, CASES[play]);
-  const flow = new Flow(options.calls ? options.calls(backend) : backend, site, timers);
+  const around = options.wrap ?? options.calls;
+  const flow = new Flow(around ? around(backend) : backend, site, timers);
   const name = `${play}:${upto}${options.now ? `:${options.now.slice(0, 10)}` : ''}${options.noSpace ? ':no-space' : ''}${options.pass ? `:after-${options.pass / 1000}s` : ''}${options.held ? ':key-held-back' : ''}${options.sample ? ':one-press' : ''}`;
   const due = (): void => {
     for (const [id, timer] of [...waiting]) {

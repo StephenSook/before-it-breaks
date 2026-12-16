@@ -131,6 +131,64 @@ fn every_bit_and_every_cut_including_a_changed_number() {
     );
 }
 
+// Check both the original signature and the consistency of the claimed SAME result.
+fn refuse_changed_evidence(r: &Receipt, sk: &SigningKey) {
+    let keys = trusted(sk);
+    let edited = check(&short_encode(r), &keys, NOW);
+    assert_eq!(edited.word, CheckWord::ChangedAfterSigning);
+    assert!(edited.shown.is_none());
+
+    let signed = inspect(&seal(r, sk), &keys, NOW);
+    assert_eq!(signed.check.word, CheckWord::NotProven);
+    assert_eq!(signed.message, Some("this receipt does not add up"));
+    assert!(signed.check.shown.is_none());
+}
+
+#[test]
+fn receipt_refuses_a_substituted_run_from_another_valid_check() {
+    let sk = key();
+    let keys = trusted(&sk);
+    let first = seal(&facts(), &sk);
+    let mut other = facts();
+    other.old = "de".repeat(12);
+    other.new.clone_from(&other.old);
+    other.old2.clone_from(&other.old);
+    other.executed.new = "cd".repeat(8);
+    let second = seal(&other, &sk);
+    for bytes in [&first, &second] {
+        assert_eq!(check(bytes, &keys, NOW).word, CheckWord::SameAnswer);
+    }
+
+    let mut mixed = short_decode(&first).unwrap();
+    let replacement = short_decode(&second).unwrap();
+    mixed.new = replacement.new;
+    mixed.executed.new = replacement.executed.new;
+    refuse_changed_evidence(&mixed, &sk);
+}
+
+#[test]
+fn receipt_refuses_an_omitted_page_in_the_independent_count() {
+    let sk = key();
+    // Only the total of the pages is on the receipt. Drop the middle page from that count.
+    let pages = [50_u32, 50, 3];
+    let total = Some(pages.iter().sum::<u32>().into());
+    let mut r = facts();
+    r.shown = ReceiptShown {
+        old: total.clone(),
+        new: total.clone(),
+        counted: total,
+    };
+    let complete = seal(&r, &sk);
+    assert_eq!(
+        check(&complete, &trusted(&sk), NOW).word,
+        CheckWord::SameAnswer
+    );
+
+    let mut missing = short_decode(&complete).unwrap();
+    missing.shown.counted = Some((pages[0] + pages[2]).into());
+    refuse_changed_evidence(&missing, &sk);
+}
+
 #[test]
 fn caught_and_coverage_reasons_require_the_answers_they_describe() {
     let sk = key();

@@ -489,6 +489,12 @@ export type BestInput =
   | { args: unknown[]; label: string; items: number; pointsEstimate: number }
   | { none: 'empty-site' | 'one-page' | 'too-big' };
 
+/**
+ * How the backend ends every sentence about a space that takes no work item of ours. The page knows such a sentence
+ * by this ending, and opens the list of spaces in place of a stop.
+ */
+export const OTHER_SPACE = 'Pick another space.';
+
 export interface PageCalls {
   startScan(input: { source: ScanSource }): Promise<{ scanId: string; report: ScanReport }>;
   getRepair(input: { scanId: string; callId: string; level: Level }): Promise<RepairOutcome>;

@@ -1503,6 +1503,25 @@ describe('what changed at Atlassian', () => {
     expect(row.match(/<button type="button" class="act">Seen<\/button>/g)).toHaveLength(1);
   });
 
+  it('shows both stop dates for the same call beside their own read dates', async () => {
+    const { flow, site } = await read('watch');
+    flow.go('watch');
+    const watch = flow.state.watch!;
+    const change = { ...watch.changes[0]!, before: null, kind: 'new retirement' };
+    const words = 'GET /old will be removed on 2027-03-01.';
+    const changes = [
+      { ...change, key: 'GET /old', source: 'jira-software', url: 'https://developer.atlassian.com/cloud/jira/software/swagger.v3.json',
+        words: 'Will be removed on 2027-01-30.', after: { date: '2027-01-30', words: 'Will be removed on 2027-01-30.' }, observedAt: '2026-12-13T22:25:05Z' },
+      { ...change, id: 'feed', key: 'CHANGE-1', source: 'feed', url: 'https://developer.atlassian.com/changelog/#CHANGE-1',
+        words, after: { date: '2027-03-01', words }, observedAt: '2026-12-14T09:00:00Z' },
+    ];
+    const markup = renderToStaticMarkup(<View state={{ ...flow.state, watch: { ...watch, changes } }} flow={flow} site={site} />);
+    const rows = markup.replace(/<wbr\/>/g, '').match(/<li class="frame shift".*?<\/li>/gs) ?? [];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatch(/GET \/old.*30 January 2027.*swagger\.v3\.json.*13 December 2026/s);
+    expect(rows[1]).toMatch(/CHANGE-1.*1 March 2027.*GET \/old.*changelog.*14 December 2026/s);
+  });
+
   it('makes up no day: a change with none says so, and a day that did not move is not struck', async () => {
     const run = await read('watch');
     run.flow.go('watch');

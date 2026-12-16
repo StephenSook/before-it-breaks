@@ -6,6 +6,22 @@
     <meta http-equiv="x-dns-prefetch-control" content="off" />
     <meta name="referrer" content="no-referrer" />
     <title>Before It Breaks</title>
+    <meta name="description" content="Atlassian retires old Jira calls. Before It Breaks finds them in your app, writes the repair and checks it on your own Jira, with a signed receipt." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Before It Breaks" />
+    <meta property="og:url" content="https://beforeitbreaks.vercel.app/" />
+    <meta property="og:title" content="Will your Jira app still give the right answer?" />
+    <meta property="og:description" content="Atlassian retires old Jira calls. Before It Breaks finds them in your app, writes the repair and checks it on your own Jira, with a signed receipt." />
+    <meta property="og:image" content="https://beforeitbreaks.vercel.app/preview.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="One recorded check on a real Jira. The app today, the repair and our own count show the same number. The new address without a repair shows no total." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Will your Jira app still give the right answer?" />
+    <meta name="twitter:description" content="Atlassian retires old Jira calls. Before It Breaks finds them in your app, writes the repair and checks it on your own Jira, with a signed receipt." />
+    <meta name="twitter:image" content="https://beforeitbreaks.vercel.app/preview.png" />
+    <meta name="twitter:image:alt" content="One recorded check on a real Jira. The app today, the repair and our own count show the same number. The new address without a repair shows no total." />
     <link rel="stylesheet" href="/style.css" />
     <link rel="preload" href="/archivo-62-800.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/geist-mono-var.woff2" as="font" type="font/woff2" crossorigin />
@@ -37,27 +53,39 @@
       </header>
       <noscript>Turn on JavaScript and WebAssembly to check code.</noscript>
       <div id="intro">
-        <div class="question">
-          <h1 class="ask">Will your Jira app still give the right answer?</h1>
-          <button class="act act-main" id="sample" type="button">Show me on a sample app</button>
+        <h1 class="ask">Will your Jira app still give the right answer?</h1>
+        <!--
+          One check that our app made on a real Jira, as its signed receipt. home.js checks the signature in this
+          browser and writes every number and the day out of the receipt. None is typed here. The second picture is
+          not in the receipt and says so.
+        -->
+        <div id="proof" class="proof">
+          <p class="byline"><span>Recorded <time></time></span> <span>A real Jira Cloud site. The items are Atlassian's demo data.</span></p>
+          <div class="counts">
+            <figure data-field="old"><figcaption>App today</figcaption><div class="frame field" aria-hidden="true"><div class="squares"></div></div><strong class="num">&nbsp;</strong><span></span></figure>
+            <figure class="unsigned"><figcaption>New address, no repair</figcaption><div class="frame field" aria-hidden="true"><div class="squares"></div></div><strong class="num">&nbsp;</strong><span></span></figure>
+            <figure data-field="new"><figcaption>Repaired</figcaption><div class="frame field" aria-hidden="true"><div class="squares"></div></div><strong class="num">&nbsp;</strong><span></span></figure>
+            <figure data-field="counted"><figcaption>Counted one by one</figcaption><div class="frame field" aria-hidden="true"><div class="squares"></div></div><strong class="num">&nbsp;</strong><span></span></figure>
+          </div>
+          <div class="said">
+            <div aria-live="polite" aria-atomic="true">
+              <p class="mark" id="said"></p>
+              <p id="note"></p>
+            </div>
+            <button class="act" id="change" type="button" hidden>Change one number</button>
+          </div>
         </div>
-        <div class="frame fracture" aria-hidden="true">
-          <svg viewBox="0 0 320 320">
-            <defs>
-              <pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="1.35" />
-              </pattern>
-              <pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="0.75" />
-              </pattern>
-            </defs>
-            <rect width="320" height="320" fill="url(#shade)" />
-            <g transform="translate(160 160) scale(.92) skewY(-18) translate(-174 -150)">
-              <path fill="url(#grain)" d="M24 72H180L159 135H24ZM24 172H147L126 235H24ZM211 86H296V149H190ZM178 186H296V249H157Z" />
-              <path d="M24 72L52 51H215L180 72ZM24 172L52 151H181L147 172ZM211 86L245 65H324L296 86ZM178 186L212 165H324L296 186Z" />
-              <path class="facet" d="M180 72L215 51L194 114L159 135ZM147 172L181 151L160 214L126 235ZM296 86L324 65V128L296 149ZM296 186L324 165V228L296 249Z" />
-            </g>
-          </svg>
+        <!-- Where the check above comes from, then the two ways on. -->
+        <div class="next">
+          <p class="sources">
+            <a id="receipt" href="/r">Open the receipt</a>
+            <a href="https://github.com/StephenSook/backlog-brief/pull/3" rel="noreferrer noopener" target="_blank">Pull request</a>
+            <a href="https://github.com/StephenSook/before-it-breaks/blob/main/docs/runs/README.md" rel="noreferrer noopener" target="_blank">Run record</a>
+          </p>
+          <div class="ways">
+          <a class="act act-main" href="https://developer.atlassian.com/console/install/19d68ee0-6bcf-4267-b66d-f8e806285716?signature=AYABeFWu27trk1jAjWLe3VAuCecAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBGUxBh2iUIFaVfiZ%2Bd%2FJA3AAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDJON3LTXVCWsxdiTvQIBEIA7dznQPchuK18QqzsZngdW5VQCY53XoERYJmRtBraibplEGmKYbBPQp%2B1%2FF5UMmDWOzVyNommncJYR4OUAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgFVfKGaI9M2Xl2xuKheZgElAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMEyI%2FI0ox3qroeDPSAgEQgDscbTXPHRxei%2B7Na57iW5JBoKJpFgCIf90xf7Y0XPsiHTvUr%2BJcSLABWhHe8c8CgIVMhonOq2MaYmT4ywAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEARDhRKGuaAzpSAx59rg%2BLWkAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy4iRBu3Uxast%2BNqjECARCAO0Pzhc25eTTCIB9tghyzqm3rz6mCc%2FzDdyop0fAgD3OYxFxHLkhej1YGB9ouCo%2BhS2nrLDZzAakxGmrAAgAAAAAMAAAQAAAAAAAAAAAAAAAAAGpRFQTkjGY7FEgsGDdD4oD%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKw648qN43gIjN0Djr1s62KtA4NSZUrqyM8d3ArAjUBHwrBrk3qUqA%2Fca%2FRWDU1rJGtXNfosW3gDI4TlJkHbDS%2FNA0%3D&amp;product=jira" rel="noreferrer noopener" target="_blank">Install on your Jira</a>
+            <button class="act" id="sample" type="button">Show me on a sample app</button>
+          </div>
         </div>
         <div class="paste">
           <label for="source">Or paste JavaScript or TypeScript</label>
