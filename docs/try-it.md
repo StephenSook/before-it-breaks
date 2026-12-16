@@ -4,7 +4,7 @@
 
 1. Open [beforeitbreaks.vercel.app](https://beforeitbreaks.vercel.app). It shows a real check, recorded on a Jira site, and checks its signature in your browser. Press **Change one number** to see that check fail. Then press **Show me on a sample app**, or paste a file of your own.
 2. The page names each call that Atlassian retires, with its day. Where we have a repair, it shows the change. Your code stays in your browser.
-3. Open the receipt link in [this pull request](https://github.com/StephenSook/backlog-brief/pull/1). The page checks the signature on your device. Press **Change one number** to see a forged receipt fail.
+3. Open the receipt link in [this pull request](https://github.com/StephenSook/backlog-brief/pull/3). The page checks the signature on your device. Press **Change one number** to see a forged receipt fail.
 
 ## In your own Jira, 3 minutes
 

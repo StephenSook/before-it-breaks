@@ -163,7 +163,7 @@ test('with no receipt the page asks for one, offers a recorded one and says what
   await expect(page).toHaveURL(site.prefix + RECORDED);
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');
   await expect(page.locator('figure strong')).toHaveText(['4,641', '4,641', '4,641']);
-  await expect(page.locator('time')).toHaveText('14 December 2026');
+  await expect(page.locator('time')).toHaveText('16 December 2026');
   expect(JSON.stringify(site.log)).not.toContain(RECORDED.slice(0, 20));
 });
 

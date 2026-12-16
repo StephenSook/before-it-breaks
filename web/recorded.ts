@@ -4,13 +4,13 @@
  * in the browser and read every number and the day out of it. Nobody types them.
  */
 export const RECORDED =
-  'AQRkZXYxAE0AIsCPlWoXfYrYxRpBoApr_OlCgD166N0zuDmMkPjxbguCG4x-aQZ5PolrSOZIDj4RKM4jZ88p2J95McflYfoZkr6nZ0YhaQAuRtWkYnNF2sS3' +
-  'sXODA4P-FXjyEDcn4MSU2LxxEItG8QcZJU5ITnzMRiw1EWiK5LjQUac4FLx2kzalS3RtyvoXfdg2SMA9aSUAsJMfdC1d-slSGqt4ecFpgh3eBg0VJPTnkdGq' +
-  'Fh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFgASIQASIQASIZmxbJHuZbh7EM8f7YBjINwBonXdiW42PgC3Fpwm8pVcTj-UW2uuV14pGlFK3L0XuMDLR3S4eY0A' +
-  'eayGzxEWNUmHM-mGWx6mhGy80tUN7Gys2kab3buBSQg';
+  'AQRiaWIxAE0AiBWnXyC0RHVDstv3gng4HbUNTUL-EPTA9Aa_oklXBiSCG4x-aQZ5PolrSOZIDj4RKM4jZ88p2J95McflYfoZkvZNT1I--Yp2dqnb5O-5dW29' +
+  '3P8_uKdrUg4aX5RM3AeTu9_bx10sOpZQcq3yit_qPJs9JGNL5kOvKuQNJSScz7ECs3abot9MxUfDXXz7NTTaTaDrtREjWW_OmmxrIi6e5Vp32HHexg3EiLPe' +
+  'y1p32HHexg3EiLPey1p32HHexg3EiLPeywASIQASIQASIYeGCX98tHkcAXUD5ZbBcTIBonzMs0U2PsyhqByeYFkcPgRlVm3qcGw1-mWv3ad55No4op1B12R8' +
+  'Am8SqpsaWDEoaerHQJsBa1N0yN-oDdZJOP_puEAVNg0';
 
 /** The pull request that our app opened from inside Jira. Its text holds the receipt above. */
-export const PULL_REQUEST = 'https://github.com/StephenSook/backlog-brief/pull/1';
+export const PULL_REQUEST = 'https://github.com/StephenSook/backlog-brief/pull/3';
 
 /** What the new address gives without a repair is not in a receipt. This record of the same board says it. */
 export const RUN_RECORD = 'https://github.com/StephenSook/before-it-breaks/blob/main/docs/runs/README.md';
