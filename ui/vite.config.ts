@@ -39,7 +39,11 @@ function fewerFields(): Plugin {
 export default defineConfig(({ command }) => ({
   plugins: [react(), fewerFields(), ...(command === 'serve' ? [goldenRows()] : [])],
   // The animation hook and the renderer must share the page's React instance.
-  resolve: { dedupe: ['react', 'react-dom'] },
+  resolve: {
+    dedupe: ['react', 'react-dom'],
+    // The loader and its React hook only need the timeline. Keep both on the same core, without CSSPlugin.
+    alias: [{ find: /^gsap$/, replacement: 'gsap/gsap-core.js' }],
+  },
   // Jira serves our files from a folder whose address we don't know, so every link is relative.
   base: './',
   build: {
