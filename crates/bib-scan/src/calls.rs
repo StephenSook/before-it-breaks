@@ -446,6 +446,10 @@ pub(crate) fn collect(
                 http::external(p, c, direct, receiver, &bindings, cat).map(|found| (found, false))
             })
         {
+            let http::Finding::Call(found) = found else {
+                links.unknown.push((c.span.start, unreadable()));
+                continue;
+            };
             if found.method != "GET" && !(found.method == "POST" && found.path.ends_with("/search"))
             {
                 report.other_uses.push(OtherUse::Writes);
@@ -466,11 +470,13 @@ pub(crate) fn collect(
             }
             _ => continue,
         }
-        let (kind, url) = route(
-            p,
-            c.arguments.get(index).and_then(Argument::as_expression),
-            &bindings,
-        );
+        let target = c.arguments.get(index).and_then(Argument::as_expression);
+        if product == "requestJira" && target.is_some_and(|e| http::choice(p, e, &bindings, cat, 6))
+        {
+            links.unknown.push((c.span.start, unreadable()));
+            continue;
+        }
+        let (kind, url) = route(p, target, &bindings);
         let (address, query) = url.split_once('?').unwrap_or((&url, ""));
         let path = address
             .split_once("://")

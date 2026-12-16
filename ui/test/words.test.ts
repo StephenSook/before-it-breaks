@@ -66,6 +66,13 @@ describe('the words', () => {
     expect(words.CHANGE.approximate).toContain('approximate');
   });
 
+  it('points to the change when each page starts another walk', () => {
+    const line = words.why('need-not-tested', [], ['two-pages', 'walk-request-count']);
+    expect(line.say).toContain('requests');
+    expect(line.next).toBe('change');
+    expect(words.why('need-not-tested', [], ['two-pages'])).toEqual(WHY['need-not-tested']);
+  });
+
   it('give every reason for NOT PROVEN its own line of at most 12 words and one next step', () => {
     expect(Object.keys(WHY)).toHaveLength(15);
     for (const [reason, { say, next }] of Object.entries(WHY)) {

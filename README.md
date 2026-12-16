@@ -64,6 +64,7 @@ We can't say how many of those public apps are still in use.
 ## What it does not do
 
 - It does not repair every call. When it can't, it names the call, the line and the reason, and changes nothing.
+- The finder can miss a Jira call when a helper passes the address to another function.
 - It reads JavaScript and TypeScript. It does not read code that builds an address while it runs. It lists those places.
 - One check is about one board and one person on one day. The receipt says which call, which code and when.
 - It never changes your code by itself and never merges. A person approves every work item and every pull request.

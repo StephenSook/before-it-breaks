@@ -29,7 +29,7 @@ fn arg<'a>(args: &'a [Argument<'a>], n: usize) -> Option<&'a Expression<'a>> {
 
 // Do not use this more permissive reader for repairs. An unknown host
 // or a URL object can still tell us which endpoint will go away.
-fn address<'a>(
+pub(super) fn address<'a>(
     p: &Parsed<'a>,
     e: &'a Expression<'a>,
     bindings: &Bindings,
@@ -154,7 +154,7 @@ pub(super) fn forwarded<'a>(
     let (target, verb) = if direct == "requestJira" {
         (arg(&c.arguments, 0)?, method(p, c.arguments.get(1)))
     } else {
-        let request = request_parts(p, c, direct, receiver)?;
+        let request = request_parts(p, c, direct, receiver, bindings)?;
         (request.target, request.verb)
     };
     let nodes = p.sem.nodes();
@@ -169,6 +169,12 @@ pub(super) fn forwarded<'a>(
     let mut target = p.resolve(target);
     // Look through the URL object and a fixed query, but never drop a
     // path suffix. A suffix like /jql changes which call this is.
+    if let Expression::CallExpression(call) = target
+        && name(&call.callee) == "toString"
+        && call.arguments.is_empty()
+    {
+        target = p.resolve(call.callee.get_member_expr()?.object());
+    }
     if let Expression::StaticMemberExpression(m) = target
         && m.property.name == "href"
     {
@@ -185,18 +191,9 @@ pub(super) fn forwarded<'a>(
             &b.right,
             address(p, &b.left, bindings, 8).unwrap_or_default(),
         ),
-        Expression::TemplateLiteral(t) if t.quasis.last()?.value.raw.is_empty() => {
-            let key = t.expressions.last()?;
-            let mut prefix = address(p, target, bindings, 8)?;
-            prefix.truncate(prefix.rfind('{')?);
-            (key, prefix)
-        }
-        Expression::TaggedTemplateExpression(t)
-            if name(&t.tag) == "route"
-                && t.quasi.expressions.len() == 1
-                && t.quasi.quasis.iter().all(|q| q.value.raw.is_empty()) =>
-        {
-            (t.quasi.expressions.first()?, String::new())
+        Expression::TemplateLiteral(t) => template_path(p, t, bindings)?,
+        Expression::TaggedTemplateExpression(t) if name(&t.tag) == "route" => {
+            template_path(p, &t.quasi, bindings)?
         }
         Expression::CallExpression(t)
             if matches!(name(&t.callee), "assumeTrustedRoute" | "route" | "URL") =>
@@ -237,6 +234,35 @@ pub(super) fn forwarded<'a>(
     ))
 }
 
+// The last interpolation before the query must end the path.
+fn template_path<'a>(
+    p: &Parsed<'a>,
+    t: &'a TemplateLiteral<'a>,
+    bindings: &Bindings,
+) -> Option<(&'a Expression<'a>, String)> {
+    let end = t
+        .quasis
+        .iter()
+        .position(|q| q.value.raw.contains('?'))
+        .unwrap_or(t.expressions.len());
+    let tail = t.quasis.get(end)?.value.raw.as_str();
+    if end == 0 || end > 32 || !(tail.is_empty() || tail.starts_with('?')) {
+        return None;
+    }
+    let mut prefix = String::new();
+    for i in 0..end {
+        prefix.push_str(t.quasis[i].value.raw.as_str());
+        if i + 1 < end {
+            prefix.push_str(
+                address(p, &t.expressions[i], bindings, 4)
+                    .as_deref()
+                    .unwrap_or("{...}"),
+            );
+        }
+    }
+    Some((&t.expressions[end - 1], prefix))
+}
+
 pub(super) fn class(p: &Parsed<'_>, c: &CallExpression<'_>) -> Option<u32> {
     p.sem
         .nodes()
@@ -254,8 +280,16 @@ impl Client {
         c: &'a CallExpression<'a>,
         bindings: &Bindings,
         cat: &Catalogue,
-    ) -> Option<ReportedCall> {
-        let path = address(p, arg(&c.arguments, self.path)?, bindings, 10)?;
+    ) -> Option<Finding> {
+        let target = arg(&c.arguments, self.path)?;
+        if choice(p, target, bindings, cat, 6)
+            || matches!(p.resolve(target), Expression::ConditionalExpression(t)
+                if [&t.consequent, &t.alternate].iter().any(|branch|
+                    address(p, branch, bindings, 6).is_some_and(|url| lookup(cat, "?", &url).is_some())))
+        {
+            return Some(Finding::Choice);
+        }
+        let path = address(p, target, bindings, 10)?;
         let url = format!("{}{}", self.prefix, path);
         let verb = client_method(p, c, &self.verb);
         report(
@@ -266,6 +300,7 @@ impl Client {
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
         )
+        .map(Finding::Call)
     }
 }
 
@@ -297,28 +332,83 @@ struct Request<'a> {
     base: Option<&'a Expression<'a>>,
 }
 
+// Only treat a generic helper as a client when its first argument
+// identifies an API client or the actual Forge route import.
+fn request_context<'a>(p: &Parsed<'a>, first: &'a Expression<'a>) -> bool {
+    let Expression::Identifier(i) = p.resolve(first) else {
+        return false;
+    };
+    match p.decl(i) {
+        Some(AstKind::ImportSpecifier(s)) => s.imported.name() == "route"
+            && p.sem.nodes().ancestor_kinds(s.node_id.get()).any(
+                |n| matches!(n, AstKind::ImportDeclaration(d) if d.source.value == "@forge/api"),
+            ),
+        _ => matches!(i.name.as_str(), "api" | "jira"),
+    }
+}
+
+// A helper may take (site, path) or (path, options). An options object can
+// be conditional, and a header such as 'Bearer ' + token is also a string.
+fn helper_address<'a>(p: &Parsed<'a>, e: &'a Expression<'a>, bindings: &Bindings) -> bool {
+    let readable = |part| {
+        address(p, part, bindings, 10).is_some_and(|url| {
+            let path = url.split(['?', '#']).next().unwrap_or_default();
+            path.starts_with("rest/")
+                || path.contains("/rest/")
+                || path.starts_with('/')
+                || path.starts_with("https://")
+                || path.starts_with("http://")
+                || (path.starts_with('{')
+                    && matches!(
+                        p.resolve(part),
+                        Expression::TemplateLiteral(_) | Expression::TaggedTemplateExpression(_)
+                    ))
+        })
+    };
+    match p.resolve(e) {
+        Expression::ConditionalExpression(c) => readable(&c.consequent) || readable(&c.alternate),
+        _ => readable(e),
+    }
+}
+
 fn request_parts<'a>(
     p: &Parsed<'a>,
     c: &'a CallExpression<'a>,
     direct: &str,
     receiver: Option<&'a Expression<'a>>,
+    bindings: &Bindings,
 ) -> Option<Request<'a>> {
     let first = arg(&c.arguments, 0)?;
     let factory = matches!(p.resolve(&c.callee), Expression::CallExpression(call)
         if matches!(name(&call.callee),"create"|"extend"|"defaults") && client(p,&c.callee));
-    let helper = matches!(
-        direct,
-        "makeRequest"
-            | "jiraRequest"
-            | "fetchJira"
-            | "jiraFetch"
-            | "executeJiraRequest"
-            | "agileFetch"
-            | "fetchJson"
-            | "fetchJSON"
-            | "getJson"
-            | "getJSON"
-    );
+    let context =
+        matches!(direct, "ask" | "request") && receiver.is_none() && request_context(p, first);
+    let injected = match p.resolve(&c.callee) {
+        Expression::LogicalExpression(l) => {
+            matches!(l.operator.as_str(), "??" | "||")
+                && name(&l.left) == "fetch"
+                && name(&l.right) == "fetch"
+        }
+        Expression::Identifier(i) => matches!(p.decl(i),
+            Some(AstKind::FormalParameter(param)) if param.type_annotation.as_ref()
+                .is_some_and(|t| p.src(t.type_annotation.span()) == "typeof fetch")),
+        _ => false,
+    };
+    let direct = if injected { "fetch" } else { direct };
+    let helper = context
+        || matches!(
+            direct,
+            "makeRequest"
+                | "jiraRequest"
+                | "fetchJira"
+                | "jiraFetch"
+                | "executeJiraRequest"
+                | "agileFetch"
+                | "fetchJson"
+                | "fetchJSON"
+                | "getJson"
+                | "getJSON"
+        );
     let mut verb = match direct {
         "get" | "post" | "put" | "patch" | "delete" | "del"
             if receiver.is_some_and(|r| client(p, r)) =>
@@ -355,6 +445,9 @@ fn request_parts<'a>(
         && let Some(second) = options
     {
         let method = method_name(p.resolve(first));
+        let site = context
+            || matches!(p.resolve(first), Expression::Identifier(i)
+                if matches!(i.name.as_str(), "ctx" | "context" | "api" | "site" | "baseUrl"));
         if matches!(method.as_str(), "GET" | "POST" | "PUT" | "DELETE" | "PATCH") {
             verb = Some(method);
             target = second;
@@ -363,17 +456,11 @@ fn request_parts<'a>(
                 p.resolve(first),
                 Expression::Identifier(_) | Expression::ThisExpression(_)
             )
+            && (helper_address(p, second, bindings)
+                || (site && matches!(p.resolve(second), Expression::Identifier(_))))
         {
-            // Some helpers take a site or context before the URL.
-            if matches!(
-                p.resolve(second),
-                Expression::StringLiteral(_)
-                    | Expression::TemplateLiteral(_)
-                    | Expression::TaggedTemplateExpression(_)
-            ) {
-                target = second;
-                options = arg(&c.arguments, 2);
-            }
+            target = second;
+            options = arg(&c.arguments, 2);
         }
     }
     let verb =
@@ -390,6 +477,62 @@ fn request_parts<'a>(
     Some(Request { target, verb, base })
 }
 
+pub(super) enum Finding {
+    Call(ReportedCall),
+    Choice,
+}
+
+// Follow the address only. A conditional in the query, a log argument
+// or an unrelated variable with the same spelling is not a choice of paths.
+pub(super) fn choice<'a>(
+    p: &Parsed<'a>,
+    e: &'a Expression<'a>,
+    bindings: &Bindings,
+    cat: &Catalogue,
+    depth: u8,
+) -> bool {
+    let Some(next) = depth.checked_sub(1) else {
+        return false;
+    };
+    let check = |e| choice(p, e, bindings, cat, next);
+    let e = p.resolve(e);
+    let template = |t: &'a TemplateLiteral<'a>| {
+        t.expressions
+            .iter()
+            .zip(&t.quasis)
+            .take_while(|(_, q)| !q.value.raw.contains(['?', '#']))
+            .any(|(hole, _)| check(hole))
+    };
+    match e {
+        Expression::Identifier(i) => bindings.branched(p, i),
+        Expression::ConditionalExpression(c) => {
+            if route(p, Some(e), bindings).0 != Route::NotReadable {
+                return false;
+            }
+            let branch = |part| {
+                address(p, part, bindings, 6).is_some_and(|url| lookup(cat, "?", &url).is_some())
+            };
+            (branch(&c.consequent) && branch(&c.alternate))
+                || check(&c.consequent)
+                || check(&c.alternate)
+        }
+        Expression::BinaryExpression(b) if b.operator.as_str() == "+" => {
+            check(&b.left) || check(&b.right)
+        }
+        Expression::TemplateLiteral(t) => template(t),
+        Expression::TaggedTemplateExpression(t) => template(&t.quasi),
+        Expression::NewExpression(n) if name(&n.callee) == "URL" => {
+            arg(&n.arguments, 0).is_some_and(check)
+        }
+        Expression::CallExpression(c)
+            if matches!(name(&c.callee), "assumeTrustedRoute" | "route") =>
+        {
+            arg(&c.arguments, 0).is_some_and(check)
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn external<'a>(
     p: &Parsed<'a>,
     c: &'a CallExpression<'a>,
@@ -397,8 +540,11 @@ pub(super) fn external<'a>(
     receiver: Option<&'a Expression<'a>>,
     bindings: &Bindings,
     cat: &Catalogue,
-) -> Option<ReportedCall> {
-    let Request { target, verb, base } = request_parts(p, c, direct, receiver)?;
+) -> Option<Finding> {
+    let Request { target, verb, base } = request_parts(p, c, direct, receiver, bindings)?;
+    if choice(p, target, bindings, cat, 6) {
+        return Some(Finding::Choice);
+    }
     if let Expression::ConditionalExpression(choice) = p.resolve(target) {
         return [&choice.consequent, &choice.alternate]
             .into_iter()
@@ -411,7 +557,8 @@ pub(super) fn external<'a>(
                     &address(p, branch, bindings, 10)?,
                     OUTSIDE,
                 )
-            });
+            })
+            .map(Finding::Call);
     }
     let mut url = address(p, target, bindings, 10)?;
     if !url.contains("://")
@@ -425,7 +572,7 @@ pub(super) fn external<'a>(
             url.trim_start_matches('/')
         );
     }
-    report(p, c, cat, &verb, &url, OUTSIDE)
+    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
 }
 
 pub(super) fn partial<'a>(
@@ -453,6 +600,22 @@ fn report(
     url: &str,
     message: &str,
 ) -> Option<ReportedCall> {
+    let (entry, path) = lookup(cat, verb, url)?;
+    Some(ReportedCall {
+        id: id(p, c),
+        file: p.file.path.clone(),
+        line: p.line(c.span.start) as u64,
+        method: verb.to_owned(),
+        path,
+        entry_id: entry.id.clone(),
+        reason: Some(ReportedCallReason {
+            message: message.into(),
+            plan_for: entry.plan_for.clone(),
+        }),
+    })
+}
+
+fn lookup<'a>(cat: &'a Catalogue, verb: &str, url: &str) -> Option<(&'a Entry, String)> {
     let path = url.split(['?', '#']).next()?.trim_end_matches('/');
     let path = path
         .strip_prefix("rest/")
@@ -479,20 +642,12 @@ fn report(
                 && matches_path(&e.path, lookup)
         })
         .min_by_key(|e| (e.path.matches('{').count(), e.method != "GET"))?;
-    Some(ReportedCall {
-        id: id(p, c),
-        file: p.file.path.clone(),
-        line: p.line(c.span.start) as u64,
-        method: verb.to_owned(),
-        path: if lookup == original {
+    Some((
+        entry,
+        if lookup == original {
             entry.path.clone()
         } else {
             original.to_owned()
         },
-        entry_id: entry.id.clone(),
-        reason: Some(ReportedCallReason {
-            message: message.into(),
-            plan_for: entry.plan_for.clone(),
-        }),
-    })
+    ))
 }

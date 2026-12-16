@@ -43,6 +43,13 @@ pub(super) fn build(
         {
             return Some((text, id));
         }
+        // Keep a direct token walk when A4 can already do the job.
+        if f.r#loop.kind != LoopKind::None
+            && (level != Level::Fallback
+                || (f.unread.is_empty() && plan(p, f, Level::Cheap, entry).is_some()))
+        {
+            return None;
+        }
         if !can_wrap(f) || f.caller == bib_core::types::CallFactsCaller::Wrapper {
             return None;
         }

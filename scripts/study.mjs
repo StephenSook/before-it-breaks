@@ -5,18 +5,19 @@
 //
 // The folder is private and stays private. It holds index.json (one row for each file: repo, path, sha), files/<sha>,
 // known.json (the repositories of the known cases our own tests are built on) and known/ (their files).
-// "sample" draws the files a reader reads and writes them to <folder>/study/. Nothing in them says how the finder did.
-// A reader writes <folder>/study/labels.json and refusal-labels.json, and their SHA-256 goes into the file named by
+// "sample" draws the files a reader reads and writes them to <folder>/study/recall/. Nothing in them says how the finder did.
+// A reader writes <folder>/study/recall/labels.json and refusal-labels.json, and their SHA-256 goes into the file named by
 // --frozen before anything is scored. The second run scores the labels, runs every repair it can in the box against
 // the pretend Jira of tests/mock-jira, and writes counts to docs/numbers/study.json, or to --out.
 // No name, path or line of the private files is ever written outside the folder, and the script checks that.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { leaveOutKnown, verifySplit } from './study-set.mjs';
 import { catalogue } from '@bib/catalogue';
 import { loadEngine } from '@bib/engine';
 import { useBoxFolder } from '@bib/sandbox';
@@ -31,7 +32,7 @@ import { countOn, startCounting, walkOf } from '../app/src/proof/walk.ts';
 import { mockDoor } from '../tests/mock-jira/index.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const SEED = 20261214;
+const SEED = 20261216;
 const SAMPLE = { finder: 40, text: 40, refusals: 20 };
 /** List sizes for the box: empty, one short page, more than two pages of 50, and more than one page of 1,000. */
 const SIZES = [0, 7, 123, 1234];
@@ -39,14 +40,14 @@ const SCRIPT = 'node --experimental-transform-types scripts/study.mjs --corpus <
 
 const { values } = parseArgs({ options: {
   corpus: { type: 'string' }, stage: { type: 'string', default: 'score' }, out: { type: 'string' },
-  frozen: { type: 'string', default: join(root, 'eval', 'labels.sha256') },
+  seal: { type: 'string' }, frozen: { type: 'string', default: join(root, 'eval', 'recall.sha256') },
 } });
 if (!values.corpus) {
   console.error('Give the private folder: --corpus <folder>. This study runs only on that folder.');
   process.exit(2);
 }
-if (!['sample', 'box', 'score'].includes(values.stage)) {
-  console.error('--stage is sample, box or score.');
+if (!['check', 'sample', 'box', 'score'].includes(values.stage)) {
+  console.error('--stage is check, sample, box or score.');
   process.exit(2);
 }
 const corpus = resolve(values.corpus);
@@ -56,7 +57,9 @@ for (const part of ['index.json', 'files', 'known.json', 'known']) {
     process.exit(2);
   }
 }
-const study = join(corpus, 'study');
+// Preserve the original reader's keys, labels and exact SAME records.
+const baseline = join(corpus, 'study');
+const study = join(baseline, 'recall');
 mkdirSync(study, { recursive: true });
 
 // ---- the private files ----------------------------------------------------------------------------------------------
@@ -64,63 +67,16 @@ mkdirSync(study, { recursive: true });
 const index = JSON.parse(readFileSync(join(corpus, 'index.json'), 'utf8'));
 const textOf = (row) => readFileSync(join(corpus, 'files', row.sha), 'utf8');
 
-/** Lines that say something: at least 12 characters with a letter, spaces made single. */
-function lineSet(text) {
-  const out = new Set();
-  for (const line of text.split(/\r?\n/)) {
-    const plain = line.trim().replace(/\s+/g, ' ');
-    if (plain.length >= 12 && /[A-Za-z]/.test(plain)) out.add(plain);
-  }
-  return out;
-}
-/** A copy shares at least half of the lines of the smaller file, and at least 10 lines. */
-function isCopy(a, b) {
-  if (!a.size || !b.size) return false;
-  let common = 0;
-  for (const line of a) if (b.has(line)) common++;
-  return common >= 10 && common / Math.min(a.size, b.size) >= 0.5;
-}
-
-/**
- * The known cases: the repositories our own tests are built on, the files we read there, and our own golden examples.
- * A file is left out when its repository is one of them, or when it is a copy of a known file or of a file left out.
- */
-function leaveOutKnown() {
-  const repos = new Set(JSON.parse(readFileSync(join(corpus, 'known.json'), 'utf8')).repos.map((name) => name.toLowerCase()));
-  const known = readdirSync(join(corpus, 'known')).map((name) => lineSet(readFileSync(join(corpus, 'known', name), 'utf8')));
-  const ours = [];
-  for (const name of readdirSync(join(root, 'tests', 'golden', 'shapes'))) {
-    const shape = JSON.parse(readFileSync(join(root, 'tests', 'golden', 'shapes', name), 'utf8'));
-    for (const version of ['files', 'swap', 'cheap', 'fallback']) for (const file of shape[version] ?? []) ours.push(lineSet(file.text));
-  }
-  for (const example of JSON.parse(readFileSync(join(root, 'tests', 'golden', 'breadth.json'), 'utf8'))) {
-    for (const file of example.files) ours.push(lineSet(file.text));
-  }
-  const left = { byRepository: 0, byCopy: 0, ofOurExamples: 0 };
-  const sets = new Map(index.map((row) => [row.sha, lineSet(textOf(row))]));
-  const out = new Set();
-  for (const row of index) {
-    if (repos.has(row.repo.toLowerCase())) {
-      out.add(row.sha);
-      left.byRepository++;
-    }
-  }
-  for (const row of index) {
-    if (out.has(row.sha)) continue;
-    const mine = sets.get(row.sha);
-    if (known.some((one) => isCopy(mine, one)) || [...out].some((sha) => isCopy(mine, sets.get(sha)))) {
-      out.add(row.sha);
-      left.byCopy++;
-    } else if (ours.some((one) => isCopy(mine, one))) {
-      out.add(row.sha);
-      left.ofOurExamples++;
-    }
-  }
-  return { rows: index.filter((row) => !out.has(row.sha)), left };
-}
-
 // ---- finding ------------------------------------------------------------------------------------------------------------
 
+const { rows, left } = leaveOutKnown(corpus, index);
+if (values.seal && !values.out && values.stage === 'score') throw new Error('A custom seal needs a private output.');
+const holdout = verifySplit(corpus, rows, values.seal);
+const partOf = (sha) => holdout.has(sha) ? 'holdout' : 'dev';
+if (values.stage === 'check') {
+  console.log('Seal matches. Dev ' + (rows.length - holdout.size) + ', held out ' + holdout.size + '.');
+  process.exit(0);
+}
 const engine = await loadEngine();
 /** The eight retiring board, sprint and epic lists and the old search, as the catalogue writes them. */
 const WATCHED = catalogue.entries.filter(({ family }) => family === 'board-issues' || family === 'search');
@@ -399,14 +355,35 @@ function mustHoldNoPrivateText(output) {
 
 // ---- the stages ---------------------------------------------------------------------------------------------------------
 
-const { rows, left } = leaveOutKnown();
-const { files, counts } = readAll(rows);
-const next = random(SEED);
-const pool = pools(files);
-const finderDraw = draw(pool.finder, SAMPLE.finder, next);
-const textDraw = draw(pool.text, SAMPLE.text, next);
-const cards = shuffle([...finderDraw, ...textDraw], next);
+const parts = {};
+const files = [];
+const counts = {};
+const previous = join(baseline, 'key.json');
+if (!values.seal && !existsSync(previous)) throw new Error('The previous draw is required to select fresh lines.');
+const location = ({ sha, line }) => JSON.stringify([sha, line]);
+const seen = new Set(existsSync(previous) ? JSON.parse(readFileSync(previous, 'utf8')).map(location) : []);
+const selected = [];
+for (const part of ['dev', 'holdout']) {
+  const read = readAll(rows.filter(({ sha }) => partOf(sha) === part));
+  // Independent random streams keep the held-out draw independent of dev changes.
+  const pool = pools(read.files);
+  const next = random(part === 'holdout' ? SEED : SEED + 1);
+  const fresh = (card) => !seen.has(location(card));
+  const text = pool.text.filter(fresh);
+  const finder = pool.finder.filter(fresh);
+  if (!values.seal && (text.length < SAMPLE.text || finder.length < SAMPLE.finder)) throw new Error('Too few fresh lines to draw.');
+  selected.push(...draw(text, SAMPLE.text, next), ...draw(finder, SAMPLE.finder, next));
+  parts[part] = { ...read.counts, repaired: 0, refused: 0, box: {},
+    freshText: text.length, freshFinder: finder.length, finderDraw: 0, real: 0, finderUnsure: 0,
+    textDraw: 0, missed: 0, unsure: 0 };
+  for (const [key, value] of Object.entries(read.counts)) bump(counts, key, value);
+  files.push(...read.files);
+}
+const next = random(SEED + 2);
+const cards = shuffle(selected, next);
 const { repaired, refused } = repairsOf(files);
+for (const { file } of repaired) parts[partOf(file.row.sha)].repaired++;
+for (const { file } of refused) parts[partOf(file.row.sha)].refused++;
 const refusalDraw = draw(refused, SAMPLE.refusals, next);
 const fileOf = new Map(files.map((file) => [file.row.sha, file]));
 
@@ -424,6 +401,8 @@ if (values.stage === 'sample') {
 /** The box. One worker, one run at a time, with the box built as the app builds it. */
 async function runBox() {
   const folder = mkdtempSync(join(tmpdir(), 'study-box-'));
+  const same = [];
+  const outcomes = [];
   const box = { outcomes: {}, reasons: {}, perSize: {}, ms: 0 };
   try {
     await buildBox(folder);
@@ -435,6 +414,9 @@ async function runBox() {
         const first = result.sizes[0];
         console.error(`${item.outcome.recipe} ${result.outcome} ${result.why}${first ? ` | old ${first.old} | new ${first.new} | unread ${first.unread}` : ''}`);
       }
+      bump(parts[partOf(item.file.row.sha)].box, result.outcome);
+      outcomes.push([item.file.row.sha, item.hit.line, item.outcome.recipe, result.outcome, result.sizes.map(({ size, result, reason }) => [size, result, reason])]);
+      if (result.outcome === 'SAME') same.push([item.file.row.sha, item.hit.id, item.outcome.patchSha256]);
       bump(box.outcomes, result.outcome);
       bump(box.reasons, `${result.outcome}: ${result.why}`);
       for (const one of result.sizes) bump(box.perSize, `${one.size}: ${one.result}${one.result === 'NOT PROVEN' ? ' (' + one.reason + ')' : ''}`);
@@ -443,6 +425,9 @@ async function runBox() {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+  // Private identities, for comparing the exact calls and patches across runs.
+  writeFileSync(join(study, 'same.json'), JSON.stringify(same));
+  writeFileSync(join(study, 'outcomes.json'), JSON.stringify(outcomes));
   return box;
 }
 
@@ -473,8 +458,8 @@ const refusalLabels = JSON.parse(readFileSync(refusalLabelsPath, 'utf8'));
 // The draw must be the one that was read: same files, same lines, same sides, in the same order.
 const key = JSON.parse(readFileSync(join(study, 'key.json'), 'utf8'));
 const refusalKey = JSON.parse(readFileSync(join(study, 'refusal-key.json'), 'utf8'));
-const sameDraw = key.length === cards.length && cards.every((card, at) => key[at].sha === card.sha && key[at].line === card.line && key[at].group === card.group)
-  && refusalKey.length === refusalDraw.length && refusalDraw.every(({ file, hit }, at) => refusalKey[at].sha === file.row.sha && refusalKey[at].line === hit.line);
+const sameDraw = key.length === cards.length && cards.every((card, at) => key[at].sha === card.sha && key[at].line === card.line && key[at].group === card.group && key[at].path === card.path)
+  && refusalKey.length === refusalDraw.length && refusalDraw.every(({ file, hit }, at) => refusalKey[at].sha === file.row.sha && refusalKey[at].line === hit.line && refusalKey[at].code === refusalDraw[at].outcome.code);
 if (!sameDraw || Object.keys(labels).length !== cards.length || Object.keys(refusalLabels).length !== refusalDraw.length) {
   console.error('The labels do not cover this draw. Nothing was scored.');
   process.exit(2);
@@ -484,23 +469,29 @@ if (!sameDraw || Object.keys(labels).length !== cards.length || Object.keys(refu
 // optional, and its hash goes into the numbers. Without it, the engine's own view is used.
 const missedPath = join(study, 'missed-why.json');
 const missedRead = existsSync(missedPath) ? JSON.parse(readFileSync(missedPath, 'utf8')) : null;
-const finding = { finder: { real: 0, not: 0, unsure: 0 }, text: { real: 0, not: 0, unsure: 0 }, notReal: {}, missedWhy: {} };
+const finding = { notReal: {}, missedWhy: {} };
 cards.forEach((card, at) => {
   const label = labels[String(at + 1)];
-  const side = finding[card.group];
-  if (label.real === true) side.real++;
-  else if (label.real === false) side.not++;
-  else side.unsure++;
+  const part = parts[partOf(card.sha)];
+  if (card.group === 'text') {
+    part.textDraw++;
+    if (label.real === true) part.missed++;
+    else if (label.real !== false) part.unsure++;
+  } else {
+    part.finderDraw++;
+    if (label.real === true) part.real++;
+    else if (label.real !== false) part.finderUnsure++;
+  }
   if (label.real === false) bump(finding.notReal, `${card.group}: ${label.why}`);
   if (card.group === 'text' && label.real === true) {
     const file = fileOf.get(card.sha);
     const seen = file.report.skipped.length ? 'the finder could not read the file'
       : file.report.unreadable.some(({ line }) => line === card.line) ? 'listed as an address made while the code runs'
-        : 'not seen by the finder';
+        : 'no matching call reported at the text line or elsewhere in the file';
     bump(finding.missedWhy, missedRead?.[String(at + 1)] ?? seen);
   }
 });
-const judged = (side) => side.real + side.not;
+
 
 const refusalReasons = {};
 for (const { outcome } of refused) bump(refusalReasons, `${outcome.code}: ${general(outcome.message)}`);
@@ -519,7 +510,7 @@ const box = await runBox();
 // ---- the numbers --------------------------------------------------------------------------------------------------------
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-const changed = git('status', '--porcelain', '--', 'scripts/study.mjs', 'app/src', 'crates', 'packages', 'tests/mock-jira') !== '';
+const changed = git('status', '--porcelain', '--', 'app/src', 'crates', 'packages', 'tests/mock-jira') !== '';
 const commit = git('rev-parse', 'HEAD') + (changed ? ' with local changes' : '');
 const date = new Date().toISOString().slice(0, 10);
 const numbers = [];
@@ -536,17 +527,17 @@ number('text-lines-on-a-finder-call', counts.textOnACall, 'lines', 'Text lines i
 number('text-lines-same-address-elsewhere', counts.textSameAddressElsewhere, 'lines', 'Text lines outside any reported call, in a file where the finder reports a call to the same address, for example an address kept in a constant.');
 number('text-lines-not-reported', counts.textNotReported, 'lines', 'Text lines in files where the finder reports no call to that address.');
 number('finder-hits-without-text', counts.finderWithoutText, 'calls', 'Finder calls with no text search line inside them, for example an address put together from parts.');
-number('finder-precision', percent(finding.finder.real, judged(finding.finder)), '%', `Of ${judged(finding.finder)} finder calls drawn at random (seed ${SEED}) and judged by reading, the share that is a real request to that address. ${finding.finder.unsure} could not be told.`);
-number('finder-precision-interval', wilson(finding.finder.real, judged(finding.finder)), '%', '95% Wilson interval of the share above.');
-number('text-not-reported-real', percent(finding.text.real, judged(finding.text)), '%', `Of ${judged(finding.text)} text lines not reported, drawn at random and judged by reading, the share that is a real request the finder missed. ${finding.text.unsure} could not be told.`);
-number('text-not-reported-real-interval', wilson(finding.text.real, judged(finding.text)), '%', '95% Wilson interval of the share above.');
-const share = judged(finding.text) ? finding.text.real / judged(finding.text) : null;
-const spread = wilson(finding.text.real, judged(finding.text));
-number('text-lines-missed-estimate', share === null ? null : Math.round(share * counts.textNotReported), 'lines', 'An estimate, not a count: the share above times the text lines not reported. Several lines can lead to the same request, so this is not a number of calls.');
-number('text-lines-missed-estimate-interval', spread && spread.map((end) => Math.round((end / 100) * counts.textNotReported)), 'lines', 'The same estimate with the 95% interval of the share.');
+// Only the sealed part is a score. The dev sample describes the files used for tuning.
+const score = parts.holdout;
+const requests = score.finderDraw - score.finderUnsure;
+const lines = score.textDraw - score.unsure;
+number('finder-precision', percent(score.real, requests), '%', `Real requests among ${requests} judged held-out finder lines. Seed ${SEED}. Excludes the first study's cards. Unsure: ${score.finderUnsure}.`);
+number('finder-precision-interval', wilson(score.real, requests), '%', '95% Wilson interval for judged held-out finder lines.');
+number('text-not-reported-real', percent(score.missed, lines), '%', `Real requests among ${lines} judged held-out text lines with no reported match. Excludes the first study's cards. Unsure: ${score.unsure}.`);
+number('text-not-reported-real-interval', wilson(score.missed, lines), '%', '95% Wilson interval for judged held-out text lines without a match.');
 if (missedRead) number('missed-why-sha256', fileHash(missedPath), 'sha256', 'Hash of the private file that says why each missed call was missed. Written after the labels were frozen.');
-number('hand-labels', cards.length, 'labels', 'Finding cards read one by one and frozen by SHA-256 before scoring. On 2 of the 80 the first card format showed the side that drew them; the draw did not change. The reader was an AI coding agent.');
-number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, written to eval/labels.sha256 before any score was made.');
+number('hand-labels', cards.length, 'labels', 'One AI coding agent read the shuffled cards from both parts and froze the labels by SHA-256 before scoring.');
+number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, written to eval/recall.sha256 before any score was made.');
 number('forge-calls-repaired', repaired.length, 'calls', 'Finder calls through Forge that the engine repairs, at the first level it offers.');
 number('forge-calls-refused', refused.length, 'calls', 'Finder calls through Forge that the engine refuses to repair.');
 number('refusals-judged-right', refusalJudged.right, 'refusals', `Of ${refusalDraw.length} refusals drawn at random and read, the ones where refusing was right. ${refusalJudged.shouldRepair} should have been repaired, ${refusalJudged.unsure} could not be told.`);
@@ -558,8 +549,11 @@ number('box-minutes', Math.round(box.ms / 6000) / 10, 'minutes', 'Time for every
 
 const record = {
   measuredAt: new Date().toISOString(), commit, script: SCRIPT,
+  studySha256: fileHash(fileURLToPath(import.meta.url)),
+  seal: readFileSync(values.seal ?? join(root, 'eval', 'holdout.sha256'), 'utf8').trim(),
   what: 'A quality study on code we did not write: public JavaScript and TypeScript files that ask Jira, each read alone. Counts only. No name of any repository, person or file.',
   rules: {
+    draw: 'The first fifth by file content hash is held out. Draw fresh text and finder lines from each part after excluding earlier cards. Only the held-out part is scored.',
     same: 'SAME needs the product verdict SAME at one size or more, and at every other size SAME or "this size did not test what the repair needs".',
     different: 'DIFFERENT means the product verdict was DIFFERENT, twice in a row, at one size or more.',
     refusedByTheBox: 'The box would not send a request, for example the old search by POST, which reads like a change to Jira.',
@@ -571,7 +565,7 @@ const record = {
     'One reader labelled every card, an AI coding agent. Nobody has checked the labels a second time.',
     'A text line counts as reported when the finder reports the same address in that file, so a second, missed call in the same file is not seen.',
   ],
-  numbers,
+  numbers, parts,
   groups: {
     notRealBy: finding.notReal, missedBy: finding.missedWhy, refusalReasons, reportOnlyReasons,
     boxReasons: box.reasons, boxPerSize: box.perSize, otherRetiringCallsSeen: counts.otherRetiring,
@@ -581,4 +575,4 @@ const output = JSON.stringify(record, null, 2) + '\n';
 mustHoldNoPrivateText(output);
 const target = values.out ?? join(root, 'docs', 'numbers', 'study.json');
 writeFileSync(target, output);
-console.log(`${counts.files} files, ${counts.finderHits} finder calls, ${counts.textLines} text lines. Precision ${percent(finding.finder.real, judged(finding.finder))}%. Box: ${JSON.stringify(box.outcomes)}.`);
+console.log(`${counts.files} files, ${counts.finderHits} finder calls, ${counts.textLines} text lines. Held-out precision ${percent(score.real, requests)}%. Box: ${JSON.stringify(box.outcomes)}.`);

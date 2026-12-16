@@ -28,6 +28,10 @@ const added: Example[] = JSON.parse(readFileSync(new URL('../../../tests/golden/
 const examples: Example[] = shapes
   .filter(({ id }) => ['S08', 'S10', 'S12', 'S14'].includes(id))
   .flatMap((row) => row.offer.map((level) => ({ ...row, level, items: 231 })));
+examples.push({
+  id: 'offset-loop', recipe: 'A11', level: 'fallback', args: [],
+  files: [{ path: 'read.js', text: readFileSync(new URL('../../../tests/fixtures/offset-loop.js', import.meta.url), 'utf8') }],
+});
 // Run both count strategies where available, plus an existence check on each endpoint.
 for (const row of added.filter(({ id }) => /^count-[1-8]$/.test(id) || id === 'post-count-cheap')) {
   if (row.level === 'cheap' && row.id.startsWith('count-')) {
@@ -121,7 +125,8 @@ it.each([...examples, ...added])('$id $level in the box', async ({ id, recipe, f
   const patch = engine.repair(files, facts.id, level);
   if (patch.kind !== 'patched') throw new Error(id + ': ' + patch.message);
   expect(patch.recipe).toEqual(recipe);
-  expect(patch.diff.startsWith('NOT PROVEN.')).toBe(recipe === 'A6' || recipe === 'W1');
+  const repeatedWalk = recipe === 'A11' && facts.loop.kind !== 'none';
+  expect(patch.diff.startsWith('NOT PROVEN.')).toBe(recipe === 'A6' || recipe === 'W1' || repeatedWalk);
   expect(sha256(patch.diff)).toBe(patch.patchSha256);
   const after = applyPatch(files, patch.diff);
   expect(after).toEqual(patch.files);
@@ -211,7 +216,12 @@ it.each([...examples, ...added])('$id $level in the box', async ({ id, recipe, f
   const swappedVerdict = engine.verdict(swapPins, patch.needs, [...originals, swap.run, swap2.run], walk);
   const result = decide([fresh.run, ...controls]);
   expect(swappedVerdict.result).not.toBe('SAME');
-  expect(swap.run.answerSha256).not.toBe(first.run.answerSha256);
+  if (id === 'offset-loop') {
+    // The URL is in a variable, so the address-only swap leaves this call alone.
+    expect(swap.run).toMatchObject({ usedOld: true, answerSha256: first.run.answerSha256 });
+  } else {
+    expect(swap.run.answerSha256).not.toBe(first.run.answerSha256);
+  }
   if (id === 'S14') {
     const halfMoved = engine.toJs(files);
     const actualPins = { ...pinned, sourceSha256: filesSha256(files), oldExecutedSha256: filesSha256(halfMoved) };
@@ -238,6 +248,10 @@ it.each([...examples, ...added])('$id $level in the box', async ({ id, recipe, f
     expect((await readOnce(input('new', repaired, patch.patchSha256))).run).toMatchObject({ state: 'ok', answerSha256: empty.run.answerSha256 });
     expect(empty.run.answerSha256).not.toBe(first.run.answerSha256);
     jira.set({ items });
+  } else if (repeatedWalk) {
+    for (const run of originals) expect(run.covers).toContain('two-pages');
+    expect(result).toMatchObject({ result: 'NOT PROVEN', reason: 'need-not-tested', control: 'caught' });
+    expect(result.say).toContain('requests');
   } else if (workflow && patch.needs.includes('scope-seen')) {
     // Only the unfiltered swap sees both scopes. The old call can never return a project workflow.
     expect(result).toMatchObject({ result: 'NOT PROVEN', reason: 'need-not-tested', control: 'caught' });

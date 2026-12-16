@@ -97,12 +97,12 @@ describe('shapes', () => {
   });
 
   test.each(shapes)('$id: the needs follow from the facts', (one) => {
-    expect(one.needs).toEqual(needsFrom(one.facts));
+    expect(one.needs).toEqual(needsFrom(one));
   });
 
   test.each(shapes)('$id: what the hidden-item test must catch follows from the repaired code', (one) => {
     expect(one.mustCatch).toEqual({ cheap: hiddenTests(one.cheap), fallback: one.fallback && hiddenTests(one.fallback) });
-    expect(one.holdsTotal).toBe(holdsTotal(one.facts));
+    expect(one.holdsTotal).toBe(holdsTotal(one));
   });
 
   test.each(shapes)('$id: a repair that needs no new permission is offered first', (one) => {
@@ -514,6 +514,14 @@ describe('verdicts', () => {
     expect(ask(row)).toEqual(row.want);
   });
 
+  test('a page loop that restarts cannot prove its request count in one run', () => {
+    const row = structuredClone(verdicts[0]!);
+    row.needs = needsFrom({ recipe: 'A11', facts: { loop: { kind: 'while' } } });
+    expect(row.needs).toEqual(['not-empty', 'total-over-one-page', 'walk-request-count', 'two-pages']);
+    for (const run of row.runs) run.covers = [...row.needs];
+    expect(ask(row)).toMatchObject({ result: 'NOT PROVEN', reason: 'need-not-tested' });
+  });
+
   test('every reason is in the table, and every SAME caught the hidden item', () => {
     expect(new Set(verdicts.map((row) => row.want.reason))).toEqual(new Set(Object.keys(REASONS)));
     const same = verdicts.filter((row) => row.want.result === 'SAME');
@@ -630,13 +638,17 @@ function breakEach(good: Row): [string, Row][] {
 }
 
 /** Each need comes from one thing the code does. `not-empty` is always there. */
-function needsFrom(facts: GoldenShape['facts']): Need[] {
-  const { reads, loop, call } = facts;
+type RepairFacts = Pick<GoldenShape, 'facts' | 'recipe'>;
+function needsFrom(one: RepairFacts): Need[] {
+  const { reads, loop, call } = one.facts;
   const needs: Need[] = ['not-empty'];
   // A call that asks for no items has no page, so its total cannot be mixed up with the length of one.
-  const hasPage = facts.params?.maxResults?.value !== 0;
-  if (hasPage && (reads?.total === 'number' || reads?.total === 'guarded-fallback')) needs.push('total-over-one-page');
-  if (loop?.kind !== 'none') needs.push('two-pages');
+  const hasPage = one.facts.params?.maxResults?.value !== 0;
+  if (hasPage && holdsTotal(one)) needs.push('total-over-one-page');
+  if (loop?.kind && loop.kind !== 'none') {
+    if (one.recipe === 'A11') needs.push('walk-request-count');
+    needs.push('two-pages');
+  }
   if (reads?.total === 'zero-check-only') needs.push('zero-and-some');
   if (reads?.fieldPaths?.length) needs.push('fields-present');
   if (call?.family === 'workflow-search') needs.push('scope-seen');
@@ -649,8 +661,8 @@ function hiddenTests(files: SourceFile[]): Hid['what'][] {
   return [...(/\bissues\b/.test(text) ? (['item'] as const) : []), ...(text.includes('/approximate-count`') ? (['count'] as const) : [])];
 }
 
-/** True when the number itself can reach the answer. A loop or a yes-or-no check only uses it and gives something else. */
-const holdsTotal = ({ reads }: GoldenShape['facts']) => reads?.total === 'number' || reads?.total === 'guarded-fallback';
+/** A rebuilt page includes the total even if the loop only uses it to stop. */
+const holdsTotal = ({ facts: { reads }, recipe }: RepairFacts) => recipe === 'A11' || reads?.total === 'number' || reads?.total === 'guarded-fallback';
 
 /** A door that takes the first item out of every list that holds it, or one off every count. */
 function hiding(what: Hid['what'], door: Door): Door {

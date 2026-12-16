@@ -39,6 +39,7 @@ enum Verb {
 pub(super) struct Bindings(
     HashMap<SymbolId, Helper>,
     HashMap<u32, HashMap<String, http::Client>>,
+    HashSet<SymbolId>,
 );
 
 impl Links {
@@ -112,6 +113,18 @@ impl Links {
         // Resolve local builders against imports, never against other builders.
         let mut locals = HashMap::new();
         for node in p.sem.nodes().iter() {
+            if let AstKind::AssignmentExpression(a) = node.kind()
+                && let AssignmentTarget::AssignmentTargetIdentifier(i) = &a.left
+                && let Some(symbol) = p.symbol(i)
+                && http::address(p, &a.right, &values, 6)
+                    .is_some_and(|url| url.starts_with("rest/") || url.contains("/rest/"))
+                && p.sem
+                    .nodes()
+                    .ancestor_kinds(node.id())
+                    .any(|k| matches!(k, AstKind::IfStatement(_) | AstKind::SwitchStatement(_)))
+            {
+                values.2.insert(symbol);
+            }
             if let AstKind::CallExpression(c) = node.kind()
                 && let Some((owner, client)) = http::forwarded(p, c, &values)
             {
@@ -334,13 +347,17 @@ fn definition<'a>(
 }
 
 impl Bindings {
+    pub(super) fn branched(&self, p: &Parsed<'_>, i: &IdentifierReference<'_>) -> bool {
+        p.symbol(i).is_some_and(|s| self.2.contains(&s))
+    }
+
     pub(super) fn client<'a>(
         &self,
         p: &Parsed<'a>,
         c: &'a CallExpression<'a>,
         links: &mut Links,
         cat: &Catalogue,
-    ) -> Option<(ReportedCall, bool)> {
+    ) -> Option<(http::Finding, bool)> {
         let client = match self.get(p, &c.callee) {
             Some(Helper::Client(client)) => client,
             _ if matches!(

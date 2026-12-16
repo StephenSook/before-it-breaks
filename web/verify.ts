@@ -63,11 +63,53 @@ export function longDay(time: number | string) {
   return new Date(time).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 }
 
-// Only read the name after Rust verified the signature and accepted the record.
+// Only read the name after Rust verified the signature and accepted the record. The app's receipt card uses this.
 // In version 1 the two flag bytes follow the key name. Text lengths count bytes.
 export function appName(receipt: string) {
   const bytes = Uint8Array.from(atob(receipt.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
   const offset = 2 + bytes[1]! + 2;
   if (bytes[0] !== 1) throw Error();
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(offset + 1, offset + 1 + bytes[offset]!));
+}
+
+/** Rust returns counts and a date only after it accepts the signature and the record. */
+export function readReceipt(check: ReturnType<typeof checker>, receipt: string) {
+  const record = check(receipt.length > 534 ? '' : receipt, false);
+  if (!record?.word) throw Error();
+  if (!record.shown || record.madeAt === undefined) return { record };
+
+  // Version 1 stores two flags after the key name, then the app name. Text lengths count bytes.
+  const bytes = atob(receipt.replaceAll('-', '+').replaceAll('_', '/'));
+  if (bytes.charCodeAt(0) !== 1) throw Error();
+  const offset = 2 + bytes.charCodeAt(1) + 2;
+  const start = offset + 1 + bytes.charCodeAt(offset);
+  const name = Uint8Array.from(bytes.slice(offset + 1, start), c => c.charCodeAt(0));
+  const app = new TextDecoder('utf-8', { fatal: true }).decode(name);
+  // Compare all 32 bytes of each hash. The order is source, patch, inputs, site, account.
+  const hash = (index: number) => bytes.slice(start + 32 * index, start + 32 * (index + 1));
+  return { record, fields: { app, source: hash(0), patch: hash(1), site: hash(3) } };
+}
+
+export type CheckedReceipt = ReturnType<typeof readReceipt>;
+
+/** Compare with the first verified receipt. A rejected receipt supplies no fields to compare. */
+export function setProblems(rows: CheckedReceipt[]) {
+  const first = rows.find(row => row.fields)?.fields;
+  const sites = new Map<string, number>();
+  return rows.map(({ record, fields }, index) => {
+    const label = 'Receipt ' + (index + 1);
+    if (!fields) {
+      if (record.word === 'CHANGED AFTER SIGNING') return [label + ' has an invalid signature.'];
+      if (record.word === 'NOT SIGNED BY US') return [label + ' uses an unknown signing key.'];
+      return [label + ' could not be verified. ' + (record.message ?? '')];
+    }
+    const problems: string[] = [];
+    if (record.word !== 'SAME ANSWER') problems.push(label + ' did not confirm a match.');
+    if (fields.source !== first?.source) problems.push(label + ' has a different source.');
+    if (fields.patch !== first?.patch) problems.push(label + ' has a different patch.');
+    const previous = sites.get(fields.site);
+    if (previous) problems.push(label + ' repeats the site in receipt ' + previous + '.');
+    else sites.set(fields.site, index + 1);
+    return problems;
+  });
 }

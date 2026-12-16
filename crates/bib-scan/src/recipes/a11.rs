@@ -5,7 +5,16 @@ use super::*;
 
 pub(crate) fn can_wrap(f: &CallFacts) -> bool {
     if f.call.family == Family::WorkflowSearch
-        || f.r#loop.kind != LoopKind::None
+        || (f.r#loop.kind != LoopKind::None
+            && (f.call.family != Family::Search
+                || f.call.which != Endpoint::Search
+                || f.call.path != "/rest/api/3/search"
+                || !matches!(
+                    f.r#loop.kind,
+                    LoopKind::While | LoopKind::Do | LoopKind::For
+                )
+                || f.reads.issues != Issues::Items
+                || f.r#as == Identity::Unknown))
         || (f.params.max_results.value == Some(0.into())
             && (f.reads.issues != Issues::No
                 || f.reads.body_escapes != Escape::No
@@ -44,7 +53,139 @@ pub(crate) fn can_wrap(f: &CallFacts) -> bool {
         || f.reads.start_at
         || f.reads.max_results
         || (f.call.family == Family::Search
-            && (f.params.fields.kind != FieldsKind::None || f.reads.field_paths.is_empty()))
+            && (f.params.fields.kind != FieldsKind::None
+                || f.reads.field_paths.is_empty()
+                || matches!(f.reads.total, Total::Number | Total::GuardedFallback)))
+}
+
+// The adapter rebuilds one page at a time. Leave all loop controls,
+// error handling and caps in place. Never use an approximate loop bound.
+fn offset<'a>(
+    p: &Parsed<'a>,
+    call: &'a CallExpression<'a>,
+    arg: &'a Expression<'a>,
+    post: bool,
+) -> Option<&'a Expression<'a>> {
+    let property = |obj: &'a Expression<'a>, key: &str| {
+        let Expression::ObjectExpression(o) = p.resolve(obj) else {
+            return None;
+        };
+        o.properties.iter().find_map(|prop| match prop {
+            ObjectPropertyKind::ObjectProperty(k)
+                if k.key.static_name().is_some_and(|s| s == key) =>
+            {
+                Some(&k.value)
+            }
+            _ => None,
+        })
+    };
+    if post {
+        let Expression::CallExpression(json) =
+            property(call.arguments.get(1)?.as_expression()?, "body")?
+        else {
+            return None;
+        };
+        if p.src(json.callee.span()) != "JSON.stringify" {
+            return None;
+        }
+        return property(json.arguments.first()?.as_expression()?, "startAt");
+    }
+    let t = match arg {
+        Expression::TemplateLiteral(t) => t.as_ref(),
+        Expression::TaggedTemplateExpression(t) => &t.quasi,
+        _ => return None,
+    };
+    for (q, expr) in t.quasis.iter().zip(&t.expressions) {
+        if q.value.raw.ends_with("?startAt=") || q.value.raw.ends_with("&startAt=") {
+            return Some(expr);
+        }
+        if q.value.raw.ends_with('?')
+            && let Expression::NewExpression(params) = p.resolve(expr)
+            && calls::name(&params.callee) == "URLSearchParams"
+        {
+            return property(params.arguments.first()?.as_expression()?, "startAt");
+        }
+    }
+    None
+}
+
+fn page_loop<'a>(
+    p: &Parsed<'a>,
+    call: &'a CallExpression<'a>,
+    arg: &'a Expression<'a>,
+    post: bool,
+) -> Option<()> {
+    let nodes = p.sem.nodes();
+    let span = nodes
+        .ancestor_kinds(call.node_id.get())
+        .find_map(|k| match k {
+            AstKind::WhileStatement(w) => Some(w.span),
+            AstKind::DoWhileStatement(w) => Some(w.span),
+            AstKind::ForStatement(w) => Some(w.span),
+            _ => None,
+        })?;
+    let Expression::Identifier(i) = offset(p, call, arg, post)?.get_inner_expression() else {
+        return None;
+    };
+    let AstKind::VariableDeclarator(d) = p.decl(i)? else {
+        return None;
+    };
+    if d.span.end > span.start
+        || !span.contains_inclusive(i.span)
+        || !matches!(d.init, Some(Expression::NumericLiteral(ref n)) if n.value == 0.0)
+    {
+        return None;
+    }
+    let symbol = p.symbol(i)?;
+    let mut advanced = false;
+    for node in nodes.iter() {
+        if !span.contains_inclusive(node.kind().span()) {
+            continue;
+        }
+        match node.kind() {
+            AstKind::AssignmentExpression(a)
+                if let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left
+                    && p.symbol(id) == Some(symbol) =>
+            {
+                let step = match (&a.right, a.operator.as_str()) {
+                    (step, "+=") => step,
+                    (Expression::BinaryExpression(b), "=")
+                        if b.operator.as_str() == "+"
+                            && matches!(&b.left, Expression::Identifier(prev) if p.symbol(prev) == Some(symbol)) =>
+                    {
+                        &b.right
+                    }
+                    _ => return None,
+                };
+                if advanced
+                    || a.span.start <= call.span.end
+                    || matches!(p.resolve(step), Expression::NumericLiteral(n) if n.value <= 0.0)
+                {
+                    return None;
+                }
+                advanced = true;
+            }
+            AstKind::CallExpression(other)
+                if other.span != call.span
+                    && matches!(
+                        calls::name(&other.callee),
+                        "requestJira"
+                            | "requestConfluence"
+                            | "requestBitbucket"
+                            | "fetch"
+                            | "post"
+                            | "put"
+                            | "patch"
+                            | "delete"
+                            | "set"
+                    ) =>
+            {
+                return None;
+            }
+            _ => {}
+        }
+    }
+    advanced.then_some(())
 }
 
 pub(super) fn rewrite(
@@ -54,17 +195,27 @@ pub(super) fn rewrite(
     entry: &Entry,
 ) -> Option<String> {
     let call = edit::target(p, &f.id)?;
-    let address = edit::address(p, call, entry)?;
-    let path = &address.text;
     let callee = p.src(call.callee.span());
     let arg = call
         .arguments
         .first()?
         .as_expression()?
         .get_inner_expression();
-    let (literal, tag) = match arg {
+    let alias = matches!(arg, Expression::Identifier(_));
+    if alias && (f.call.family != Family::Search || f.call.method != Method::Get) {
+        return None;
+    }
+    let resolved = p.resolve(arg);
+    let address = edit::literal_address(p, resolved, entry)?;
+    let path = &address.text;
+    if f.r#loop.kind != LoopKind::None {
+        page_loop(p, call, resolved, f.call.method == Method::Post)?;
+    }
+    let (literal, tag) = match resolved {
         Expression::TaggedTemplateExpression(t) => (p.src(t.quasi.span), p.src(t.tag.span())),
-        Expression::TemplateLiteral(_) | Expression::StringLiteral(_) => (p.src(arg.span()), ""),
+        Expression::TemplateLiteral(_) | Expression::StringLiteral(_) => {
+            (p.src(resolved.span()), "")
+        }
         _ => return None,
     };
     if !matches!(tag, "" | "route")
@@ -123,6 +274,11 @@ pub(super) fn rewrite(
     let url = |target: &str| format!("{tag}`{target}`");
     let raw = if post || query.is_empty() {
         "''".to_owned()
+    } else if alias {
+        // Read the already evaluated query. Do not repeat any interpolation
+        // or overwrite a route which another caller may still use.
+        let value = if tag.is_empty() { "" } else { ".value" };
+        format!("{}{value}.slice({})", p.src(arg.span()), entry.path.len())
     } else if tag.is_empty() {
         format!("{delimiter}?{query}{delimiter}")
     } else {

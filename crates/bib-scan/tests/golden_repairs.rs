@@ -1,6 +1,98 @@
 mod common;
+use bib_core::types::Need;
 use bib_scan::{Level, repair, scan};
 use common::{catalogue, fixture};
+
+#[test]
+fn plain_page_preserves_default_fields_on_a_bridge_string() {
+    let files = [bib_scan::SourceFile {
+        path: "read.js".into(),
+        text: r#"import {requestJira} from '@forge/bridge';
+export async function read() {
+  const res = await requestJira("/rest/api/3/search?jql=project=DEMO");
+  const page = await res.json();
+  return page.issues.map(i => i.key);
+}"#
+        .into(),
+    }];
+    let cat = catalogue();
+    let site = &scan(&files, &cat).calls[0];
+    let bib_scan::RepairOutcome::Patched(patch) = repair(&files, &site.id, Level::Cheap, &cat)
+    else {
+        panic!("bridge page")
+    };
+    assert!(
+        patch.files[0]
+            .text
+            .contains("/search/jql?jql=project=DEMO&fields=*navigable")
+    );
+}
+
+#[test]
+fn plain_page_loop_keeps_the_limit_and_error_exit() {
+    let cat = catalogue();
+    let source = include_str!("../../../tests/fixtures/offset-loop.js");
+    let get =
+        "requestJira(route`/rest/api/3/search?jql=project=X&startAt=${offset}&maxResults=50`)";
+    let post = "requestJira('/rest/api/3/search', {method: 'POST', body: JSON.stringify({jql:'project=X', startAt:offset, maxResults:50})})";
+    let params = source.replace("const address = route`/rest/api/3/search?jql=project=X&startAt=${offset}&maxResults=50`;",
+        "const q = new URLSearchParams({jql:'project=X', startAt:offset});")
+        .replace("requestJira(address)", "requestJira(route`/rest/api/3/search?${q}`)")
+        .replace("offset +=", "offset = offset +");
+    for text in [
+        source.to_string(),
+        source.replace("requestJira(address)", get),
+        source.replace("requestJira(address)", post),
+        params,
+    ] {
+        let files = [bib_scan::SourceFile {
+            path: "read.js".into(),
+            text,
+        }];
+        let id = &scan(&files, &cat).calls[0].id;
+        assert_eq!(bib_scan::offer(&files, id, &cat), [Level::Fallback]);
+        let bib_scan::RepairOutcome::Patched(patch) = repair(&files, id, Level::Fallback, &cat)
+        else {
+            panic!("offset page")
+        };
+        assert!(!patch.uses_approximate && patch.holds_total);
+        assert!(patch.needs.contains(&Need::TwoPages));
+        assert!(patch.needs.contains(&Need::WalkRequestCount));
+        assert!(patch.must_catch.contains(&bib_core::types::HidWhat::Item));
+        assert!(patch.diff.starts_with("NOT PROVEN."));
+        let text = &patch.files[0].text;
+        for part in [
+            "while (keys.length < 250)",
+            "if (!r.ok) break;",
+            "nextPageToken",
+            "withOldShape(",
+            if files[0].text.contains("offset = offset +") {
+                "offset = offset + page.issues.length"
+            } else {
+                "offset += page.issues.length"
+            },
+        ] {
+            assert!(text.contains(part), "{part}");
+        }
+        if files[0].text.contains("requestJira(address)") {
+            assert!(text.contains("address.value.slice("));
+        }
+    }
+    for text in [
+        source.replace("offset = 0", "offset = 25"),
+        source.replace("offset += page.issues.length", "offset = 0"),
+        source.replace(
+            "offset +=",
+            "await api.asUser().requestJira('/rest/api/3/issue', {method:'PUT'}); offset +=",
+        ),
+    ] {
+        let files = [bib_scan::SourceFile {
+            path: "read.js".into(),
+            text,
+        }];
+        assert!(bib_scan::offer(&files, &scan(&files, &cat).calls[0].id, &cat).is_empty());
+    }
+}
 
 #[test]
 fn exact_page_restart_fits_the_existing_patch_budget() {

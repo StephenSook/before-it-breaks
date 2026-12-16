@@ -308,3 +308,160 @@ send('/rest/api/3/search', {method:'POST'});"#,
         ]
     );
 }
+
+#[test]
+fn recall_named_helpers_keep_the_url_before_options_or_headers() {
+    let (files, cat) = input(
+        r#"function load(url, body) { return fetchJson(url, body ? {method:'POST', body} : {}); }
+load('/rest/api/3/search');
+function read(url, token) { return jiraFetch(url, 'Bearer ' + token); }
+read('/rest/api/3/search');"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 4]
+    );
+    assert!(r.calls.is_empty() && r.unreadable.is_empty());
+}
+
+#[test]
+fn recall_helpers_still_read_addresses_after_a_site() {
+    let (files, cat) = input(
+        r#"fetchJson(site, host + '/rest/api/3/search');
+jiraFetch(ctx, new URL('/rest/api/3/search', site));
+fetchJson(ctx, old ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/9/issue');
+const send = (ctx, path) => jiraFetch(ctx, path);
+send(site, '/rest/api/3/search');
+const page = (ctx, path) => fetchJson(ctx, `${path}`);
+page(site, '/rest/api/3/search');
+const fetchPath = (site, path) => fetchJson(site, 'https://example.org' + path);
+fetchPath(ctx, '/rest/api/3/search');"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [1, 2, 5, 7, 9]
+    );
+    assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [3]);
+    assert!(r.calls.is_empty());
+}
+
+#[test]
+fn recall_later_arguments_need_a_request_context() {
+    let (files, cat) = input(
+        r#"import {route as makeRoute} from '@forge/api';
+ask(api, '/rest/agile/1.0/board/' + id + '/backlog');
+request(makeRoute, '/rest/api/3/search');
+jiraFetch(context, '/rest/agile/1.0/sprint/' + id + '/issue');
+log(api, '/rest/api/3/search');
+ask(question, '/rest/api/3/search');
+request('/status', '/rest/api/3/search');
+{ function ask(api, text) { return text; } ask(api, '/rest/api/3/search'); }
+{ const makeRoute = 2; request(makeRoute, '/rest/api/3/search'); }
+ask(api, '/rest/agile/1.0/sprint/7/issue', {method:'POST'});"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
+    assert!(r.calls.is_empty() && r.unreadable.is_empty());
+}
+
+#[test]
+fn recall_one_helper_can_use_an_injected_fetch() {
+    let (files, cat) = input(
+        r#"const transport = deps.fetch ?? globalThis.fetch;
+async function load(verb, target) {
+  const reply = await transport(`${origin}${target}`, {method:verb});
+  return reply.json();
+}
+load("GET", '/rest/api/3/search');
+load("POST", '/rest/agile/1.0/sprint/9/issue');
+function send(path: string, read: typeof fetch) { return read(path); }
+send('/rest/agile/1.0/board/9/backlog', transport);
+function render(text: string, read: (x:string)=>string) { return read(text); }
+render('/rest/api/3/search', console.log);"#,
+    );
+    let report = scan(&files, &cat);
+    assert_eq!(
+        report
+            .report_only
+            .iter()
+            .map(|h| h.line)
+            .collect::<Vec<_>>(),
+        [6, 9]
+    );
+    assert!(report.calls.is_empty() && report.unreadable.is_empty());
+}
+
+#[test]
+fn recall_one_local_helper_with_a_url_or_a_query() {
+    let (files, cat) = input(
+        r#"async function send(ctx, path) {
+  const target = new URL(path, ctx.site);
+  const response = await fetch(target.toString());
+  return response.json();
+}
+send(site, '/rest/api/3/search');
+const read = async path => {
+  const r = await api.asApp().requestJira(route`${path}?maxResults=10`);
+  return r.json();
+};
+read('/rest/agile/1.0/board/5/backlog');
+const log = path => fetch('/proxy?dest=' + path);
+log('/rest/api/3/search');
+const moved = path => fetch(`${path}/jql`);
+moved('/rest/api/3/search');"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [6, 11]
+    );
+    assert!(r.calls.is_empty() && r.unreadable.iter().all(|u| u.line > 11));
+}
+
+#[test]
+fn recall_if_and_switch_at_the_request_line() {
+    let (files, cat) = input(
+        r#"let path;
+if (old) path = '/rest/api/3/search'; else path = '/rest/agile/1.0/board/2/backlog';
+axios.get(path);
+let url;
+switch (kind) {
+ case 1: url = '/rest/api/3/search'; break;
+ default: url = '/rest/agile/1.0/sprint/9/issue';
+}
+jiraFetch(ctx, url);
+const load = path => fetch(path);
+load(url);
+console.log(path);
+fetch(`${host}${url}?q=${query}`);
+{ const url = '/status'; axios.get(url); }
+axios.get(`/status?next=${path}`);"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [3, 9, 11, 13]
+    );
+    assert!(r.calls.is_empty() && r.report_only.is_empty());
+}
+
+#[test]
+fn recall_ternary_never_silently_picks_one_of_two_retirements() {
+    let (files, cat) = input(
+        r#"const path = old ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/9/issue';
+requestJira(path);
+axios.get(path);
+ask(api, path);"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
+    assert!(r.calls.is_empty() && r.report_only.is_empty());
+}

@@ -34,6 +34,10 @@ pub(crate) fn target<'a>(p: &Parsed<'a>, id: &str) -> Option<&'a CallExpression<
 // Only edit a literal at the call site. A shared variable could change other requests.
 pub(crate) fn address(p: &Parsed<'_>, c: &CallExpression<'_>, entry: &Entry) -> Option<Edit> {
     let arg = c.arguments.first()?.as_expression()?.get_inner_expression();
+    literal_address(p, arg, entry)
+}
+
+pub(crate) fn literal_address(p: &Parsed<'_>, arg: &Expression<'_>, entry: &Entry) -> Option<Edit> {
     let span = match arg {
         Expression::TaggedTemplateExpression(t) => t.quasi.span,
         Expression::TemplateLiteral(_) | Expression::StringLiteral(_) => arg.span(),
@@ -225,7 +229,13 @@ pub(crate) fn finish(
     if holds_total && f.params.max_results.value != Some(0.into()) {
         needs.push(Need::TotalOverOnePage);
     }
-    if recipe == RecipeId::A4 || (recipe == RecipeId::A9 && f.r#loop.kind != LoopKind::None) {
+    if recipe == RecipeId::A11 && f.r#loop.kind != LoopKind::None {
+        needs.push(Need::WalkRequestCount);
+        diff.insert_str(0, "NOT PROVEN. Each page starts a new walk. Check the result and the extra requests before using this repair.\n\n");
+    }
+    if recipe == RecipeId::A4
+        || (matches!(recipe, RecipeId::A9 | RecipeId::A11) && f.r#loop.kind != LoopKind::None)
+    {
         needs.push(Need::TwoPages);
     }
     if recipe == RecipeId::A6 {

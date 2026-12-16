@@ -1,23 +1,48 @@
-# How good is it, on code we did not write
+# What the finder missed
 
-We measured the finder, the repair and the box on 1,393 public JavaScript and TypeScript files asking Jira. The files stay private; only counts are here. Each number and method: [docs/numbers/study.json](../docs/numbers/study.json), from `scripts/study.mjs`, 15 December 2026.
+On the held-out files, **11 of 40** unreported lines led to real requests. All **40 of 40** sampled finder calls were real. Helpers and branches can still hide calls.
 
-## How
+We ran [the study](../docs/numbers/study.json) on 1,393 public JavaScript and TypeScript files asking Jira. The results come from `scripts/study.mjs`, 16 December 2026. The files and labels stay private.
 
-- The 12 known cases behind our tests, and their copies, were left out: 1 file.
-- The finder read each file alone; a text search sought the same nine addresses.
-- 40 finder calls and 40 text lines the finder did not report were drawn at random. One reader, an AI coding agent, labelled each; for 2 of the 80 it saw the side. The labels were frozen by hash first: [labels.sha256](labels.sha256).
-- Each runnable repair ran on a pretend Jira: old code on old answers, repair on new answers, at 0, 7, 123 and 1,234 items. A differential test on a pretend Jira, not real Jira.
+## How we counted
 
-## Numbers
+We left out one file after checking for the 12 known cases and their copies. We sorted the remaining files by the hash of their contents. We [sealed the first fifth](holdout.sha256) before changing the engine. Only the development files informed the changes. Only the held-out files count toward the score.
 
-- Finder: 626 calls. 40 of 40 drawn were real (95% interval 91 to 100%).
-- Text search: 1,058 lines, 471 not reported. 17 of 40 drawn were real calls the finder missed (interval 29 to 58%), passed through a helper or picked in an if or a switch. The rest were tests, comments, help text or writes.
-- Repairs: 138 made, 80 refused. Of 20 refusals read, 14 were right; 6 page reads deserved a repair.
-- Box: 8 SAME, 1 DIFFERENT, 27 NOT PROVEN, 11 refused by the box, 91 not run (they need inputs only the maker knows). The DIFFERENT one asks for more items in one page than the old search gives; the repair does not keep the old search's smaller page.
+The finder read one file at a time. A text search looked for the same nine addresses. A line inside a reported call counts as covered. So does a line with the same address as another reported call in that file. This can hide a second miss. An unresolved address alone does not count as a found call.
 
-## Not shown
+We excluded the [original finding cards](labels.sha256) before drawing a random sample from each part. One AI coding agent read the 160 shuffled cards and [froze the labels](recall.sha256) before scoring. A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
 
-- Whole apps: each file was read alone.
-- Real Jira.
-- A second reader.
+## Results
+
+| Measure | Development | Held out |
+| --- | ---: | ---: |
+| Files | 1,114 | 279 |
+| Files the finder could not read | 6 | 0 |
+| Calls reported | 492 | 136 |
+| Real calls in the finder sample | 39/40 | 40/40 |
+| Text lines | 783 | 275 |
+| Unreported lines | 333 | 136 |
+| Real requests in the unreported sample | 18/40 | 11/40 |
+| Forge calls repaired | 128 | 27 |
+| Forge calls refused | 51 | 12 |
+| SAME | 6 | 2 |
+| DIFFERENT | 1 | None |
+| NOT PROVEN | 26 | 2 |
+| Box refused | 9 | 3 |
+| Box did not run | 86 | 20 |
+
+The finder reported 628 calls across both parts. Text search found 1,058 lines, including 469 without a match. Of the 136 unmatched held-out lines, 124 were eligible for the fresh draw.
+
+On the held-out draw, 27.5% of unmatched lines led to real requests (95% Wilson interval 16.1% to 42.8%). The share of real requests among reported calls was 100% (91.2% to 100%). Neither measure tells us how many calls the text search also missed. In development, one reported call used a different search address.
+
+## Repairs and checks
+
+The engine repaired 155 of 218 Forge calls and refused 63. In a draw of 20 refusals, the reader agreed with 16 and disputed 4. This sample can include earlier refusals.
+
+The box compared the original code with the repair on mock Jira at 0, 7, 123 and 1,234 items. It gave 8 SAME, 1 DIFFERENT and 28 NOT PROVEN results. It refused 12 checks and could not run 106. Those calls need inputs from the maker.
+
+All 8 SAME results matched the baseline file, call ID and patch hash. No new repair earned SAME. The box still found one difference in development.
+
+Some repairs restart at the first page on each trip through a loop. Even when the answers match, the box cannot prove that larger lists will stay within the request limit. These repairs cannot earn SAME.
+
+No second reader checked the labels. We did not run whole apps or check these results on real Jira.
