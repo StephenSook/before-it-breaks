@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, expect, test } from 'vitest';
 import { engine, samples } from './samples.ts';
-import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
+import { CHECKER_URL, type Check, type Receipt } from '../../packages/contracts/src/index.ts';
+import { RECORDED_SET } from '../recorded.ts';
+import { badgeText } from '../badge.ts';
+import { checker } from '../verify.ts';
 
 let data: ReturnType<typeof samples>;
 beforeAll(() => {
@@ -15,6 +18,74 @@ beforeAll(() => {
 
 test('the card icon is the same mark Jira uses for the app', () => {
   expect(readFileSync('web/dist/icon.svg')).toEqual(readFileSync('app/icons/icon.svg'));
+});
+
+test('badge text comes only from checked counts, including zero and missing counts', () => {
+  const module = new WebAssembly.Module(readFileSync('web/dist/check.wasm'));
+  const check = checker(new WebAssembly.Instance(module), { ...JSON.parse(readFileSync('web/keys.json', 'utf8')), ...data.keys });
+  const text = (receipt: string) => badgeText(check(receipt, false));
+  expect(RECORDED_SET.split('~').map(text)).toEqual(['SAME ANSWER 4,641', 'SAME ANSWER 60']);
+  expect(text(data.signed({
+    result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 4641, new: 50, counted: 4641 },
+  }))).toBe('DIFFERENT ANSWER 50');
+  expect(text(data.signed({
+    result: 'NOT PROVEN', reason: 'read-failed', shown: { old: 0, new: null, counted: null },
+  }))).toBe('NOT PROVEN 0');
+  expect(text(data.signed({ shown: { old: null, new: null, counted: null } }))).toBe('SAME ANSWER');
+  expect(text(data.cases[1][1])).toBe('CHANGED AFTER SIGNING');
+  expect(text(data.cases[2][1])).toBe('NOT SIGNED BY US');
+  expect(text(data.cases[4][1])).toBe('NOT PROVEN');
+  expect(text('garbage')).toBe('NOT A RECEIPT');
+});
+
+test('the built routes serve the badge and preview with the published checker and keys', async () => {
+  const config = JSON.parse(readFileSync('web/dist/vercel.json', 'utf8'));
+  const load = async (path: string) => {
+    const route = config.rewrites.find((rule: { source: string }) => rule.source === path);
+    expect(route?.destination).toMatch(/^\/api\/\w+$/);
+    const file = new URL('../dist' + route.destination + '.mjs', import.meta.url);
+    const handler = (await import(file.href)).default;
+    return (query: string, method = 'GET'): Response => handler.fetch(new Request(new URL(path + query, CHECKER_URL), { method }));
+  };
+  const badge = await load('/badge.svg');
+  const preview = await load('/p');
+  const [first, second] = RECORDED_SET.split('~');
+  const original = data.call<Receipt>('short_decode', first);
+  const forged = data.call<string>('short_encode', { ...original, shown: { ...original.shown, new: original.shown.new! - 1 } });
+  for (const route of [badge, preview]) {
+    expect(route('?r=' + first, 'POST').status).toBe(405);
+    expect(route('?r=' + first, 'HEAD').body).toBeNull();
+  }
+  for (const [fragment, text] of [
+    [first!, 'SAME ANSWER 4,641'], [second!, 'SAME ANSWER 60'], [forged, 'CHANGED AFTER SIGNING'],
+    ['garbage', 'NOT A RECEIPT'], [data.cases[0][1], 'NOT SIGNED BY US'],
+  ] as const) {
+    const query = '?r=' + fragment;
+    const image = badge(query);
+    const page = preview(query);
+    for (const result of [image, page]) {
+      expect(result.status).toBe(200);
+      expect(result.headers.get('cache-control')).toContain('no-store');
+    }
+    expect(image.headers.get('content-type')).toMatch(/^image\/svg\+xml/);
+    const svg = await image.text();
+    expect(svg).toContain('>before it breaks</text>');
+    expect(svg).toContain('>' + text + '</text>');
+    expect(svg).not.toContain(fragment);
+    if (fragment === forged) expect(svg).toContain('fill="#ff1207"');
+    expect(page.headers.get('content-type')).toMatch(/^text\/html/);
+    const html = await page.text();
+    expect(html).toContain('property="og:title" content="' + text);
+    expect(html).toContain('property="og:description" content="');
+    expect(html).toContain('property="og:image" content="https://beforeitbreaks.vercel.app/badge.svg' + query + '"');
+    expect(html).toContain('http-equiv="refresh" content="0;url=/r#' + fragment + '"');
+  }
+  for (const query of ['', '?r=' + first + '&r=' + second, '?r=' + 'A'.repeat(535), '?r=%22%3E%3Cscript%3E']) {
+    expect(await badge(query).text()).toContain('>NOT A RECEIPT</text>');
+    const html = await preview(query).text();
+    expect(html).toContain('NOT A RECEIPT');
+    expect(html).not.toContain('<script>');
+  }
 });
 
 test('the download restores every byte of the same Rust engine', () => {
