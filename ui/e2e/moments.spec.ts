@@ -58,6 +58,22 @@ test('Stop ends the one press on the result, and the single steps are still ther
   await expect(page.locator('.verdict')).toContainText('Caught.');
 });
 
+test('short windows keep the full verdict and hide the calendar only below 800 pixels', async ({ page }) => {
+  const size = () => page.locator('.verdict .mark').evaluate((mark) => getComputedStyle(mark).fontSize);
+  for (const width of [1120, 390]) {
+    for (const height of [799, 800]) {
+      await page.setViewportSize({ width, height });
+      // The same verdict on the stop day has no calendar line. It gives the normal size at this width and height.
+      await toVerdict(page, 'film', '&now=2027-01-30T00:00:00Z');
+      const full = await size();
+      await toVerdict(page, 'film', '&now=2026-12-15T18:00:00Z');
+      await expect(page.locator('.early')).toHaveCount(1);
+      await expect(page.locator('.early')).toBeVisible({ visible: height >= 800 });
+      expect(await size()).toBe(full);
+    }
+  }
+});
+
 test('a repair that is ready early says by how many days, and one press saves the day as a calendar file', async ({ page }) => {
   await page.setViewportSize(STILL_SIZES[0]);
   // The calendar of this page stands at 15 December 2026. The call stops on 30 January 2027.

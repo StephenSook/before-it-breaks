@@ -1457,12 +1457,15 @@ label.call {
   line-height: 1;
 }
 
-/*
- * A window that is narrow, or wide and not tall like the frame Jira gives on a laptop, has no row to spare. There the
- * line keeps the height that a finger needs, and takes only the room of its letters: the rest of that height lies
- * over the empty space above and below it. The calendar page is as tall as a letter.
- */
-@container page (max-width: 48rem) or (max-height: 50rem) {
+/* Keep the verdict at full size when the frame has no room for another line. */
+@container page (height < 800px) {
+  .early {
+    display: none;
+  }
+}
+
+/* On a narrow screen the calendar keeps a full touch target in the space around the line. */
+@container page (max-width: 48rem) and (height >= 800px) {
   .early {
     --early-room: calc(var(--size-lead) * var(--line-text));
     margin-block: calc((var(--early-room) - var(--target)) / 2);
@@ -1475,21 +1478,14 @@ label.call {
     border-top-width: var(--space-1);
     font-size: var(--size-label);
   }
-}
 
-/* In the wide one, the result above the line gives up the room that the line takes. So no answer and no button moves. */
-@container page (width > 48rem) and (max-height: 50rem) {
-  .verdict > .mark-solid:has(+ .early) {
-    font-size: var(--size-verdict-early);
-  }
-}
-
-@container page (max-width: 48rem) {
   /* The room of that line comes from the space around the buttons under it, so the answers above keep their place. */
   [data-place='prove']:has(.early) .acts {
     padding-block: var(--space-2);
   }
+}
 
+@container page (max-width: 48rem) {
   /*
    * The one press is a picture here, like the square of the receipt beside it, and its name is still read out.
    * So the buttons of a result stand in two rows, and the result above them is never pushed off the screen.
