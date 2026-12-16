@@ -526,6 +526,9 @@ export class Flow {
   read = (): State => this.state;
 
   private set(patch: Partial<State>): void {
+    // The live region must forget the picked key with the test, even on a new pick or a reset.
+    const { proof } = this.state;
+    if (proof && patch.proof !== undefined && proof.hidden !== patch.proof?.hidden && testOf(proof)?.key) patch.said = START.said;
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
   }
@@ -1132,6 +1135,8 @@ export class Flow {
   };
 
   go = (stage: Stage): void => {
+    // The change and receipt can open while a pick is waiting. Discard its reply, including any access prompt.
+    if (stage !== 'prove' && this.state.proof?.hidden) this.putBack();
     if (stage === 'find' && this.state.callId !== null) this.choose(this.state.callId);
     this.set({ stage, stop: null, tour: null });
     if (stage !== 'hand') return;

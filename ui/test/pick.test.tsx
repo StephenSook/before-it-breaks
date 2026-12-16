@@ -87,6 +87,28 @@ describe('the item a person picks', () => {
     expect(page).not.toContain('Test it:');
     flow.putBack();
     expect(flow.state.proof?.hidden).toBeNull();
+    expect(html(run)).not.toContain('DEMO-7');
+  });
+
+  it.each(['change', 'receipt'] as const)('drops a late pick on the %s screen', async (stage) => {
+    const run = await reach('film', 'verdict');
+    const { flow } = run;
+    const pending = flow.hideOne(7);
+    expect(flow.state.proof?.hidden).toBe('asking');
+    flow.go(stage);
+    await pending;
+    expect(flow.state.proof?.hidden).toBeNull();
+    expect(html(run)).not.toContain('DEMO-7');
+  });
+
+  it('keeps a late request for access off the receipt', async () => {
+    const { flow } = await reach('film', 'verdict', {
+      calls: (inner) => ({ ...inner, runStep: (input) => input.which === 'control' ? Promise.reject(new Error('NEEDS_AUTHENTICATION_ERR')) : inner.runStep(input) }),
+    });
+    const pending = flow.hideOne(7);
+    flow.go('receipt');
+    await pending;
+    expect(flow.state.stop).toBeNull();
   });
 
   it('is played as a count one lower when the repaired code never read it, and then no key is shown', async () => {
