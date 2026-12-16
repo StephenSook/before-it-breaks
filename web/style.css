@@ -457,6 +457,7 @@ button.address:hover, button.address[aria-pressed=true] { background: var(--fiel
 .prose dl { margin: var(--space-3) 0; border-top: var(--edge) solid var(--line-faint); }
 .prose dt { padding-top: var(--space-3); font-weight: var(--weight-strong); }
 .prose dd { padding-bottom: var(--space-3); border-bottom: var(--edge) solid var(--line-faint); color: var(--ink-quiet); }
-.prose a, .home footer a { color: inherit; text-underline-offset: .2em; }
-.prose a:hover, .home footer a:hover { color: var(--go); }
-.prose footer p:last-child a, .home footer a { display: inline-block; padding: var(--space-2) var(--space-3) var(--space-2) 0; }
+.prose a, footer.quiet > a { color: inherit; text-underline-offset: .2em; }
+.prose a:hover, footer.quiet > a:hover { color: var(--go); }
+.prose footer p:last-child a, footer.quiet > a { display: inline-block; padding: var(--space-2) var(--space-3) var(--space-2) 0; }
+footer.quiet > a { min-height: var(--target); }
