@@ -25,30 +25,15 @@ export const LISTING_APP = '097fb0b2-e261-4693-84cb-e2b9e42965f2';
 const ID_LINE = /^(\s+id:\s*ari:cloud:ecosystem::app\/)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\s*)$/;
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-/** Lists this app's uploaded builds as JSON. */
-export const BUILD_LIST = 'forge build list --json --non-interactive --limit 100';
-
 /**
- * Whether forge's list of builds holds a build with this tag (tags are case-insensitive). True or false only when the
- * list could be read as JSON; undefined when it could not, so that the caller stops instead of guessing.
+ * The tag of one upload: the short commit, then the time of this run in UTC, such as cb2c2ae-20261216-053012.
+ * Forge keeps a tag for good and lets it name only one build of an app, so every run uploads its own build under its
+ * own tag. A build is never reused: an upload that went wrong (a file changed while forge read it) then never comes
+ * back under a later run, and the second environment of one commit never stops on a tag that is already taken.
  */
-export function hasBuildTag(text, tag) {
-  const start = text.search(/[[{]/);
-  if (start < 0) return undefined;
-  let list;
-  try {
-    list = JSON.parse(text.slice(start));
-  } catch {
-    return undefined;
-  }
-  const want = tag.toLowerCase();
-  const holds = (value) => {
-    if (Array.isArray(value)) return value.some(holds);
-    if (!value || typeof value !== 'object') return false;
-    return Object.entries(value).some(([key, inner]) =>
-      (/tag/i.test(key) && typeof inner === 'string' && inner.toLowerCase() === want) || holds(inner));
-  };
-  return holds(list);
+export function buildTag(short, now = new Date()) {
+  const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+  return `${short}-${stamp}`;
 }
 
 /** The app id in a manifest. Exactly one line may hold it. */
@@ -204,33 +189,28 @@ function main(words) {
   const folder = listing ? listingCopy(app, manifest) : app;
   // Only lint and deploy take the environment and its permission approval.
   const flags = `--non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE' : ''}`;
+  const tag = buildTag(short);
   const lint = `forge lint ${flags}`;
-  const builds = BUILD_LIST;
-  const build = `forge build --tag ${short} --non-interactive`;
-  const deploy = `forge deploy --tag ${short} ${flags}`;
+  const build = `forge build --tag ${tag} --non-interactive`;
+  const deploy = `forge deploy --tag ${tag} ${flags}`;
   if (dryRun) {
-    for (const command of [lint, builds, build, deploy]) console.log(`Would run in ${relative(root, folder)}: ${command}`);
+    for (const command of [lint, build, deploy]) console.log(`Would run in ${relative(root, folder)}: ${command}`);
     removeCopy();
     console.log('Dry run. Nothing was deployed.');
     return;
   }
   run('forge lint', lint, folder);
-  // A tag names one build of this app, and a build works in every environment. So the second environment that gets the
-  // same commit deploys the build the first one made: building again would stop on the tag that is already taken.
-  const listed = spawnSync(builds, { cwd: folder, encoding: 'utf8', shell: true });
-  if (listed.status !== 0) stop(`forge build list ended with code ${listed.status ?? listed.error?.message}. Nothing was deployed.`);
-  const built = hasBuildTag(listed.stdout, short);
-  if (built === undefined) stop('Could not read the list of builds that forge gave. Nothing was deployed.');
-  if (built) console.log(`Build ${short} is already uploaded for this app. Deploying that build.`);
-  else run('forge build', build, folder);
-  if (cleanCommit('after forge build') !== commit) stop('The commit changed during forge build. Nothing was deployed.');
+  // Checked again just before the upload, so that nothing changed while lint ran, and once more after it.
+  if (cleanCommit('before forge build') !== commit) stop('The commit changed during forge lint. Nothing was deployed.');
+  run('forge build', build, folder);
+  if (cleanCommit('after forge build') !== commit) stop(`The commit changed during forge build. Nothing was deployed. Build ${tag} is never used again.`);
   run('forge deploy', deploy, folder);
   if (!listing) {
-    console.log(`Deployed ${short} to ${environment}.`);
+    console.log(`Deployed ${short} to ${environment} as build ${tag}.`);
     return;
   }
   if (!removeCopy()) stop(`Deployed ${short} to ${environment} as the listing copy, but its folder is still there.`);
-  console.log(`Deployed ${short} to ${environment} as the listing copy, app ${LISTING_APP}.`);
+  console.log(`Deployed ${short} to ${environment} as the listing copy, app ${LISTING_APP}, build ${tag}.`);
 }
 
 /** True when node started this file, false when a test imports it. */

@@ -4,19 +4,13 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appIdOf, BUILD_LIST, hasBuildTag, LISTING_APP, onlyAppIdDiffers, removeFolder, sameFilesApartFromManifest, withAppId } from './deploy.mjs';
+import { appIdOf, buildTag, LISTING_APP, onlyAppIdDiffers, removeFolder, sameFilesApartFromManifest, withAppId } from './deploy.mjs';
 
-describe('hasBuildTag', () => {
-  it('finds a tag in forge\'s JSON list, in any case, after a line of other text', () => {
-    expect(hasBuildTag('Showing builds\n[{"tag":"ABC1234","created":"x"}]', 'abc1234')).toBe(true);
-  });
-  it('says no for an empty list and for a value that is not under a tag key', () => {
-    expect(hasBuildTag('[]', 'abc1234')).toBe(false);
-    expect(hasBuildTag('[{"id":"abc1234"}]', 'abc1234')).toBe(false);
-  });
-  it('gives no answer when the list is not JSON, so the deploy stops instead of guessing', () => {
-    expect(hasBuildTag('No builds found.', 'abc1234')).toBe(undefined);
-    expect(hasBuildTag('[{"tag": ', 'abc1234')).toBe(undefined);
+describe('buildTag', () => {
+  it('is the short commit and the time of the run in UTC, in the characters forge allows', () => {
+    const tag = buildTag('cb2c2ae', new Date('2026-12-16T05:30:12.345Z'));
+    expect(tag).toBe('cb2c2ae-20261216-053012');
+    expect(tag).toMatch(/^[0-9a-z][0-9a-z._-]{0,63}$/i);
   });
 });
 
@@ -33,7 +27,10 @@ describe('removeFolder', () => {
 
 // The real deploy script runs here in a small throwaway repo. Only `forge` and the build are stand-ins that write down each call.
 let box, repo, calls, seen, log;
-const said = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []);
+const raw = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []);
+/** A line with the time part of its build tag written as <time>, so that expected lines do not depend on the clock. */
+const timeless = (line) => line.replace(/(--tag [0-9a-f]{7})-\d{8}-\d{6}/g, '$1-<time>');
+const said = () => raw().map(timeless);
 /** What the stand-in forge found in the folder it was started in, once for each call. */
 const forgeSaw = () => (existsSync(seen) ? readFileSync(seen, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
 /** Copies of the app that are still on disk. */
@@ -81,7 +78,7 @@ beforeEach(() => {
   mkdirSync(join(box, 'bin'));
   mkdirSync(join(repo, 'scripts'), { recursive: true });
   mkdirSync(join(repo, 'app'));
-  writeFileSync(join(box, 'bin', 'forge.mjs'), standIn(`${log}'forge ' + args + '\\n'); ${look} if (args.startsWith('build list')) process.stdout.write(process.env.FORGE_BUILDS ?? '[]'); process.exit(args.startsWith(process.env.FORGE_FAILS ?? 'never') ? 1 : 0);`));
+  writeFileSync(join(box, 'bin', 'forge.mjs'), standIn(`${log}'forge ' + args + '\\n'); ${look} process.exit(args.startsWith(process.env.FORGE_FAILS ?? 'never') ? 1 : 0);`));
   writeFileSync(join(box, 'bin', 'forge.cmd'), '@node "%~dp0forge.mjs" %*\r\n');
   writeFileSync(join(box, 'bin', 'forge'), '#!/bin/sh\nexec node "$(dirname "$0")/forge.mjs" "$@"\n');
   chmodSync(join(box, 'bin', 'forge'), 0o755);
@@ -94,7 +91,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   delete process.env.FORGE_FAILS;
-  delete process.env.FORGE_BUILDS;
   rmSync(box, { recursive: true, force: true });
 });
 
@@ -105,16 +101,15 @@ function expectedCalls(environment, approval = '') {
   return [
     'build',
     `forge lint --non-interactive --environment ${environment}${approval}`,
-    BUILD_LIST,
-    `forge build --tag ${tag} --non-interactive`,
-    `forge deploy --tag ${tag} --non-interactive --environment ${environment}${approval}`,
+    `forge build --tag ${tag}-<time> --non-interactive`,
+    `forge deploy --tag ${tag}-<time> --non-interactive --environment ${environment}${approval}`,
   ];
 }
 
 describe('scripts/deploy.mjs', () => {
   it('builds, lints, deploys and names the commit, when everything is committed', () => {
     const { code, text } = deploy('--env', 'development');
-    expect(text).toContain(`Deployed ${git('rev-parse', '--short=7', 'HEAD')} to development.`);
+    expect(text).toContain(`Deployed ${git('rev-parse', '--short=7', 'HEAD')} to development as build ${git('rev-parse', '--short=7', 'HEAD')}-`);
     expect(said()).toEqual(expectedCalls('development'));
     expect(code).toBe(0);
   });
@@ -145,13 +140,12 @@ describe('scripts/deploy.mjs', () => {
   it('stops when forge build leaves an uncommitted change', () => {
     writeFileSync(join(box, 'bin', 'forge.mjs'), standIn(`
       ${log}'forge ' + args + '\\n');
-      if (args.startsWith('build list')) process.stdout.write('[]');
       if (args.startsWith('build --tag')) writeFileSync('manifest.yml', 'changed');
     `));
     const { code, text } = deploy('--env', 'production');
     expect(text).toContain('not committed after forge build');
     expect(text).toContain('app/manifest.yml');
-    expect(said()).toEqual(expectedCalls('production').slice(0, 4));
+    expect(said()).toEqual(expectedCalls('production').slice(0, 3));
     expect(code).toBe(1);
   });
 
@@ -160,7 +154,6 @@ describe('scripts/deploy.mjs', () => {
     writeFileSync(join(box, 'bin', 'forge.mjs'), standIn(`
       import { execFileSync } from 'node:child_process';
       ${log}'forge ' + args + '\\n');
-      if (args.startsWith('build list')) process.stdout.write('[]');
       if (args.startsWith('build --tag')) {
         execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'new head']);
       }
@@ -169,15 +162,14 @@ describe('scripts/deploy.mjs', () => {
     const { code, text } = deploy('--env', 'development');
     expect(git('rev-parse', 'HEAD')).not.toBe(before);
     expect(text).toContain('The commit changed during forge build');
-    expect(said()).toEqual(expected.slice(0, 4));
+    expect(said()).toEqual(expected.slice(0, 3));
     expect(code).toBe(1);
   });
 
   it.each([
     ['lint', 2],
-    ['build list', 3],
-    ['build --tag', 4],
-    ['deploy', 5],
+    ['build --tag', 3],
+    ['deploy', 4],
   ])('stops and never says "Deployed" when forge %s fails', (step, count) => {
     process.env.FORGE_FAILS = step;
     const { code, text } = deploy('--env', 'development');
@@ -186,21 +178,22 @@ describe('scripts/deploy.mjs', () => {
     expect(code).toBe(1);
   });
 
-  it('deploys the build this commit already has, without building it again (the second environment of one commit)', () => {
-    process.env.FORGE_BUILDS = JSON.stringify([{ tag: git('rev-parse', '--short=7', 'HEAD').toUpperCase() }]);
-    const { code, text } = deploy('--env', 'production');
-    const calls = expectedCalls('production');
-    expect(said()).toEqual([calls[0], calls[1], calls[2], calls[4]]);
-    expect(text).toContain('already uploaded for this app');
-    expect(text).toContain(`Deployed ${git('rev-parse', '--short=7', 'HEAD')} to production.`);
-    expect(code).toBe(0);
+  it('uploads its own build under a new tag each run, and deploys exactly the tag it built', () => {
+    expect(deploy('--env', 'development').code).toBe(0);
+    const [, , build, ship] = raw();
+    const tag = build.match(/--tag (\S+)/)[1];
+    expect(tag).toMatch(new RegExp(`^${git('rev-parse', '--short=7', 'HEAD')}-\\d{8}-\\d{6}$`));
+    expect(ship).toContain(`--tag ${tag} `);
   });
 
-  it('stops before building or deploying when the list of builds cannot be read', () => {
-    process.env.FORGE_BUILDS = 'No builds found.';
+  it('stops before the upload when a file changes while forge lint runs', () => {
+    writeFileSync(join(box, 'bin', 'forge.mjs'), standIn(`
+      ${log}'forge ' + args + '\\n');
+      if (args.startsWith('lint')) writeFileSync('manifest.yml', 'changed');
+    `));
     const { code, text } = deploy('--env', 'production');
-    expect(said()).toEqual(expectedCalls('production').slice(0, 3));
-    expect(text).toContain('Could not read the list of builds');
+    expect(text).toContain('not committed before forge build');
+    expect(said()).toEqual(expectedCalls('production').slice(0, 2));
     expect(text).not.toContain('Deployed');
     expect(code).toBe(1);
   });
@@ -237,7 +230,7 @@ describe('scripts/deploy.mjs', () => {
   it('prints the commands on a dry run and runs no forge', () => {
     const { code, text } = deploy('--env', 'development', '--dry-run');
     expect(said()).toEqual(['build']);
-    expect(text.split(/\r?\n/).filter((line) => line.startsWith('Would run'))).toEqual(
+    expect(text.split(/\r?\n/).filter((line) => line.startsWith('Would run')).map(timeless)).toEqual(
       expectedCalls('development').slice(1).map((command) => `Would run in app: ${command}`),
     );
     expect(text).toContain('Nothing was deployed');
@@ -251,10 +244,7 @@ describe('scripts/deploy.mjs --as listing', () => {
     const text = appWithId();
     const { code, text: out } = deploy('--env', 'production', '--as', 'listing');
     expect(said()).toEqual(expectedCalls('production'));
-    const [lint, list, build, ship] = forgeSaw();
-    // The list of builds is read in the copy, so it is the listing app's list.
-    expect(list.cwd).toBe(lint.cwd);
-    expect(list.manifest).toBe(text.replace(JUDGES, LISTING_APP));
+    const [lint, build, ship] = forgeSaw();
     expect(build.cwd).toBe(lint.cwd);
     expect(build.manifest).toBe(text.replace(JUDGES, LISTING_APP));
     expect(build.built).toBe(true);
@@ -266,16 +256,16 @@ describe('scripts/deploy.mjs --as listing', () => {
     expect(leftovers()).toEqual([]);
     expect(readFileSync(join(repo, 'app', 'manifest.yml'), 'utf8')).toBe(text);
     expect(git('status', '--porcelain', '--untracked-files=all')).toBe('');
-    expect(out).toContain(`Deployed ${git('rev-parse', '--short=7', 'HEAD')} to production as the listing copy, app ${LISTING_APP}.`);
+    expect(out).toContain(`Deployed ${git('rev-parse', '--short=7', 'HEAD')} to production as the listing copy, app ${LISTING_APP}, build ${git('rev-parse', '--short=7', 'HEAD')}-`);
     expect(code).toBe(0);
   });
 
   it('leaves a plain deploy in app/ with the id from git', () => {
     const text = appWithId();
     expect(deploy('--env', 'production').code).toBe(0);
-    const [lint, list, build, ship] = forgeSaw();
+    const [lint, build, ship] = forgeSaw();
     expect(realpathSync.native(ship.cwd)).toBe(realpathSync.native(join(repo, 'app')));
-    expect([lint.manifest, list.manifest, build.manifest, ship.manifest]).toEqual([text, text, text, text]);
+    expect([lint.manifest, build.manifest, ship.manifest]).toEqual([text, text, text]);
   });
 
   it.each(['lint', 'build', 'deploy'])('removes the copy and never says "Deployed" when forge %s fails', (step) => {
@@ -296,7 +286,7 @@ describe('scripts/deploy.mjs --as listing', () => {
     const { code, text } = deploy('--env', 'production', '--as', 'listing', '--dry-run');
     expect(said()).toEqual(['build']);
     const folder = text.match(/Made a copy of app\/ in (build[\\/]listing-app-\w+)/)[1];
-    expect(text.split(/\r?\n/).filter((line) => line.startsWith('Would run'))).toEqual(
+    expect(text.split(/\r?\n/).filter((line) => line.startsWith('Would run')).map(timeless)).toEqual(
       expectedCalls('production').slice(1).map((command) => `Would run in ${folder}: ${command}`),
     );
     expect(text).toContain(`${JUDGES} became ${LISTING_APP}`);
