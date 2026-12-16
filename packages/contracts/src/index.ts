@@ -509,9 +509,10 @@ export interface PageCalls {
   }): Promise<{ proofId: string; pointsEstimate: number } | { refused: 'too-many-points'; pointsEstimate: number; limit: number }>;
   /**
    * `new` also gives the `control` reads that were saved with it. Asking for `control` later is a live demonstration: it
-   * reads the repaired code once more, hides something again, and saves nothing.
+   * reads the repaired code once more, hides something again, and saves nothing. With `position`, the place of an item
+   * counted from 1, it hides that one item, or plays the count one lower when the code never read that item.
    */
-  runStep(input: { proofId: string; which: Which }): Promise<StepResult & { controls?: StepResult[] }>;
+  runStep(input: { proofId: string; which: Which; position?: number }): Promise<StepResult & { controls?: StepResult[] }>;
   walkStep(input: { proofId: string }): Promise<{ done: boolean; items: number }>;
   finishProof(input: { proofId: string }): Promise<{
     verdict: Verdict;

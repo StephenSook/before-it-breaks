@@ -15,7 +15,7 @@ import { argsSha256, filesSha256, hashParts, newestName, sha256 } from './hash.t
 import { applyPatch } from './patch.ts';
 import { plant, PLANTED, type PlantId } from './planted.ts';
 import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall, type Origin } from './retired.ts';
-import { hideAndRead, readOnce, type ReadInput } from './run.ts';
+import { hideAndRead, hidePicked, readOnce, type ReadInput } from './run.ts';
 import { sentOf, type Sent } from './sent.ts';
 import { shownOf, totalAt } from './shown.ts';
 import { metricsOf, type MetricName } from './metrics.ts';
@@ -379,7 +379,11 @@ function sunsetOf(recorded: readonly Recorded[], { about }: Describer): string |
   return undefined;
 }
 
-export type Stepped = StepResult & { controls?: StepResult[]; origin: Origin; planted?: PlantId; sunset?: string; sent?: Sent };
+/**
+ * `picked` comes only with the test that is shown, when a person picked its item: the place they picked, and the key
+ * that Jira gave that item when the code read it. It goes to that person's page and is never kept.
+ */
+export type Stepped = StepResult & { controls?: StepResult[]; origin: Origin; planted?: PlantId; sunset?: string; sent?: Sent; picked?: { position: number; key?: string } };
 const withControls = (read: Kept, { origin, planted }: Pick<Proof, 'origin' | 'planted'>): Stepped => ({
   ...forPage(read),
   ...(read.controls ? { controls: read.controls.map(forPage) } : {}),
@@ -389,8 +393,10 @@ const withControls = (read: Kept, { origin, planted }: Pick<Proof, 'origin' | 'p
   ...(planted === undefined ? {} : { planted }),
 });
 
-export async function runStep(tools: Tools, person: Person, { proofId, which }: { proofId: string; which: Which }): Promise<Stepped> {
+export async function runStep(tools: Tools, person: Person, { proofId, which, position }: { proofId: string; which: Which; position?: number }): Promise<Stepped> {
   const { store, engine, clock } = tools;
+  // Only the test that is shown hides an item that a person picked. No read of the check itself takes a place.
+  const pick = which === 'control' ? position : undefined;
   const started = clock();
   const { proof, salt } = await openProof(tools, person, proofId);
   const [kept, asked, walk, ended] = await Promise.all([
@@ -459,7 +465,8 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     // The check was booked in the hour in which it began. These are not in that booking.
     if (live && (onTop || n > 1 || hourOf(started) !== hourOf(proof.madeAt))) await bookHour(tools, proof.owner, payer, booked.points);
     const read = await readOnce(input);
-    const controls = which === 'new' || which === 'control' ? await hideAndRead(input, read) : undefined;
+    const hidden = pick !== undefined ? await hidePicked(input, read, pick) : which === 'new' || which === 'control' ? { runs: await hideAndRead(input, read) } : undefined;
+    const controls = hidden?.runs;
     const sunset = which === 'old' ? sunsetOf(read.recorded, describer) : undefined;
     // What Jira sent to the old code for the old call, and to the repaired code for the new one. Only Jira itself can send it.
     const hash = read.run.answerSha256 === undefined ? null : sealAnswer(salt, proof.pins.attemptId, read.run.answerSha256);
@@ -478,19 +485,20 @@ export async function runStep(tools: Tools, person: Person, { proofId, which }: 
     // The place of the total can hold a name from the maker's answer, so it goes when the check ends. A demonstration
     // after that looks for it again.
     const lost = proof.pins.holdsTotal && ended !== undefined;
-    return { read, result, where: !moved && VERSION[which] === 'new' && (noOldTotal || lost) ? ownTotalAt(read.run) : at };
+    return { read, result, key: hidden && 'key' in hidden ? hidden.key : undefined, where: !moved && VERSION[which] === 'new' && (noOldTotal || lost) ? ownTotalAt(read.run) : at };
   };
 
   // The live demonstration. It is made for the eyes, so no verdict reads it. We only keep what it cost.
   if (which === 'control') {
     try {
-      const { read, result, where } = await make();
+      const { read, result, where, key } = await make();
       const { pointsEstimate } = read.run;
       if (pointsEstimate !== again) {
         await store.saveShow(proofId, turn, pointsEstimate);
         if (live) await settle(tools, payer, pointsEstimate);
       }
-      return withControls(result(where), proof);
+      const shown = withControls(result(where), proof);
+      return pick === undefined ? shown : { ...shown, picked: { position: pick, ...(key === undefined ? {} : { key }) } };
     } catch (error) {
       // Only then was Jira asked for nothing. After anything else the turn is used.
       if (wantsAccess(error)) {

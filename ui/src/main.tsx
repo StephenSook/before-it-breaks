@@ -1,6 +1,6 @@
-import { catalogue } from '@bib/catalogue';
 import { invoke, router, view } from '@forge/bridge';
 import { bridgeCalls } from './calls.ts';
+import { entries } from './catalogue.ts';
 import { startPage } from './start.tsx';
 import type { PageSite } from './site.ts';
 import './tokens.css';
@@ -21,12 +21,13 @@ async function project(): Promise<PageSite['project']> {
 
 const site: PageSite = {
   project: null,
-  entries: catalogue.entries,
+  entries,
   now: () => Date.now(),
   open: (url) => void router.open(url),
   download: (name, text) => {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    // A calendar file says what it is, so a phone offers to add it to the calendar.
+    link.href = URL.createObjectURL(new Blob([text], { type: name.endsWith('.ics') ? 'text/calendar' : 'text/plain' }));
     link.download = name;
     link.click();
     URL.revokeObjectURL(link.href);

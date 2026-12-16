@@ -3,9 +3,9 @@ import { OTHER_SPACE, type BestInput, type CallFacts, type Level, type RepairOut
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
-import { entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
+import { daysLeft, entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -53,13 +53,32 @@ export interface Test {
   position: number | null;
   /** True when the answer came out different, so the check noticed. */
   caught: boolean;
+  /** The key of the hidden item, such as `DEMO-7`. Only for an item that the person picked, when Jira gave it one. */
+  key?: string;
 }
 
 /** The tests of one check and the one that is on the screen now. A person sees them one after the other. */
 export interface Hidden {
   tests: Test[];
   at: number;
+  /** The place of the item that the person picked on the board, counted from 1. Not there for the plain tests. */
+  picked?: number;
 }
+
+/** The form of a work item's key. Nothing else is shown as one. */
+const KEY = /^[A-Z][A-Z0-9_]{0,30}-\d{1,12}$/;
+
+/**
+ * How long each beat of the one press stands, in ms. An answer is one number, a test is a word and a sentence, so
+ * each has the time it takes to read it.
+ */
+export const PLAY_MS = { answer: 1_100, test: 3_200 } as const;
+
+/**
+ * Where the one press that plays the whole proof is now: at one of the answers, or at the tests that must fail.
+ * Null while it does not run. It shows again what this check holds, and reads the repaired code once more for the tests.
+ */
+export type Tour = { at: 'answers'; frame: Which | 'walk' } | { at: 'tests' };
 
 /** What a check is about, and whether Jira is asked. The page always starts with the code and a live check. */
 export interface Mode {
@@ -67,6 +86,8 @@ export interface Mode {
   play410: boolean;
   /** One fault put into the repair of our own sample on purpose. The check is live and must not read the same. */
   planted?: Plant;
+  /** True for the check that one press on our sample starts. Only that one may ask for a guess. */
+  guess?: boolean;
 }
 
 export interface Proof {
@@ -107,6 +128,11 @@ export interface Proof {
    * times, and not for ever. Null while it can be shown.
    */
   testSays: string | null;
+  /**
+   * The guess that our sample asks for once, before its second answer is shown. `picked` is null while the question
+   * is open, and that answer then stays covered. Null when no guess is asked, and when the result came before a pick.
+   */
+  guess: { picked: 'number' | 'none' | null } | null;
 }
 
 /** One call that the person's agent found and that waits for the person's own yes or no. */
@@ -207,6 +233,8 @@ export interface State {
   saved: Saved;
   /** A live 410 was seen on this site, so no screen may promise a date any more. */
   gone: boolean;
+  /** The one press that plays the whole proof, while it runs. */
+  tour: Tour | null;
   /** What the live region reads out. `n` goes up with every new line, so the same words can be said twice. */
   said: { text: string; n: number };
 }
@@ -285,6 +313,7 @@ const START: State = {
   watch: null,
   saved: { list: null, back: 'open', counting: null, says: null },
   gone: false,
+  tour: null,
   said: { text: '', n: 0 },
 };
 
@@ -306,7 +335,8 @@ const CANT_RUN: readonly string[] = ['not-pinned', 'tried-to-change-jira', 'read
 
 /** What the person has to type before the calls alone can be compared. Empty when we can pick the board or the sprint. */
 export function typedInputs(call: CallFacts, entries: PageEntry[]): ('id' | 'query')[] {
-  const ids = [...(entryOf(entries, call)?.path ?? '').matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
+  // The id of an entry is its method and its path, so the names in braces are the ones of the path.
+  const ids = [...(entryOf(entries, call)?.id ?? '').matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
   const query = call.params.jql.kind !== 'none';
   if (!query && ids.length === 1 && (ids[0] === 'boardId' || ids[0] === 'sprintId')) return [];
   return [...ids.map(() => 'id' as const), ...(query ? ['query' as const] : [])];
@@ -361,19 +391,88 @@ export function reasonOf(proof: Proof): NotProven | null {
  * that test. A test is caught when its answer is another one than the repaired read gave.
  */
 export function testsOf(fresh: StepResult, controls: StepResult[]): Test[] {
-  const tests = controls.map(({ run, shown }): Test => {
-    // The engine names what it hid. Without that, a lower number is the count and anything else is a row.
-    const what = run.hid?.what ?? (shown !== null && fresh.shown !== null && shown < fresh.shown ? 'count' : 'item');
-    return {
-      what,
+  // A read can return an answer even after a refused request. A different answer then proves nothing.
+  const clean = (run: StepResult['run']) =>
+    run.state === 'ok' && run.answerSha256 && !run.failures.length && !run.refusals.length && !run.wantedWrites.length && !run.readStorage &&
+    run.usedNew && !run.usedOld && run.targetsSha256.length === 1 && run.targetsSha256[0] === fresh.run.targetsSha256[0];
+  if (!clean(fresh.run)) return [];
+  const tests: Test[] = [];
+  for (const { run, shown } of controls) {
+    const { hid } = run;
+    if (!clean(run) || !hid || hid.position < 1) return [];
+    const item = hid.what === 'item';
+    if (item ? hid.role !== 'new-call' || run.items >= fresh.run.items :
+      hid.role !== 'count-call' || !fresh.run.jiraTotal || run.jiraTotal !== fresh.run.jiraTotal - 1) return [];
+    tests.push({
+      what: hid.what,
       shown,
       rows: run.items,
       sameTotal: shown !== null && shown === fresh.shown,
-      position: what === 'item' ? (run.hid?.position ?? null) : null,
-      caught: run.state === 'ok' && run.answerSha256 !== undefined && run.answerSha256 !== fresh.run.answerSha256,
-    };
-  });
+      position: item ? hid.position : null,
+      caught: run.answerSha256 !== fresh.run.answerSha256,
+    });
+  }
   return [...tests.filter(({ what }) => what === 'item'), ...tests.filter(({ what }) => what === 'count')];
+}
+
+/** One answer as it is read out: its number, that it has none, or that its read failed. */
+const shownAs = (one: StepResult | 'failed' | undefined): string =>
+  one === undefined || one === 'failed' || one.run.state !== 'ok' ? PROVE.failed : one.shown !== null ? number(one.shown) : `${PROVE.noTotal.toLowerCase()}, ${PROVE.rows(one.run.items)}`;
+
+/** The answers of a finished check in the order a person sees them, each with the line that is read out for it. */
+export function answersOf(proof: Proof): { frame: Which | 'walk'; say: string }[] {
+  const read = (which: 'old' | 'swap' | 'new', label: string): { frame: Which; say: string }[] => (proof.reads[which] ? [{ frame: which, say: `${label}: ${shownAs(proof.reads[which])}.` }] : []);
+  const ours = proof.countDone && proof.counted !== null ? [{ frame: 'walk' as const, say: `${PROVE.ours}: ${number(proof.counted)}.` }] : [];
+  return [...read('old', PROVE.old), ...read('swap', PROVE.swap), ...read('new', PROVE.fixed), ...ours];
+}
+
+/**
+ * Whether one press can play the whole proof: only for one plain SAME ANSWER of a live check of the code, asked as
+ * the person, whose tests were caught and can still be shown. Anything less has a sentence of its own to read first.
+ */
+export function playsWhole({ proof }: Pick<State, 'proof'>): boolean {
+  const verdict = proof?.verdict;
+  if (!proof || !verdict || proof.notFinished || proof.origin !== 'live' || proof.planted !== null || proof.testSays !== null) return false;
+  if (verdict.result !== 'SAME' || verdict.control !== 'caught' || verdict.scope !== 'code' || verdict.cautions.includes('asked-as-you-not-as-the-app')) return false;
+  return proof.reads.new !== undefined && testsOf(proof.reads.new, proof.controls).length > 0;
+}
+
+/**
+ * How early this repair is ready: the day its call stops, and the whole days from now until then. Only for one plain
+ * SAME ANSWER of a live check of the person's own board. The date belongs to this call, even if another call
+ * is waiting. Use the earlier of Jira's date and the catalogue date, and only while it is still to come.
+ */
+export function readyBy(state: State, entries: PageEntry[], now: number): { day: string; days: number } | null {
+  const { proof, practice, gone } = state;
+  const verdict = proof?.verdict;
+  if (!proof || !verdict || gone || practice || proof.origin !== 'live' || proof.planted !== null) return null;
+  if (verdict.result !== 'SAME' || verdict.scope !== 'code' || verdict.cautions.includes('asked-as-you-not-as-the-app')) return null;
+  const call = callOf(state);
+  if (!call) return null;
+  const [day] = [proof.sunset, entryOf(entries, call)?.planFor ?? null].filter((one): one is string => one !== null).sort();
+  if (day === undefined || hasPassed(day, now)) return null;
+  return { day, days: daysLeft(day, now) };
+}
+
+/**
+ * Whether a person can pick the item to hide on the board of the repaired answer: where a test of this live check was
+ * caught and can still be shown, and while nothing else is playing or waiting.
+ */
+export function picksItem({ proof, tour }: Pick<State, 'proof' | 'tour'>): boolean {
+  const verdict = proof?.verdict;
+  if (!proof || !verdict || tour !== null || proof.hidden === 'asking' || proof.origin !== 'live' || proof.planted !== null || proof.testSays !== null) return false;
+  const fresh = proof.reads.new;
+  return verdict.result === 'SAME' && verdict.control === 'caught' && fresh?.run.state === 'ok' && fresh.shown !== null && testsOf(fresh, proof.controls).length > 0;
+}
+
+/**
+ * Whether the person's guess was right: they picked a number and the answer has one, or they picked none and it has
+ * none. Null while there is no pick, and while the answer it is about is not back.
+ */
+export function guessWas({ guess, reads }: Pick<Proof, 'guess' | 'reads'>): boolean | null {
+  const swap = reads.swap;
+  if (!guess?.picked || swap?.run.state !== 'ok') return null;
+  return (swap.shown !== null) === (guess.picked === 'number');
 }
 
 /** The test that is on the screen, if one is. */
@@ -405,6 +504,12 @@ export class Flow {
   private mode: Mode = { scope: 'code', play410: false };
   /** Goes up with every search for a space, so only the answer to the last one is shown. */
   private searches = 0;
+  /** Goes up when the one press starts and when it is stopped, so a beat that was waiting does not come after that. */
+  private plays = 0;
+  /** True once the sample has asked for its guess. It asks one time for as long as the page is open. */
+  private guessed = false;
+  /** Goes up with every reading for a test and when one is put back, so only the answer to the last one is shown. */
+  private shows = 0;
 
   constructor(
     private calls: Backend,
@@ -420,6 +525,9 @@ export class Flow {
   read = (): State => this.state;
 
   private set(patch: Partial<State>): void {
+    // The live region must forget the picked key with the test, even on a new pick or a reset.
+    const { proof } = this.state;
+    if (proof && patch.proof !== undefined && proof.hidden !== patch.proof?.hidden && testOf(proof)?.key) patch.said = START.said;
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
   }
@@ -497,7 +605,7 @@ export class Flow {
   stopCheck = (): void => {
     this.round += 1;
     this.again = null;
-    this.set({ stage: this.state.input === null ? 'find' : 'pick', proof: null, busy: null, stop: null, auto: false });
+    this.set({ stage: this.state.input === null ? 'find' : 'pick', proof: null, busy: null, stop: null, auto: false, tour: null });
   };
 
   scan = async (source: ScanSource, left: { path: string; why: string }[] = [], held: Held[] = [], auto = false): Promise<void> => {
@@ -553,7 +661,7 @@ export class Flow {
     this.again = null;
     this.set({
       callId, level: 'cheap', options: null, repair: null, input: null, proof: null, patchSaved: false,
-      work: null, pull: null, space: null, targets: null, picking: false, misfits: [], spaceAsked: false, pending: [],
+      work: null, pull: null, space: null, targets: null, picking: false, misfits: [], spaceAsked: false, pending: [], tour: null,
     });
   };
 
@@ -609,7 +717,7 @@ export class Flow {
       return this.findSpaces({ kind: 'no-input', none: input.none });
     }
     this.set({ input });
-    if (this.state.auto) await this.check({ scope: 'code', play410: false });
+    if (this.state.auto) await this.check({ scope: 'code', play410: false, guess: this.state.sample });
   };
 
   prove = (): Promise<void> => this.check({ scope: 'code', play410: false });
@@ -677,10 +785,11 @@ export class Flow {
     this.set({
       stage: 'prove',
       auto: false,
+      tour: null,
       patchSaved: false,
       work: null,
       pull: null,
-      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null },
+      proof: { proofId: started.proofId, pointsEstimate: started.pointsEstimate, origin, planted: planted ?? null, scope, before: null, attempt, reads: {}, sunset: null, controls: [], asking: null, since: 0, slow: false, counted: null, countDone: false, verdict: null, swap: null, receipt: null, missing: [], notFinished: false, hidden: null, testSays: null, guess: null },
     });
     if (planted !== undefined) this.say(PLANT.label);
     if (origin !== 'live') this.say(ORIGIN[origin]);
@@ -726,17 +835,23 @@ export class Flow {
       this.setProof({ reads: { ...this.state.proof?.reads, [which]: one }, ...(controls ? { controls } : {}), ...(day === null ? {} : { sunset: day }) });
       return one;
     };
-    const shownAs = (one: StepResult | 'failed'): string =>
-      one === 'failed' || one.run.state !== 'ok' ? PROVE.failed : one.shown !== null ? number(one.shown) : `${PROVE.noTotal.toLowerCase()}, ${PROVE.rows(one.run.items)}`;
-
     const old = await read('old');
     if (old === 'stop') return;
-    this.say(`${PROVE.old}: ${shownAs(old)}.`);
     const moved = callOf(this.state)?.alreadyMoved;
+    // One press on our sample asks for a guess, once: what will the app say after the change that Atlassian names?
+    // The answer to that is the next read, so the question stands before it is shown.
+    const asks = mode.guess === true && !this.guessed && !moved && planted === undefined && origin === 'live' && old !== 'failed' && old.run.state === 'ok' && old.shown !== null;
+    if (asks) {
+      this.guessed = true;
+      this.setProof({ guess: { picked: null } });
+    }
+    this.say(`${PROVE.old}: ${shownAs(old)}.${asks ? ` ${GUESS.ask}` : ''}`);
     if (!moved) {
       const swap = await read('swap');
       if (swap === 'stop') return;
-      this.say(`${PROVE.swap}: ${shownAs(swap)}.`);
+      // While the question is open its answer is not read out either. It is said with the pick, or with the result.
+      const was = this.state.proof ? guessWas(this.state.proof) : null;
+      if (this.state.proof?.guess?.picked !== null) this.say(`${was === null ? '' : `${was ? GUESS.right : GUESS.wrong} `}${PROVE.swap}: ${shownAs(swap)}.`);
     }
     const fresh = await read('new');
     if (fresh === 'stop') return;
@@ -784,7 +899,10 @@ export class Flow {
     if (this.state.sample && !this.state.practice) void this.findPractice();
     // Only Jira itself can say that this site has switched a call off.
     if (verdict.reason === 'old-call-gone' && origin === 'live') this.set({ gone: true });
-    const label = `${this.state.proof?.planted ? `${PLANT.label} ` : ''}${origin === 'live' ? '' : `${ORIGIN[origin]} `}`;
+    // A question that nobody answered goes when the result comes. Its answer was not read out yet, so it is now.
+    const unasked = this.state.proof?.guess?.picked === null ? `${PROVE.swap}: ${shownAs(this.state.proof.reads.swap)}. ` : '';
+    if (unasked !== '') this.setProof({ guess: null });
+    const label = `${unasked}${this.state.proof?.planted ? `${PLANT.label} ` : ''}${origin === 'live' ? '' : `${ORIGIN[origin]} `}`;
     this.say(`${label}${VERDICT[verdict.result]}.${verdict.scope === 'call' ? ` ${callOnly(verdict)}` : ''}`);
   }
 
@@ -793,40 +911,117 @@ export class Flow {
     this.say(`${VERDICT['NOT PROVEN']}. ${STOP.noReply}`);
   }
 
-  private sayTest(test: Test | undefined): void {
-    this.say(test ? tested(test).join(' ') : TEST.notCaught);
+  private sayTest(test: Test | undefined, picked?: number): void {
+    this.say(test ? tested(test, picked).join(' ') : TEST.unavailable);
   }
 
   /**
    * The tests that must fail, done again in front of the person, one with each press. The first press reads the
    * repaired code once more and saves nothing. The next press shows the next test of the same reading.
    */
-  hideOne = async (): Promise<void> => {
+  hideOne = async (position?: number): Promise<void> => {
     const proof = this.state.proof;
     if (!proof || proof.hidden === 'asking') return;
-    if (proof.hidden && proof.hidden.at < proof.hidden.tests.length - 1) {
+    if (position !== undefined && (!Number.isSafeInteger(position) || position < 1 || position > (proof.reads.new?.shown ?? 0) || !picksItem(this.state))) return;
+    if (position === undefined && proof.hidden && proof.hidden.at < proof.hidden.tests.length - 1) {
       const at = proof.hidden.at + 1;
       this.setProof({ hidden: { ...proof.hidden, at } });
       return this.sayTest(proof.hidden.tests[at]);
     }
     const round = this.round;
+    const show = (this.shows += 1);
     this.setProof({ hidden: 'asking' });
-    const answer = await ask(() => this.calls.runStep({ proofId: proof.proofId, which: 'control' }), this.timers);
-    if (round !== this.round || this.state.proof?.proofId !== proof.proofId) return;
+    // With a place, the reading hides the item that the person picked on the board, and only that one.
+    const answer = await ask(() => this.calls.runStep({ proofId: proof.proofId, which: 'control', ...(position === undefined ? {} : { position }) }), this.timers);
+    // A person who has put it back, or stopped the one press, does not get the test after all. A reading that was
+    // asked for after this one has taken its place, so a late answer to this one is nobody's.
+    if (round !== this.round || show !== this.shows || this.state.proof?.proofId !== proof.proofId || this.state.proof.hidden !== 'asking') return;
     if (!answer.ok) {
       this.setProof({ hidden: null });
-      if (answer.why === 'allow') return this.stopWith(answer, this.hideOne);
+      if (answer.why === 'allow') return this.stopWith(answer, () => this.hideOne(position));
       // The backend shows this test a few times for one check. Its sentence stands beside the result, which stays as it is.
       if (answer.says !== undefined) this.setProof({ testSays: answer.says });
       return this.say(answer.says ?? STOP.failed);
     }
-    const { controls = [], ...fresh } = answer.value;
-    const tests = testsOf(fresh, controls);
-    this.setProof({ hidden: { tests, at: 0 } });
-    this.sayTest(tests[0]);
+    const { controls = [], picked: told, ...fresh } = answer.value as typeof answer.value & More['runStep'];
+    // The other frames still show the original proof. A later answer cannot stand beside them as a match.
+    const original = proof.reads.new;
+    const tests = original && original.shown === fresh.shown && original.run.answerSha256 === fresh.run.answerSha256 ? testsOf(fresh, controls) : [];
+    if (position !== undefined) {
+      // Only a position beyond the rows on this page can be replayed as a count.
+      const test = tests[0];
+      const row = position <= fresh.run.items;
+      if (told?.position !== position || tests.length !== 1 || !test || original?.run.items !== fresh.run.items ||
+        (row ? test.what !== 'item' || test.position !== position : test.what !== 'count')) tests.length = 0;
+      else if (test.what === 'item' && typeof told.key === 'string' && KEY.test(told.key)) test.key = told.key;
+    }
+    this.setProof({ hidden: { tests, at: 0, ...(position === undefined ? {} : { picked: position }) } });
+    this.sayTest(tests[0], position);
   };
 
-  putBack = (): void => this.setProof({ hidden: null });
+  putBack = (): void => {
+    // A reading that is still on its way is not waited for any more.
+    this.shows += 1;
+    this.setProof({ hidden: null });
+  };
+
+  /** The person's guess, while the question is open. The answer it is about is shown from then on. */
+  guess = (picked: 'number' | 'none'): void => {
+    const proof = this.state.proof;
+    if (!proof || proof.guess?.picked !== null || proof.verdict !== null) return;
+    this.setProof({ guess: { picked } });
+    const was = guessWas({ ...proof, guess: { picked } });
+    // An answer that is not back yet is read out when it comes, with the same word before it.
+    if (was !== null) this.say(`${was ? GUESS.right : GUESS.wrong} ${PROVE.swap}: ${shownAs(proof.reads.swap)}.`);
+  };
+
+  /**
+   * One press plays the whole proof: the answers of this check in their order, the hidden item, the lower count, then
+   * the receipt. It asks for nothing but the one reading that both tests are played from, as the single steps do.
+   * Nothing is saved and Jira is never changed. A test that can't be shown ends it on the result.
+   */
+  playAll = async (): Promise<void> => {
+    const proof = this.state.proof;
+    if (!proof || !playsWhole(this.state) || this.state.tour !== null || this.state.stage !== 'prove' || proof.hidden !== null) return;
+    const round = this.round;
+    const turn = (this.plays += 1);
+    const on = (): boolean => round === this.round && turn === this.plays && this.state.tour !== null && this.state.proof?.proofId === proof.proofId;
+    const hold = (ms: number): Promise<void> => new Promise((done) => this.timers.set(done, ms));
+    for (const { frame, say } of answersOf(proof)) {
+      this.set({ tour: { at: 'answers', frame } });
+      this.say(say);
+      await hold(PLAY_MS.answer);
+      if (!on()) return;
+    }
+    this.set({ tour: { at: 'tests' } });
+    await this.hideOne();
+    for (;;) {
+      if (!on()) return;
+      const hidden = this.state.proof?.hidden;
+      // The test could not be shown. The result stands as it was, with the sentence that says why.
+      if (!hidden || hidden === 'asking' || !hidden.tests.length) return this.set({ tour: null });
+      await hold(PLAY_MS.test);
+      if (!on()) return;
+      // The test that was on the screen is not there any more: somebody put it back. Then the one press is over too,
+      // and it asks for nothing more.
+      if (this.state.proof?.hidden !== hidden) return this.set({ tour: null });
+      if (hidden.at >= hidden.tests.length - 1) break;
+      await this.hideOne();
+    }
+    this.set({ tour: null });
+    this.putBack();
+    if (!this.state.proof?.receipt || this.state.repair?.kind !== 'patched') return;
+    this.go('receipt');
+    this.say(`${RECEIPT.ask} ${RECEIPT.answer}`);
+  };
+
+  /** The way out of the one press. The result stands as it was before the press. */
+  stopPlay = (): void => {
+    if (this.state.tour === null) return;
+    this.plays += 1;
+    this.set({ tour: null });
+    this.putBack();
+  };
 
   /** Goes where the result's one next step points. */
   next = async (next: Next): Promise<void> => {
@@ -939,8 +1134,10 @@ export class Flow {
   };
 
   go = (stage: Stage): void => {
+    // The change and receipt can open while a pick is waiting. Discard its reply, including any access prompt.
+    if (stage !== 'prove' && this.state.proof?.hidden) this.putBack();
     if (stage === 'find' && this.state.callId !== null) this.choose(this.state.callId);
-    this.set({ stage, stop: null });
+    this.set({ stage, stop: null, tour: null });
     if (stage !== 'hand') return;
     // Practice items of an earlier visit can be taken away from here.
     if (this.state.practice === null) void this.findPractice();

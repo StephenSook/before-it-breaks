@@ -43,7 +43,8 @@ const sample = ['manifest.yml', 'src/backlog.js'].map(path => ({
 const scan = await bundle('scan.ts', { SAMPLE: JSON.stringify(sample) });
 const css = await build({
   entryPoints: [join(web, 'style.css')], bundle: true, write: false, minify: true,
-  loader: { '.woff2': 'file' }, assetNames: '[name]', outdir: out,
+  // The shared stylesheet masks one small icon. Inline it, so the site makes no new request and works offline.
+  loader: { '.woff2': 'file', '.svg': 'dataurl' }, assetNames: '[name]', outdir: out,
 });
 const assets = {
   ...Object.fromEntries(css.outputFiles.map(file => [file.path.slice(out.length + 1), file.contents])),

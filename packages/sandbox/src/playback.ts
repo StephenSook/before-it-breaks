@@ -45,10 +45,23 @@ export type RoleOf = (request: DoorRequest, answer: DoorAnswer) => CallRole;
 export type PlaybackDoor = Door & {
   /** What was hidden. Empty until the code has been given an answer that we changed. */
   readonly hid: Hid | undefined;
+  /**
+   * The key that Jira gave the hidden item, such as `DEMO-7`. Only for the eyes of the person whose Jira it is: it is
+   * never part of a record. Empty until the item was hidden, and for a row that has no key of that form.
+   */
+  readonly key: string | undefined;
 };
 
 type Json = Record<string, unknown>;
-type Item = { name: string; id: string; text: string; position: number; path: string; role: CallRole };
+type Item = { name: string; id: string; text: string; position: number; path: string; role: CallRole; key?: string };
+
+/** The form of a work item's key. Nothing else that a row holds may leave by that name. */
+const KEY = /^[A-Z][A-Z0-9_]{0,30}-\d{1,12}$/;
+
+function keyOf(row: unknown): string | undefined {
+  const key = typeof row === 'object' && row !== null ? (row as Json).key : undefined;
+  return typeof key === 'string' && KEY.test(key) ? key : undefined;
+}
 
 /** The names Jira uses for a list in an answer. */
 const LIST_NAMES = ['issues', 'values'];
@@ -95,7 +108,8 @@ function findHideable(recorded: readonly Recorded[], roleOf: RoleOf) {
           const id = idOf(row);
           if (seen.has(`${name} ${id}`)) continue;
           seen.add(`${name} ${id}`);
-          items.push({ name, id, text: JSON.stringify(row), position: items.length + 1, path: request.path, role });
+          const key = keyOf(row);
+          items.push({ name, id, text: JSON.stringify(row), position: items.length + 1, path: request.path, role, ...(key === undefined ? {} : { key }) });
         }
       }
     }
@@ -106,6 +120,12 @@ function findHideable(recorded: readonly Recorded[], roleOf: RoleOf) {
 
 function isCount(body: Json): body is Json & { count: number } {
   return Number.isSafeInteger(body.count) && listsIn(body).length === 0;
+}
+
+/** How many different items the code was given, and the count that can be played lower, if there is one. */
+export function hideable(recorded: readonly Recorded[], roleOf: RoleOf = () => 'other'): { items: number; count: number | undefined } {
+  const { items, count } = findHideable(recorded, roleOf);
+  return { items: items.length, count: count?.value };
 }
 
 /** How many different things there are to hide. For a count that is 1 or 0. */
@@ -164,7 +184,8 @@ export function playbackDoor(recorded: readonly Recorded[], hide?: Hide, roleOf:
   const change = (answer: DoorAnswer, n: number): { answer: DoorAnswer; changed: boolean } => {
     const body = hide ? readBody(answer) : null;
     let changed = false;
-    if (body && item && Array.isArray(body[item.name])) {
+    // Only a page of the call we picked from can establish that the item was hidden.
+    if (body && item && roles[n] === item.role && Array.isArray(body[item.name])) {
       const rows = body[item.name] as unknown[];
       const rest = rows.filter((row) => idOf(row) !== item.id);
       changed = rest.length < rows.length;
@@ -208,5 +229,5 @@ export function playbackDoor(recorded: readonly Recorded[], hide?: Hide, roleOf:
     }
     return { ...next.answer, headers: { ...next.answer.headers } };
   };
-  return Object.defineProperty(door, 'hid', { get: () => hid }) as PlaybackDoor;
+  return Object.defineProperties(door, { hid: { get: () => hid }, key: { get: () => (hid?.what === 'item' ? item?.key : undefined) } }) as PlaybackDoor;
 }

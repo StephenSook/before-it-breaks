@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layOut, litSquares } from '../src/board.ts';
+import { itemOf, layOut, litSquares, squareOf } from '../src/board.ts';
 
 /** The film's board. Typed here once, so that no source file holds it. */
 const FILM = 4641;
@@ -51,6 +51,20 @@ describe('one square is one item', () => {
 });
 
 describe('a board too big for one square each', () => {
+  it.each([50, 17])('keeps the %i rows read separate and groups only the rest', (read) => {
+    const board = layOut(157, 92, FILM, 1, read);
+    expect(board.each).toBeGreaterThan(1);
+    expect(litSquares(board, FILM, read)).toBe(read);
+    expect(itemOf(board, read)).toBe(read + 1);
+    expect(itemOf(board, read + 1)).toBe(read + 1 + board.each);
+    for (let i = 0; i < board.cells; i += 1) {
+      const item = itemOf(board, i);
+      if (i < read) expect(item).toBe(i + 1);
+      expect(squareOf(board, item)).toBe(i);
+    }
+    expect(squareOf(board, FILM)).toBe(board.cells - 1);
+  });
+
   it('says how many items one square stands for, from the numbers', () => {
     const fits = layOut(243, 174, FILM, 1);
     const room = fits.cols * Math.floor((174 - fits.side) / fits.step + 1);

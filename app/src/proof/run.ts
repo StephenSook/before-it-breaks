@@ -147,16 +147,31 @@ export async function readOnce(input: ReadInput): Promise<Read> {
  * The tests that must fail: the same code again on the answers it just got, with one thing missing. Jira is not asked.
  * A test that has no time left is not there, and then nobody can say SAME.
  */
-export async function hideAndRead(input: ReadInput, read: Read): Promise<RunRecord[]> {
+export interface Hidden {
+  runs: RunRecord[];
+  /** The key of the one item that a person picked, when Jira gave it one. For that person's eyes only: never kept. */
+  key?: string;
+}
+
+export const hideAndRead = async (input: ReadInput, read: Read): Promise<RunRecord[]> => (await hide(input, read)).runs;
+
+/**
+ * The same for the test that is shown, when a person picked its item. `pick` is the place of that item. Only that
+ * item is hidden, or the count is played one lower when the code never read that item.
+ */
+export const hidePicked = (input: ReadInput, read: Read, pick: number): Promise<Hidden> => hide(input, read, pick);
+
+async function hide(input: ReadInput, read: Read, pick?: number): Promise<Hidden> {
   const { files, entry, args, pins, describer, clock, endsAt } = input;
   const { run, recorded } = read;
-  if (run.state !== 'ok' || run.answerText === undefined) return [];
+  if (run.state !== 'ok' || run.answerText === undefined) return { runs: [] };
   const startedAt = clock();
   const left = endsAt - END_MS - startedAt;
   // One run with nothing hidden, then one kind after the other. Each kind may try for `maxMs` and then end its last run.
   const share = Math.floor(left / (2 + 2 * pins.mustCatch.length));
-  if (share < 300) return [];
+  if (share < 300) return { runs: [] };
   const controls = await runControls({
+    ...(pick === undefined ? {} : { pick }),
     files,
     entry,
     args,
@@ -170,7 +185,9 @@ export async function hideAndRead(input: ReadInput, read: Read): Promise<RunReco
     limits: { ...input.limits, wallMs: Math.min(5_000, share) },
   });
   const ms = clock() - startedAt;
-  return controls.flatMap(({ hid, run: box }) =>
+  const runs = controls.flatMap(({ hid, run: box }) =>
     box && hid ? [recordOf(box, { ...input, which: 'control' }, { hid, startedAt, ms: ms / controls.length, points: 0 })] : [],
   );
+  const key = pick === undefined ? undefined : controls[0]?.key;
+  return key === undefined ? { runs } : { runs, key };
 }

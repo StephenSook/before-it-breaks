@@ -118,8 +118,8 @@ function Found({ state, flow, site }: StepProps) {
           {chosen && !chosen.alreadyMoved ? (
             <Fact name={DETAILS.source}>
               {entry && entry.dates.length > 0 ? (
-                entry.dates.map((date) => (
-                  <p key={`${date.source}:${date.date}`}>
+                entry.dates.map((date, n) => (
+                  <p key={n}>
                     <Yours>
                       {day(date.date)}: {date.words}
                     </Yours>{' '}

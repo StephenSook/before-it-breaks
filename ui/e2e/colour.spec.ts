@@ -14,18 +14,20 @@ const coloursOf = (page: Page, which: string): Promise<string[]> =>
     return [of('figcaption', 'color'), of('.plot', 'borderTopColor'), of('.plot', 'color'), of('.num, .word', 'color')];
   });
 
-/** The colours of the squares that are really drawn: how many pixels of each frame's picture are red, and how many are light. */
-const drawn = (page: Page, which: string): Promise<{ red: number; light: number }> =>
+/** Count the painted pixels for wrong answers, rows read from Jira and the remaining lit squares. */
+const drawn = (page: Page, which: string): Promise<{ red: number; gold: number; light: number }> =>
   page.locator(`[data-which="${which}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
     const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
     let red = 0;
+    let gold = 0;
     let light = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3]! < 255) continue;
       if (data[i]! > 150 && data[i + 1]! < 110 && data[i + 2]! < 110) red += 1;
+      if (data[i]! > 200 && data[i + 1]! > 150 && data[i + 2]! < 110) gold += 1;
       if (data[i]! > 200 && data[i + 1]! > 200 && data[i + 2]! > 200) light += 1;
     }
-    return { red, light };
+    return { red, gold, light };
   });
 
 test('on the proof board red means wrong and nothing else', async ({ page }) => {
@@ -39,7 +41,10 @@ test('on the proof board red means wrong and nothing else', async ({ page }) => 
   expect((await coloursOf(page, 'swap')).filter(isRed)).toHaveLength(4);
   const swap = await drawn(page, 'swap');
   expect(swap.light).toBe(0);
-  expect(swap.red).toBeGreaterThan(0);
+  // The missing total is red. The rows Jira did return are gold on both boards.
+  expect(swap.red).toBe(0);
+  expect(swap.gold).toBeGreaterThan(0);
+  expect(swap.gold).toBe((await drawn(page, 'new')).gold);
   for (const part of ['h1', '.mast', '.stamp', '.status', '.verdict .mark', '.act:not(.act-main)', '.act-more']) {
     const colours = await page.locator(part).first().evaluate((node) => [getComputedStyle(node).color, getComputedStyle(node).fill, getComputedStyle(node).borderTopColor]);
     expect(colours.filter(isRed), part).toEqual([]);

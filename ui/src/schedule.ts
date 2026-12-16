@@ -1,9 +1,16 @@
 // What the catalogue says about dates. The page asks it each time it opens, so a line is never stale.
 import type { CallFacts, Entry } from '@bib/contracts';
 
-/** What the page uses of one entry. The build leaves every other field out, so the page is there sooner. */
-export const PAGE_FIELDS = ['id', 'method', 'path', 'family', 'countCall', 'replacement', 'dates', 'planFor', 'status'] as const satisfies (keyof Entry)[];
-export type PageEntry = Pick<Entry, (typeof PAGE_FIELDS)[number]>;
+/**
+ * What the page uses of one entry. The build leaves every other field out, so the page is there sooner. The method
+ * and the path of a call are both in its id, so the page reads them there and they are not sent a second time.
+ */
+export const PAGE_FIELDS = ['id', 'replacement', 'dates', 'planFor', 'status'] as const satisfies (keyof Entry)[];
+/** Of each date the page shows the words, their address, the day and when we read them. Where they came from stays out. */
+export type PageEntry = Omit<Pick<Entry, (typeof PAGE_FIELDS)[number]>, 'dates'> & { dates: Omit<Entry['dates'][number], 'source'>[] };
+
+/** What the page uses of one notice that reaches saved filters. The build leaves its other fields out as well. */
+export const QUIET_FIELDS = ['id', 'starts', 'url', 'readAt', 'words'] as const;
 
 /** Atlassian gives a day. The call may stop at the first moment of that day in UTC. */
 export const startOf = (isoDay: string): number => Date.parse(`${isoDay.slice(0, 10)}T00:00:00Z`);

@@ -157,13 +157,28 @@ describe('the whole journey on the sample app', () => {
     expect(testsOf(fresh, [])).toEqual([]);
   });
 
+  it('needs a clean read and evidence of the loss before calling a replay caught', async () => {
+    const { state } = await toVerdict('film');
+    const fresh = state.proof!.reads.new!;
+    const [item, count] = state.proof!.controls;
+    const failed = { role: 'other', path: '/list', status: 503, kind: 'status' } as const;
+    const bad = { ...item!, run: { ...item!.run, failures: [failed] } };
+    expect(testsOf(fresh, [bad])).toEqual([]);
+    expect(testsOf({ ...fresh, run: { ...fresh.run, failures: [failed] } }, [item!])).toEqual([]);
+    expect(testsOf(fresh, [{ ...item!, run: { ...item!.run, items: fresh.run.items } }])).toEqual([]);
+    expect(testsOf(fresh, [{ ...count!, run: { ...count!.run, jiraTotal: fresh.run.jiraTotal! } }])).toEqual([]);
+    expect(testsOf(fresh, [fresh])).toEqual([]);
+  });
+
   it('says not caught when a hidden item changes nothing', async () => {
     const run = start('film', (inner) => ({
       ...inner,
       runStep: async (input) => {
         const answer = await inner.runStep(input);
-        // The same repaired read comes back for every test: nothing noticed the loss.
-        return input.which === 'control' ? { ...answer, controls: [answer, answer] } : answer;
+        if (input.which !== 'control') return answer;
+        // The door hid the item, but the code returned exactly what it did before.
+        const controls = answer.controls!.map(({ run }) => ({ shown: answer.shown, run: { ...run, answerSha256: answer.run.answerSha256! } }));
+        return { ...answer, controls };
       },
     }));
     await run.flow.scan({ kind: 'sample' });
@@ -685,7 +700,11 @@ describe('the sample app in one press', () => {
     expect(flow.state.level).toBe('cheap');
     expect(flow.state.input).not.toBeNull();
     expect(flow.state.auto).toBe(false);
-    expect(said.at(-1)).toBe('Same answer.');
+    // The sample asked for a guess on its way, and nobody picked. So the answer that the guess was about was not
+    // read out when it came. It is read out with the result, and the question is gone.
+    expect(said.at(-1)).toBe('New address, no repair: no total, 50 rows. Same answer.');
+    expect(said).toContain('App today: 4,641. Atlassian says: change the address. What will your app say?');
+    expect(flow.state.proof?.guess).toBeNull();
   });
 
   it('shows the board while the repair is written, before any check has started', async () => {

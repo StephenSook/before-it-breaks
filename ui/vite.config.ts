@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
-import { PAGE_FIELDS } from './src/schedule.ts';
+import { packCore, packQuiet } from './src/pack.ts';
 
 /**
  * Development only: gives the pretend backend its golden rows. They are read in Node, where the reference rules can
@@ -19,16 +19,19 @@ function goldenRows(): Plugin {
   };
 }
 
-/** The catalogue holds more about each call than the page shows. The types of the page know only the fields that stay. */
+/**
+ * The catalogue holds more about each call than the page shows. The page gets it packed: the fields a screen shows,
+ * and each different date once. The types of the page know only the fields that stay.
+ */
 function fewerFields(): Plugin {
   return {
     name: 'fewer-fields',
     enforce: 'pre',
     transform(code, id) {
-      if (!id.replaceAll('\\', '/').endsWith('packages/catalogue/data/core.json')) return undefined;
-      const core = JSON.parse(code) as { entries: Record<string, unknown>[] };
-      const entries = core.entries.map((entry) => Object.fromEntries(PAGE_FIELDS.filter((name) => name in entry).map((name) => [name, entry[name]])));
-      return { code: JSON.stringify({ ...core, entries }), map: null };
+      const file = id.replaceAll('\\', '/');
+      if (file.endsWith('packages/catalogue/data/quiet.json')) return { code: JSON.stringify(packQuiet(JSON.parse(code) as Record<string, unknown>[])), map: null };
+      if (!file.endsWith('packages/catalogue/data/core.json')) return undefined;
+      return { code: JSON.stringify(packCore(JSON.parse(code) as { entries: Record<string, unknown>[] })), map: null };
     },
   };
 }
@@ -42,6 +45,12 @@ export default defineConfig(({ command }) => ({
   build: {
     outDir: '../app/static/page',
     emptyOutDir: true,
-    rolldownOptions: { output: { comments: { legal: true } } },
+    rolldownOptions: {
+      output: {
+        comments: { legal: true },
+        // Keep the first screen's shared imports together. Otherwise the handover splits them into a second preload.
+        codeSplitting: { groups: [{ name: 'page', tags: ['$initial'] }] },
+      },
+    },
   },
 }));

@@ -202,6 +202,24 @@ pre {
   background: var(--ink);
 }
 
+/* How far the one press is: a square for the answers, one for each test, and one for the receipt. */
+.beats {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-inline-end: var(--space-4);
+}
+
+.beats i {
+  width: var(--pin);
+  height: var(--pin);
+  border: var(--edge) solid var(--ink-quiet);
+}
+
+.beats i[data-on] {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
 /* An empty note still has a line of text in it, so the row is the same with and without its words. */
 .aside:empty::before {
   content: '\a0';
@@ -297,10 +315,30 @@ pre {
   padding: 0;
 }
 
-.act-square svg {
+.act-square::before {
+  content: '';
   width: var(--stamp);
   height: var(--stamp);
-  fill: currentColor;
+  background: currentColor;
+  mask: url('./receipt.svg?no-inline') center / contain no-repeat;
+}
+
+/* The one press that plays the whole proof. It is light, so it is seen first among the quiet ways beside it. */
+[data-place='prove'] .act.act-play:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--page);
+  font-weight: var(--weight-strong);
+}
+
+.act-play::before {
+  content: '';
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  margin-inline-end: var(--space-3);
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 .act-more {
@@ -966,6 +1004,11 @@ label.call {
   min-width: 0;
 }
 
+/* While the one press shows the answers, one stands in the light and the others stand back. No frame moves. */
+.answers[data-tour] .answer-box:not([data-now]) {
+  opacity: 0.3;
+}
+
 .answer-box figcaption {
   display: flex;
   flex-wrap: wrap;
@@ -989,7 +1032,13 @@ label.call {
   color: var(--ink);
 }
 
-/* Only an answer that is wrong is red: its frame, its corners, its squares, its number and its name. */
+/* Match the rows read at the new address to the ones a person can pick by key. */
+.answer-box[data-which='swap'] .plot,
+.answer-box[data-which='new'][data-wrong='false'] .plot {
+  --square-read: var(--row-ink);
+}
+
+/* Only an answer that is wrong is red: its frame, its corners, its number and its name. */
 .answer-box[data-wrong='true'] .plot {
   --rail: var(--go);
 }
@@ -1021,6 +1070,23 @@ label.call {
   max-height: 100%;
 }
 
+/* A board that a person can pick an item from. The pointer shows that a square can be picked, and the keys reach it. */
+.plot canvas[role='slider'] {
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+/* The key of the item that a person picked stays in one piece inside its sentence. */
+.named bdi {
+  white-space: nowrap;
+}
+
+/* The one line that says so, beside the key of the board. */
+.hint {
+  margin-inline-end: var(--space-4);
+  color: var(--ink);
+}
+
 .answer-box[data-state='waiting'] .plot {
   --rail: var(--ink-quiet);
   background-image: var(--pending);
@@ -1049,6 +1115,24 @@ label.call {
   font-size: var(--size-label);
   line-height: 1;
   white-space: nowrap;
+}
+
+/*
+ * A person's guess, under the answer it was about. A wrong one is the number they picked, struck through. A right
+ * one is a tick. Neither is a word, and both stand in room that is there already.
+ */
+.guess s {
+  text-decoration-thickness: var(--edge-strong);
+}
+
+.guess[data-right='true']::after {
+  content: '';
+  display: inline-block;
+  width: var(--space-3);
+  height: calc(var(--space-3) / 2);
+  border-left: var(--edge-strong) solid var(--ink);
+  border-bottom: var(--edge-strong) solid var(--ink);
+  transform: rotate(-45deg);
 }
 
 /* The number, or the word that stands where a number would. Its room is always the same, so nothing moves when it comes. */
@@ -1335,6 +1419,147 @@ label.call {
 .caught {
   display: block;
   margin-top: var(--space-2);
+}
+
+/*
+ * How early the repair is ready, under the result it belongs to. The line is a button: a press saves the day the call
+ * stops as a calendar file. It is drawn as a line of the result and not as a control, with the day as a calendar page.
+ */
+.early {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--size-said);
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.early:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+}
+
+/* While the file is not made yet the line is the same line to read. It only can't be pressed. */
+.early:disabled {
+  cursor: default;
+}
+
+/* One page of a calendar: a frame with a bar along its top, and the number of the day in it. */
+.early-day {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  border: var(--edge) solid currentColor;
+  border-top-width: var(--space-2);
+  font-size: var(--size-lead);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+}
+
+/* Short laptops keep the full verdict. The calendar takes the place of the decorative bars. */
+@container page (height < 800px) {
+  [data-place='prove'] {
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+  }
+
+  [data-place='prove'] .acts {
+    min-height: calc(var(--target-main) + var(--space-4));
+    padding-block: var(--space-2);
+  }
+}
+
+@container page (width > 48rem) and (height < 800px) {
+  .verdict:has(> .early) {
+    display: grid;
+    /* A second line of small calendar text costs less height than wrapping the verdict. */
+    grid-template-columns: max-content 1fr;
+    grid-template-rows: 1fr auto;
+    align-items: center;
+  }
+
+  .verdict:has(> .early)::before {
+    grid-column: 1 / -1;
+    align-self: stretch;
+  }
+
+  .mark-solid:has(+ .early)::after {
+    display: none;
+  }
+
+  .early {
+    justify-self: end;
+    font-size: var(--size-body);
+  }
+}
+
+/* On a narrow screen the calendar keeps a full touch target in the space around the line. */
+@container page (max-width: 48rem) {
+  .early {
+    font-size: var(--size-lead);
+  }
+
+  .early-day {
+    width: var(--space-5);
+    height: var(--space-5);
+    border-top-width: var(--space-1);
+    font-size: var(--size-label);
+  }
+
+  /* Share the calendar's extra height between the two rows of plots. */
+  [data-place='prove']:has(.early) {
+    --plot-narrow: var(--practice-narrow);
+  }
+
+  [data-place='prove']:has(.early) .acts {
+    padding-block: var(--space-2);
+  }
+}
+
+@container page (max-width: 48rem) {
+  /*
+   * The one press is a picture here, like the square of the receipt beside it, and its name is still read out.
+   * So the buttons of a result stand in two rows, and the result above them is never pushed off the screen.
+   */
+  .act-play {
+    width: var(--target);
+    padding: 0;
+  }
+
+  .act-play::before {
+    margin: 0;
+  }
+
+  .act-play span {
+    position: absolute;
+    width: var(--edge);
+    height: var(--edge);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * A result with one more way on, such as the next call to check, has one button more. Then the one press is that
+ * picture on every width, so the buttons keep to one row and nothing under them is pushed off the screen.
+ */
+.act-play:has(.sr) {
+  width: var(--target);
+  padding: 0;
+}
+
+.act-play:has(.sr)::before {
+  margin: 0;
 }
 
 .mark-hollow {
@@ -2924,6 +3149,20 @@ label.call {
   .verdict[data-joined='true'] .mark {
     animation-delay: calc(var(--time-state) + var(--time-pause));
     animation-fill-mode: backwards;
+  }
+
+  /* The answer that the one press shows now is drawn once more, the way it first came. */
+  .answer-box {
+    transition: opacity var(--time-state) var(--ease-in);
+  }
+
+  @keyframes relight {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0); }
+  }
+
+  .answers[data-tour] .answer-box[data-now] :is(.value, canvas) {
+    animation: relight var(--time-reveal) var(--ease-in);
   }
 
   .act-main::after {

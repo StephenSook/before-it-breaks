@@ -340,8 +340,17 @@ export const PROVE = {
    * The key to the pictures of the board: what one square stands for. A stranger can't read them without it.
    * On the screen it is a drawn square and `scaleMark`, which costs the screen none of its words. This is read out.
    */
-  scale: (each: number): string => `1 square, ${number(each)} ${plural(each, 'item', 'items')}`,
-  scaleMark: (each: number): string => `= ${number(each)}`,
+  scale: (each: number): string => each === 1 ? '1 square, 1 item' : `1 square, up to ${number(each)} items`,
+  scaleMark: (each: number): string => each === 1 ? '= 1' : `≤ ${number(each)}`,
+  /** One press for the whole proof: the answers again, both tests, then the receipt. */
+  play: 'Play the proof',
+  /**
+   * The same test with an item that the person picks on the board of the repaired answer. The first line is the one
+   * line of guidance. The other two are the board's name and the place the keys stand on, for a screen reader.
+   */
+  pick: 'Click any square.',
+  pickLabel: 'Item to hide',
+  place: (item: number): string => `Item ${number(item)}`,
   hide: 'Test it: hide one item',
   hiding: 'Hiding one item',
   lower: 'Test it: lower the count',
@@ -355,23 +364,53 @@ export const PROVE = {
 } as const;
 
 /**
- * The two tests that must fail, each said for what it did. Both are a replay of answers we already have: Jira is
- * never asked again and never changed.
+ * Asked once on our sample, before its second answer is shown: what a person expects of the change that Atlassian
+ * names. The two answers to pick from are the number the app gives today and `PROVE.noTotal`.
  */
+export const GUESS = {
+  ask: 'Atlassian says: change the address. What will your app say?',
+  right: 'You were right.',
+  wrong: 'Not what you said.',
+} as const;
+
+/** Both tests replay one fresh read of Jira. The changes stay in the replay. */
 export const TEST = {
   item: 'We hid one item from the repaired code.',
   /** The row is gone and the total did not move, so a look at the number alone would have passed. */
   itemSameTotal: 'Both totals still match. One item is gone.',
   count: 'We played the count back one lower.',
+  counted: 'The code only counted this item.',
   caught: 'Caught.',
   notCaught: 'The answer did not change. Not caught.',
+  unavailable: 'Could not replay this test.',
 } as const;
 
 /** The sentence for one test with its last word, the way it is read out. */
-export const tested = ({ what, sameTotal, caught }: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean }): [string, string] => [
-  what === 'count' ? TEST.count : sameTotal ? TEST.itemSameTotal : TEST.item,
-  caught ? TEST.caught : TEST.notCaught,
-];
+export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }, picked?: number): [string, string] => {
+  const { what, sameTotal, caught } = test;
+  const around = aroundKey(test);
+  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? (picked === undefined ? TEST.count : TEST.counted) : sameTotal ? TEST.itemSameTotal : TEST.item, caught ? TEST.caught : TEST.notCaught];
+};
+
+/**
+ * The same sentence about one item that a person picked, as the words before and after its key. The key is the
+ * person's own data, so a screen sets it apart. Null for a test that has no key to name.
+ */
+export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }): [string, string] | null =>
+  what !== 'item' || key == null ? null : sameTotal ? ['Both totals still match.', 'is gone.'] : ['We hid', 'from the repaired code.'];
+
+/**
+ * A repair that gives the same answer before the day its call stops. The days are counted from today and that day.
+ * The line is also the button that saves that day as a calendar file, and its name says so.
+ */
+export const EARLY = {
+  ready: (days: number): string => `Ready ${number(days)} ${plural(days, 'day', 'days')} early`,
+  file: 'before-it-breaks.ics',
+  failed: 'Calendar unavailable.',
+} as const;
+
+/** The name of that button. The day stands without its year: the status line of the same screen has the whole date. */
+export const addToCalendar = (isoDay: string): string => `Add ${day(isoDay).replace(/ \d{4}$/, '')} to my calendar`;
 
 export const CHANGE = {
   ask: 'What changes in your code?',
@@ -394,9 +433,12 @@ export const RECEIPT = {
   hand: 'Hand it over',
   none: 'This result has no receipt.',
   square: 'A square code that holds the receipt',
+  failed: 'The square code did not load.',
 } as const;
 
 export const HAND = {
+  loading: 'Loading the handover...',
+  failed: 'The handover did not load.',
   ask: 'Where should this go?',
   work: 'Make a Jira work item',
   approve: 'Approve',
@@ -456,9 +498,8 @@ export const DETAILS = {
   unreadable: 'Calls we could not read',
   /** Addresses that the code makes while it runs. Only a check in which every request was seen says this. */
   watched: (calls: number): string => `We can't read the address of ${number(calls)} ${plural(calls, 'call', 'calls')} in this code. We watched every request of this check, and none went to another call that stops.`,
-  cost: 'Cost',
   points: 'Jira points, estimated',
-  playback: 'Same answers, played back with 1 item hidden. Jira was not asked again.',
+  playback: 'We read Jira again. Only the replay hides an item.',
   /** What the code does that our checker has no way to run. If the checked code needs it, the result is NOT PROVEN. */
   cantFollow: "Our checker can't run",
   thenNotProven: 'If this code needs one, the result is not proven.',
