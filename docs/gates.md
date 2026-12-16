@@ -2,7 +2,7 @@
 
 This page reads out [gates.json](gates.json). Each check is about the product: what it must do, how that is checked, what was found and where the proof is.
 
-The evidence was read at commit [`62f8604`](https://github.com/StephenSook/before-it-breaks/commit/62f8604f698534f52b07fcf0c800eaea7ec8abd7) at 2026-12-15T19:35:41Z, from the test suites, the hosted checks of [push run 49622509994](https://github.com/StephenSook/before-it-breaks/actions/runs/49622509994) and the live public site.
+The evidence was read at commit [`cad6845`](https://github.com/StephenSook/before-it-breaks/commit/cad68457d0cdcb98cecb3715d6f81dc7cbdfd32b) at 2026-12-16T07:21:22Z, from the test suites, the hosted checks of [push run 49739509524](https://github.com/StephenSook/before-it-breaks/actions/runs/49739509524) and the live public site.
 
 What the words mean:
 
@@ -56,8 +56,8 @@ How it is checked: docs/runs record made from the app's own log by scripts/save-
 Evidence:
 
 - docs/runs/2026-12-14.json: sample app, five checks on a real Jira board with 4,641 items, the repaired code gave the same answer 5 of 5, and the address-only edit lost the total
-- app/test/deliver-patch.test.ts:15 'applies every offered patch to a clean local clone, byte for byte' (run 49622509994)
-- app/test/patch.test.ts:8 'gives every repaired golden file, byte for byte, from a clean copy' (run 49622509994)
+- app/test/deliver-patch.test.ts:15 'applies every offered patch to a clean local clone, byte for byte' (run 49739509524)
+- app/test/patch.test.ts:8 'gives every repaired golden file, byte for byte, from a clean copy' (run 49739509524)
 
 Still missing:
 
@@ -74,13 +74,15 @@ How it is checked: `crates/bib-scan/tests/finder.rs`; `crates/bib-scan/tests/rea
 
 Evidence:
 
-- crates/bib-scan/tests/finder.rs:9 count_files_and_only_real_calls and :113 list_each_unresolved_call_once_at_its_own_line (rust-tests, run 49622509994)
+- crates/bib-scan/tests/finder.rs:9 count_files_and_only_real_calls and :113 list_each_unresolved_call_once_at_its_own_line (rust-tests, run 49739509524)
 - crates/bib-scan/tests/reading.rs:65 skips_explain_which_limit_or_line_stopped_the_read
-- eval/README.md and docs/numbers/study.json: of 40 lines drawn from the 471 a plain text search found and the finder did not report, 17 were real calls the finder missed (passed through a helper, or picked in an if or a switch). Those calls are not listed as unresolved.
+- crates/bib-scan/tests/clients.rs:400 recall_one_local_helper_with_a_url_or_a_query; :427 recall_if_and_switch_at_the_request_line; :454 recall_ternary_never_silently_picks_one_of_two_retirements (added 16 December: the finder follows one helper and flags a branch choice at the call)
+- eval/README.md and docs/numbers/study.json (16 December): on the held-out files, 11 of 40 sampled lines that a plain text search found and the finder did not report led to real requests.
+- README.md:67 says the finder can miss a Jira call when a helper passes the address to another function.
 
 Still missing:
 
-- Report or resolve calls that reach the address through a helper or a branch; until then a scan can miss a call without saying so.
+- Report or resolve the calls that still reach the address through a helper or a branch (11 of 40 in the held-out sample); until then a scan can miss a call.
 - An independent walk of the repository reconciled against read, parsed, failed and capped files, as one assertion.
 
 ## G-03
@@ -91,15 +93,15 @@ How it is checked: `app/src/watch/sources.test.ts`; `app/src/watch/index.test.ts
 
 Evidence:
 
-- app/src/watch/sources.test.ts:42 'does not turn search limits, a manifest change or Connect messaging into retirements'
-- app/src/watch/sources.test.ts:56 'shows the edited words from deep in moreDetails when the retirement date is unchanged'
-- app/src/watch/sources.test.ts:73 'sees late keys, in-place edits in the second half, date moves and withdrawals'
+- app/src/watch/sources.test.ts:43 'does not turn search limits, a manifest change or Connect messaging into retirements'
+- app/src/watch/sources.test.ts:79 'shows the edited words from deep in moreDetails when the retirement date is unchanged'
+- app/src/watch/sources.test.ts:96 'sees late keys, in-place edits in the second half, date moves and withdrawals'
 - app/src/watch/index.test.ts:31 'saves a changed public notice, even when a different source fails, once per site'
 - packages/catalogue/test/catalogue.test.ts:39 'uses the January deadline and the right count for %s' over each board call
+- app/src/watch/sources.test.ts:57 'keeps conflicting stop dates for GET /old with the day each source was read'; ui/test/screens.test.tsx:1506 'shows both stop dates for the same call beside their own read dates' (added 15 December)
 
 Still missing:
 
-- Two sources that give different dates, shown side by side with the date each was read.
 - Headers seen on real answers stored apart from the published text.
 
 ## G-04
@@ -110,7 +112,7 @@ How it is checked: `tests/faults/repairs.test.ts`; `tests/mock-jira/index.test.t
 
 Evidence:
 
-- tests/faults/repairs.test.ts:129 'checks all %i keys in order, including the final empty page after a full one' for 0, 49, 50, 51, 100 and 231 items (run 49622509994)
+- tests/faults/repairs.test.ts:129 'checks all %i keys in order, including the final empty page after a full one' for 0, 49, 50, 51, 100 and 231 items (run 49739509524)
 - tests/faults/repairs.test.ts:10 lost last page DIFFERENT; :34 order kept; :44 stuck token cut to NOT PROVEN; :87 last page counted twice; :104 offset sent instead of the token; :122 token followed after a short page
 - packages/engine/test/engine.test.ts:70 'follows short pages up to the cap and stops on a missing token'
 - tests/mock-jira/index.test.ts:38 walks 0 to 250 items in the same order both ways
@@ -127,7 +129,7 @@ Evidence:
 - tests/faults/repairs.test.ts:18 changed id at equal totals gives DIFFERENT at issues[0].id; :34 reordered list DIFFERENT twice; :39 dropped field DIFFERENT; :50 another board NOT PROVEN
 - app/test/verdicts.test.ts:115-160 'NOT PROVEN, each with its own reason': empty board, one page, 403, 410, 500, broken JSON, rate limit, late count, a value that can not be compared
 - app/test/walk.test.ts:70 a row without an id is a failure; app/test/check.test.ts:221 one DIFFERENT among several repairs starts a new check
-- second-checker 16,505 cases agree, rust golden verdicts pass (run 49622509994)
+- second-checker 16,505 cases agree, rust golden verdicts pass (run 49739509524)
 - docs/runs/2026-12-14-broken-on-purpose.json: seven repairs broken on purpose on a real Jira, none read SAME
 
 ## G-06
@@ -141,13 +143,12 @@ Evidence:
 - app/test/deliver-work.test.ts:120 'refuses another person, site, space, text, old or cancelled approval and any change of inputs'
 - app/test/deliver-work.test.ts:144 'recomputes the repair before sending even when the proposal itself has not changed'
 - app/test/check.test.ts:117 'whose permissions changed has to start again'
-- app/test/deliver-close.test.ts:13 close needs a fresh proof of the same change
+- app/test/deliver-close.test.ts:15 close needs a fresh proof of the same change
+- app/test/deliver-close.test.ts:92 'treats each changed binding as historical and keeps both receipts after a fresh check': code, patch, branch, query, arguments, counted data, Jira item, rule, version, site, person, permissions and time window, each changed alone; the original and the fresh receipt are both kept (added 15 December)
 
 Still missing:
 
-- One case for each binding changed alone: branch, data, rule and time window.
 - A batch rechecked item by item at use.
-- Old and new receipt ids kept apart after a fresh check.
 
 ## G-07
 
@@ -157,15 +158,15 @@ How it is checked: `crates/bib-core/tests/receipt.rs`; `web/e2e/offline.spec.ts`
 
 Evidence:
 
-- crates/bib-core/tests/receipt.rs:91 every_bit_and_every_cut_including_a_changed_number; :156 reject_even_signed_noncanonical_bytes; :231 unknown_signer_bad_signature_and_rotated_key
-- web/e2e/offline.spec.ts:3 'check offline, then drop a removed key even on the next offline visit' (browser 320, run 49622509994)
+- crates/bib-core/tests/receipt.rs:91 every_bit_and_every_cut_including_a_changed_number; :214 reject_even_signed_noncanonical_bytes; :289 unknown_signer_bad_signature_and_rotated_key
+- crates/bib-core/tests/receipt.rs:148 receipt_refuses_a_substituted_run_from_another_valid_check; :170 receipt_refuses_an_omitted_page_in_the_independent_count (added 15 December)
+- web/e2e/offline.spec.ts:3 'check offline, then drop a removed key even on the next offline visit' (browser 340, run 49739509524)
 - web/e2e/proof.spec.ts:129 change one number on the home page, then restore it
 - Live, fetched 2026-12-15T19:26:53Z: home, /r, /privacy, /terms, /keys.json and /preview.png answer 200; /keys.json equals web/keys.json at 62f8604
+- SECURITY.md lists the SHA-256 fingerprint of each receipt key (dev1, bib1, bib2), apart from the site that serves the checker; scripts/key-fingerprints.test.mjs:12 fails unless that table equals the keys in web/keys.json (added 16 December)
 
 Still missing:
 
-- The public key pinned somewhere other than the site that serves the checker.
-- A substituted run and an omitted page refused by name.
 - Rebuilding the verdict from evidence: the receipt holds digests, so the checker proves integrity, not the comparison.
 
 ## G-08
@@ -176,14 +177,14 @@ How it is checked: `scripts/study.mjs`; `eval/README.md`; eval/labels.sha256; `d
 
 Evidence:
 
-- eval/README.md: 1,393 public files; finder 40 of 40 drawn calls real; text search 17 of 40 drawn lines were missed calls; 138 repairs, 80 refused; box 8 SAME, 1 DIFFERENT, 27 NOT PROVEN
-- eval/labels.sha256 freezes the labels; scripts/study.test.mjs passed in run 49622509994
+- eval/README.md (16 December): 1,393 public files, 1,114 for development and 279 held out; held out: 40 of 40 sampled finder calls real, 11 of 40 sampled unreported lines led to real requests; 155 of 218 calls repaired, 63 refused; box 8 SAME, 1 DIFFERENT, 28 NOT PROVEN
+- eval/holdout.sha256 sealed the held-out fifth of the files by content hash in commit 3a493da, before the first engine change of that round (1999352); only the held-out files count toward the score
+- eval/labels.sha256 and eval/recall.sha256 freeze the labels; scripts/study.test.mjs passed in run 49739509524
 
 Still missing:
 
-- Labels by a second, independent reader: one AI agent labelled all 80, and for 2 it saw the side.
+- Labels by a second, independent reader: one AI coding agent read all 160 cards.
 - Repairs compared on a real Jira (the study used a pretend Jira).
-- A sealed set kept apart before any retuning of the engine.
 
 ## G-10
 
@@ -193,8 +194,8 @@ How it is checked: `app/test/deliver-close.test.ts`; `app/test/deliver-work.test
 
 Evidence:
 
-- app/test/deliver-close.test.ts:13 'requires an open item, a fresh proof of the same change, shipped bytes and a separate Close press'
-- app/test/deliver-close.test.ts:114 reads Jira after a lost close reply without sending again; :145 needs the original target and arguments
+- app/test/deliver-close.test.ts:15 'requires an open item, a fresh proof of the same change, shipped bytes and a separate Close press'
+- app/test/deliver-close.test.ts:173 reads Jira after a lost close reply without sending again; :204 needs the original target and arguments
 - app/test/pull.test.ts:116 write access only after approval and a fresh repository check; :137 publishes only the checked bytes
 - A work item and a pull request were opened from the app on a real Jira and on GitHub on 14 December
 
@@ -264,12 +265,12 @@ How it is checked: .github/workflows/checks.yml (npm ci, then node scripts/gate.
 
 Evidence:
 
-- Push run 49622509994 on ubuntu-24.04 at 62f8604: npm ci, then the heavy checks PASSED 17 checks with every floor in gate.config.json met
-- On Windows at 62f8604 on 15 December only the numbers (87) and private-words (568 files) checks were run in this pass
+- Push run 49739509524 on ubuntu-24.04 at cad6845: npm ci, then the heavy checks PASSED 17 checks with every floor in gate.config.json met
+- On Windows on 16 December only the numbers (121), private-words (578 files) and banned-characters (575 files) checks were run, on cad6845 plus the two commits that add this list
+- README.md:78 says Node 22.23.4 or newer, the same as package.json engines (fixed 15 December)
 
 Still missing:
 
-- README says Node 22.12 or newer, while package.json engines says 22.23.4 or newer: one of them is wrong.
 - A heavy run on Windows.
 - Outputs made twice and compared; a missing input shown to fail without overwriting.
 
@@ -284,7 +285,8 @@ Evidence:
 - app/test/app.test.ts:180 'points only at functions, resources and tools that exist'; :218, :230, :271 permissions match docs/permissions.md; :245 agent tool limits
 - app/manifest.yml: app.rovo has tag, description and keywords
 - The hosted run says forge-lint 'not run here' (it needs a sign-in); it runs in the push hook on this PC
-- Found: module background-work runs a function that only logs 'not built' (app/src/queue/index.ts:4); its removal is in progress
+- The unused background-work queue module and its handler were removed in de68d78 (pull request 68); app/manifest.yml at cad6845 has no queue module
+- forge lint and forge deploy exited 0 for the production deploy of 16 December that added two Teamwork Graph read scopes
 
 Still missing:
 
@@ -314,15 +316,15 @@ How it is checked: gh api repos/StephenSook/before-it-breaks/commits/<sha>/check
 
 Evidence:
 
-- 62f8604 (main): 4 check runs, all success (heavy checks, browser tests, gate, Socket); push run 49622509994 success
-- 316a1fa (the commit our notes say production runs): 4 check runs, 0 not success; push run 49601828548 success
-- .github/workflows/checks.yml:130-142: the gate job fails unless every other job succeeded
+- cad6845 (main, and the commit production runs since 16 December): 4 check runs, all success (heavy checks, browser tests, gate, Socket); push run 49739509524 success
+- b41ffaf (the production deploy before it): 4 check runs, all success; push run 49731224027 success
+- scripts/deploy.mjs tags each build with the short commit and the time in UTC (scripts/deploy.test.mjs:10, :15, :201); forge deploy list showed the tag b41ffaf-20261216-061554-0f29 for production on 16 December, and the next production deploy used cad6845-20261216-070232-558d
+- .github/workflows/checks.yml:167-179: the gate job fails unless every other job succeeded
 - scripts/gate.test.mjs:177 fewer tests than the floor fails; :495 a failing browser test fails; :513 a part run is never saved as a full one
 
 Still missing:
 
-- Forge does not show which commit is deployed (build tag N/A), so the production commit comes from our notes.
-- Production runs an older commit than main.
+- Production waits for the checks of its commit: cad6845 was built for production at 07:02 UTC on 16 December (its build tag time) and deployed while its heavy checks were still running; they passed at 07:09 UTC. scripts/deploy.mjs does not read the check runs.
 - An independent review of the whole tree before the freeze.
 
 ## G-22
@@ -336,12 +338,12 @@ Evidence:
 - docs/runs/2026-12-14.json: five checks on a board with 4,641 items took 11.8 to 15.1 seconds each
 - app/test/after-end.test.ts:48 a lock of a function that died holds for its time and is over after twice that
 - tests/mock-jira/index.test.ts:176 and :188 rate limit and slow answers
+- ui/test/flow.test.ts:728 'cancels one of two overlapping checks, ignores its late reply and lets it restart': the stopped check ends on the pick screen with no result, the other ends SAME, the restart ends SAME (added 15 December)
 
 Still missing:
 
 - Peak memory for each round.
-- Overlapping checks, restart and cancellation, each ending in a named final state.
-- The background queue is being removed, so long work runs in steps; a measured case for the longest step.
+- The background queue was removed on 15 December, so long work runs in steps; a measured case for the longest step.
 
 ## G-23
 
@@ -352,13 +354,13 @@ How it is checked: `app/test/deliver-work.test.ts`; `app/test/deliver-close.test
 Evidence:
 
 - app/test/deliver-work.test.ts:168 crash before dispatch; :212 no repeat after an uncertain 500, 503 or 201; :259 keeps the new key through failed saves; :337 no second item when Jira gave no clear answer; :453 two claims across a minute
-- app/test/deliver-close.test.ts:89 close presses serialized; :114 lost close reply read back
+- app/test/deliver-close.test.ts:148 close presses serialized; :173 lost close reply read back
 - app/test/pull.test.ts:177 stops on a mid-flight move, edit or remove; :188 lost replies reconciled by branch; :203
-- app/test/practice.test.ts:473 two windows add 60 and not 120
+- app/test/practice.test.ts:532 two windows add 60 and not 120
+- app/test/practice.test.ts:356 waits for the one-by-one count with one item indexed late or one id repeated on page two and never creates another item; :473 waits after a lost reply when a late search hit is repeated on the second page (added 15 December)
 
 Still missing:
 
-- A late search index and a duplicate found only on the second page of the lookup.
 - One interrupted write on a real Jira.
 
 ## G-24
@@ -387,15 +389,13 @@ How it is checked: `ui/test/date.test.tsx`; `crates/bib-core/tests/own_rows.rs`;
 
 Evidence:
 
-- ui/test/date.test.tsx:23-45 UTC and New York, one second before and at the start of 30 January
-- crates/bib-core/tests/own_rows.rs:770-790 dates one second apart around 30 January are part of the answer
+- ui/test/date.test.tsx:23-52 UTC, New York and Los Angeles, one second before and at the start of 30 January; :67 crosses a 1 January deadline while Los Angeles is still on 31 December (added 15 December)
+- crates/bib-core/tests/own_rows.rs:785-805 dates one second apart around 30 January are part of the answer
 - app/test/call-only.test.ts:89 switched off at 00:00:01 UTC
-- app/src/watch/sources.test.ts:73 date moves and withdrawals
+- app/src/watch/sources.test.ts:96 date moves and withdrawals
 
 Still missing:
 
-- Pacific time.
-- A year end.
 - One test that keeps seen, scheduled, expired and actual removal times apart.
 
 ## G-26
@@ -427,12 +427,12 @@ How it is checked: `app/test/check.test.ts`; `app/test/practice.test.ts`; `app/t
 Evidence:
 
 - app/test/check.test.ts:296 'no line of the log, and nothing in storage after the end, holds a person, a key or a title'
-- app/test/practice.test.ts:855 and app/test/deliver-work.test.ts:15 logs hold no private text
+- app/test/practice.test.ts:914 and app/test/deliver-work.test.ts:15 logs hold no private text
 - app/test/deliver-document.test.ts:46 repository text stays inert in documents
+- app/test/next-breaks.test.ts:47 'keeps a folder marker out of saved results, logs, Jira, receipts and tool answers', with a positive control that the scan held the marker, and the scan record gone after the end (added 15 December)
 
 Still missing:
 
-- One harmless marker string traced through parsing, tool answers, logs, storage, work items and exports, found nowhere outside the boundary.
 - Deletion after the stated time seen on the installed app.
 
 Changed on 15 December: code from a folder is read in Atlassian's cloud for the run and deleted afterwards, instead of never leaving the maker's computer.
@@ -448,7 +448,7 @@ Evidence:
 - tests/faults/repairs.test.ts:144 nothing written on an expired approval, one write after a fresh one
 - app/test/deliver-work.test.ts:120 refuses another person, site, space, text, old or cancelled approval and any change of inputs; :185
 - app/test/pull.test.ts:487 'takes only a proof id from the agent and leaves approval to the owner on the page'; :116; :137; :241 refuses extra code
-- app/test/deliver-close.test.ts:13 a separate Close press
+- app/test/deliver-close.test.ts:15 a separate Close press
 - app/test/github-app.test.ts:40 removal of the GitHub app gives a plain reason
 
 Still missing:
@@ -464,12 +464,12 @@ How it is checked: `app/test/practice.test.ts`; `app/test/metrics.test.ts`; live
 
 Evidence:
 
-- app/test/practice.test.ts:473 and :480 two windows add 60 and not 120; :534 a touched item is kept and named; :547; :556; :622 two people never touch each other's items; :272 items made with nobody on them
+- app/test/practice.test.ts:532 and :539 two windows add 60 and not 120; :593 a touched item is kept and named; :606; :615; :681 two people never touch each other's items; :272 items made with nobody on them
 - On 15 December, 60 items were made and all 60 removed on the production app
+- Ruling, 15 December: live checks on the sample app read the person's real Jira, so they count in the console metrics (app/src/proof/check.ts:774); planted tests (hide one item, lower the count) do not count as checks, and simulated and broken-on-purpose checks are left out (app/test/metrics.test.ts:55-70). The console is an owner-only view and never a public count of use.
 
 Still missing:
 
-- Live checks on the sample app are counted in the console metrics (app/src/proof/check.ts:774); only simulated and broken-on-purpose checks are left out (app/test/metrics.test.ts:55-70). Decide whether sample checks should count.
 - A cleanup preview by run id.
 
 ## G-30
@@ -480,8 +480,8 @@ How it is checked: node scripts/gate.mjs (secrets, private-words, banned-charact
 
 Evidence:
 
-- Run 49622509994: secrets ok over 788 commits, banned-characters ok over 565 files, npm-audit ok over 652 packages (15 known advisories, all through Atlassian's own packages)
-- Private-word scan on this PC at 62f8604 on 15 December: 568 files, ok (the hosted run prints 'not run here', never ok)
+- Run 49739509524: secrets ok over 850 commits, banned-characters ok over 573 files, npm-audit ok over 651 packages (15 known advisories, all through Atlassian's own packages)
+- Private-word scan on this PC on 16 December, on cad6845 plus the two commits that add this list: 578 files, ok (the hosted run prints 'not run here', never ok)
 - scripts/gate.test.mjs:212 planted key, :268 private word in a file, message, old commit and branch name, :408 a missing private list stops the run
 - LICENSE: Apache-2.0
 
@@ -517,7 +517,7 @@ Evidence:
 - app/test/mcp.test.ts:260 a simulated check says so while it runs and after
 - app/test/deliver-panel.test.ts:169 never shows a simulated check, a broken-on-purpose repair or another input
 - app/test/deliver-work.test.ts:476 no simulated check goes into a work item
-- web/e2e/proof.spec.ts:31 the home page checks the recorded receipt and shows what it signed; :200 an unconfirmed receipt shows no number
+- web/e2e/proof.spec.ts:31 the home page checks the recorded receipt and shows what it signed; :211 an unconfirmed receipt shows no number
 
 Still missing:
 
@@ -533,7 +533,7 @@ Evidence:
 
 - ui/e2e/journey.spec.ts:23, :37 keyboard only; :194 focus returns; :227 still with and without reduced motion
 - ui/e2e/interaction.spec.ts:17 a short zoomed frame can scroll to every answer
-- web/e2e/receipt.spec.ts:170 a wrong count has a cross, not red alone; :239 every outcome at phone and desktop widths
+- web/e2e/receipt.spec.ts:205 a wrong count has a cross, not red alone; :274 every outcome at phone and desktop widths
 
 Still missing:
 
