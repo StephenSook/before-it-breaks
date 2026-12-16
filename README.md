@@ -68,6 +68,7 @@ We can't say how many of those public apps are still in use.
 - It reads JavaScript and TypeScript. It does not read code that builds an address while it runs. It lists those places.
 - One check is about one board and one person on one day. The receipt says which call, which code and when.
 - It never changes your code by itself and never merges. A person approves every work item and every pull request.
+- When the app has 20 open sample pull requests, it can close those over 24 hours old, oldest first.
 
 ## What it asks for
 

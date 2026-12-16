@@ -443,23 +443,126 @@ it('reserves one open request per install and patch across independent previews'
   press(await previewPull(restart(), input));
 });
 
-it('counts open sample requests at GitHub, including a race for the last place', async () => {
-  const { env, input, pulls, pull, branches, writes } = await setup();
-  for (let i = 0; i < 20; i++) {
+const fullMessage = 'The sample has 20 requests open or in progress. Your patch file is ready.';
+const lastDay = Date.parse('2027-02-15T23:59:50Z');
+let datedSample: Check;
+async function examples(hours: number[], total = 20, project = sampleProject) {
+  vi.spyOn(Date, 'now').mockReturnValue(lastDay);
+  const git = project === sampleProject
+    ? await setup(datedSample ??= await checked(project))
+    : await setup(await checked(project), site);
+  for (let i = 0; i < total; i++) {
     const ref = 'bib/abcabcabcabc-' + String(i).padStart(4, '0');
-    branches.set(ref, moved);
-    pulls.push(pull(i + 1, ref, moved));
+    git.branches.set(ref, moved);
+    const row = git.pull(i + 1, ref, moved);
+    row.created_at = new Date(lastDay - (hours[i] ?? 1) * 3_600_000).toISOString();
+    git.pulls.push(row);
   }
+  return git;
+}
+
+it('comments on the oldest sample request and closes just that one after approval', async () => {
+  const { env, input, writes, comments, pulls, app } = await examples([25, 48, 36]);
+  const approval = press(await previewPull(env, input));
+  expect(writes).toEqual([]);
+  expect(await openPull(env, approval)).toHaveProperty('number', 21);
+  expect(comments).toEqual([{
+    number: 2, body: 'Closed after one day, so the example has room for the next person. The repair and the receipt above still check.',
+  }]);
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(['POST /issues/2/comments', 'PATCH /pulls/2', 'POST /pulls']);
+  expect(pulls.filter(p => p.state === 'open')).toHaveLength(20);
+  expect(pulls[1]!.state).toBe('closed');
+  expect(app.bad).toBe(0);
+});
+
+it('counts open sample requests at GitHub, including a race for the last place', async () => {
+  const { env, input, pulls, writes } = await examples([24]);
   const full = await previewPull(env, input);
   expect(full.proposalId).toBeUndefined();
-  expect(full.say).toMatch(/20/);
-  expect(full.say).not.toContain('\n');
+  expect(full.say).toBe(fullMessage);
   expect(full.patch?.diff).toBeTruthy();
   pulls[0]!.state = 'closed';
   const approval = press(await previewPull(env, input));
   pulls[0]!.state = 'open';
-  expect(await openPull(env, approval)).toMatchObject({ refused: expect.stringMatching(/20/), patch: full.patch });
+  expect(await openPull(env, approval)).toMatchObject({ refused: fullMessage, patch: full.patch });
   expect(writes).toEqual([]);
+});
+
+it('ignores other authors and either side from a different repository, even if older', async () => {
+  const { env, input, pulls, pull, comments } = await examples([25]);
+  const author = pull(21, 'human', moved);
+  author.user.login = 'someone-else';
+  const fork = pull(22, 'fork', moved);
+  fork.head.repo = { ...fork.head.repo, id: 1000 };
+  const other = pull(23, 'other', moved);
+  other.base.repo = { ...other.base.repo, full_name: 'other/tools' };
+  for (const row of [author, fork, other]) {
+    row.created_at = '2027-02-01T00:00:00Z';
+    pulls.push(row);
+  }
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 24);
+  expect(comments.map(c => c.number)).toEqual([1]);
+  expect(pulls.filter(p => p.state === 'closed').map(p => p.number)).toEqual([1]);
+});
+
+it.each(['comment', 'close', 'recount', 'reservations'])('stops at a failed sample %s and offers the patch', async fault => {
+  const { env, input, mode, writes, pulls } = await examples([48, 36], fault === 'reservations' ? 20 : 21);
+  const preview = await previewPull(env, input);
+  mode.lose = fault;
+  expect(await openPull(env, press(preview))).toMatchObject({ refused: fullMessage, patch: preview.patch });
+  const attempted = ['POST /issues/1/comments', 'PATCH /pulls/1'];
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(attempted.slice(0, fault === 'comment' ? 1 : 2));
+  const closed = fault === 'comment' || fault === 'close' ? [] : [1];
+  expect(pulls.filter(p => p.state === 'closed').map(p => p.number)).toEqual(closed);
+});
+
+it.each([[19, sampleProject], [20, demoProject]] as const)('leaves old requests alone at %i on %s', async (total, project) => {
+  const { env, input, writes } = await examples([48], total, project);
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', total + 1);
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(['POST /pulls']);
+});
+
+it('stops closing sample requests after 15 February UTC', async () => {
+  const { env, input, writes } = await examples([48]);
+  vi.mocked(Date.now).mockReturnValue(lastDay + 10_000);
+  expect((await previewPull(env, input)).say).toBe(fullMessage);
+  expect(writes).toEqual([]);
+});
+
+it('closes at most five examples per approval even when the sample stays full', async () => {
+  const { env, input, comments, pulls } = await examples([25, 26, 27, 28, 29, 30], 25);
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused', fullMessage);
+  expect(comments.map(c => c.number)).toEqual([6, 5, 4, 3, 2]);
+  expect(pulls.filter(p => p.state === 'open')).toHaveLength(20);
+});
+
+it('recounts after closure and still reserves the last place for a branch in progress', async () => {
+  const { env, input, app, branches, commits, comments, writes } = await examples([48, 36]);
+  branches.set('bib/abcabcabcabc-9999', base);
+  Object.assign(commits.get(base)!, { committer: { date: new Date(lastDay).toISOString() } });
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused', fullMessage);
+  expect(comments.map(c => c.number)).toEqual([1]);
+  expect(writes).not.toContain('POST /pulls');
+  const closed = app.events.findIndex(e => e.endsWith('/pulls/1') && e.startsWith('PATCH '));
+  expect(closed).toBeGreaterThan(0);
+  expect(app.events.slice(closed + 1).some(e => e.includes('/pulls?state=open'))).toBe(true);
+});
+
+it.each([500, 600])('checks %i retained sample branches by page instead of one commit at a time', async count => {
+  const { env, input, app, branches, commits, pull, pulls, comments } = await examples([48]);
+  const oldCommit = { ...commits.get(base)!, sha: moved, committer: { date: '2027-02-01T00:00:00Z' } };
+  commits.set(moved, oldCommit);
+  // Closing the oldest of the 20 open requests adds the last branch to this count.
+  for (let i = 21; i < count + 20; i++) {
+    const ref = 'bib/abcabcabcabc-' + String(i).padStart(4, '0');
+    branches.set(ref, moved);
+    pulls.push({ ...pull(i, ref, moved), state: 'closed' });
+  }
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', count + 20);
+  expect(comments.map(c => c.number)).toEqual([1]);
+  expect(pulls.filter(p => p.state === 'open')).toHaveLength(20);
+  expect(app.events.some(e => e.includes('/pulls?state=closed'))).toBe(true);
+  expect(app.events.filter(e => e.endsWith('/git/commits/' + moved))).toHaveLength(0);
 });
 
 it('shares the final sample place across two independent Forge stores', async () => {

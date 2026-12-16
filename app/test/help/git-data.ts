@@ -34,12 +34,14 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
   const commits = new Map<string, Commit>([[base, { sha: base, message: '', tree: { sha: treeId }, parents: [] }]]);
   function pull(number: number, ref: string, sha: string) {
     return {
-      number, state: 'open', merged: false, merged_at: null as string | null, user: { login: bot, type: 'Bot' },
+      number, state: 'open', created_at: new Date(Date.now()).toISOString(),
+      merged: false, merged_at: null as string | null, user: { login: bot, type: 'Bot' },
       head: { ref, sha, repo }, base: { ref: 'main', sha: base, repo }, title: '', body: '',
       html_url: 'https://github.com/' + project + '/pull/' + number,
     };
   }
   const pulls: ReturnType<typeof pull>[] = [];
+  const comments: { number: number; body: string }[] = [];
   const writes: string[] = [];
   const mode = { move: false, edit: false, remove: false, lose: '', offline: false, fork: false };
   const refOf = (name: string, sha: string) => ({ ref: 'refs/heads/' + name, object: { type: 'commit', sha } });
@@ -65,6 +67,11 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
       if (path === '/pulls') {
         const head = url.searchParams.get('head')?.split(':')[1];
         const state = url.searchParams.get('state') ?? 'open';
+        if (comments.length && state === 'open' && mode.lose === 'recount') {
+          mode.lose = '';
+          return reply(503, {});
+        }
+        if (comments.length && state === 'closed' && mode.lose === 'reservations') return reply(403, {});
         const per = Number(url.searchParams.get('per_page') ?? '30');
         const at = (Number(url.searchParams.get('page') ?? '1') - 1) * per;
         const found = pulls.filter(row => (!head || row.head.ref === head) && (state === 'all' || row.state === state));
@@ -77,8 +84,20 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
       return reply(404, {});
     }
     writes.push(method + ' ' + path);
-    if (method !== 'POST') return reply(405, {});
     const input = data as Record<string, string>;
+    if (method === 'PATCH' && path.startsWith('/pulls/') && input.state === 'closed') {
+      const row = pulls.find(p => p.number === Number(id));
+      if (!row || mode.lose === 'close') return reply(403, {});
+      row.state = 'closed';
+      return reply(200, row);
+    }
+    if (method !== 'POST') return reply(405, {});
+    if (path.startsWith('/issues/') && id === 'comments') {
+      const number = Number(path.split('/')[2]);
+      if (!pulls.some(p => p.number === number) || !input.body || mode.lose === 'comment') return reply(403, {});
+      comments.push({ number, body: input.body });
+      return reply(201, { id: comments.length, body: input.body });
+    }
     if (path === '/git/blobs' && input.encoding === 'base64') {
       const text = Buffer.from(input.content!, 'base64').toString();
       blobs.set(blob(text), text);
@@ -130,5 +149,5 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
     }
     return reply(405, {});
   };
-  return { app, branches, pulls, blobs, original, trees, commits, writes, mode, add, pull };
+  return { app, branches, pulls, comments, blobs, original, trees, commits, writes, mode, add, pull };
 }

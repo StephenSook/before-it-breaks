@@ -21,6 +21,8 @@ You need a Jira Cloud site where you may install apps. The app reads Jira as you
 
 **Is your Jira empty?** The page offers to add 60 practice items to a space that you choose. One press removes them again.
 
+When the sample reaches 20 open pull requests, the app can close its own requests over 24 hours old to make room for yours.
+
 ## With your own app
 
 Type the address of a public GitHub or Bitbucket repository, or pick a folder. A folder goes to our app inside Atlassian and is deleted within 3 days. A file that may hold a key stays on your computer, unless you tick it.

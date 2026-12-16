@@ -11,7 +11,7 @@ type Repo = { id: number; full_name: string };
 type Side = { ref: string; sha: string; repo: Repo | null };
 export type Pull = {
   number: number; state: string; merged?: boolean; merge_commit_sha?: string | null; body: string | null;
-  head: Side; base: Side; user: { login: string }; html_url: string;
+  head: Side; base: Side; user: { login: string }; html_url: string; created_at: string;
 };
 export type Target = { project: string; repoId: number; base: string; parent: string; branch: string };
 const sha = (id: string) => typeof id === 'string' && /^[a-f0-9]{40}$/.test(id);
@@ -87,54 +87,95 @@ export async function stage({ git, target, tree, edits }: Ready, title: string) 
 }
 
 const branchName = /^bib\/[a-f0-9]{12}-[a-f0-9]{4}$/;
+const sampleLimit = 20;
+const sampleAgeHours = 24;
+const pageSize = 50;
+const retireAt = Date.parse('2027-02-16T00:00:00Z');
+const closingNote = 'Closed after one day, so the example has room for the next person. The repair and the receipt above still check.';
 const full = () => new Plain('The sample has 20 requests open or in progress. Your patch file is ready.');
 
-async function list(git: GitHub, query: string) {
+async function capacityRead<T>(git: GitHub, path: string) {
+  try { return await git.get<T>(path, { retry: false }); }
+  catch { throw full(); }
+}
+
+async function list(git: GitHub, query: string, { forCapacity = false, pages = 10 } = {}) {
   const rows: Pull[] = [];
-  for (let page = 1; page <= 10; page++) {
-    const result = await git.get<Pull[]>('/pulls?' + query + '&per_page=50&page=' + page);
+  for (let page = 1; page <= pages; page++) {
+    const path = '/pulls?' + query + '&per_page=' + pageSize + '&page=' + page;
+    const result = forCapacity ? await capacityRead<Pull[]>(git, path) : await git.get<Pull[]>(path);
     if (!Array.isArray(result)) throw invalid();
     for (const row of result) {
       if (row.state !== 'open' && row.state !== 'closed') throw invalid();
       if (sameRepo(git, row.head.repo) && sameRepo(git, row.base.repo) && row.user.login === git.bot) rows.push(row);
     }
-    if (result.length < 50) return rows;
+    if (result.length < pageSize) return rows;
   }
+  // Closed rows only release reservations. Unmatched branches still need the age check below.
+  if (query === 'state=closed') return rows;
   throw invalid();
 }
 
+/** Preview may offer a place that can be freed, but only publication may close a request. */
 export async function available(git: GitHub, sample: boolean, marker: string) {
-  const active = await list(git, 'state=open');
+  const active = (await list(git, 'state=open', { forCapacity: sample })).filter(row => row.state === 'open');
   if (active.some(row => row.body?.includes(marker))) {
     throw new Plain('This site already has an open pull request for this patch. Your patch file is ready.');
   }
-  if (sample && active.length >= 20) throw full();
+  if (!sample || active.length < sampleLimit) return { active, oldest: undefined };
+  const now = Date.now();
+  if (now >= retireAt) throw full();
+  const cutoff = now - sampleAgeHours * 3_600_000;
+  const oldest = active.filter(row => typeof row.created_at === 'string' && Date.parse(row.created_at) < cutoff)
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.number - b.number)[0];
+  if (!oldest || !Number.isSafeInteger(oldest.number) || oldest.number < 1) throw full();
+  return { active, oldest };
+}
+
+async function makeRoom(git: GitHub, marker: string) {
+  let room = await available(git, true, marker);
+  // Bound the whole invocation by the initial shortfall. Another writer may also free a place.
+  const limit = Math.min(5, room.active.length - sampleLimit + 1);
+  for (let i = 0; i < limit && room.oldest; i++) {
+    const { number } = room.oldest;
+    try {
+      await git.post('/issues/' + number + '/comments', { body: closingNote });
+      const closed = await git.patch<Pull>('/pulls/' + number, { state: 'closed' });
+      if (closed.number !== number || closed.state !== 'closed') throw full();
+      room = await available(git, true, marker);
+      if (room.active.some(row => row.number === number)) throw full();
+    } catch {
+      throw full();
+    }
+  }
+  if (room.active.length >= sampleLimit) throw full();
+  return room.active;
 }
 
 /** Each new branch reserves a place before its POST. Include simultaneous opens from other Forge installs. */
-async function capacity(git: GitHub, branch: string) {
-  const refs = await git.get<Ref[]>('/git/matching-refs/heads/bib/');
+async function capacity(git: GitHub, branch: string, marker: string) {
+  const refs = await capacityRead<Ref[]>(git, '/git/matching-refs/heads/bib/');
   const pending = new Set(refs.map(r => r.ref.slice('refs/heads/'.length)).filter(name => branchName.test(name)));
   if (!pending.has(branch)) throw moved();
-  const active = await list(git, 'state=open');
-  if (active.length >= 20) throw full();
+  const active = await makeRoom(git, marker);
   for (const row of active) pending.delete(row.head.ref);
-  if (pending.size + active.length <= 20) return;
-  // Closed requests can leave a branch behind. They do not use a place.
-  for (const row of await list(git, 'state=closed')) pending.delete(row.head.ref);
+  if (pending.size + active.length <= sampleLimit) return;
+  // Cover retained branches in pages so a long history does not force one commit read per branch.
+  const pages = Math.max(10, Math.ceil(pending.size / pageSize));
+  for (const row of await list(git, 'state=closed', { forCapacity: true, pages })) pending.delete(row.head.ref);
   // An invocation ends in 25 seconds. A branch without a request after a minute
   // can no longer have a writer. Never delete a branch to release its place.
   const cutoff = Date.now() - 60_000;
   for (const ref of refs) {
-    if (pending.size + active.length <= 20) return;
+    if (pending.size + active.length <= sampleLimit) return;
     const name = ref.ref.slice('refs/heads/'.length);
     if (!pending.has(name) || name === branch) continue;
     if (!sha(ref.object.sha)) throw invalid();
-    const commit = await git.get<Commit & { committer: { date: string } }>('/git/commits/' + ref.object.sha);
+    const commit = await capacityRead<Commit & { committer: { date: string } }>(git, '/git/commits/' + ref.object.sha);
     if (commit.sha !== ref.object.sha) throw invalid();
     if (Date.parse(commit.committer.date) < cutoff) pending.delete(name);
   }
-  if (pending.size + active.length > 20) throw full();
+  if (pending.size + active.length > sampleLimit) throw full();
 }
 
 export function verifyPull(git: GitHub, row: Pull, target: Target, commit: string, number?: number) {
@@ -169,13 +210,13 @@ export async function createBranch({ git, target }: Ready, commit: string, check
   }
 }
 
-export async function publish({ git, target, sample }: Ready, commit: string, { title, body }: Checked, claim: () => Promise<void>) {
+export async function publish({ git, target, sample }: Ready, commit: string, { title, body, marker }: Checked, claim: () => Promise<void>) {
   const { branch, base, parent } = target;
   // Even a successful reply is not authority to use an edited branch.
   if (await head(git, branch) !== commit) throw moved();
   const earlier = await findPull(git, target, commit);
   if (earlier) return earlier;
-  if (sample) await capacity(git, branch);
+  if (sample) await capacity(git, branch, marker);
   const [tip, current] = await Promise.all([head(git, branch), head(git, base)]);
   if (tip !== commit || current !== parent) throw moved();
   await claim();
