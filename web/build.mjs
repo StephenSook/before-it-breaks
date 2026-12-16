@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { icon } from './icons.mjs';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -82,10 +82,12 @@ const pages = Object.keys(assets).filter(name => name !== 'vercel.json' && name 
 assets['sw.js'] = await bundle('sw.js', {
   VERSION: JSON.stringify(release.digest('hex')), PAGES: JSON.stringify(pages),
 });
-// Only static files belong to the offline copy. Vercel discovers these entries under the deploy root.
+// Vercel discovers every function in this folder, including any left by an older build.
+const api = join(out, 'api');
+rmSync(api, { recursive: true, force: true });
 for (const name of ['badge', 'p']) {
   await build({
-    entryPoints: [join(web, 'share.ts')], outfile: join(out, 'api', name + '.mjs'),
+    entryPoints: [join(web, 'share.ts')], outfile: join(api, name + '.mjs'),
     bundle: true, platform: 'node', format: 'esm', target: 'node22', minify: true,
     define: {
       CHECK_WASM: JSON.stringify(wasm.toString('base64')), PUBLIC_KEYS: JSON.stringify(keys),

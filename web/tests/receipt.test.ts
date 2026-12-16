@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -12,12 +12,19 @@ import { checker } from '../verify.ts';
 
 let data: ReturnType<typeof samples>;
 beforeAll(() => {
+  mkdirSync('web/dist/api', { recursive: true });
+  const old = mkdtempSync('web/dist/api/old-');
+  writeFileSync(join(old, 'stale.mjs'), '');
   execFileSync(process.execPath, ['web/build.mjs'], { stdio: 'inherit' });
   // Hold the check time fixed so the signed samples and their ages stay reproducible.
   const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 16, 12));
   data = samples();
   return () => { clock.mockRestore(); };
 }, 240_000);
+
+test('a rebuild removes stale functions and leaves only the badge and preview', () => {
+  expect(readdirSync('web/dist/api').sort()).toEqual(['badge.mjs', 'p.mjs']);
+});
 
 test('the card icon is the same mark Jira uses for the app', () => {
   expect(readFileSync('web/dist/icon.svg')).toEqual(readFileSync('app/icons/icon.svg'));
