@@ -240,7 +240,16 @@ async function start() {
       output.textContent = 'The checker could not run. Reload this page.';
     }
   };
-  window.addEventListener('hashchange', () => render());
+  // Replace the old signature claim as soon as the new link is current.
+  // Some browsers deliver both events for a single move through history.
+  let current = location.hash;
+  const navigate = () => {
+    if (location.hash === current) return;
+    current = location.hash;
+    render();
+  };
+  window.addEventListener('popstate', navigate);
+  window.addEventListener('hashchange', navigate);
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   render();
 }

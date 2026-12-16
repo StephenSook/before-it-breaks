@@ -31,6 +31,21 @@ test('both production receipts verify for the same source and repair on distinct
   await capture(page, 'recorded-set');
 });
 
+test('the previous signature claim is gone when a new receipt becomes current', async ({ page, site }) => {
+  const message = 'Your browser checked the signatures.';
+  await page.goto(site.prefix + RECORDED_SET);
+  await expect(page.getByText(message)).toBeVisible();
+  // A history change can reach the page before the queued hashchange.
+  await page.evaluate(text => {
+    window.addEventListener('popstate', () => {
+      document.body.dataset.stale = String(document.body.innerText.includes(text));
+    }, { once: true });
+  }, message);
+  await page.goto(site.prefix + RECORDED_SET + '~!');
+  await expect(page.locator('h1')).toHaveText('Set not proven');
+  await expect(page.locator('body')).toHaveAttribute('data-stale', 'false');
+});
+
 const otherSite = 'de'.repeat(31) + 'df';
 
 test('two signed receipts can have different inputs, accounts, dates and counts', async ({ page, site }) => {
