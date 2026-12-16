@@ -1,5 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { look, open, press, sample } from './helpers.ts';
+import { look, open, press, sample, toVerdict } from './helpers.ts';
+
+test('the read page fits a narrower frame before the board redraws', async ({ page }) => {
+  for (const play of ['small-board', 'big-board'] as const) {
+    await page.setViewportSize({ width: 960, height: 744 });
+    await toVerdict(page, play);
+    const fits = await page.locator('[data-which="new"] .read-page').evaluate((box) => {
+      const frame = box.parentElement!;
+      frame.style.width = '170px';
+      return box.getBoundingClientRect().right <= frame.getBoundingClientRect().right;
+    });
+    expect.soft(fits, play).toBe(true);
+  }
+});
 
 test('sample proof, picked row and patch in the Jira frame and on a phone', async ({ page }) => {
   for (const [width, height] of [[960, 737], [1440, 780], [1280, 720], [1366, 700], [390, 844]] as const) {

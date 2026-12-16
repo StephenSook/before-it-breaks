@@ -1133,8 +1133,9 @@ label.call {
   pointer-events: none;
   left: var(--page-x);
   top: var(--page-y);
-  width: var(--page-w);
-  height: var(--page-h);
+  /* The frame can shrink before the next resize observer callback. */
+  width: min(var(--page-w), 100% - var(--page-x) - var(--space-1));
+  height: min(var(--page-h), 100% - var(--page-y) - var(--space-1));
   outline: var(--edge-strong) solid var(--row-ink);
   outline-offset: var(--edge);
   background: var(--row-field);
