@@ -4,13 +4,33 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appIdOf, buildTag, LISTING_APP, onlyAppIdDiffers, removeFolder, sameFilesApartFromManifest, withAppId } from './deploy.mjs';
+import { appIdOf, buildTag, folderPrint, LISTING_APP, onlyAppIdDiffers, removeFolder, sameFilesApartFromManifest, withAppId } from './deploy.mjs';
 
 describe('buildTag', () => {
   it('is the short commit and the time of the run in UTC, in the characters forge allows', () => {
-    const tag = buildTag('cb2c2ae', new Date('2026-12-16T05:30:12.345Z'));
-    expect(tag).toBe('cb2c2ae-20261216-053012');
+    const tag = buildTag('cb2c2ae', new Date('2026-12-16T05:30:12.345Z'), '9f3a');
+    expect(tag).toBe('cb2c2ae-20261216-053012-9f3a');
     expect(tag).toMatch(/^[0-9a-z][0-9a-z._-]{0,63}$/i);
+  });
+  it('differs between two runs of one commit in the same second', () => {
+    const at = new Date('2026-12-16T05:30:12Z');
+    expect(new Set(Array.from({ length: 20 }, () => buildTag('cb2c2ae', at))).size).toBeGreaterThan(1);
+  });
+});
+
+describe('folderPrint', () => {
+  it('changes with any uploaded file, ignored built files included, and not with node_modules', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'bib-print-'));
+    mkdirSync(join(folder, 'src', 'dist'), { recursive: true });
+    writeFileSync(join(folder, 'manifest.yml'), 'modules: {}\n');
+    writeFileSync(join(folder, 'src', 'dist', 'index.js'), 'export const a = 1;\n');
+    const first = folderPrint(folder);
+    mkdirSync(join(folder, 'node_modules', 'x'), { recursive: true });
+    writeFileSync(join(folder, 'node_modules', 'x', 'index.js'), 'forge installs this');
+    expect(folderPrint(folder)).toBe(first);
+    writeFileSync(join(folder, 'src', 'dist', 'index.js'), 'export const a = 2;\n');
+    expect(folderPrint(folder)).not.toBe(first);
+    rmSync(folder, { recursive: true, force: true });
   });
 });
 
@@ -29,7 +49,7 @@ describe('removeFolder', () => {
 let box, repo, calls, seen, log;
 const raw = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []);
 /** A line with the time part of its build tag written as <time>, so that expected lines do not depend on the clock. */
-const timeless = (line) => line.replace(/(--tag [0-9a-f]{7})-\d{8}-\d{6}/g, '$1-<time>');
+const timeless = (line) => line.replace(/(--tag [0-9a-f]{7})-\d{8}-\d{6}-[0-9a-f]{4}/g, '$1-<time>');
 const said = () => raw().map(timeless);
 /** What the stand-in forge found in the folder it was started in, once for each call. */
 const forgeSaw = () => (existsSync(seen) ? readFileSync(seen, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
@@ -182,7 +202,7 @@ describe('scripts/deploy.mjs', () => {
     expect(deploy('--env', 'development').code).toBe(0);
     const [, , build, ship] = raw();
     const tag = build.match(/--tag (\S+)/)[1];
-    expect(tag).toMatch(new RegExp(`^${git('rev-parse', '--short=7', 'HEAD')}-\\d{8}-\\d{6}$`));
+    expect(tag).toMatch(new RegExp(`^${git('rev-parse', '--short=7', 'HEAD')}-\\d{8}-\\d{6}-[0-9a-f]{4}$`));
     expect(ship).toContain(`--tag ${tag} `);
   });
 
@@ -194,6 +214,22 @@ describe('scripts/deploy.mjs', () => {
     const { code, text } = deploy('--env', 'production');
     expect(text).toContain('not committed before forge build');
     expect(said()).toEqual(expectedCalls('production').slice(0, 2));
+    expect(text).not.toContain('Deployed');
+    expect(code).toBe(1);
+  });
+
+  it.each([
+    ['lint', 'during forge lint', 2],
+    ['build --tag', 'during forge build', 3],
+  ])('stops when a built file that git ignores changes while forge %s runs', (step, words, count) => {
+    appWithId();
+    writeFileSync(join(box, 'bin', 'forge.mjs'), standIn(`
+      ${log}'forge ' + args + '\\n');
+      if (args.startsWith(${JSON.stringify(step)})) writeFileSync('src/dist/index.js', 'export const page = 2;');
+    `));
+    const { code, text } = deploy('--env', 'production');
+    expect(text).toContain(`The built app changed ${words}`);
+    expect(said()).toEqual(expectedCalls('production').slice(0, count));
     expect(text).not.toContain('Deployed');
     expect(code).toBe(1);
   });

@@ -13,6 +13,7 @@
 // --dry-run builds and checks everything, then prints the Forge commands instead of running them.
 
 import { spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,14 +27,42 @@ const ID_LINE = /^(\s+id:\s*ari:cloud:ecosystem::app\/)([0-9a-f]{8}-[0-9a-f]{4}-
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 /**
- * The tag of one upload: the short commit, then the time of this run in UTC, such as cb2c2ae-20261216-053012.
- * Forge keeps a tag for good and lets it name only one build of an app, so every run uploads its own build under its
- * own tag. A build is never reused: an upload that went wrong (a file changed while forge read it) then never comes
- * back under a later run, and the second environment of one commit never stops on a tag that is already taken.
+ * The tag of one upload: the short commit, the time of this run in UTC and four random hex digits, such as
+ * cb2c2ae-20261216-053012-9f3a. Forge keeps a tag for good and lets it name only one build of an app, so every run
+ * uploads its own build under its own tag. A build is never reused: an upload that went wrong never comes back under a
+ * later run, and the second environment of one commit (or a second run in the same second) never stops on a taken tag.
  */
-export function buildTag(short, now = new Date()) {
+export function buildTag(short, now = new Date(), random = randomBytes(2).toString('hex')) {
   const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
-  return `${short}-${stamp}`;
+  return `${short}-${stamp}-${random}`;
+}
+
+/** Every file under a folder except inside node_modules, which forge itself fills while it builds. */
+function ownFiles(folder, under = '') {
+  const found = [];
+  for (const entry of readdirSync(join(folder, under), { withFileTypes: true })) {
+    const path = under ? `${under}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (entry.name !== 'node_modules') found.push(...ownFiles(folder, path));
+    } else if (entry.isFile()) found.push(path);
+  }
+  return found.sort();
+}
+
+/**
+ * A fingerprint of the files that forge uploads from a folder: the committed ones and the built ones that git ignores
+ * (node_modules aside, which forge installs itself). Taken after the build, before the upload and after it: a
+ * difference means another process changed the app while it was checked or uploaded.
+ */
+export function folderPrint(folder) {
+  const hash = createHash('sha256');
+  for (const path of ownFiles(folder)) {
+    const bytes = readFileSync(join(folder, path));
+    const name = path.replaceAll('\\', '/');
+    hash.update(`${name.length}:${name}${bytes.length}:`);
+    hash.update(bytes);
+  }
+  return hash.digest('hex');
 }
 
 /** The app id in a manifest. Exactly one line may hold it. */
@@ -199,11 +228,15 @@ function main(words) {
     console.log('Dry run. Nothing was deployed.');
     return;
   }
+  // Git sees the committed files; the print also covers the built files that git ignores.
+  const built = folderPrint(folder);
   run('forge lint', lint, folder);
   // Checked again just before the upload, so that nothing changed while lint ran, and once more after it.
   if (cleanCommit('before forge build') !== commit) stop('The commit changed during forge lint. Nothing was deployed.');
+  if (folderPrint(folder) !== built) stop('The built app changed during forge lint. Nothing was deployed.');
   run('forge build', build, folder);
   if (cleanCommit('after forge build') !== commit) stop(`The commit changed during forge build. Nothing was deployed. Build ${tag} is never used again.`);
+  if (folderPrint(folder) !== built) stop(`The built app changed during forge build. Nothing was deployed. Build ${tag} is never used again.`);
   run('forge deploy', deploy, folder);
   if (!listing) {
     console.log(`Deployed ${short} to ${environment} as build ${tag}.`);
