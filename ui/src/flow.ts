@@ -943,7 +943,9 @@ export class Flow {
       return this.say(answer.says ?? STOP.failed);
     }
     const { controls = [], picked: told, ...fresh } = answer.value as typeof answer.value & More['runStep'];
-    const plain = testsOf(fresh, controls);
+    // The other frames still show the original proof. A later answer cannot stand beside them as a match.
+    const original = proof.reads.new;
+    const plain = original && original.shown === fresh.shown && original.run.answerSha256 === fresh.run.answerSha256 ? testsOf(fresh, controls) : [];
     if (position === undefined) {
       this.setProof({ hidden: { tests: plain, at: 0 } });
       return this.sayTest(plain[0]);

@@ -108,6 +108,24 @@ describe('the item a person picks', () => {
     expect(run.flow.state.proof?.hidden).not.toHaveProperty('tests.0.key');
   });
 
+  it('does not put a changed Jira answer beside the old totals and call them a match', async () => {
+    const run = await reach('film', 'verdict', {
+      calls: (inner) => ({
+        ...inner,
+        runStep: async (input) => {
+          const answer = await inner.runStep(input);
+          if (input.which !== 'control') return answer;
+          const shown = answer.shown! + 1;
+          return { ...answer, shown, run: { ...answer.run, answerSha256: 'changed' }, controls: answer.controls!.map((test) => ({ ...test, shown })) };
+        },
+      }),
+    });
+    await run.flow.hideOne(7);
+    expect(run.flow.state.said.text).toBe('Could not replay this test.');
+    expect(html(run)).not.toContain('DEMO-7');
+    expect(run.flow.state.proof?.reads.new?.shown).toBe(4641);
+  });
+
   it('says so when nothing came back for that place', async () => {
     const run = await reach('film', 'verdict', { calls: (inner) => ({ ...inner, runStep: async (input) => (input.which === 'control' ? { ...(await inner.runStep(input)), controls: [] } : inner.runStep(input)) }) });
     await run.flow.hideOne(9);
