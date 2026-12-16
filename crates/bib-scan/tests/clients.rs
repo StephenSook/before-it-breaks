@@ -310,6 +310,44 @@ send('/rest/api/3/search', {method:'POST'});"#,
 }
 
 #[test]
+fn recall_named_helpers_keep_the_url_before_options_or_headers() {
+    let (files, cat) = input(
+        r#"function load(url, body) { return fetchJson(url, body ? {method:'POST', body} : {}); }
+load('/rest/api/3/search');
+function read(url, token) { return jiraFetch(url, 'Bearer ' + token); }
+read('/rest/api/3/search');"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 4]
+    );
+    assert!(r.calls.is_empty() && r.unreadable.is_empty());
+}
+
+#[test]
+fn recall_helpers_still_read_addresses_after_a_site() {
+    let (files, cat) = input(
+        r#"fetchJson(site, host + '/rest/api/3/search');
+jiraFetch(ctx, new URL('/rest/api/3/search', site));
+fetchJson(ctx, old ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/9/issue');
+const send = (ctx, path) => jiraFetch(ctx, path);
+send(site, '/rest/api/3/search');
+const page = (ctx, path) => fetchJson(ctx, `${path}`);
+page(site, '/rest/api/3/search');
+const fetchPath = (site, path) => fetchJson(site, 'https://example.org' + path);
+fetchPath(ctx, '/rest/api/3/search');"#,
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [1, 2, 5, 7, 9]
+    );
+    assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [3]);
+    assert!(r.calls.is_empty());
+}
+
+#[test]
 fn recall_later_arguments_need_a_request_context() {
     let (files, cat) = input(
         r#"import {route as makeRoute} from '@forge/api';

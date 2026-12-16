@@ -154,7 +154,7 @@ pub(super) fn forwarded<'a>(
     let (target, verb) = if direct == "requestJira" {
         (arg(&c.arguments, 0)?, method(p, c.arguments.get(1)))
     } else {
-        let request = request_parts(p, c, direct, receiver)?;
+        let request = request_parts(p, c, direct, receiver, bindings)?;
         (request.target, request.verb)
     };
     let nodes = p.sem.nodes();
@@ -347,11 +347,36 @@ fn request_context<'a>(p: &Parsed<'a>, first: &'a Expression<'a>) -> bool {
     }
 }
 
+// A helper may take (site, path) or (path, options). An options object can
+// be conditional, and a header such as 'Bearer ' + token is also a string.
+fn helper_address<'a>(p: &Parsed<'a>, e: &'a Expression<'a>, bindings: &Bindings) -> bool {
+    let readable = |part| {
+        address(p, part, bindings, 10).is_some_and(|url| {
+            let path = url.split(['?', '#']).next().unwrap_or_default();
+            path.starts_with("rest/")
+                || path.contains("/rest/")
+                || path.starts_with('/')
+                || path.starts_with("https://")
+                || path.starts_with("http://")
+                || (path.starts_with('{')
+                    && matches!(
+                        p.resolve(part),
+                        Expression::TemplateLiteral(_) | Expression::TaggedTemplateExpression(_)
+                    ))
+        })
+    };
+    match p.resolve(e) {
+        Expression::ConditionalExpression(c) => readable(&c.consequent) || readable(&c.alternate),
+        _ => readable(e),
+    }
+}
+
 fn request_parts<'a>(
     p: &Parsed<'a>,
     c: &'a CallExpression<'a>,
     direct: &str,
     receiver: Option<&'a Expression<'a>>,
+    bindings: &Bindings,
 ) -> Option<Request<'a>> {
     let first = arg(&c.arguments, 0)?;
     let factory = matches!(p.resolve(&c.callee), Expression::CallExpression(call)
@@ -420,6 +445,9 @@ fn request_parts<'a>(
         && let Some(second) = options
     {
         let method = method_name(p.resolve(first));
+        let site = context
+            || matches!(p.resolve(first), Expression::Identifier(i)
+                if matches!(i.name.as_str(), "ctx" | "context" | "api" | "site" | "baseUrl"));
         if matches!(method.as_str(), "GET" | "POST" | "PUT" | "DELETE" | "PATCH") {
             verb = Some(method);
             target = second;
@@ -428,17 +456,8 @@ fn request_parts<'a>(
                 p.resolve(first),
                 Expression::Identifier(_) | Expression::ThisExpression(_)
             )
-            && (context
-                || matches!(
-                    p.resolve(second),
-                    Expression::StringLiteral(_)
-                        | Expression::TemplateLiteral(_)
-                        | Expression::TaggedTemplateExpression(_)
-                        | Expression::BinaryExpression(_)
-                        | Expression::ConditionalExpression(_)
-                )
-                || matches!(p.resolve(first), Expression::Identifier(i) if matches!(i.name.as_str(), "ctx" | "context" | "api" | "site" | "baseUrl"))
-                    && matches!(p.resolve(second), Expression::Identifier(_)))
+            && (helper_address(p, second, bindings)
+                || (site && matches!(p.resolve(second), Expression::Identifier(_))))
         {
             target = second;
             options = arg(&c.arguments, 2);
@@ -522,7 +541,7 @@ pub(super) fn external<'a>(
     bindings: &Bindings,
     cat: &Catalogue,
 ) -> Option<Finding> {
-    let Request { target, verb, base } = request_parts(p, c, direct, receiver)?;
+    let Request { target, verb, base } = request_parts(p, c, direct, receiver, bindings)?;
     if choice(p, target, bindings, cat, 6) {
         return Some(Finding::Choice);
     }
