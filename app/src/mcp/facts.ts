@@ -35,7 +35,9 @@ export function fieldText(raw: unknown, field: string) {
 }
 
 export function uuid(text: string, field = 'proof_id') {
-  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(text)) bad(field, 'Use the exact id from Before It Breaks.');
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(text)) {
+    bad(field, 'Use the full proof id under Details on the result or proofId from next-breaks.');
+  }
   return text;
 }
 

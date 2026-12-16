@@ -482,6 +482,10 @@ export const STOP = {
 
 export const DETAILS = {
   open: 'Details',
+  proofId: 'Proof id',
+  copy: 'Copy',
+  copied: 'Copied.',
+  copyByHand: 'Copy the selected text.',
   approximate: 'Jira calls this count approximate.',
   again: HAND.again,
   question: 'The question',

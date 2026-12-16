@@ -113,6 +113,7 @@ it('reports dated calls and repair limits, even in an empty install, without a J
   const unknown = { ...facts, path: facts.path + 's' };
   expect(await checkCalls({ calls_json: JSON.stringify([unknown]) }, context)).toMatchObject({ known: false, complete: false, calls: [{ closest: expect.arrayContaining(['GET ' + facts.path]) }] });
   expect(await getProof({ proof_id: randomUUID() }, context)).toMatchObject({ app: 'Before It Breaks', site: ANNA.site, say: expect.stringContaining('No proof saved in this install') });
+  expect(await getProof({ proof_id: randomUUID().slice(0, 8) }, context)).toMatchObject({ known: false, say: expect.stringMatching(/Details.*next-breaks/) });
   expect(forgeKv.set).not.toHaveBeenCalled();
   expect(forgeKv.delete).not.toHaveBeenCalled();
   expect(tools.kv.keys()).toEqual([]);

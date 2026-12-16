@@ -57,5 +57,5 @@ export async function nextAnswer(env: Home) {
   if (summary.scope === 'call') lines.push('Only the call was checked. Your code was not run.');
   if (history.approximate) lines.push('The Jira count is approximate.');
   lines.push(summary.receipt ? 'Receipt: ' + summary.receipt : 'No receipt is available.');
-  return { known: true, complete: !!plan && !scan.partial, say: lines.join(' ') };
+  return { known: true, complete: !!plan && !scan.partial, proofId: summary.proofId, say: lines.join(' ') };
 }

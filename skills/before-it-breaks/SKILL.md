@@ -62,7 +62,7 @@ An empty `reads` list also gives an incomplete check. List the fields the code r
 
 ## Read a proof
 
-Replace PROOF_ID with the id from the Before It Breaks page in Jira.
+Replace PROOF_ID with the full **Proof id** under **Details** on the result or `proofId` from `next-breaks` for that check.
 
 > Can you run get-proof with proof_id set to `PROOF_ID`?
 
