@@ -35,8 +35,8 @@ test('the home page checks the recorded receipt in the browser and shows what it
   await expect(signed(page)).toHaveText(['4,641', '4,641', '4,641']);
   await expect(page.locator('#proof figcaption')).toHaveText(['App today', 'New address, no repair', 'Repaired', 'Counted one by one']);
   await expect(proof(page)).toContainText('Recorded');
-  await expect(proof(page).locator('time')).toHaveText('14 December 2026');
-  await expect(proof(page).locator('time')).toHaveAttribute('datetime', '2026-12-14');
+  await expect(proof(page).locator('time')).toHaveText('16 December 2026');
+  await expect(proof(page).locator('time')).toHaveAttribute('datetime', '2026-12-16');
   await expect(proof(page)).toContainText("A real Jira Cloud site. The items are Atlassian's demo data.");
   await expect(proof(page)).toContainText('Your browser checked the signature.');
   // The second picture is not in the receipt, and says so. It holds no number.
@@ -192,7 +192,7 @@ test('the receipt, the pull request, the run record and the install link open fr
   await expect(page).toHaveURL(site.prefix + RECORDED);
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');
   await expect(page.locator('figure strong')).toHaveText(['4,641', '4,641', '4,641']);
-  await expect(page.locator('time')).toHaveText('14 December 2026');
+  await expect(page.locator('time')).toHaveText('16 December 2026');
   await page.getByRole('link', { name: 'What is this?' }).click();
   await expect(said(page)).toHaveText('SAME ANSWER');
 });
