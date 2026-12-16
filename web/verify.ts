@@ -63,6 +63,15 @@ export function longDay(time: number | string) {
   return new Date(time).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 }
 
+// Only read the name after Rust verified the signature and accepted the record. The app's receipt card uses this.
+// In version 1 the two flag bytes follow the key name. Text lengths count bytes.
+export function appName(receipt: string) {
+  const bytes = Uint8Array.from(atob(receipt.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+  const offset = 2 + bytes[1]! + 2;
+  if (bytes[0] !== 1) throw Error();
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(offset + 1, offset + 1 + bytes[offset]!));
+}
+
 /** Rust returns counts and a date only after it accepts the signature and the record. */
 export function readReceipt(check: ReturnType<typeof checker>, receipt: string) {
   const record = check(receipt.length > 534 ? '' : receipt, false);
