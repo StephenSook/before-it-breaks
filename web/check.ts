@@ -106,6 +106,7 @@ function showSet(rows: CheckedReceipt[]) {
   });
   if (sharedCaution) add(output, 'p', sharedCaution, 'quiet');
   if (!valid) return;
+  add(output, 'p', 'Your browser checked the signatures.', 'quiet');
   offerCopy(location.href);
   if (rows.length < maxSites) offerAnother();
 }
