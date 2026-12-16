@@ -34,7 +34,7 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await expect(page.getByText('This page reads code. The proof runs inside your own Jira.')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'View repository' })).toHaveAttribute('href', 'https://github.com/StephenSook/before-it-breaks');
   await expect(page.getByRole('link')).toHaveText([
-    'Open the receipt', 'Same repair on two sites', 'Pull request', 'Run record',
+    'Open the receipt', 'Pull request', 'Run record',
     'Install on your Jira', 'View repository', 'Privacy', 'Terms',
   ]);
   await ready(page);
