@@ -912,8 +912,8 @@ export class Flow {
     this.say(`${VERDICT['NOT PROVEN']}. ${STOP.noReply}`);
   }
 
-  private sayTest(test: Test | undefined): void {
-    this.say(test ? tested(test).join(' ') : TEST.unavailable);
+  private sayTest(test: Test | undefined, picked?: number): void {
+    this.say(test ? tested(test, picked).join(' ') : TEST.unavailable);
   }
 
   /**
@@ -949,13 +949,15 @@ export class Flow {
     const original = proof.reads.new;
     const tests = original && original.shown === fresh.shown && original.run.answerSha256 === fresh.run.answerSha256 ? testsOf(fresh, controls) : [];
     if (position !== undefined) {
-      // A count has no row key. An item must match both the echoed pick and the row removed in playback.
+      // Only a position beyond the rows on this page can be replayed as a count.
       const test = tests[0];
-      if (told?.position !== position || tests.length !== 1 || !test || (test.what === 'item' && test.position !== position)) tests.length = 0;
+      const row = position <= fresh.run.items;
+      if (told?.position !== position || tests.length !== 1 || !test || original?.run.items !== fresh.run.items ||
+        (row ? test.what !== 'item' || test.position !== position : test.what !== 'count')) tests.length = 0;
       else if (test.what === 'item' && typeof told.key === 'string' && KEY.test(told.key)) test.key = told.key;
     }
     this.setProof({ hidden: { tests, at: 0, ...(position === undefined ? {} : { picked: position }) } });
-    this.sayTest(tests[0]);
+    this.sayTest(tests[0], position);
   };
 
   putBack = (): void => {

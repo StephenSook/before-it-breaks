@@ -376,16 +376,17 @@ export const TEST = {
   /** The row is gone and the total did not move, so a look at the number alone would have passed. */
   itemSameTotal: 'Both totals still match. One item is gone.',
   count: 'We played the count back one lower.',
+  counted: 'The code only counted this item.',
   caught: 'Caught.',
   notCaught: 'The answer did not change. Not caught.',
   unavailable: 'Could not replay this test.',
 } as const;
 
 /** The sentence for one test with its last word, the way it is read out. */
-export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }): [string, string] => {
+export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }, picked?: number): [string, string] => {
   const { what, sameTotal, caught } = test;
   const around = aroundKey(test);
-  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? TEST.count : sameTotal ? TEST.itemSameTotal : TEST.item, caught ? TEST.caught : TEST.notCaught];
+  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? (picked === undefined ? TEST.count : TEST.counted) : sameTotal ? TEST.itemSameTotal : TEST.item, caught ? TEST.caught : TEST.notCaught];
 };
 
 /**
@@ -490,7 +491,6 @@ export const DETAILS = {
   unreadable: 'Calls we could not read',
   /** Addresses that the code makes while it runs. Only a check in which every request was seen says this. */
   watched: (calls: number): string => `We can't read the address of ${number(calls)} ${plural(calls, 'call', 'calls')} in this code. We watched every request of this check, and none went to another call that stops.`,
-  cost: 'Cost',
   points: 'Jira points, estimated',
   playback: 'We read Jira again. Only the replay hides an item.',
   /** What the code does that our checker has no way to run. If the checked code needs it, the result is NOT PROVEN. */

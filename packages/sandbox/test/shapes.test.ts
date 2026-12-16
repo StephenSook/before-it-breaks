@@ -176,6 +176,14 @@ describe('the hidden item', () => {
     const S02 = shapes.find(({ id }) => id === 'S02') as Shape;
     const total = (tagged: string | undefined): number => (plain(JSON.parse(tagged ?? 'null')) as { total: number }).total;
 
+    it('uses the rows on the tape for a pick even when the automatic check asks only for a count', async () => {
+      for (const pick of [1, 50]) {
+        const found = await control(S02, S02.cheap, ['count'], { pick });
+        expect(found).toMatchObject([{ what: 'item', noticed: true, key: `DEMO-${pick}`, hid: { role: 'new-call', position: pick } }]);
+        expect(total(found[0]?.run?.tagged)).toBe(4641);
+      }
+    });
+
     it('hides that one item and no other, and names it by its key', async () => {
       const found = await control(S02, S02.cheap, ['item', 'count'], { pick: 7 });
       expect(found).toHaveLength(1);

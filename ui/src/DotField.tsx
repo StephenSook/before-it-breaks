@@ -113,14 +113,14 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
     else paper.fillRect(x, y, side, side);
   }
 
-  /** A line around one square, kept inside the picture, also when the square is at its edge. */
+  /** Keep the mark centred. At an edge the canvas clips the line instead of drawing it over the item. */
   const around = (place: number, colour: string, alone = false): void => {
     const [x, y] = at(place);
     const room = Math.round((hollow ? 3 : 7) * ratio);
     const line = Math.max(2, Math.round(2 * ratio));
     const size = side + (room + line) * 2;
-    const edge = (start: number, most: number): number => Math.max(0, Math.min(most - size, start - room - line));
-    const [boxX, boxY] = [edge(x, width), edge(y, height)];
+    const boxX = x - room - line;
+    const boxY = y - room - line;
     if (alone) {
       // The square a person points at stands alone in its line, so it is seen among thousands of the same colour.
       paper.clearRect(boxX, boxY, size, size);
@@ -149,6 +149,8 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
   /** How many items are drawn as lit now. While the squares fill it runs up to `lit`, and it is never above it. */
   const shown = useRef(0);
   const drawn = useRef<Drawn | null>(null);
+  // A few pixels of motion before release can cross a whole row. Keep the square where the press began.
+  const pressed = useRef<number | null>(null);
   /** Draws the board as it stands now. A press reads the layout right after it, so the two always agree. */
   const again = useRef<(() => void) | null>(null);
   /** The item the keys stand on, the one under the pointer, and whether the keys are on the board at all. Counted from 1. */
@@ -223,8 +225,7 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
     setKeys(true);
   };
   /** The pointer marks a square, and the keys go on from there. So one square is marked, and Enter hides that one. */
-  const onPoint = (event: MouseEvent<HTMLCanvasElement>): void => {
-    const at = under(event);
+  const onPoint = (at: number | null): void => {
     setPoint(at);
     if (at !== null) setStand(at);
   };
@@ -238,11 +239,17 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
       aria-valuemax={lit}
       aria-valuenow={item}
       aria-valuetext={picks.place(item)}
-      title={picks.hint}
-      onPointerMove={onPoint}
+      title={point === null ? picks.hint : picks.place(point)}
+      onPointerMove={(event) => { if (!event.buttons) onPoint(under(event)); }}
+      onPointerDown={(event) => {
+        pressed.current = under(event, now());
+        onPoint(pressed.current);
+      }}
+      onPointerCancel={() => { pressed.current = null; }}
       onPointerLeave={() => setPoint(null)}
-      onClick={(event) => {
-        const picked = under(event, now());
+      onClick={() => {
+        const picked = pressed.current;
+        pressed.current = null;
         if (picked !== null) picks.onPick(picked);
       }}
       onKeyDown={onKey}

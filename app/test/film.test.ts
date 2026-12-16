@@ -26,19 +26,22 @@ describe('the case of the film, from start to end', () => {
     expect(JSON.stringify(await tools.store.openReads(proofId))).toBe(before);
   });
 
-  it('hides the one item that a person picked, names its key to that person, and keeps none of it', async () => {
+  it.each([[1, 50, 51], [7, 25, 2317]] as const)('hides only the picked rows %i and %i, or the count at %i, without storing keys', async (first, last, beyond) => {
     const tools = bench(rust);
     const { proofId } = await prove(tools, { files: sample, args: ['1'] });
     const before = JSON.stringify(await tools.store.openReads(proofId));
     const keysBefore = new Set(tools.kv.keys());
     // An item of the page that the repaired code read: it goes from the list, and the total from the count stays.
-    const near = await runStep(tools, ANNA, { proofId, which: 'control', position: 7 });
-    expect(near.picked).toEqual({ position: 7, key: 'DEMO-7' });
-    expect(near.controls?.map(({ run, shown }) => [run.hid?.what, run.hid?.position, shown, run.requests])).toEqual([['item', 7, 4641, 0]]);
+    for (const position of [first, last]) {
+      const near = await runStep(tools, ANNA, { proofId, which: 'control', position });
+      expect(near.run).toMatchObject({ requests: 2, items: 50, jiraTotal: 4641 });
+      expect(near.picked).toEqual({ position, key: `DEMO-${position}` });
+      expect(near.controls).toMatchObject([{ shown: 4641, run: { items: 49, requests: 0, hid: { what: 'item', role: 'new-call', position } } }]);
+    }
     // An item that the repaired code never read: what it holds of that item is the count, so the count is one lower.
-    const far = await runStep(tools, ANNA, { proofId, which: 'control', position: 2317 });
-    expect(far.picked).toEqual({ position: 2317 });
-    expect(far.controls?.map(({ run, shown }) => [run.hid?.what, shown, run.requests])).toEqual([['count', 4640, 0]]);
+    const far = await runStep(tools, ANNA, { proofId, which: 'control', position: beyond });
+    expect(far.picked).toEqual({ position: beyond });
+    expect(far.controls).toMatchObject([{ shown: 4640, run: { items: 50, requests: 0, hid: { what: 'count', role: 'count-call' } } }]);
     // Nothing of it is saved: not a read, not a test, and not the key.
     expect(JSON.stringify(await tools.store.openReads(proofId))).toBe(before);
     const added = tools.kv.keys().filter((key) => !keysBefore.has(key) && !key.includes(':show:'));

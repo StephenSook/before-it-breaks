@@ -29,6 +29,52 @@ async function boardOf(page: Page): Promise<Drawn> {
   };
 }
 
+test('a small pointer slip while pressing the first square still hides item 1', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await toVerdict(page, 'film');
+  const { board } = await boardOf(page);
+  expect(board.cells).toBe(4641);
+  expect(board.cols).toBeGreaterThan(50);
+  // Find the first painted pixel independently of the grid maths used to interpret a click.
+  const { x, y } = await page.getByRole('slider').evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+    const first = pixels.findIndex((value, i) => i % 4 === 3 && value > 0);
+    if (first < 0) throw new Error('The board is empty');
+    const index = Math.floor(first / 4);
+    const box = canvas.getBoundingClientRect();
+    return { x: box.left + (index % width) * box.width / width, y: box.top + Math.floor(index / width) * box.height / height };
+  });
+  await page.mouse.move(x, y);
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuetext', 'Item 1');
+  await page.mouse.down();
+  await page.mouse.move(x, y + board.step);
+  await page.mouse.up();
+  await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-1 is gone. Caught.');
+  await expect(page.locator('[data-which="new"] .num')).toHaveText('4,641');
+});
+
+test('the first 50 squares name the rows read from a backlog of 4,641', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await toVerdict(page, 'film');
+  const slider = page.getByRole('slider', { name: 'Item to hide' });
+  for (const position of [1, 50, 51]) {
+    const drawn = await boardOf(page);
+    expect(drawn.board.cells).toBe(4641);
+    const { x, y } = drawn.at(position - 1);
+    await page.mouse.move(x, y);
+    await expect(slider).toHaveAttribute('aria-valuenow', String(position));
+    await expect(slider).toHaveAttribute('title', `Item ${position}`);
+    await page.mouse.click(x, y);
+    const read = position <= 50;
+    await expect(page.locator('.verdict')).toHaveText(read ? `Both totals still match. DEMO-${position} is gone. Caught.` : 'The code only counted this item. Caught.');
+    await expect(page.locator('[data-which="new"] .num')).toHaveText(read ? '4,641' : '4,640');
+    await page.mouse.move(5, 5);
+    expect(await (await boardOf(page)).shade(position - 1)).toBeLessThan(200);
+    await press(page, 'Put it back');
+  }
+});
+
 test('a click picks the item to hide: one that the code read is named, one further down lowers the count', async ({ page }) => {
   await page.setViewportSize(STILL_SIZES[0]);
   await toVerdict(page, 'film');
@@ -52,9 +98,13 @@ test('a click picks the item to hide: one that the code read is named, one furth
   await expect(page.getByRole('button', { name: 'Put it back' })).toHaveClass(/act-main/);
   await still(page, 'w3-2-picked-item');
   // Another square can be picked while the first test is shown. This one lies far past the 50 rows that the code read.
+  // The still switches to phone size. Wait for the canvas to redraw at the original size before aiming.
+  await expect.poll(async () => (await boardOf(page)).board).toEqual(start.board);
   const far = (await boardOf(page)).at(2316);
+  await page.mouse.move(far.x, far.y);
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow', '2317');
   await page.mouse.click(far.x, far.y);
-  await expect(page.locator('.verdict')).toHaveText('We played the count back one lower. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('The code only counted this item. Caught.');
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,640');
   await page.mouse.move(5, 5);
   const after = await boardOf(page);

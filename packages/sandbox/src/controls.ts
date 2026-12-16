@@ -84,7 +84,8 @@ export async function runControls(input: ControlInput): Promise<Control[]> {
   if (pick !== undefined) {
     const there = hideable(recorded, roleOf());
     const whole = Number.isSafeInteger(pick) && pick >= 1;
-    if (whole && kinds.includes('item') && pick <= there.items) picked = { what: 'item', position: pick };
+    // The automatic checks in the pins do not decide which rows the code actually received.
+    if (whole && pick <= there.items) picked = { what: 'item', position: pick };
     else if (whole && kinds.includes('count') && there.count !== undefined && pick <= there.count) picked = { what: 'count' };
     if (!picked) return [{ what: 'item', noticed: false }];
   }

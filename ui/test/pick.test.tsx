@@ -78,13 +78,13 @@ describe('the item a person picks', () => {
     expect(asked).toEqual([]);
   });
 
-  it.each(['pick', 'row'] as const)('ignores a key when the %s position differs', async (wrong) => {
+  it.each(['pick', 'row', 'count'] as const)('rejects a mismatched %s for a row that was read', async (wrong) => {
     const run = await reach('film', 'verdict', {
       calls: (inner) => ({
         ...inner,
         runStep: async (input) => {
           if (input.which !== 'control') return inner.runStep(input);
-          const answer = await inner.runStep({ ...input, position: wrong === 'row' ? 8 : 7 });
+          const answer = await inner.runStep({ ...input, position: wrong === 'count' ? 51 : wrong === 'row' ? 8 : 7 });
           return { ...answer, picked: { position: wrong === 'pick' ? 8 : 7, key: 'DEMO-8' } };
         },
       }),
@@ -138,8 +138,8 @@ describe('the item a person picks', () => {
     const run = await reach('film', 'verdict');
     await run.flow.hideOne(2317);
     expect(run.flow.state.proof?.hidden).toEqual({ at: 0, picked: 2317, tests: [{ what: 'count', shown: 4640, rows: 50, sameTotal: false, position: null, caught: true }] });
-    expect(run.flow.state.said.text).toBe('We played the count back one lower. Caught.');
-    expect(html(run)).toContain('<p class="say">We played the count back one lower. <strong class="mark caught">Caught.</strong></p>');
+    expect(run.flow.state.said.text).toBe('The code only counted this item. Caught.');
+    expect(html(run)).toContain('<p class="say">The code only counted this item. <strong class="mark caught">Caught.</strong></p>');
   });
 
   it('can be picked again while a test is shown, and the next press of the button is the plain test again', async () => {
