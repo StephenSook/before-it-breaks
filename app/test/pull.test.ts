@@ -461,7 +461,103 @@ async function examples(hours: number[], total = 20, project = sampleProject) {
   return git;
 }
 
-it('comments on the oldest sample request and closes just that one after approval', async () => {
+it('skips a sample request closed between the list and the individual read', async () => {
+  const { env, input, app, pulls, writes } = await examples([48, 36]);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    if (method === 'GET' && path === '/pulls/1') pulls[0]!.state = 'closed';
+    return respond(method, path, data);
+  };
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(['POST /pulls']);
+  expect(pulls[1]!.state).toBe('open');
+});
+
+it('does not comment when GitHub rejects a close and confirms the request is already closed', async () => {
+  const { env, input, app, pulls, comments } = await examples([48]);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    if (method === 'PATCH' && path === '/pulls/1') {
+      pulls[0]!.state = 'closed';
+      return gitReply(422, {});
+    }
+    return respond(method, path, data);
+  };
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
+  expect(comments).toEqual([]);
+});
+
+it('skips the note when the reply shows an earlier close despite a successful PATCH', async () => {
+  const { env, input, app, pulls, comments } = await examples([48]);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    if (method === 'PATCH') {
+      pulls[0]!.state = 'closed';
+      pulls[0]!.closed_at = new Date(lastDay - 1_000).toISOString();
+    }
+    return respond(method, path, data);
+  };
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
+  expect(comments).toEqual([]);
+});
+
+it('rechecks both repositories before closing a sample request', async () => {
+  const { env, input, app, pulls, writes } = await examples([48]);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    if (method === 'GET' && path === '/pulls/1') {
+      const row = pulls[0]!;
+      row.base.repo = { ...row.base.repo, id: 1000 };
+    }
+    return respond(method, path, data);
+  };
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused');
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual([]);
+});
+
+it('never comments on an unconfirmed close even if the change reached GitHub', async () => {
+  const { env, input, app, pulls, comments } = await examples([48]);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    const response = respond(method, path, data);
+    if (method === 'PATCH') throw new Error('Lost reply');
+    return response;
+  };
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused', githubUnavailable);
+  expect(pulls[0]!.state).toBe('closed');
+  expect(comments).toEqual([]);
+});
+
+it.each(['bib/000000000000-0000', 'bib/000-other'])('checks a branch that arrived during the close (%s)', async branch => {
+  const { env, input, app, branches, comments } = await examples([48]);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    if (method === 'PATCH') branches.set(branch, base);
+    return respond(method, path, data);
+  };
+  const result = await openPull(env, press(await previewPull(env, input)));
+  if (branch === 'bib/000-other') {
+    expect(result).toHaveProperty('number', 21);
+    expect(comments.map(c => c.number)).toEqual([1]);
+  } else {
+    expect(result).toHaveProperty('refused', fullMessage);
+    expect(comments).toEqual([]);
+  }
+});
+
+it('lets only one of two independent stores close and comment on each old example', async () => {
+  const first = await examples([48, 36]);
+  const other = await setup(datedSample);
+  fetch.mockImplementation(first.app.fetch);
+  const a = press(await previewPull(first.env, first.input));
+  const b = press(await previewPull(other.env, other.input));
+  const results = await Promise.all([openPull(first.env, a), openPull(other.env, b)]);
+  expect(first.comments.map(c => c.number)).toEqual([1, 2]);
+  expect(first.writes.filter(w => w.startsWith('PATCH'))).toEqual(['PATCH /pulls/1', 'PATCH /pulls/2']);
+  expect(results.some(r => 'number' in r)).toBe(true);
+});
+
+it('closes the oldest sample request before commenting and only after approval', async () => {
   const { env, input, writes, comments, pulls, app } = await examples([25, 48, 36]);
   const approval = press(await previewPull(env, input));
   expect(writes).toEqual([]);
@@ -469,7 +565,10 @@ it('comments on the oldest sample request and closes just that one after approva
   expect(comments).toEqual([{
     number: 2, body: 'Closed after one day, so the example has room for the next person. The repair and the receipt above still check.',
   }]);
-  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(['POST /issues/2/comments', 'PATCH /pulls/2', 'POST /pulls']);
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(['PATCH /pulls/2', 'POST /issues/2/comments', 'POST /pulls']);
+  const read = app.events.findIndex(e => e.startsWith('GET ') && e.endsWith('/pulls/2'));
+  expect(read).toBeGreaterThan(0);
+  expect(app.events[read + 1]).toContain('PATCH ');
   expect(pulls.filter(p => p.state === 'open')).toHaveLength(20);
   expect(pulls[1]!.state).toBe('closed');
   expect(app.bad).toBe(0);
@@ -556,10 +655,10 @@ it.each(['comment', 'close', 'recount', 'reservations'])('stops at a failed samp
   mode.lose = fault;
   const refused = fault === 'recount' ? githubUnavailable : 'GitHub refused the app key.';
   expect(await openPull(env, press(preview))).toMatchObject({ refused, patch: preview.patch });
-  const attempted = ['POST /issues/1/comments', 'PATCH /pulls/1'];
-  const attempts = fault === 'reservations' ? 0 : fault === 'comment' ? 1 : 2;
+  const attempted = ['PATCH /pulls/1', 'POST /issues/1/comments'];
+  const attempts = fault === 'reservations' ? 0 : fault === 'close' ? 1 : 2;
   expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(attempted.slice(0, attempts));
-  const closed = fault === 'recount' ? [1] : [];
+  const closed = attempts === 2 ? [1] : [];
   expect(pulls.filter(p => p.state === 'closed').map(p => p.number)).toEqual(closed);
 });
 
@@ -601,7 +700,7 @@ it('keeps the only old example when a fresh reservation requires two places', as
 
 it.each([0, 61_000])('counts the other branch before closing when it is %i ms old', async age => {
   const { env, input, app, branches, commits, comments } = await examples([48, 36]);
-  branches.set('bib/abcabcabcabc-9999', base);
+  branches.set('bib/ffffffffffff-ffff', base);
   Object.assign(commits.get(base)!, { committer: { date: new Date(lastDay - age).toISOString() } });
   expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
   expect(comments.map(c => c.number)).toEqual(age === 0 ? [1, 2] : [1]);

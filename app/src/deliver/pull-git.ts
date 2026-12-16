@@ -11,7 +11,7 @@ type Repo = { id: number; full_name: string };
 type Side = { ref: string; sha: string; repo: Repo | null };
 export type Pull = {
   number: number; state: string; merged?: boolean; merge_commit_sha?: string | null; body: string | null;
-  head: Side; base: Side; user: { login: string }; html_url: string; created_at: string;
+  head: Side; base: Side; user: { login: string }; html_url: string; created_at: string; closed_at: string | null;
 };
 export type Target = { project: string; repoId: number; base: string; parent: string; branch: string };
 const sha = (id: string) => typeof id === 'string' && /^[a-f0-9]{40}$/.test(id);
@@ -94,6 +94,11 @@ const retireAt = Date.parse('2027-02-16T00:00:00Z');
 const closingNote = 'Closed after one day, so the example has room for the next person. The repair and the receipt above still check.';
 const full = () => new Plain('The sample has 20 requests open or in progress. Your patch file is ready.');
 
+const sampleRefs = '/git/matching-refs/heads/bib/';
+const branchOf = (ref: Ref) => ref.ref.slice('refs/heads/'.length);
+const ours = (git: GitHub, row: Pull) =>
+  sameRepo(git, row.head.repo) && sameRepo(git, row.base.repo) && row.user.login === git.bot;
+
 async function list(git: GitHub, query: string, pages = 10) {
   const rows: Pull[] = [];
   for (let page = 1; page <= pages; page++) {
@@ -102,7 +107,7 @@ async function list(git: GitHub, query: string, pages = 10) {
     if (!Array.isArray(result)) throw invalid();
     for (const row of result) {
       if (row.state !== 'open' && row.state !== 'closed') throw invalid();
-      if (sameRepo(git, row.head.repo) && sameRepo(git, row.base.repo) && row.user.login === git.bot) rows.push(row);
+      if (ours(git, row)) rows.push(row);
     }
     if (result.length < pageSize) return rows;
   }
@@ -136,16 +141,46 @@ export async function available(git: GitHub, sample: boolean, marker: string) {
 
 type Room = Awaited<ReturnType<typeof available>>;
 
-async function makeRoom(git: GitHub, marker: string, pending: Set<string>, room: Room) {
+async function closeExample(git: GitHub, candidate: Pull) {
+  const path = '/pulls/' + candidate.number;
+  const current = await git.get<Pull>(path);
+  if (current.number !== candidate.number || !ours(git, current) || current.created_at !== candidate.created_at) throw invalid();
+  if (current.state === 'closed') return false;
+  if (current.state !== 'open' || current.closed_at !== null) throw invalid();
+  const start = Date.now();
+  if (start >= retireAt) throw full();
+  let closed: Pull;
+  try {
+    closed = await git.patch<Pull>(path, { state: 'closed' });
+  } catch (error) {
+    if (!(error instanceof GitFailure && error.status === 422)) throw error;
+    const latest = await git.get<Pull>(path);
+    if (latest.number === candidate.number && latest.state === 'closed') return false;
+    throw error;
+  }
+  if (closed.number !== candidate.number || closed.state !== 'closed' || !ours(git, closed)) throw invalid();
+  // GitHub times have second precision. A prior close or a merge is not ours to announce.
+  return !closed.merged && !!closed.closed_at && Date.parse(closed.closed_at) >= Math.floor(start / 1000) * 1000;
+}
+
+type Reservations = { branch: string; pending: Set<string>; known: Set<string> };
+
+async function makeRoom(git: GitHub, marker: string, room: Room, { branch, pending, known }: Reservations) {
+  // Forge locks are per installation. Only the first pending branch in name order may close requests.
+  if ([...pending].some(name => name < branch)) throw full();
   // Never start a batch that cannot free enough places. Do not grow it on a recount.
   const limit = Math.min(5, room.active.length + pending.size - sampleLimit);
   for (let i = 0; i < limit; i++) {
     const needed = room.active.length + pending.size - sampleLimit;
     if (needed > Math.min(limit - i, room.eligible.length) || Date.now() >= retireAt) throw full();
-    const { number } = room.eligible[0]!;
-    await git.post('/issues/' + number + '/comments', { body: closingNote });
-    const closed = await git.patch<Pull>('/pulls/' + number, { state: 'closed' });
-    if (closed.number !== number || closed.state !== 'closed') throw invalid();
+    const candidate = room.eligible[0]!;
+    const { number } = candidate;
+    if (await closeExample(git, candidate)) {
+      // Another install may have taken priority while the PATCH was in flight.
+      const latest = await git.get<Ref[]>(sampleRefs);
+      if (latest.some(r => !known.has(r.ref) && branchName.test(branchOf(r)) && branchOf(r) < branch)) throw full();
+      await git.post('/issues/' + number + '/comments', { body: closingNote });
+    }
     room = await available(git, true, marker);
     if (room.active.some(row => row.number === number)) throw full();
     for (const row of room.active) pending.delete(row.head.ref);
@@ -156,8 +191,8 @@ async function makeRoom(git: GitHub, marker: string, pending: Set<string>, room:
 
 /** Each new branch reserves a place before its POST. Include simultaneous opens from other Forge installs. */
 async function capacity(git: GitHub, branch: string, marker: string) {
-  const refs = await git.get<Ref[]>('/git/matching-refs/heads/bib/');
-  const pending = new Set(refs.map(r => r.ref.slice('refs/heads/'.length)).filter(name => branchName.test(name)));
+  const refs = await git.get<Ref[]>(sampleRefs);
+  const pending = new Set(refs.map(branchOf).filter(name => branchName.test(name)));
   if (!pending.has(branch)) throw moved();
   const room = await available(git, true, marker);
   const { active } = room;
@@ -173,14 +208,16 @@ async function capacity(git: GitHub, branch: string, marker: string) {
   const cutoff = Date.now() - 60_000;
   for (const ref of refs) {
     if (pending.size + active.length <= sampleLimit) return;
-    const name = ref.ref.slice('refs/heads/'.length);
+    const name = branchOf(ref);
     if (!pending.has(name) || name === branch) continue;
     if (!sha(ref.object.sha)) throw invalid();
     const commit = await git.get<Commit & { committer: { date: string } }>('/git/commits/' + ref.object.sha);
     if (commit.sha !== ref.object.sha) throw invalid();
     if (Date.parse(commit.committer.date) < cutoff) pending.delete(name);
   }
-  if (pending.size + active.length > sampleLimit) await makeRoom(git, marker, pending, room);
+  if (pending.size + active.length > sampleLimit) {
+    await makeRoom(git, marker, room, { branch, pending, known: new Set(refs.map(r => r.ref)) });
+  }
 }
 
 export function verifyPull(git: GitHub, row: Pull, target: Target, commit: string, number?: number) {

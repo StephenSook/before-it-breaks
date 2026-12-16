@@ -34,7 +34,7 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
   const commits = new Map<string, Commit>([[base, { sha: base, message: '', tree: { sha: treeId }, parents: [] }]]);
   function pull(number: number, ref: string, sha: string) {
     return {
-      number, state: 'open', created_at: new Date(Date.now()).toISOString(),
+      number, state: 'open', created_at: new Date(Date.now()).toISOString(), closed_at: null as string | null,
       merged: false, merged_at: null as string | null, user: { login: bot, type: 'Bot' },
       head: { ref, sha, repo }, base: { ref: 'main', sha: base, repo }, title: '', body: '',
       html_url: 'https://github.com/' + project + '/pull/' + number,
@@ -85,6 +85,7 @@ export function gitData(files: SourceFile[], project = sampleProject, marker?: s
     if (method === 'PATCH' && path.startsWith('/pulls/') && input.state === 'closed') {
       const row = pulls.find(p => p.number === Number(id));
       if (!row || mode.lose === 'close') return reply(403, {});
+      if (row.state === 'open') row.closed_at = new Date(Date.now()).toISOString();
       row.state = 'closed';
       return reply(200, row);
     }
