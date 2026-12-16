@@ -197,10 +197,10 @@ test('the receipt, the pull request, the run record and the install link open fr
   await expect(said(page)).toHaveText('SAME ANSWER');
 });
 
-test('the home page opens the recorded pair in the checker', async ({ page, site }) => {
-  await page.goto(site.origin);
+test('the empty checker opens the recorded pair', async ({ page, site }) => {
+  await page.goto(site.prefix);
   const pair = page.getByRole('link', { name: 'Same repair on two sites' });
-  await expect(pair).toHaveAttribute('href', '/r#' + RECORDED_SET);
+  await expect(pair).toHaveAttribute('href', '#' + RECORDED_SET);
   await pair.click();
   await expect(page).toHaveURL(site.prefix + RECORDED_SET);
   await expect(page.locator('h1')).toHaveText('One repair, 2 sites');

@@ -1,5 +1,5 @@
 import { load } from './load.ts';
-import { RECORDED } from './recorded.ts';
+import { RECORDED, RECORDED_SET } from './recorded.ts';
 import {
   approximate, changeOne, filled, longDay, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
 } from './verify.ts';
@@ -160,6 +160,7 @@ function ask() {
   add(output, 'h1', 'Scan a square or paste a link', 'ask');
   receiptField(output);
   add(output, 'a', 'See a recorded receipt', 'act act-main').href = '#' + RECORDED;
+  add(output, 'a', 'Same repair on two sites', 'act').href = '#' + RECORDED_SET;
 }
 
 async function start() {
