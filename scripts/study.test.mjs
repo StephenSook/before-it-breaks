@@ -70,12 +70,12 @@ const hash = (path) => createHash('sha256').update(readFileSync(path)).digest('h
 
 /** Labels every card as a real call, then writes the frozen hashes beside the labels. */
 function label(folder) {
-  const key = JSON.parse(readFileSync(join(folder, 'study', 'key.json'), 'utf8'));
-  const refusals = JSON.parse(readFileSync(join(folder, 'study', 'refusal-key.json'), 'utf8'));
-  writeFileSync(join(folder, 'study', 'labels.json'), JSON.stringify(Object.fromEntries(key.map(({ card }) => [card, { real: true, why: 'call' }]))));
-  writeFileSync(join(folder, 'study', 'refusal-labels.json'), JSON.stringify(Object.fromEntries(refusals.map(({ card }) => [card, { right: true, why: 'fine' }]))));
+  const key = JSON.parse(readFileSync(join(folder, 'study', 'recall', 'key.json'), 'utf8'));
+  const refusals = JSON.parse(readFileSync(join(folder, 'study', 'recall', 'refusal-key.json'), 'utf8'));
+  writeFileSync(join(folder, 'study', 'recall', 'labels.json'), JSON.stringify(Object.fromEntries(key.map(({ card }) => [card, { real: true, why: 'call' }]))));
+  writeFileSync(join(folder, 'study', 'recall', 'refusal-labels.json'), JSON.stringify(Object.fromEntries(refusals.map(({ card }) => [card, { right: true, why: 'fine' }]))));
   const frozen = join(folder, 'frozen.sha256');
-  writeFileSync(frozen, `${hash(join(folder, 'study', 'labels.json'))}  labels\n${hash(join(folder, 'study', 'refusal-labels.json'))}  refusal labels\n`);
+  writeFileSync(frozen, `${hash(join(folder, 'study', 'recall', 'labels.json'))}  labels\n${hash(join(folder, 'study', 'recall', 'refusal-labels.json'))}  refusal labels\n`);
   return frozen;
 }
 
@@ -99,6 +99,16 @@ describe('the quality study', () => {
     expect(split(rows.reverse(), bytes).digest).toBe(expected);
   });
 
+  it('excludes earlier cards even when their classification could change', () => {
+    const folder = fakeCorpus();
+    mkdirSync(join(folder, 'study'));
+    writeFileSync(join(folder, 'study', 'key.json'), JSON.stringify([{ sha: 'b2', line: 1, group: 'finder' }]));
+    const sample = study(['--corpus', folder, '--stage', 'sample']);
+    expect(sample.status, sample.stderr).toBe(0);
+    const cards = JSON.parse(readFileSync(join(folder, 'study', 'recall', 'key.json'), 'utf8'));
+    expect(cards.map(({ sha }) => sha)).toEqual(['a1']);
+  }, 30_000);
+
   it('refuses to run without the private folder, and writes nothing', () => {
     const run = study([]);
     expect(run.status).toBe(2);
@@ -121,6 +131,12 @@ describe('the quality study', () => {
     expect(numbers['finder-hits']).toBe(1);
     expect(numbers['text-lines-not-reported']).toBe(1);
     expect(numbers['hand-labels']).toBe(2);
+    const { parts, seal } = JSON.parse(written);
+    expect(seal).toBe(readFileSync(join(folder, 'seal'), 'utf8'));
+    expect(parts.dev.files).toBe(1);
+    expect(parts.holdout.files).toBe(1);
+    expect(parts.dev.textDraw + parts.holdout.textDraw).toBe(1);
+    expect(parts.dev.finderDraw + parts.holdout.finderDraw).toBe(1);
     expect(numbers['forge-calls-repaired']).toBe(1);
     expect(numbers['box-same'] + numbers['box-different'] + numbers['box-not-proven']).toBe(1);
     for (const text of [written, sample.stdout, sample.stderr, score.stdout, score.stderr]) {
@@ -146,7 +162,7 @@ describe('the quality study', () => {
     const folder = fakeCorpus();
     expect(study(['--corpus', folder, '--stage', 'sample']).status).toBe(0);
     const frozen = label(folder);
-    writeFileSync(join(folder, 'study', 'labels.json'), '{}');
+    writeFileSync(join(folder, 'study', 'recall', 'labels.json'), '{}');
     const score = study(['--corpus', folder, '--frozen', frozen, '--out', join(folder, 'study.json')]);
     expect(score.status).toBe(2);
     expect(score.stderr).toContain('not the ones that were frozen');
