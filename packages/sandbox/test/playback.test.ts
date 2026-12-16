@@ -155,6 +155,17 @@ describe('playbackDoor', () => {
     expect(door.hid).toMatchObject({ position: 1, inCall: LIST });
   });
 
+  it('leaves a different call alone even when its list and row id match the pick', async () => {
+    const other = get('/rest/api/3/search/jql');
+    const first = json({ issues: [{ id: '1', key: 'OTHER-1' }] });
+    const door = playbackDoor([{ request: other, answer: first }, ...recorded], { what: 'item', position: 1 }, roleOf);
+    expect(await door(other)).toEqual(first);
+    expect(door.hid).toBeUndefined();
+    expect(door.key).toBeUndefined();
+    expect(ids((await door(get(LIST))).body)).toBe('2,3');
+    expect(door.key).toBe('DEMO-1');
+  });
+
   it('makes every count one less, and leaves the lists and a count of 0 alone', async () => {
     const door = playbackDoor(recorded, { what: 'count' }, roleOf);
     const bodies = [];

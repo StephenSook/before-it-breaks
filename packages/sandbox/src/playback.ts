@@ -184,7 +184,8 @@ export function playbackDoor(recorded: readonly Recorded[], hide?: Hide, roleOf:
   const change = (answer: DoorAnswer, n: number): { answer: DoorAnswer; changed: boolean } => {
     const body = hide ? readBody(answer) : null;
     let changed = false;
-    if (body && item && Array.isArray(body[item.name])) {
+    // Only a page of the call we picked from can establish that the item was hidden.
+    if (body && item && roles[n] === item.role && Array.isArray(body[item.name])) {
       const rows = body[item.name] as unknown[];
       const rest = rows.filter((row) => idOf(row) !== item.id);
       changed = rest.length < rows.length;
