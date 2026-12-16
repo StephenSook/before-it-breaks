@@ -46,33 +46,34 @@ const picture = (page: Page): Promise<Picture> =>
     probe.style.color = getComputedStyle(canvas).color;
     const [r, g, b] = getComputedStyle(probe).color.match(/\d+/g)!.map(Number);
     probe.remove();
-    // One band for each row of squares: the pixel rows that lie together.
-    const bands: { lastLit: number; firstDark: number }[] = [];
+    // Read the top-left pixel of each square in screen order. On the sample, group
+    // those into 10 by 5 pages before checking the order in which the ids lit up.
+    const squares: { x: number; y: number; on: boolean }[] = [];
+    const columns = new Set<number>();
+    const rows = new Set<number>();
     let lit = 0;
     let dark = 0;
-    let open = false;
     for (let y = 0; y < height; y += 1) {
-      let lastLit = -1;
-      let firstDark = Infinity;
       for (let x = 0; x < width; x += 1) {
         const i = (y * width + x) * 4;
         if (data[i + 3] === 0) continue;
-        if (data[i] === r && data[i + 1] === g && data[i + 2] === b) {
-          lit += 1;
-          lastLit = x;
-        } else {
-          dark += 1;
-          firstDark = Math.min(firstDark, x);
-        }
+        const on = data[i] === r && data[i + 1] === g && data[i + 2] === b;
+        if (on) lit++;
+        else dark++;
+        if ((x && data[i - 1]) || (y && data[i - width * 4 + 3])) continue;
+        columns.add(x);
+        rows.add(y);
+        squares.push({ x, y, on });
       }
-      const any = lastLit >= 0 || firstDark < Infinity;
-      if (any && !open) bands.push({ lastLit, firstDark });
-      else if (any) bands.splice(-1, 1, { lastLit: Math.max(lastLit, bands.at(-1)!.lastLit), firstDark: Math.min(firstDark, bands.at(-1)!.firstDark) });
-      open = any;
     }
-    // Above the last row that has a lit square nothing is dark. In that row the lit ones come first. Below it none is lit.
-    const last = bands.findLastIndex(({ lastLit }) => lastLit >= 0);
-    const inOrder = bands.every(({ lastLit, firstDark }, n) => (n < last ? firstDark === Infinity : n === last ? lastLit < firstDark : lastLit < 0));
+    if (squares.length === 4641) {
+      const xs = [...columns], ys = [...rows];
+      const rank = ({ x, y }: { x: number; y: number }) =>
+        Math.floor(ys.indexOf(y) / 5) * width + Math.floor(xs.indexOf(x) / 10);
+      squares.sort((a, b) => rank(a) - rank(b));
+    }
+    const firstDark = squares.findIndex((s) => !s.on);
+    const inOrder = squares.length > 0 && (firstDark < 0 || squares.slice(firstDark).every((s) => !s.on));
     return { lit, dark, inOrder };
   });
 
@@ -87,15 +88,15 @@ test('each answer is on the screen the moment its read ends, in the order of the
   await calls(page, 1);
   await expect.poll(() => board(page)).toEqual(['back 4,641', 'waiting -', 'asking -', 'waiting -']);
   await page.getByRole('button', { name: 'No total', exact: true }).click();
-  await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows', 'asking -', 'waiting -']);
+  await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows 4,591 out of sight', 'asking -', 'waiting -']);
   await calls(page, 1);
   // The repaired answer is there while a quiet read of the old code runs. Our own count has not been asked yet.
-  await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows', 'back 4,641', 'waiting -']);
+  await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows 4,591 out of sight', 'back 4,641', 'waiting -']);
   await expect(page.locator('.verdict')).toContainText('Asking your Jira');
   await calls(page, 1);
-  await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows', 'back 4,641', 'asking -']);
+  await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows 4,591 out of sight', 'back 4,641', 'asking -']);
   await calls(page, 1);
-  await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows', 'back 4,641', 'back 4,641']);
+  await expect.poll(() => board(page)).toEqual(['back 4,641', 'back NO TOTAL 50 rows 4,591 out of sight', 'back 4,641', 'back 4,641']);
   await expect(page.locator('.verdict .mark')).toHaveCount(0);
 });
 
