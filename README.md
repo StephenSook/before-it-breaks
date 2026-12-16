@@ -96,6 +96,8 @@ The tests run against a pretend Jira in `tests/mock-jira`. The runs in `docs/run
 
 Once a day a workflow checks every public page, the receipt checker, the install link and the old Jira call, and fails when one of them stops working: [docs/monitor.md](docs/monitor.md).
 
+What each check on the product covers, what is still missing and where its proof is: [docs/gates.md](docs/gates.md).
+
 ## License
 
 [Apache-2.0](LICENSE)
