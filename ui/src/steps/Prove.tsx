@@ -149,6 +149,8 @@ interface FrameProps {
 
 /** One frame of the board: its name, its picture and its number. It keeps its size and its place in every state. */
 function Frame({ name, label, seen, total, joined, proof, now, onScale, note = null, lit = false, picks, under = null }: FrameProps) {
+  const missing = name !== 'walk' && proof.reads[name]?.shown === null && seen.state === 'back' && seen.lit !== null && !seen.marked
+    ? total - seen.lit : 0;
   return (
     <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long} data-now={lit || undefined}>
       <figcaption>{label}</figcaption>
@@ -156,10 +158,13 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
         {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
         {seen.state !== 'asking' && seen.lit !== null ? (
           <DotField total={Math.max(total, seen.lit)} lit={seen.lit} read={proof.reads.new?.run.items ?? proof.reads.swap?.run.items ?? 0}
-            marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} picks={picks} />
+            outline={missing > 0} marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} picks={picks} />
         ) : null}
       </div>
-      <div className="value">{seen.value}</div>
+      <div className="value">
+        {seen.value}
+        {missing > 0 ? <p className="missing"><Yours>{PROVE.outOfSight(missing)}</Yours></p> : null}
+      </div>
       {note === null ? null : (
         <p className="sent">
           <Yours>{note}</Yours>

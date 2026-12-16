@@ -61,6 +61,34 @@ async function coloursOnScreen(page: Page, which: string): Promise<number> {
 const count = (picture: Drawn, colour: string): number => picture.colours.find(([key]) => key === colour)?.[1] ?? 0;
 const totalOf = async (page: Page): Promise<number> => Number((await page.locator('[data-which="old"] .num').innerText()).replace(/\D/g, ''));
 
+/** Count enclosed empty centres independently of the layout, including outlines with a shared edge. */
+async function holes(page: Page) {
+  return page.locator('[data-which="swap"] canvas').evaluate((node: HTMLCanvasElement) => {
+    const { width, height } = node;
+    const data = node.getContext('2d')!.getImageData(0, 0, width, height).data;
+    const ink = (i: number) => data[4 * i + 3];
+    let count = 0;
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      if (ink(i) || !ink(i - 1) || !ink(i - width)) continue;
+      let size = 1;
+      while (x + size < width && !ink(i + size)) size++;
+      if (x + size < width && y + size < height && ink(i + size * width)) count++;
+    }
+    return count;
+  });
+}
+
+test('missing items have empty centres, including in a dense Jira frame', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 737 });
+  await toVerdict(page, 'film');
+  expect(await holes(page)).toBe(4641 - 50);
+  await expect(page.getByText('4,591 out of sight')).toBeVisible();
+  await toVerdict(page, 'small-board');
+  expect(await holes(page)).toBe(10);
+  await expect(page.getByText('10 out of sight')).toBeVisible();
+});
+
 test('one square is one item in all four frames, sharp, at every laptop size', async ({ page }) => {
   await toVerdict(page, 'film');
   const total = await totalOf(page);
@@ -84,7 +112,7 @@ test('one square is one item in all four frames, sharp, at every laptop size', a
     const swap = await drawn(page, 'swap');
     expect(swap.colours.map(([key]) => key).sort(), at).toEqual(['none', swap.read, swap.dim].sort());
     expect(count(swap, swap.read), at).toBe(50 * 4);
-    expect(count(swap, swap.dim), at).toBe((total - 50) * 4);
+    expect(await holes(page), at).toBe(total - 50);
   }
 });
 

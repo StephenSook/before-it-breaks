@@ -21,6 +21,8 @@ interface FieldProps {
   lit: number;
   /** How many rows the code read individually, before the items known only by count. */
   read?: number;
+  /** Empty spaces for the items beyond the rows returned. */
+  outline?: boolean;
   /** Marks the place of the first item that is not there. For the test that hides one. */
   marked?: boolean;
   /** One item that is out although the count is whole, counted from 0. Its square goes dark and its place is marked. */
@@ -80,7 +82,7 @@ interface Drawn {
 }
 
 /** Draws the board and says what it laid out. `aim` is the item that a person points at or stands on, counted from 1. */
-function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: number, marked: boolean, out: number | null, aim: number | null): Drawn | null {
+function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: number, outline: boolean, marked: boolean, out: number | null, aim: number | null): Drawn | null {
   const paper = canvas.getContext('2d');
   if (!paper) return null;
   const ratio = window.devicePixelRatio || 1;
@@ -107,13 +109,14 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
     if (i !== gone) paper.fillRect(...at(i), side, side);
   }
 
-  // What did not come back. A big square is drawn as an outline, so it is told apart by shape. A small one is dark.
+  // For tiny missing rows, share edges in the gaps. Keep the centre empty even at one pixel.
   const hollow = side >= 6 * ratio;
   const thin = Math.max(1, Math.round(ratio));
   paper.fillStyle = look.getPropertyValue(hollow ? '--square-hollow' : '--square-dim').trim();
   const dark = (i: number): void => {
     const [x, y] = at(i);
     if (hollow) ring(paper, x, y, side, thin);
+    else if (outline) ring(paper, x - 1, y - 1, side + 2, 1);
     else paper.fillRect(x, y, side, side);
   };
   if (gone >= 0) dark(gone);
@@ -150,7 +153,7 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
  * The number beside it says the same thing in text, so the picture is hidden from a screen reader, unless a person
  * can pick an item from it. Then it has a name, and the keys move over its items.
  */
-export function DotField({ total, lit, read = 0, marked = false, out = null, onScale, fill = false, picks }: FieldProps) {
+export function DotField({ total, lit, read = 0, outline = false, marked = false, out = null, onScale, fill = false, picks }: FieldProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   /** How many items are drawn as lit now. While the squares fill it runs up to `lit`, and it is never above it. */
   const shown = useRef(0);
@@ -169,7 +172,7 @@ export function DotField({ total, lit, read = 0, marked = false, out = null, onS
     const canvas = ref.current;
     if (!canvas) return undefined;
     const draw = (): void => {
-      drawn.current = paint(canvas, total, Math.floor(shown.current), read, marked, out, aim);
+      drawn.current = paint(canvas, total, Math.floor(shown.current), read, outline, marked, out, aim);
       if (drawn.current) onScale?.(drawn.current.board.each);
     };
     again.current = draw;
@@ -194,7 +197,7 @@ export function DotField({ total, lit, read = 0, marked = false, out = null, onS
       cancelAnimationFrame(next);
       observer.disconnect();
     };
-  }, [total, lit, read, marked, out, onScale, fill, aim]);
+  }, [total, lit, read, outline, marked, out, onScale, fill, aim]);
 
   if (!picks) return <canvas ref={ref} aria-hidden="true" />;
 

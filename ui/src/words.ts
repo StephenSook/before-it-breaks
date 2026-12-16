@@ -330,6 +330,7 @@ export const PROVE = {
   swap: 'New address, no repair',
   fixed: 'Repaired',
   noTotal: 'No total',
+  outOfSight: (n: number): string => `${number(n)} out of sight`,
   rows: (n: number): string => `${number(n)} ${plural(n, 'row', 'rows')}`,
   noNumber: 'Answered',
   failed: 'Failed',

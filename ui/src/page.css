@@ -1151,6 +1151,23 @@ label.call {
   height: var(--value-height);
 }
 
+.value:has(.missing) {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: var(--space-2);
+}
+
+.value:has(.missing) .word {
+  flex-basis: 100%;
+  font-size: min(var(--size-word), calc(var(--value-height) - 2.125rem));
+}
+
+.value:has(.missing) :is(.sub, .missing) {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+
 .num,
 .none,
 .word {
