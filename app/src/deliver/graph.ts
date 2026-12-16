@@ -284,14 +284,16 @@ const askAsUser: Graph['ask'] = async (query, variables, operationName, headers)
 /** The graph for a copy of the app that has its query registered, on a site that Forge names. Otherwise none. */
 export function liveGraph(
   context: { cloudId?: unknown },
-  app: () => { appAri: { appId: string } } = getAppContext,
+  app?: () => { appAri: { appId: string } },
   ask: Graph['ask'] = askAsUser,
 ): Graph | undefined {
   const { cloudId } = context;
   if (typeof cloudId !== 'string' || !UUID.test(cloudId)) return undefined;
   let appId;
+  // The app context is read only here, after the site check, and inside the try: a page call with no site never
+  // touches it, and a runtime that can not give it means no graph, never a failed call.
   try {
-    appId = app().appAri.appId;
+    appId = (app ?? getAppContext)().appAri.appId;
   } catch {
     return undefined;
   }
