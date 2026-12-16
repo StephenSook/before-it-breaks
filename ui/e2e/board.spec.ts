@@ -216,8 +216,11 @@ test('a board too big for one square each says so, from the numbers', async ({ p
   const each = Number(/^1 square, up to ([\d,]+) items$/.exec(said)?.[1]?.replace(/,/g, ''));
   expect(each).toBeGreaterThan(1);
   const picture = await drawn(page, 'old');
-  const squares = count(picture, picture.lit) / 4;
   const read = 50;
+  const repaired = await drawn(page, 'new');
+  const area = count(repaired, repaired.read) / read;
+  expect([1, 4]).toContain(area);
+  const squares = count(picture, picture.lit) / area;
   expect(squares).toBe(read + Math.ceil((total - read) / each));
   expect(read + Math.ceil((total - read) / (each - 1))).toBeGreaterThan(squares);
 });

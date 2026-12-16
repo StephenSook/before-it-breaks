@@ -28,23 +28,23 @@ const sideOf = (step: number): number => step - Math.max(1, Math.round(step * 0.
 const along = (length: number, step: number): number => Math.max(0, Math.floor((length - sideOf(step)) / step) + 1);
 
 // A Jira page has 50 items. Lay pages out left to right, then down. On a phone keep
-// the first 50 distinct on the top line and group the counted rows five to a square.
+// the first 50 distinct on the top line. Counted groups must divide a page exactly.
 function pages(width: number, height: number, total: number, ratio: number, read: number): Board | null {
   const gap = Math.max(3, Math.round(3 * ratio));
   const least = Math.max(2, Math.floor(2 * ratio));
-  for (const each of [1, 5]) {
+  for (const each of [1, 5, 10, 25]) {
     if (each > 1 && read !== 50) break;
-    const wide = 10;
-    const high = 5 / each;
+    const wide = each === 1 ? 10 : 50 / each;
+    const high = each === 1 ? 5 : 1;
     const cells = read + Math.ceil((total - read) / each);
     const groups = Math.ceil(cells / (wide * high));
     for (let step = Math.round(STEP_MAX * ratio); step >= least; step--) {
-      const across = each === 1 ? Math.min(groups, Math.floor(width / (wide * step + gap))) : 5;
+      const across = each === 1 ? Math.min(groups, Math.floor(width / (wide * step + gap))) : each;
       if (!across) continue;
       const down = Math.ceil(groups / across);
       const dx = Math.floor(width / across);
       const dy = Math.floor(height / down);
-      if (dx < wide * step + gap || dy < high * step + (each === 1 ? gap : 0)) continue;
+      if (dx < wide * step + gap || dy < high * step + (each === 1 ? gap : least)) continue;
       return {
         cols: across * wide, rows: down * high, cells, singles: read, each, step, side: sideOf(step),
         page: { wide, high, dx, dy },

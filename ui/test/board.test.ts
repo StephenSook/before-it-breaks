@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { itemOf, layOut, litSquares, squareOf } from '../src/board.ts';
+import { itemOf, layOut, litSquares, offsetOf, originOf, squareAt, squareOf, stepTo } from '../src/board.ts';
 
 /** The film's board. Typed here once, so that no source file holds it. */
 const FILM = 4641;
 
 /** The space a board takes, in the same pixels as the box it was laid out in. */
 const sizeOf = ({ cols, rows, step, side }: ReturnType<typeof layOut>): [number, number] => [(cols - 1) * step + side, (rows - 1) * step + side];
+
+describe('Jira pages', () => {
+  it.each([[205, 205, FILM], [161, 53, FILM], [243, 174, 40_000]])('groups the counted rows in %i by %i, total %i', (width, height, total) => {
+    const board = layOut(width, height, total, 1, 50);
+    const page = board.page!;
+    expect(page).toBeDefined();
+    expect(page.wide * page.high * board.each).toBe(50);
+    expect(page.dx - page.wide * board.step).toBeGreaterThanOrEqual(2);
+    expect(page.dy - page.high * board.step).toBeGreaterThanOrEqual(2);
+    expect(board.singles).toBe(50);
+    const [left, top] = originOf(board, width, height);
+    for (let i = 0; i < board.cells; i++) {
+      const [x, y] = offsetOf(board, i);
+      if (left + x + board.side > width || top + y + board.side > height ||
+          squareAt(board, width, height, left + x, top + y) !== i) throw new Error('Missed square ' + i);
+    }
+    expect(stepTo(board, 49, 'ArrowRight', board.cells)).toBe(50);
+    const below = stepTo(board, 49, 'ArrowDown', board.cells);
+    expect(offsetOf(board, below)[0]).toBe(offsetOf(board, 49)[0]);
+    expect(offsetOf(board, below)[1]).toBeGreaterThan(offsetOf(board, 49)[1]);
+    expect(stepTo(board, below, 'ArrowUp', board.cells)).toBe(49);
+  });
+});
 
 describe('one square is one item', () => {
   it.each([
