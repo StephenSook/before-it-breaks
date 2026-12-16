@@ -13,6 +13,7 @@
 // --dry-run builds and checks everything, then prints the Forge commands instead of running them.
 
 import { spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,45 @@ export const LISTING_APP = '097fb0b2-e261-4693-84cb-e2b9e42965f2';
 /** The one line of a manifest that holds the app id. */
 const ID_LINE = /^(\s+id:\s*ari:cloud:ecosystem::app\/)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\s*)$/;
 const root = fileURLToPath(new URL('..', import.meta.url));
+
+/**
+ * The tag of one upload: the short commit, the time of this run in UTC and four random hex digits, such as
+ * cb2c2ae-20261216-053012-9f3a. Forge keeps a tag for good and lets it name only one build of an app, so every run
+ * uploads its own build under its own tag. A build is never reused: an upload that went wrong never comes back under a
+ * later run, and the second environment of one commit (or a second run in the same second) never stops on a taken tag.
+ */
+export function buildTag(short, now = new Date(), random = randomBytes(2).toString('hex')) {
+  const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+  return `${short}-${stamp}-${random}`;
+}
+
+/** Every file under a folder except inside node_modules, which forge itself fills while it builds. */
+function ownFiles(folder, under = '') {
+  const found = [];
+  for (const entry of readdirSync(join(folder, under), { withFileTypes: true })) {
+    const path = under ? `${under}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (entry.name !== 'node_modules') found.push(...ownFiles(folder, path));
+    } else if (entry.isFile()) found.push(path);
+  }
+  return found.sort();
+}
+
+/**
+ * A fingerprint of the files that forge uploads from a folder: the committed ones and the built ones that git ignores
+ * (node_modules aside, which forge installs itself). Taken after the build, before the upload and after it: a
+ * difference means another process changed the app while it was checked or uploaded.
+ */
+export function folderPrint(folder) {
+  const hash = createHash('sha256');
+  for (const path of ownFiles(folder)) {
+    const bytes = readFileSync(join(folder, path));
+    const name = path.replaceAll('\\', '/');
+    hash.update(`${name.length}:${name}${bytes.length}:`);
+    hash.update(bytes);
+  }
+  return hash.digest('hex');
+}
 
 /** The app id in a manifest. Exactly one line may hold it. */
 export function appIdOf(manifest) {
@@ -174,24 +214,36 @@ function main(words) {
   run('The build', 'node scripts/build-app.mjs', root);
   if (cleanCommit('after the build') !== commit) stop('The commit changed during the build. Nothing was deployed.');
 
+  const short = git('rev-parse', '--short=7', commit);
   const folder = listing ? listingCopy(app, manifest) : app;
-  // Forge's lint also fails on new permissions, so both commands get the same words.
+  // Only lint and deploy take the environment and its permission approval.
   const flags = `--non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE' : ''}`;
+  const tag = buildTag(short);
+  const lint = `forge lint ${flags}`;
+  const build = `forge build --tag ${tag} --non-interactive`;
+  const deploy = `forge deploy --tag ${tag} ${flags}`;
   if (dryRun) {
-    for (const step of ['lint', 'deploy']) console.log(`Would run in ${relative(root, folder)}: forge ${step} ${flags}`);
+    for (const command of [lint, build, deploy]) console.log(`Would run in ${relative(root, folder)}: ${command}`);
     removeCopy();
     console.log('Dry run. Nothing was deployed.');
     return;
   }
-  run('forge lint', `forge lint ${flags}`, folder);
-  run('forge deploy', `forge deploy ${flags}`, folder);
-  const short = git('rev-parse', '--short=7', commit);
+  // Git sees the committed files; the print also covers the built files that git ignores.
+  const built = folderPrint(folder);
+  run('forge lint', lint, folder);
+  // Checked again just before the upload, so that nothing changed while lint ran, and once more after it.
+  if (cleanCommit('before forge build') !== commit) stop('The commit changed during forge lint. Nothing was deployed.');
+  if (folderPrint(folder) !== built) stop('The built app changed during forge lint. Nothing was deployed.');
+  run('forge build', build, folder);
+  if (cleanCommit('after forge build') !== commit) stop(`The commit changed during forge build. Nothing was deployed. Build ${tag} is never used again.`);
+  if (folderPrint(folder) !== built) stop(`The built app changed during forge build. Nothing was deployed. Build ${tag} is never used again.`);
+  run('forge deploy', deploy, folder);
   if (!listing) {
-    console.log(`Deployed ${short} to ${environment}.`);
+    console.log(`Deployed ${short} to ${environment} as build ${tag}.`);
     return;
   }
   if (!removeCopy()) stop(`Deployed ${short} to ${environment} as the listing copy, but its folder is still there.`);
-  console.log(`Deployed ${short} to ${environment} as the listing copy, app ${LISTING_APP}.`);
+  console.log(`Deployed ${short} to ${environment} as the listing copy, app ${LISTING_APP}, build ${tag}.`);
 }
 
 /** True when node started this file, false when a test imports it. */
