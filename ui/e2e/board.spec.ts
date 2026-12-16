@@ -13,6 +13,7 @@ interface Drawn {
   /** Pixels of each colour in the picture, most first. A blurred picture has many colours, a sharp one a few. */
   colours: [string, number][];
   lit: string;
+  read: string;
   dim: string;
   mark: string;
 }
@@ -31,7 +32,7 @@ const drawn = (page: Page, which: string): Promise<Drawn> =>
     canvas.parentElement!.append(probe);
     const look = getComputedStyle(canvas);
     const as = (colour: string): string => ((probe.style.color = colour), getComputedStyle(probe).color);
-    const names = { lit: look.color, dim: as(look.getPropertyValue('--square-dim')), mark: as(look.getPropertyValue('--square-mark')) };
+    const names = { lit: look.color, read: as(look.getPropertyValue('--row-ink')), dim: as(look.getPropertyValue('--square-dim')), mark: as(look.getPropertyValue('--square-mark')) };
     probe.remove();
     return { colours: [...seen].sort((a, b) => b[1] - a[1]), ...names };
   });
@@ -72,14 +73,17 @@ test('one square is one item in all four frames, sharp, at every laptop size', a
     await expect(page.locator('.aside .sr'), at).toHaveText('1 square, 1 item');
     for (const which of ['old', 'new', 'walk']) {
       const picture = await drawn(page, which);
-      // A square of 2 by 2 pixels for each item, in one colour, and nothing else in the frame.
-      expect(picture.colours, `${which} at ${at}`).toEqual([['none', expect.any(Number)], [picture.lit, total * 4]]);
+      // A square of 2 by 2 pixels for each item. The rows read have a colour of their own.
+      const read = which === 'new' ? 50 : 0;
+      expect(count(picture, picture.read), at).toBe(read * 4);
+      expect(count(picture, picture.lit), at).toBe((total - read) * 4);
+      expect(picture.colours, `${which} at ${at}`).toHaveLength(read ? 3 : 2);
     }
     // And on the screen itself the squares are not stretched or smeared: light and black, nothing between.
     for (const which of ['old', 'new', 'walk']) expect(await coloursOnScreen(page, which), `${which} on screen at ${at}`).toBe(2);
     const swap = await drawn(page, 'swap');
-    expect(swap.colours.map(([key]) => key).sort(), at).toEqual(['none', swap.lit, swap.dim].sort());
-    expect(count(swap, swap.lit), at).toBe(50 * 4);
+    expect(swap.colours.map(([key]) => key).sort(), at).toEqual(['none', swap.read, swap.dim].sort());
+    expect(count(swap, swap.read), at).toBe(50 * 4);
     expect(count(swap, swap.dim), at).toBe((total - 50) * 4);
   }
 });
@@ -153,7 +157,7 @@ test('hiding one item puts out exactly one square and marks its place', async ({
   const total = await totalOf(page);
   const before = await drawn(page, 'new');
   expect(count(before, before.dim)).toBe(0);
-  expect(count(before, before.mark)).toBe(total * 4);
+  expect(count(before, before.mark) + count(before, before.read)).toBe(total * 4);
   await press(page, 'Test it: hide one item');
   await expect(page.locator('.verdict')).toContainText('Caught.');
   const hidden = await drawn(page, 'new');
@@ -175,14 +179,14 @@ test('a board too big for one square each says so, from the numbers', async ({ p
   const total = await totalOf(page);
   const said = await page.locator('.aside .sr').innerText();
   // The key on the screen says the same number as the words that are read out.
-  await expect(page.locator('.aside .key')).toHaveText('= ' + /([\d,]+) items$/.exec(said)?.[1]);
-  const each = Number(/^1 square, ([\d,]+) items$/.exec(said)?.[1]?.replace(/,/g, ''));
+  await expect(page.locator('.aside .key')).toHaveText('≤ ' + /([\d,]+) items$/.exec(said)?.[1]);
+  const each = Number(/^1 square, up to ([\d,]+) items$/.exec(said)?.[1]?.replace(/,/g, ''));
   expect(each).toBeGreaterThan(1);
   const picture = await drawn(page, 'old');
   const squares = count(picture, picture.lit) / 4;
-  expect(squares).toBe(Math.ceil(total / each));
-  // One fewer item for each square would have fitted the same board, so the label is the smallest true one.
-  expect(Math.ceil(total / (each - 1))).toBeGreaterThan(squares);
+  const read = 50;
+  expect(squares).toBe(read + Math.ceil((total - read) / each));
+  expect(read + Math.ceil((total - read) / (each - 1))).toBeGreaterThan(squares);
 });
 
 test('a small board gets big squares, and the ones that did not come back are outlines', async ({ page }) => {
@@ -194,17 +198,17 @@ test('a small board gets big squares, and the ones that did not come back are ou
   expect(Number.isInteger(side)).toBe(true);
   expect(side).toBeGreaterThanOrEqual(12);
   const swap = await drawn(page, 'swap');
-  expect(count(swap, swap.lit)).toBe(50 * side * side);
+  expect(count(swap, swap.read)).toBe(50 * side * side);
   expect(swap.colours.map(([key]) => key)).toHaveLength(3);
   // Ten outlines of one pixel, each around an empty middle.
-  expect(swap.colours.find(([key]) => key !== 'none' && key !== swap.lit)?.[1]).toBe(10 * (side * 4 - 4));
+  expect(swap.colours.find(([key]) => key !== 'none' && key !== swap.read)?.[1]).toBe(10 * (side * 4 - 4));
 });
 
 test('a phone says how many items one square stands for, and keeps the note in its own room', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await toVerdict(page, 'film');
-  await expect(page.locator('.aside .sr')).toHaveText(/^1 square, \d+ items$/);
-  await expect(page.locator('.aside .key')).toHaveText(/^= \d+$/);
+  await expect(page.locator('.aside .sr')).toHaveText(/^1 square, up to \d+ items$/);
+  await expect(page.locator('.aside .key')).toHaveText(/^≤ \d+$/);
   const [note, first] = await Promise.all([page.locator('.aside').boundingBox(), page.locator('.answer-box').first().boundingBox()]);
   expect(note!.y + note!.height).toBeLessThanOrEqual(first!.y);
 });

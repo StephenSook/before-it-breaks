@@ -107,8 +107,11 @@ describe('the built page', () => {
     const page = readFileSync(join(out, 'index.html'), 'utf8');
     const first = scripts.filter((file) => page.includes(basename(file)));
     expect(first.length).toBeGreaterThan(0);
-    expect(size(first)).toBeGreaterThan(10_000);
-    expect(size(first)).toBeLessThan(160_000);
-    expect(size(scripts)).toBeLessThan(180_000);
+    const initial = size(first);
+    const all = size(scripts);
+    console.info(`Gzip bytes: first ${initial} / 160000, all scripts ${all} / 180000`);
+    expect(initial).toBeGreaterThan(10_000);
+    expect(initial).toBeLessThan(160_000);
+    expect(all).toBeLessThan(180_000);
   });
 });

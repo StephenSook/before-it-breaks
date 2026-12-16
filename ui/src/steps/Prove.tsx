@@ -154,7 +154,10 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
       <figcaption>{label}</figcaption>
       <div className="frame plot">
         {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
-        {seen.state !== 'asking' && seen.lit !== null ? <DotField total={Math.max(total, seen.lit)} lit={seen.lit} marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} picks={picks} /> : null}
+        {seen.state !== 'asking' && seen.lit !== null ? (
+          <DotField total={Math.max(total, seen.lit)} lit={seen.lit} read={proof.reads.new?.run.items ?? proof.reads.swap?.run.items ?? 0}
+            marked={seen.marked} out={seen.out} onScale={onScale} fill={name === 'walk'} picks={picks} />
+        ) : null}
       </div>
       <div className="value">{seen.value}</div>
       {note === null ? null : (

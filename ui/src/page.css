@@ -1032,7 +1032,13 @@ label.call {
   color: var(--ink);
 }
 
-/* Only an answer that is wrong is red: its frame, its corners, its squares, its number and its name. */
+/* Match the rows read at the new address to the ones a person can pick by key. */
+.answer-box[data-which='swap'] .plot,
+.answer-box[data-which='new'][data-wrong='false'] .plot {
+  --square-read: var(--row-ink);
+}
+
+/* Only an answer that is wrong is red: its frame, its corners, its number and its name. */
 .answer-box[data-wrong='true'] .plot {
   --rail: var(--go);
 }

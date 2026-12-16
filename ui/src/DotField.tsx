@@ -19,6 +19,8 @@ interface FieldProps {
   total: number;
   /** How many of them this answer brought back. The rest are drawn dark. */
   lit: number;
+  /** How many rows the code read individually, before the items known only by count. */
+  read?: number;
   /** Marks the place of the first item that is not there. For the test that hides one. */
   marked?: boolean;
   /** One item that is out although the count is whole, counted from 0. Its square goes dark and its place is marked. */
@@ -53,18 +55,19 @@ function fit(canvas: HTMLCanvasElement, ratio: number): [number, number] {
   if (!frame) return [0, 0];
   const outer = frame.getBoundingClientRect();
   const style = getComputedStyle(frame);
-  const px = (value: string): number => Number.parseFloat(value) || 0;
-  const border = { left: px(style.borderLeftWidth), top: px(style.borderTopWidth) };
+  // All four edges of .frame.plot use the same border and mat.
+  const border = Number.parseFloat(style.borderLeftWidth);
+  const inset = border + Number.parseFloat(style.paddingLeft);
   const grid = Number.isInteger(ratio) ? ratio : 1;
   const up = (edge: number): number => Math.ceil((edge * ratio - 0.01) / grid) * grid;
   const down = (edge: number): number => Math.floor((edge * ratio + 0.01) / grid) * grid;
-  const left = up(outer.left + border.left + px(style.paddingLeft));
-  const right = down(outer.right - px(style.borderRightWidth) - px(style.paddingRight));
-  const top = up(outer.top + border.top + px(style.paddingTop));
-  const bottom = down(outer.bottom - px(style.borderBottomWidth) - px(style.paddingBottom));
+  const left = up(outer.left + inset);
+  const right = down(outer.right - inset);
+  const top = up(outer.top + inset);
+  const bottom = down(outer.bottom - inset);
   // Its place is counted from the inside of the frame's line, where the page counts it too.
-  canvas.style.left = `${left / ratio - outer.left - border.left}px`;
-  canvas.style.top = `${top / ratio - outer.top - border.top}px`;
+  canvas.style.left = `${left / ratio - outer.left - border}px`;
+  canvas.style.top = `${top / ratio - outer.top - border}px`;
   canvas.style.width = `${(right - left) / ratio}px`;
   canvas.style.height = `${(bottom - top) / ratio}px`;
   return [right - left, bottom - top];
@@ -74,12 +77,10 @@ function fit(canvas: HTMLCanvasElement, ratio: number): [number, number] {
 interface Drawn {
   board: Board;
   on: number;
-  width: number;
-  height: number;
 }
 
 /** Draws the board and says what it laid out. `aim` is the item that a person points at or stands on, counted from 1. */
-function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: boolean, out: number | null, aim: number | null): Drawn | null {
+function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: number, marked: boolean, out: number | null, aim: number | null): Drawn | null {
   const paper = canvas.getContext('2d');
   if (!paper) return null;
   const ratio = window.devicePixelRatio || 1;
@@ -89,7 +90,7 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
   if (canvas.height !== height) canvas.height = height;
   paper.clearRect(0, 0, width, height);
   canvas.dataset.lit = String(lit);
-  const board = layOut(width, height, total, ratio);
+  const board = layOut(width, height, total, ratio, read);
   const { cols, step, side, cells } = board;
   if (cells === 0) return null;
 
@@ -100,18 +101,23 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
   // The square of the one item that is out. It is one of the squares that would be lit.
   const gone = out !== null && out >= 0 && on > 0 ? Math.min(on - 1, squareOf(board, out + 1)) : -1;
 
-  paper.fillStyle = look.color;
-  for (let i = 0; i < on; i += 1) if (i !== gone) paper.fillRect(...at(i), side, side);
+  paper.fillStyle = look.getPropertyValue('--square-read').trim() || look.color;
+  for (let i = 0; i < on; i += 1) {
+    if (i === board.singles) paper.fillStyle = look.color;
+    if (i !== gone) paper.fillRect(...at(i), side, side);
+  }
 
   // What did not come back. A big square is drawn as an outline, so it is told apart by shape. A small one is dark.
   const hollow = side >= 6 * ratio;
   const thin = Math.max(1, Math.round(ratio));
   paper.fillStyle = look.getPropertyValue(hollow ? '--square-hollow' : '--square-dim').trim();
-  for (const i of [...(gone < 0 ? [] : [gone]), ...Array.from({ length: cells - on }, (_, n) => on + n)]) {
+  const dark = (i: number): void => {
     const [x, y] = at(i);
     if (hollow) ring(paper, x, y, side, thin);
     else paper.fillRect(x, y, side, side);
-  }
+  };
+  if (gone >= 0) dark(gone);
+  for (let i = on; i < cells; i += 1) dark(i);
 
   /** Keep the mark centred. At an edge the canvas clips the line instead of drawing it over the item. */
   const around = (place: number, colour: string, alone = false): void => {
@@ -136,7 +142,7 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
   // Where a person points. It has the light of the board and not the red of a loss, so it is never taken for one.
   const aimed = aim === null ? -1 : squareOf(board, aim);
   if (aimed >= 0 && aimed < on && aimed !== place) around(aimed, '--square-aim', true);
-  return { board, on, width, height };
+  return { board, on };
 }
 
 /**
@@ -144,26 +150,26 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, marked: bo
  * The number beside it says the same thing in text, so the picture is hidden from a screen reader, unless a person
  * can pick an item from it. Then it has a name, and the keys move over its items.
  */
-export function DotField({ total, lit, marked = false, out = null, onScale, fill = false, picks }: FieldProps) {
+export function DotField({ total, lit, read = 0, marked = false, out = null, onScale, fill = false, picks }: FieldProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   /** How many items are drawn as lit now. While the squares fill it runs up to `lit`, and it is never above it. */
   const shown = useRef(0);
   const drawn = useRef<Drawn | null>(null);
   // A few pixels of motion before release can cross a whole row. Keep the square where the press began.
   const pressed = useRef<number | null>(null);
-  /** Draws the board as it stands now. A press reads the layout right after it, so the two always agree. */
+  // A press can arrive before the resize observer has redrawn the board for the frame it is in.
   const again = useRef<(() => void) | null>(null);
   /** The item the keys stand on, the one under the pointer, and whether the keys are on the board at all. Counted from 1. */
   const [stand, setStand] = useState(1);
   const [point, setPoint] = useState<number | null>(null);
   const [keys, setKeys] = useState(false);
-  const pickable = picks !== undefined;
-  const aim = !pickable ? null : (point ?? (keys ? Math.min(stand, Math.max(1, lit)) : null));
+  const item = Math.max(1, Math.min(lit, stand));
+  const aim = picks && (keys || point !== null) ? item : null;
   useLayoutEffect(() => {
     const canvas = ref.current;
     if (!canvas) return undefined;
     const draw = (): void => {
-      drawn.current = paint(canvas, total, Math.floor(shown.current), marked, out, aim);
+      drawn.current = paint(canvas, total, Math.floor(shown.current), read, marked, out, aim);
       if (drawn.current) onScale?.(drawn.current.board.each);
     };
     again.current = draw;
@@ -188,31 +194,27 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
       cancelAnimationFrame(next);
       observer.disconnect();
     };
-  }, [total, lit, marked, out, onScale, fill, aim]);
+  }, [total, lit, read, marked, out, onScale, fill, aim]);
 
   if (!picks) return <canvas ref={ref} aria-hidden="true" />;
 
-  /** The board as it is laid out at this moment, also when the window changed size since the last drawing. */
-  const now = (): Drawn | null => {
-    again.current?.();
-    return drawn.current;
-  };
-  /** The item of the lit square under the pointer, if it is on one. A dark square holds no item of this answer. */
-  const under = (event: MouseEvent<HTMLCanvasElement>, last = drawn.current): number | null => {
-    const canvas = ref.current;
-    if (!canvas || !last) return null;
-    const box = canvas.getBoundingClientRect();
+  /** Map the pointer into the canvas pixels used for the last drawing. */
+  const under = (event: MouseEvent<HTMLCanvasElement>): number | null => {
+    const last = drawn.current;
+    if (!last) return null;
+    const { width, height } = event.currentTarget;
+    const box = event.currentTarget.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return null;
-    const square = squareAt(last.board, last.width, last.height, ((event.clientX - box.left) * last.width) / box.width, ((event.clientY - box.top) * last.height) / box.height);
+    const square = squareAt(last.board, width, height, ((event.clientX - box.left) * width) / box.width, ((event.clientY - box.top) * height) / box.height);
     return square !== null && square < last.on ? Math.min(lit, itemOf(last.board, square)) : null;
   };
-  const item = Math.max(1, Math.min(lit, stand));
   const onKey = (event: KeyboardEvent<HTMLCanvasElement>): void => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       return picks.onPick(item);
     }
-    const last = now();
+    again.current?.();
+    const last = drawn.current;
     if (!last) return;
     // The keys move from square to square. Where a square is many items, they stand on the first item of each.
     const from = squareOf(last.board, item);
@@ -242,7 +244,8 @@ export function DotField({ total, lit, marked = false, out = null, onScale, fill
       title={point === null ? picks.hint : picks.place(point)}
       onPointerMove={(event) => { if (!event.buttons) onPoint(under(event)); }}
       onPointerDown={(event) => {
-        pressed.current = under(event, now());
+        again.current?.();
+        pressed.current = under(event);
         onPoint(pressed.current);
       }}
       onPointerCancel={() => { pressed.current = null; }}

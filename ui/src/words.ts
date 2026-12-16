@@ -337,8 +337,8 @@ export const PROVE = {
    * The key to the pictures of the board: what one square stands for. A stranger can't read them without it.
    * On the screen it is a drawn square and `scaleMark`, which costs the screen none of its words. This is read out.
    */
-  scale: (each: number): string => `1 square, ${number(each)} ${plural(each, 'item', 'items')}`,
-  scaleMark: (each: number): string => `= ${number(each)}`,
+  scale: (each: number): string => each === 1 ? '1 square, 1 item' : `1 square, up to ${number(each)} items`,
+  scaleMark: (each: number): string => each === 1 ? '= 1' : `≤ ${number(each)}`,
   /** One press for the whole proof: the answers again, both tests, then the receipt. */
   play: 'Play the proof',
   /**

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { layOut, originOf, type Board } from '../src/board.ts';
-import { press, toVerdict } from './helpers.ts';
+import { open, press, sample, toVerdict } from './helpers.ts';
 import { STILL_SIZES, still } from './stills.ts';
 
 interface Drawn {
@@ -83,7 +83,7 @@ test('a click picks the item to hide: one that the code read is named, one furth
   expect(start.board.each).toBe(1);
   // The pointer on a square sets it apart: its neighbours go dark around it, and it stays lit itself.
   const seventh = start.at(6);
-  expect(await start.shade(7)).toBeGreaterThan(600);
+  expect(await start.shade(7)).toBeGreaterThan(500);
   await page.mouse.move(seventh.x, seventh.y);
   await expect.poll(() => start.shade(7)).toBeLessThan(100);
   expect(await start.shade(6)).toBeGreaterThan(600);
@@ -153,12 +153,79 @@ test('the keys go on from the square under the pointer, and Enter hides the one 
   await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-8 is gone. Caught.');
 });
 
-test('on a phone a square stands for a few items, and a tap hides the first of them', async ({ page }) => {
-  await page.setViewportSize(STILL_SIZES[1]);
+// Read the painted squares left to right, then top to bottom. Do not use the layout code to choose click points.
+async function painted(page: Page, which: string) {
+  return page.locator(`[data-which="${which}"] canvas`).evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const box = canvas.getBoundingClientRect();
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+    const squares = [];
+    const ink = (i: number) => pixels[i * 4 + 3];
+    for (let i = 0; i < width * height; i += 1) {
+      if (!ink(i) || (i % width && ink(i - 1)) || ink(i - width)) continue;
+      let side = 1;
+      while (i % width + side < width && ink(i + side)) side += 1;
+      squares.push({
+        x: box.left + (i % width + side / 2) * box.width / width,
+        y: box.top + (Math.floor(i / width) + side / 2) * box.height / height,
+        colour: pixels.slice(i * 4, i * 4 + 3).join(','),
+      });
+    }
+    return { squares, lit: Number(canvas.dataset.lit) };
+  });
+}
+
+for (const [width, height] of [[205, 205], [300, 300], [157, 92], [960, 737]] as const) {
+  const inFrame = width === 960;
+  test(`painted squares in a ${width}x${height} ${inFrame ? 'Jira frame' : 'board'} pick the matching row and count`, async ({ page }) => {
+    const slider = page.getByRole('slider');
+    if (inFrame) {
+      await page.setViewportSize({ width, height });
+      await open(page, 'two-calls');
+      await sample(page);
+      await expect(slider).toBeVisible();
+    } else {
+      await toVerdict(page, 'film');
+      await page.locator('[data-which="new"] .plot').evaluate((plot, size) => {
+        plot.style.cssText = `position:fixed;left:100px;top:100px;padding:0;border:0;width:${size.width}px;height:${size.height}px`;
+      }, { width, height });
+      await expect(slider).toHaveAttribute('width', String(width));
+      await expect(slider).toHaveAttribute('height', String(height));
+    }
+    const picture = await painted(page, 'new');
+    expect(picture.lit).toBe(4641);
+    const positions = [1, 50, 51, 203];
+    for (const position of positions) {
+      const { x, y } = picture.squares[position - 1]!;
+      await page.mouse.click(x, y);
+      await expect(page.locator('.verdict')).toContainText(position <= 50 ? `DEMO-${position} is gone.` : 'The code only counted this item.');
+      await page.mouse.move(0, 0);
+      await press(page, 'Put it back');
+    }
+    await slider.focus();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Home');
+    await expect(slider).toHaveAttribute('aria-valuenow', '1');
+    await page.keyboard.press('ArrowRight');
+    await expect(slider).toHaveAttribute('aria-valuenow', '2');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.verdict')).toContainText('DEMO-1 is gone.');
+    // At 157 by 92, 52 columns and 31 rows leave 1,562 squares for the 4,591 counted items.
+    const each = width === 157 ? Math.ceil((4641 - 50) / (52 * 31 - 50)) : 1;
+    expect(picture.squares).toHaveLength(50 + Math.ceil((4641 - 50) / each));
+    expect(await page.evaluate(() => window.pretendSaw.picks)).toEqual([1, 50, 51, 51 + (203 - 51) * each, 1]);
+  });
+}
+
+test('the rows read stand out in the same places on New address and Repaired', async ({ page }) => {
   await toVerdict(page, 'film');
-  const drawn = await boardOf(page);
-  expect(drawn.board.each).toBeGreaterThan(1);
-  const third = drawn.at(2);
-  await page.mouse.click(third.x, third.y);
-  await expect(page.locator('.verdict')).toContainText(`DEMO-${2 * drawn.board.each + 1} is gone.`);
+  const { squares } = await painted(page, 'new');
+  const swap = await painted(page, 'swap');
+  expect(swap.lit).toBe(50);
+  expect(squares).toHaveLength(4641);
+  const read = squares[0]!.colour;
+  expect(new Set(squares.slice(0, swap.lit).map((square) => square.colour))).toEqual(new Set([read]));
+  expect(new Set(squares.slice(swap.lit).map((square) => square.colour))).not.toContain(read);
+  expect(swap.squares.filter((square) => square.colour === read)).toHaveLength(swap.lit);
 });
