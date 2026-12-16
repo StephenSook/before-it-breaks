@@ -1081,6 +1081,23 @@ label.call {
   max-height: 100%;
 }
 
+.read-page {
+  display: none;
+}
+
+.plot[data-page] .read-page {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  left: var(--page-x);
+  top: var(--page-y);
+  width: var(--page-w);
+  height: var(--page-h);
+  outline: var(--edge-strong) solid var(--row-ink);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--row-ink) 38%, transparent);
+}
+
 /* A board that a person can pick an item from. The pointer shows that a square can be picked, and the keys reach it. */
 .plot canvas[role='slider'] {
   cursor: crosshair;

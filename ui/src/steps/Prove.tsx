@@ -155,6 +155,7 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
     <figure className="answer-box" data-which={name} data-state={seen.state} data-wrong={seen.wrong} data-same={seen.same} data-joined={joined} data-long={seen.long} data-now={lit || undefined}>
       <figcaption>{label}</figcaption>
       <div className="frame plot">
+        {name === 'new' || name === 'swap' ? <i className="read-page" aria-hidden="true" /> : null}
         {seen.state === 'asking' ? <Asking proof={proof} now={now} /> : null}
         {seen.state !== 'asking' && seen.lit !== null ? (
           <DotField total={Math.max(total, seen.lit)} lit={seen.lit} read={proof.reads.new?.run.items ?? proof.reads.swap?.run.items ?? 0}

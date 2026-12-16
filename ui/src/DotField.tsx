@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { itemOf, layOut, litSquares, originOf, squareAt, squareOf, stepTo, type Board } from './board.ts';
+import { itemOf, layOut, litSquares, offsetOf, originOf, squareAt, squareOf, stepTo, type Board } from './board.ts';
 import { milliseconds } from './wayin.ts';
 
 /** What a board says and does when a person can pick one of its items. */
@@ -93,17 +93,31 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
   paper.clearRect(0, 0, width, height);
   canvas.dataset.lit = String(lit);
   const board = layOut(width, height, total, ratio, read);
-  const { cols, step, side, cells } = board;
+  const { side, cells } = board;
   if (cells === 0) return null;
 
   const [left, top] = originOf(board, width, height);
-  const at = (i: number): [number, number] => [left + (i % cols) * step, top + Math.floor(i / cols) * step];
+  const at = (i: number): [number, number] => {
+    const [x, y] = offsetOf(board, i);
+    return [left + x, top + y];
+  };
   const on = litSquares(board, total, lit);
   const look = getComputedStyle(canvas);
   // The square of the one item that is out. It is one of the squares that would be lit.
   const gone = out !== null && out >= 0 && on > 0 ? Math.min(on - 1, squareOf(board, out + 1)) : -1;
 
-  paper.fillStyle = look.getPropertyValue('--square-read').trim() || look.color;
+  const gold = look.getPropertyValue('--square-read').trim();
+  const frame = canvas.parentElement!;
+  const highlight = board.page && gold && read === 50 && on >= read;
+  frame.toggleAttribute('data-page', !!highlight);
+  if (highlight) {
+    const [x, y] = offsetOf(board, read - 1);
+    frame.style.setProperty('--page-x', `calc(${canvas.style.left} + ${left / ratio}px)`);
+    frame.style.setProperty('--page-y', `calc(${canvas.style.top} + ${top / ratio}px)`);
+    frame.style.setProperty('--page-w', `${(x + side) / ratio}px`);
+    frame.style.setProperty('--page-h', `${(y + side) / ratio}px`);
+  }
+  paper.fillStyle = gold || look.color;
   for (let i = 0; i < on; i += 1) {
     if (i === board.singles) paper.fillStyle = look.color;
     if (i !== gone) paper.fillRect(...at(i), side, side);
@@ -125,7 +139,7 @@ function paint(canvas: HTMLCanvasElement, total: number, lit: number, read: numb
   /** Keep the mark centred. At an edge the canvas clips the line instead of drawing it over the item. */
   const around = (place: number, colour: string, alone = false): void => {
     const [x, y] = at(place);
-    const room = Math.round((hollow ? 3 : 7) * ratio);
+    const room = Math.round((hollow ? 3 : 8) * ratio);
     const line = Math.max(2, Math.round(2 * ratio));
     const size = side + (room + line) * 2;
     const boxX = x - room - line;

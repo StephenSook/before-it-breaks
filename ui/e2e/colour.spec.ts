@@ -62,7 +62,9 @@ test('a missing row turns only its own place red, and a lower count turns the re
   const row = await drawn(page, 'new');
   expect(row.red).toBeGreaterThanOrEqual(80);
   expect(row.red).toBeLessThan(200);
-  expect(row.light).toBeGreaterThan(10_000);
+  // Only the hidden square and the mark can reduce the lit area, even with page gutters.
+  const full = await drawn(page, 'old');
+  expect(row.light).toBeGreaterThanOrEqual(full.light - row.red - full.light / 4641);
   for (const right of ['old', 'walk']) expect((await drawn(page, right)).red, right).toBe(0);
   await press(page, 'Test it: lower the count');
   await expect(page.locator('.verdict')).toContainText('one lower.');
