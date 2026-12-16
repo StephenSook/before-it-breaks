@@ -1475,7 +1475,8 @@ label.call {
 @container page (width > 48rem) and (height < 800px) {
   .verdict:has(> .early) {
     display: grid;
-    grid-template-columns: 1fr auto;
+    /* A second line of small calendar text costs less height than wrapping the verdict. */
+    grid-template-columns: max-content 1fr;
     grid-template-rows: 1fr auto;
     align-items: center;
   }
@@ -1490,6 +1491,7 @@ label.call {
   }
 
   .early {
+    justify-self: end;
     font-size: var(--size-body);
   }
 }
@@ -1545,22 +1547,13 @@ label.call {
  * A result with one more way on, such as the next call to check, has one button more. Then the one press is that
  * picture on every width, so the buttons keep to one row and nothing under them is pushed off the screen.
  */
-.acts:has(> .act-play ~ .act ~ .act ~ .act) .act-play {
+.act-play:has(.sr) {
   width: var(--target);
   padding: 0;
 }
 
-.acts:has(> .act-play ~ .act ~ .act ~ .act) .act-play::before {
+.act-play:has(.sr)::before {
   margin: 0;
-}
-
-.acts:has(> .act-play ~ .act ~ .act ~ .act) .act-play span {
-  position: absolute;
-  width: var(--edge);
-  height: var(--edge);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .mark-hollow {

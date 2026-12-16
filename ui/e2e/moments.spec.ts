@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { press, toVerdict } from './helpers.ts';
+import { open, press, sample, toVerdict } from './helpers.ts';
 import { STILL_SIZES, contrast, lettersOn, still } from './stills.ts';
 
 /** Where each frame, each number and the room for the verdict are. */
@@ -58,10 +58,12 @@ test('Stop ends the one press on the result, and the single steps are still ther
   await expect(page.locator('.verdict')).toContainText('Caught.');
 });
 
+const frames = [[960, 737], [1220, 737], [1366, 700]] as const;
+
 test('short windows keep the full verdict and the calendar clear of the buttons', async ({ page }) => {
   const mark = page.locator('.verdict .mark');
   const size = () => mark.evaluate((node) => getComputedStyle(node).fontSize);
-  for (const [width, height] of [[1280, 720], [1366, 768], [1280, 650], [1366, 650], [1120, 799], [1120, 800], [390, 799], [390, 800]] as const) {
+  for (const [width, height] of [...frames, [1280, 720], [1366, 768], [1280, 650], [1366, 650], [1120, 799], [1120, 800], [390, 799], [390, 800]] as const) {
     await page.setViewportSize({ width, height });
     // The stop day has no calendar. It gives the normal verdict size at this width and height.
     await toVerdict(page, 'film', '&now=2027-01-30T00:00:00Z');
@@ -72,18 +74,43 @@ test('short windows keep the full verdict and the calendar clear of the buttons'
     await expect(mark).toHaveText('Same answer');
     expect(await size()).toBe(full);
     const screen = `${width}x${height}`;
+    if (process.env.STILLS_DIR) await page.screenshot({ path: `${process.env.STILLS_DIR}/w7-ready-${screen}.png` });
     const verdict = (await mark.boundingBox())!;
     const calendar = (await early.boundingBox())!;
     const actions = (await page.locator('.acts').boundingBox())!;
-    expect(verdict.x + verdict.width <= calendar.x || verdict.y + verdict.height <= calendar.y, screen).toBe(true);
+    if (width > 768 && height < 800) expect(verdict.x + verdict.width, screen).toBeLessThanOrEqual(calendar.x);
+    else expect(verdict.y + verdict.height, screen).toBeLessThanOrEqual(calendar.y);
     expect(Math.max(verdict.y + verdict.height, calendar.y + calendar.height), screen).toBeLessThanOrEqual(actions.y);
     expect(calendar.x + calendar.width, screen).toBeLessThanOrEqual(width);
     expect(actions.y + actions.height, screen).toBeLessThanOrEqual(height);
-    if (process.env.STILLS_DIR) await page.screenshot({ path: `${process.env.STILLS_DIR}/w7-ready-${screen}.png` });
     await early.click();
     expect(await page.evaluate(() => window.pretendSaw.downloads[0]?.name)).toBe('before-it-breaks.ics');
   }
 });
+
+for (const [width, height] of frames) {
+  test(`the first repair has its calendar beside Same answer in a ${width}x${height} Jira frame`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, 'two-calls', '&now=2026-12-15T18:00:00Z');
+    await sample(page);
+    const mark = page.locator('.verdict .mark');
+    await expect(mark).toHaveText('Same answer');
+    if (process.env.STILLS_DIR) await page.screenshot({ path: `${process.env.STILLS_DIR}/w7-sample-${width}x${height}.png` });
+    const early = page.getByRole('button', { name: 'Ready 46 days early. Add 30 January to my calendar' });
+    await expect(early).toBeInViewport({ ratio: 1 });
+    await expect(mark).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Check the next call' })).toBeInViewport({ ratio: 1 });
+    const verdict = (await mark.boundingBox())!;
+    const calendar = (await early.boundingBox())!;
+    const actions = (await page.locator('.acts').boundingBox())!;
+    expect(verdict.x + verdict.width).toBeLessThanOrEqual(calendar.x);
+    expect(calendar.y).toBeGreaterThanOrEqual(verdict.y);
+    expect(calendar.y + calendar.height).toBeLessThanOrEqual(verdict.y + verdict.height);
+    expect(verdict.y + verdict.height).toBeLessThanOrEqual(actions.y);
+    await early.click();
+    expect(await page.evaluate(() => window.pretendSaw.downloads[0]?.text)).toContain('DTSTART;VALUE=DATE:20270130');
+  });
+}
 
 test('a repair that is ready early says by how many days, and one press saves the day as a calendar file', async ({ page }) => {
   await page.setViewportSize(STILL_SIZES[0]);

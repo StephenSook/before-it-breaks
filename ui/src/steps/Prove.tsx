@@ -269,6 +269,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const joined = frames.map(({ seen }) => agree && seen.right && !seen.wrong);
   const from = joined.indexOf(true);
   const upto = joined.lastIndexOf(true);
+  const nextCall = nextCallOf(state);
 
   let result = null;
   let next = null;
@@ -421,7 +422,7 @@ export function Prove({ state, flow, site }: StepProps) {
         {/* The whole proof in one press. The single steps stay beside it, for a person who wants one at a time. */}
         {playsWhole(state) ? (
           <button type="button" className="act act-play" title={PROVE.play} onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
-            <span>{PROVE.play}</span>
+            <span className={nextCall ? 'sr' : undefined}>{PROVE.play}</span>
           </button>
         ) : null}
         {verdict.control === 'caught' && coming && proof.testSays === null ? (
@@ -454,7 +455,7 @@ export function Prove({ state, flow, site }: StepProps) {
   // The item to hide can be picked on the board of the repaired answer. One plain SAME ANSWER says so in one line.
   // A result with a sentence of its own, or a screen that points to another way on, has its line of guidance already.
   const pickable = picksItem(state);
-  const hint = pickable && !hidden && playsWhole(state) && !nextCallOf(state) && !state.practice;
+  const hint = pickable && !hidden && playsWhole(state) && !nextCall && !state.practice;
   const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
   const done = (verdict !== null || proof.notFinished) && proof.hidden === null;
   const noEpic = call?.call.which === '4';
@@ -530,7 +531,7 @@ export function Prove({ state, flow, site }: StepProps) {
           {done && tour === null && plants && noEpic && proof.planted === null ? (
             <Act onPress={() => void flow.plant('parent-null')} disabled={state.busy !== null}>{PLANT.break}</Act>
           ) : null}
-          {done && tour === null && nextCallOf(state) ? (
+          {done && tour === null && nextCall ? (
             <Act onPress={() => void flow.nextCall()} disabled={state.busy !== null}>{FIND.next}</Act>
           ) : null}
         </>

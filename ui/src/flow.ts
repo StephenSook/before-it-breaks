@@ -439,9 +439,8 @@ export function playsWhole({ proof }: Pick<State, 'proof'>): boolean {
 
 /**
  * How early this repair is ready: the day its call stops, and the whole days from now until then. Only for one plain
- * SAME ANSWER of a live check of the person's own board, while no other call of the app waits for its check, and
- * only while that day is still to come. The day is the earlier one of what Jira itself sent and what the catalogue
- * holds. Nothing here is typed by anybody.
+ * SAME ANSWER of a live check of the person's own board. The date belongs to this call, even if another call
+ * is waiting. Use the earlier of Jira's date and the catalogue date, and only while it is still to come.
  */
 export function readyBy(state: State, entries: PageEntry[], now: number): { day: string; days: number } | null {
   const { proof, practice, gone } = state;
@@ -449,7 +448,7 @@ export function readyBy(state: State, entries: PageEntry[], now: number): { day:
   if (!proof || !verdict || gone || practice || proof.origin !== 'live' || proof.planted !== null) return null;
   if (verdict.result !== 'SAME' || verdict.scope !== 'code' || verdict.cautions.includes('asked-as-you-not-as-the-app')) return null;
   const call = callOf(state);
-  if (!call || nextCallOf(state)) return null;
+  if (!call) return null;
   const [day] = [proof.sunset, entryOf(entries, call)?.planFor ?? null].filter((one): one is string => one !== null).sort();
   if (day === undefined || hasPassed(day, now)) return null;
   return { day, days: daysLeft(day, now) };

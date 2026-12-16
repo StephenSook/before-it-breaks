@@ -32,9 +32,12 @@ describe('how early a repair is ready', () => {
     expect(readyBy(none, run.site.entries, run.site.now())).toEqual({ day: '2027-01-30', days: 47 });
   });
 
-  it('is said only for one plain SAME ANSWER of a live check, with no other call waiting and no practice board', async () => {
+  it('dates the current repair even when another call awaits its own check', async () => {
+    expect(early(await reach('two-calls', 'verdict'))).toEqual({ day: '2027-01-30', days: 47 });
+  });
+
+  it('is said only for a plain SAME ANSWER of a live check with no practice board', async () => {
     for (const play of ['asks-as-app', 'call-only', 'different', 'data-moved', 'old-call-gone', 'not-pinned'] as const) expect(early(await reach(play, 'verdict')), play).toBeNull();
-    expect(early(await reach('two-calls', 'verdict'))).toBeNull();
     expect(early(await reach('one-page', 'practice'))).toBeNull();
     const played = await reach('film', 'verdict');
     await played.flow.playSwitchOff();
@@ -117,7 +120,7 @@ describe('the screen of a repair that is ready early', () => {
     // Before the part that writes the file has come, the line stands and can't be pressed: a press that did nothing
     // would look like a file that was saved.
     expect(page).toContain('<button type="button" class="early" aria-label="Ready 46 days early. Add 30 January to my calendar" title="Add 30 January to my calendar" disabled=""><span class="early-day" aria-hidden="true">30</span>Ready 46 days early</button>');
-    for (const play of ['asks-as-app', 'call-only', 'different', 'two-calls'] as const) expect(html(await reach(play, 'verdict')), play).not.toContain('class="early"');
+    for (const play of ['asks-as-app', 'call-only', 'different'] as const) expect(html(await reach(play, 'verdict')), play).not.toContain('class="early"');
     expect(html(await reach('film', 'hidden'))).not.toContain('class="early"');
   });
 });
