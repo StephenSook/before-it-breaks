@@ -66,6 +66,7 @@ export function samples() {
     ['different', encode(seal({ result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12) })), 'DIFFERENT ANSWER'],
     ['partial', encode(seal({ result: 'NOT PROVEN', reason: 'read-failed', control: 'not-run' })), 'NOT PROVEN'],
     ['cautions', encode(seal({ scope: 'call', cautions: ['asked-as-you-not-as-the-app', 'count-is-approximate', 'call-only'] })), 'SAME ANSWER'],
+    ['call', encode(seal({ scope: 'call', cautions: ['call-only'] })), 'SAME ANSWER'],
   ] as const satisfies readonly (readonly [string, string, CheckWord])[];
   const signed = (fields: Partial<Receipt>) => encode(seal({ app: 'Backlog Brief', ...fields }));
   return { call, keys, now, original, cases, signed };

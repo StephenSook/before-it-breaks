@@ -24,8 +24,11 @@ After one receipt verifies, **Make a badge** prepares README Markdown and a prev
 Copying either sends no request. Opening the badge or preview sends the receipt to the server in the query string.
 That includes requests from chat previews and image proxies. Share only receipts you want others to read.
 
-Both functions use the same Rust checker and public keys as the browser. The badge shows the repaired count,
-then falls back to the original or independent count if needed. It omits the number when all three are absent.
+Both functions use the same Rust checker and public keys as the browser. Both show the signed UTC day and any limits on the result.
+A check made as you leaves the app result unproven. A single call is marked **ONE CALL**.
+The badge marks an approximate repaired count with **ABOUT**. If that count is missing, it keeps the warning without a number.
+For exact counts, the badge uses the repaired count first, then the original or independent count if available.
+Only a whole-code match under a day old with no cautions gets the pass colour.
 The preview sends the reader on to the normal receipt page.
 The functions neither save nor log receipts and return `Cache-Control: private, no-store, max-age=0`.
 [Vercel runtime logs](https://vercel.com/docs/logs/runtime) can include query parameters. Check host logging before publication.

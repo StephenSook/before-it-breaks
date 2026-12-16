@@ -1,4 +1,4 @@
-import { badgeText, badgeUrl } from './badge.ts';
+import { badgeColor, badgeText, badgeUrl } from './badge.ts';
 import { checker } from './verify.ts';
 
 // Both functions get the browser's exact checker and key list at build time.
@@ -12,12 +12,10 @@ function escape(text: string) {
   return text.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 }
 
-function badge(text: string) {
+function badge(text: string, color: string) {
   const label = 'before it breaks';
   const left = label.length * 7 + 14;
   const right = text.length * 7 + 14;
-  const color = text.startsWith('SAME ANSWER') ? '#f5ece8'
-    : text.startsWith('NOT PROVEN') ? '#ffc454' : '#ff1207';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${left + right}" height="22" role="img" aria-label="${label}: ${text}">
 <rect width="${left}" height="22" fill="#000"/>
 <rect x="${left}" width="${right}" height="22" fill="${color}"/>
@@ -56,9 +54,10 @@ export default {
     const receipt = values.length === 1 && /^[A-Za-z0-9_-]{1,534}$/.test(values[0]!) ? values[0]! : '';
     // Reuse compiled code, never a previous request's memory.
     const check = checker(new WebAssembly.Instance(module), PUBLIC_KEYS);
-    const text = escape(badgeText(check(receipt, false)));
+    const record = check(receipt, false);
+    const text = escape(badgeText(record));
     headers.set('Content-Type', (PREVIEW ? 'text/html' : 'image/svg+xml') + '; charset=utf-8');
-    const body = PREVIEW ? preview(text, receipt) : badge(text);
+    const body = PREVIEW ? preview(text, receipt) : badge(text, badgeColor(record));
     return new Response(request.method === 'HEAD' ? null : body, { headers });
   },
 };

@@ -1,3 +1,5 @@
+import type { Check } from '../../packages/contracts/src/index.ts';
+import { badgeText } from '../badge.ts';
 import { RECORDED_SET } from '../recorded.ts';
 import { expect, fit, picture, ready, test } from '../tests/site.ts';
 
@@ -48,6 +50,18 @@ test('make and copy both links locally for one verified receipt', async ({ page,
     await expect(make).toHaveCount(0);
   }
   for (const fragment of [first, second]) expect(JSON.stringify(site.log)).not.toContain(fragment);
+});
+
+test('no badge claims SAME ANSWER when the page says the app result is unproven', async ({ page, site }) => {
+  const { cases, call, keys, now } = site;
+  const unproven = page.getByText('Asked as the app: NOT PROVEN', { exact: true });
+  for (const [label, receipt, word] of cases) {
+    await page.goto(site.prefix + receipt);
+    await expect(page.locator('#word')).toHaveText(word);
+    const text = badgeText(call<Check>('check', { receipt, keys, now }));
+    if (label === 'cautions') await expect(unproven).toBeVisible();
+    if (await unproven.isVisible()) expect(text, label).not.toContain('SAME ANSWER');
+  }
 });
 
 test('only verified single receipts can make a badge, including a signed NOT PROVEN', async ({ page, site }) => {

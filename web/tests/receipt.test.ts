@@ -27,7 +27,9 @@ test('badge text includes the signed UTC day for zero and missing counts', () =>
   const module = new WebAssembly.Module(readFileSync('web/dist/check.wasm'));
   const check = checker(new WebAssembly.Instance(module), { ...JSON.parse(readFileSync('web/keys.json', 'utf8')), ...data.keys });
   const text = (receipt: string) => badgeText(check(receipt, false));
-  expect(RECORDED_SET.split('~').map(text)).toEqual(['SAME ANSWER 4,641, 16 DEC 2026', 'SAME ANSWER 60, 16 DEC 2026']);
+  expect(RECORDED_SET.split('~').map(text)).toEqual([
+    'SAME ANSWER, ABOUT 4,641, 16 DEC 2026', 'SAME ANSWER, ABOUT 60, 16 DEC 2026',
+  ]);
   expect(text(data.signed({
     result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 4641, new: 50, counted: 4641 },
   }))).toBe('DIFFERENT ANSWER 50, 16 DEC 2026');
@@ -35,11 +37,45 @@ test('badge text includes the signed UTC day for zero and missing counts', () =>
     result: 'NOT PROVEN', reason: 'read-failed', shown: { old: 0, new: null, counted: null },
   }))).toBe('NOT PROVEN 0, 16 DEC 2026');
   expect(text(data.signed({ shown: { old: null, new: null, counted: null } }))).toBe('SAME ANSWER, 16 DEC 2026');
-  expect(text(data.cases[3][1])).toBe('SAME ANSWER 4,641, 29 FEB 2024');
+  expect(text(data.signed({ madeAt: Date.UTC(2026, 11, 15) }))).toBe('SAME ANSWER 4,641, 15 DEC 2026, 1 DAY OLD');
+  expect(text(data.signed({ cautions: ['asked-as-you-not-as-the-app'] }))).toBe('NOT PROVEN AS APP, 4,641 AS YOU, 16 DEC 2026');
+  expect(text(data.signed({
+    result: 'NOT PROVEN', reason: 'read-failed', shown: { old: 50, new: null, counted: null }, cautions: ['count-is-approximate'],
+  }))).toBe('NOT PROVEN, REPAIRED COUNT APPROXIMATE, 16 DEC 2026');
   expect(text(data.cases[1][1])).toBe('CHANGED AFTER SIGNING');
   expect(text(data.cases[2][1])).toBe('NOT SIGNED BY US');
   expect(text(data.cases[4][1])).toBe('NOT PROVEN');
   expect(text('garbage')).toBe('NOT PROVEN');
+});
+
+test('every signed sample gives the badge its checked text and background colour', async () => {
+  const expected = {
+    good: ['SAME ANSWER 4,641, 16 DEC 2026', '#f5ece8'],
+    edited: ['CHANGED AFTER SIGNING', '#ff1207'],
+    other: ['NOT SIGNED BY US', '#ff1207'],
+    old: ['SAME ANSWER 4,641, 29 FEB 2024, 1021 DAYS OLD', '#ffc454'],
+    conflict: ['NOT PROVEN', '#ffc454'],
+    different: ['DIFFERENT ANSWER 4,641, 16 DEC 2026', '#ff1207'],
+    partial: ['NOT PROVEN 4,641, 16 DEC 2026', '#ffc454'],
+    cautions: ['NOT PROVEN AS APP, ABOUT 4,641 AS YOU, ONE CALL, 16 DEC 2026', '#ffc454'],
+    call: ['SAME ANSWER 4,641, ONE CALL, 16 DEC 2026', '#ffc454'],
+  } as const;
+  // Exercise the SVG handler with the temporary public key only in this test.
+  vi.stubGlobal('CHECK_WASM', readFileSync('web/dist/check.wasm').toString('base64'));
+  vi.stubGlobal('PUBLIC_KEYS', data.keys);
+  vi.stubGlobal('PREVIEW', false);
+  try {
+    const handler = (await import('../share.ts')).default;
+    for (const [label, receipt] of data.cases) {
+      const [text, color] = expected[label];
+      const svg = await handler.fetch(new Request(new URL('/badge.svg?r=' + receipt, CHECKER_URL))).text();
+      expect(svg, label).toContain('>' + text + '</text>');
+      expect(svg, label).toContain('aria-label="before it breaks: ' + text + '"');
+      expect(svg.match(/<rect x="[^"]+"[^>]+fill="([^"]+)"/)?.[1], label).toBe(color);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test('the built routes serve the badge and preview with the published checker and keys', async () => {
@@ -61,7 +97,7 @@ test('the built routes serve the badge and preview with the published checker an
     expect(route('?r=' + first, 'HEAD').body).toBeNull();
   }
   for (const [fragment, text] of [
-    [first!, 'SAME ANSWER 4,641, 16 DEC 2026'], [second!, 'SAME ANSWER 60, 16 DEC 2026'],
+    [first!, 'SAME ANSWER, ABOUT 4,641, 16 DEC 2026'], [second!, 'SAME ANSWER, ABOUT 60, 16 DEC 2026'],
     [forged, 'CHANGED AFTER SIGNING'],
     ['garbage', 'NOT PROVEN'], [data.cases[0][1], 'NOT SIGNED BY US'],
   ] as const) {
@@ -79,7 +115,9 @@ test('the built routes serve the badge and preview with the published checker an
     expect(svg).not.toContain(fragment);
     expect(svg).not.toContain(original.app);
     if (fragment === forged) expect(svg).toContain('fill="#ff1207"');
-    if (fragment === 'garbage') expect(svg).toMatch(/<rect x="[^"]+"[^>]+fill="#ffc454"/);
+    if (fragment === 'garbage' || fragment === first || fragment === second) {
+      expect(svg).toMatch(/<rect x="[^"]+"[^>]+fill="#ffc454"/);
+    }
     expect(page.headers.get('content-type')).toMatch(/^text\/html/);
     const html = await page.text();
     expect(html).not.toContain(original.app);
@@ -150,7 +188,7 @@ test('bib verify checks the same bytes offline, with only the pinned key', () =>
   const { cases, keys } = data;
   const pin = ['--trusted-key', 'test-1=' + keys['test-1']];
   for (const [label, receipt, word] of cases) {
-    expect(run(receipt, ...pin), label).toEqual({ status: ['good', 'old', 'different', 'cautions', 'partial'].includes(label) ? 0 : 1, word });
+    expect(run(receipt, ...pin), label).toEqual({ status: ['good', 'old', 'different', 'cautions', 'partial', 'call'].includes(label) ? 0 : 1, word });
   }
   const good = cases[0][1];
   expect(run(CHECKER_URL + good, ...pin)).toEqual({ status: 0, word: 'SAME ANSWER' });
