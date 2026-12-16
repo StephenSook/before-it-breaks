@@ -1,6 +1,31 @@
 import { test, expect, picture, fit, ready, capture, stacks } from '../tests/site.ts';
 import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
-import { RECORDED } from '../recorded.ts';
+import { RECORDED, RECORDED_SET } from '../recorded.ts';
+
+test('privacy and terms open from the checker, including offline', async ({ page, site, context }) => {
+  const footer = page.locator('footer');
+  const heading = page.getByRole('heading', { level: 1 });
+  for (const [url, title] of [
+    [site.origin + '/r', 'Scan a square or paste a link'],
+    [site.prefix + RECORDED_SET, 'One repair, 2 sites'],
+    [site.prefix + '!', 'NOT PROVEN'],
+    [site.prefix + RECORDED, 'SAME ANSWER'],
+  ] as const) {
+    await page.goto(url);
+    await expect(heading).toHaveText(title);
+    await expect(footer.getByRole('link')).toHaveText(['Privacy', 'Terms']);
+  }
+  await ready(page);
+  for (const offline of [true, false]) {
+    await context.setOffline(offline);
+    for (const [name, title] of [['Privacy', 'What we keep, and for how long.'], ['Terms', 'Read this before you rely on it.']] as const) {
+      await footer.getByRole('link', { name }).click();
+      await expect(heading).toHaveText(title);
+      await page.goBack();
+      await expect(heading).toHaveText('SAME ANSWER');
+    }
+  }
+});
 
 for (const mode of ['online', 'worker']) {
   test('the server sees no receipt with ' + mode + ' checks', async ({ page, site }) => {
