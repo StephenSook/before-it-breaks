@@ -61,6 +61,7 @@ export async function previewPull(env: Delivery, raw: unknown): Promise<Preview>
 }
 
 export async function openPull(env: Delivery, raw: unknown): ReturnType<PullCalls['openPull']> {
+  const deadline = Date.now() + 25_000;
   let patch: Patch | undefined;
   try {
     const { proposalId, patchSha256 } = just(raw, ['proposalId', 'patchSha256']);
@@ -104,7 +105,7 @@ export async function openPull(env: Delivery, raw: unknown): ReturnType<PullCall
       const { commit } = attempt;
       const pull = await exclusive(env, attemptId(salt, target.project, patchSha256), async () => {
         await available(git, ready.sample, change.marker);
-        return publish(ready, commit, change, async () => {
+        return publish(ready, commit, change, deadline, async () => {
           checkTime();
           if (!await put(env.kv, 'pull:posted:' + proposalId, true, { now, ttlMs: PROOF_MS, once: true })) throw expired();
         });

@@ -141,14 +141,20 @@ export async function available(git: GitHub, sample: boolean, marker: string) {
 
 type Room = Awaited<ReturnType<typeof available>>;
 
-async function closeExample(git: GitHub, candidate: Pull) {
+function checkCloseTime(deadline: number) {
+  const now = Date.now();
+  if (now >= retireAt || deadline - now < 8_000) throw full();
+  return now;
+}
+
+async function closeExample(git: GitHub, candidate: Pull, deadline: number) {
   const path = '/pulls/' + candidate.number;
   const current = await git.get<Pull>(path);
   if (current.number !== candidate.number || !ours(git, current) || current.created_at !== candidate.created_at) throw invalid();
   if (current.state === 'closed') return false;
   if (current.state !== 'open' || current.closed_at !== null) throw invalid();
-  const start = Date.now();
-  if (start >= retireAt) throw full();
+  // The last read may itself have used up the time for the close and its note.
+  const start = checkCloseTime(deadline);
   let closed: Pull;
   try {
     closed = await git.patch<Pull>(path, { state: 'closed' });
@@ -165,17 +171,18 @@ async function closeExample(git: GitHub, candidate: Pull) {
 
 type Reservations = { branch: string; pending: Set<string>; known: Set<string> };
 
-async function makeRoom(git: GitHub, marker: string, room: Room, { branch, pending, known }: Reservations) {
+async function makeRoom(git: GitHub, marker: string, room: Room, { branch, pending, known }: Reservations, deadline: number) {
   // Forge locks are per installation. Only the first pending branch in name order may close requests.
   if ([...pending].some(name => name < branch)) throw full();
   // Never start a batch that cannot free enough places. Do not grow it on a recount.
   const limit = Math.min(5, room.active.length + pending.size - sampleLimit);
   for (let i = 0; i < limit; i++) {
     const needed = room.active.length + pending.size - sampleLimit;
-    if (needed > Math.min(limit - i, room.eligible.length) || Date.now() >= retireAt) throw full();
+    if (needed > Math.min(limit - i, room.eligible.length)) throw full();
+    checkCloseTime(deadline);
     const candidate = room.eligible[0]!;
     const { number } = candidate;
-    if (await closeExample(git, candidate)) {
+    if (await closeExample(git, candidate, deadline)) {
       // Another install may have taken priority while the PATCH was in flight.
       const latest = await git.get<Ref[]>(sampleRefs);
       if (latest.some(r => !known.has(r.ref) && branchName.test(branchOf(r)) && branchOf(r) < branch)) throw full();
@@ -190,7 +197,7 @@ async function makeRoom(git: GitHub, marker: string, room: Room, { branch, pendi
 }
 
 /** Each new branch reserves a place before its POST. Include simultaneous opens from other Forge installs. */
-async function capacity(git: GitHub, branch: string, marker: string) {
+async function capacity(git: GitHub, branch: string, marker: string, deadline: number) {
   const refs = await git.get<Ref[]>(sampleRefs);
   const pending = new Set(refs.map(branchOf).filter(name => branchName.test(name)));
   if (!pending.has(branch)) throw moved();
@@ -216,7 +223,7 @@ async function capacity(git: GitHub, branch: string, marker: string) {
     if (Date.parse(commit.committer.date) < cutoff) pending.delete(name);
   }
   if (pending.size + active.length > sampleLimit) {
-    await makeRoom(git, marker, room, { branch, pending, known: new Set(refs.map(r => r.ref)) });
+    await makeRoom(git, marker, room, { branch, pending, known: new Set(refs.map(r => r.ref)) }, deadline);
   }
 }
 
@@ -252,13 +259,15 @@ export async function createBranch({ git, target }: Ready, commit: string, check
   }
 }
 
-export async function publish({ git, target, sample }: Ready, commit: string, { title, body, marker }: Checked, claim: () => Promise<void>) {
+export async function publish(
+  { git, target, sample }: Ready, commit: string, { title, body, marker }: Checked, deadline: number, claim: () => Promise<void>,
+) {
   const { branch, base, parent } = target;
   // Even a successful reply is not authority to use an edited branch.
   if (await head(git, branch) !== commit) throw moved();
   const earlier = await findPull(git, target, commit);
   if (earlier) return earlier;
-  if (sample) await capacity(git, branch, marker);
+  if (sample) await capacity(git, branch, marker, deadline);
   const [tip, current] = await Promise.all([head(git, branch), head(git, base)]);
   if (tip !== commit || current !== parent) throw moved();
   await claim();

@@ -675,6 +675,36 @@ it('stops closing sample requests after 15 February UTC', async () => {
   expect(writes).toEqual([]);
 });
 
+it.each(['/git/refs', '/pulls/1', '/issues/1/comments'])('stops closing when %s leaves less than eight seconds', async slow => {
+  const { env, input, app, writes, pulls } = await examples([48, 36], 21);
+  const start = lastDay - 60_000;
+  vi.mocked(Date.now).mockReturnValue(start);
+  const approval = press(await previewPull(env, input));
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    const response = respond(method, path, data);
+    if (path === slow) vi.mocked(Date.now).mockReturnValue(start + 17_001);
+    return response;
+  };
+  expect(await openPull(env, approval)).toHaveProperty('refused', fullMessage);
+  const firstClosed = slow === '/issues/1/comments';
+  expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(firstClosed ? ['PATCH /pulls/1', 'POST /issues/1/comments'] : []);
+  expect(pulls.filter(p => p.state === 'closed')).toHaveLength(firstClosed ? 1 : 0);
+});
+
+it('can start the close with exactly eight seconds left', async () => {
+  const { env, input, app, comments } = await examples([48]);
+  const start = lastDay - 60_000;
+  vi.mocked(Date.now).mockReturnValue(start);
+  const respond = app.respond;
+  app.respond = (method, path, data) => {
+    if (path === '/pulls/1' && method === 'GET') vi.mocked(Date.now).mockReturnValue(start + 17_000);
+    return respond(method, path, data);
+  };
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
+  expect(comments.map(c => c.number)).toEqual([1]);
+});
+
 it('leaves all examples open when even five closes cannot make room', async () => {
   const { env, input, writes, pulls } = await examples([25, 26, 27, 28, 29, 30], 25);
   expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('refused', fullMessage);
