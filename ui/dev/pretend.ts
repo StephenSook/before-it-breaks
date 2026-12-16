@@ -351,7 +351,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         if (!found) throw new Error(`No golden row shows the fault ${planted}.`);
         ({ row, reads, controls, walk } = load(found));
         if (play.tooManyPoints) return { refused: 'too-many-points' as const, pointsEstimate: 12_400, limit: 10_000 };
-        return { proofId: `proof-${row.id}${planted ?? ''}${played ? 'played' : ''}`, pointsEstimate: played ? 0 : points, ...(played ? { origin: 'simulated' as const } : {}) };
+        return { proofId: crypto.randomUUID(), pointsEstimate: played ? 0 : points, ...(played ? { origin: 'simulated' as const } : {}) };
       }),
     runStep: ({ which, position }) =>
       answer('runStep', which, () => {

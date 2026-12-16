@@ -44,6 +44,8 @@ The app gives six tools to any MCP client: **Check calls**, **Get repair**, **Ch
 3. Your client opens an Atlassian page. Choose your site and approve.
 4. Ask: **What breaks next in my app?**
 
+For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on the result or to `proofId` from `next-breaks`.
+
 ## Every Monday, by itself (Jira Automation)
 
 1. Make a rule in Jira Automation. Trigger: **Scheduled**, every Monday at 9:00, with a JQL search for the work item that gets the note, for example your epic.

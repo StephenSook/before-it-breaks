@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
@@ -185,6 +185,30 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
   );
 }
 
+function ProofId({ id }: { id: string }) {
+  const text = useRef<HTMLElement>(null);
+  const [note, setNote] = useState('');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setNote(DETAILS.copied);
+    } catch {
+      // The Jira frame can block clipboard access. Leave the full id selected for a manual copy.
+      if (text.current) window.getSelection()?.selectAllChildren(text.current);
+      setNote(DETAILS.copyByHand);
+    }
+  };
+  return (
+    <Fact name={DETAILS.proofId}>
+      <div className="proof-id">
+        <code ref={text}>{id}</code>
+        <Act onPress={() => void copy()}>{DETAILS.copy}</Act>
+        <span role="status">{note}</span>
+      </div>
+    </Fact>
+  );
+}
+
 /** The proof: three answers, our own count, then the verdict. Everything on it comes from a read that really ran. */
 export function Prove({ state, flow, site }: StepProps) {
   // How many items one square stands for. The board says so itself once it is drawn. Until then nothing is said.
@@ -205,6 +229,7 @@ export function Prove({ state, flow, site }: StepProps) {
         place={result ? 'prove:count' : 'prove:counting'}
         status={<Yours>{state.appName}</Yours>}
         ask={numbers ? MOVED.says(numbers.app, numbers.counted) : failed ? VERDICT['NOT PROVEN'].toUpperCase() : MOVED.waiting}
+        details={result && proof.proofId ? <dl><ProofId id={proof.proofId} /></dl> : null}
         actions={result || failed ? <>
           <Act main onPress={() => flow.go('change')}>{NEXT.change}</Act>
           <Act onPress={flow.startAgain}>{DETAILS.again}</Act>
@@ -583,6 +608,7 @@ export function Prove({ state, flow, site }: StepProps) {
           <p>{PICK.asYou}</p>
           {proof.watched ? <p>{DETAILS.watched(proof.watched)}</p> : null}
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}
+          {verdict && proof.proofId ? <ProofId id={proof.proofId} /> : null}
           <Fact name={DETAILS.question}>{state.input ? <Yours>{state.input.label}</Yours> : null}</Fact>
           {call ? (
             <Fact name={DETAILS.oldAddress}>

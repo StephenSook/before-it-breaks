@@ -3061,6 +3061,17 @@ label.call {
   color: var(--ink-quiet);
 }
 
+.proof-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.proof-id code {
+  user-select: all;
+}
+
 .more td {
   padding: 0 var(--space-4) var(--space-1) 0;
   vertical-align: top;
