@@ -15,7 +15,7 @@ Before It Breaks is a Jira app for people who make Jira apps. It finds those cal
 | | |
 |---|---|
 | Paste a file and see the repair | [beforeitbreaks.vercel.app](https://beforeitbreaks.vercel.app). The engine runs in your browser. Your code stays on your computer |
-| A repair it opened on GitHub | [backlog-brief, pull request 1](https://github.com/StephenSook/backlog-brief/pull/1), opened from inside Jira. Its text holds the receipt link |
+| A repair it opened on GitHub | [backlog-brief, pull request 3](https://github.com/StephenSook/backlog-brief/pull/3), opened from inside Jira. Its text holds the receipt link |
 | Checks on a real Jira, request by request | [docs/runs](docs/runs/README.md) |
 
 ## Ask it from an AI assistant
