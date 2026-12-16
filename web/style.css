@@ -259,7 +259,7 @@ footer {
 .proof time { display: inline-block; min-width: var(--day-width); color: var(--ink); }
 /* One row under the check: where it comes from on the left, the two ways on at the right. */
 .next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--gap); }
-.sources { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
+.sources { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-size: var(--size-label); }
 .home .sources a { color: var(--ink-quiet); }
 .proof .squares { --filled: 0%; }
 /* A number, or the words that stand where a number would. Both stand on one line of one height. */

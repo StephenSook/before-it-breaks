@@ -33,7 +33,10 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await expect(page.getByRole('heading')).toHaveText('Will your Jira app still give the right answer?');
   await expect(page.getByText('This page reads code. The proof runs inside your own Jira.')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'View repository' })).toHaveAttribute('href', 'https://github.com/StephenSook/before-it-breaks');
-  await expect(page.getByRole('link')).toHaveText(['Open the receipt', 'Pull request', 'Run record', 'Install on your Jira', 'View repository', 'Privacy', 'Terms']);
+  await expect(page.getByRole('link')).toHaveText([
+    'Open the receipt', 'Same repair on two sites', 'Pull request', 'Run record',
+    'Install on your Jira', 'View repository', 'Privacy', 'Terms',
+  ]);
   await ready(page);
   // The small receipt checker is here for the recorded check. The reader and the engine wait until someone asks.
   expect(site.log.some(r => /scan\.js|engine\.bin/.test(r.url))).toBe(false);

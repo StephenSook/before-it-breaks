@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { test, expect, fit, picture, read, stacks } from '../tests/site.ts';
-import { PULL_REQUEST, RECORDED, RUN_RECORD } from '../recorded.ts';
+import { PULL_REQUEST, RECORDED, RECORDED_SET, RUN_RECORD } from '../recorded.ts';
 
 // The home page shows one check that our app made on a real Jira, as its signed receipt. These tests hold it to
 // that: the browser checks the signature itself, and every number on the page comes out of the checker.
@@ -195,6 +195,17 @@ test('the receipt, the pull request, the run record and the install link open fr
   await expect(page.locator('time')).toHaveText('16 December 2026');
   await page.getByRole('link', { name: 'What is this?' }).click();
   await expect(said(page)).toHaveText('SAME ANSWER');
+});
+
+test('the home page opens the recorded pair in the checker', async ({ page, site }) => {
+  await page.goto(site.origin);
+  const pair = page.getByRole('link', { name: 'Same repair on two sites' });
+  await expect(pair).toHaveAttribute('href', '/r#' + RECORDED_SET);
+  await pair.click();
+  await expect(page).toHaveURL(site.prefix + RECORDED_SET);
+  await expect(page.locator('h1')).toHaveText('One repair, 2 sites');
+  await expect(page.locator('article')).toContainText(['4,641', '60']);
+  for (const fragment of RECORDED_SET.split('~')) expect(JSON.stringify(site.log)).not.toContain(fragment);
 });
 
 test('a receipt that this browser cannot confirm shows no number', async ({ page, site }) => {

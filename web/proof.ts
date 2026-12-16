@@ -1,5 +1,5 @@
 import { load } from './load.ts';
-import { RECORDED } from './recorded.ts';
+import { RECORDED, RECORDED_SET } from './recorded.ts';
 import { approximate, changeOne, filled, longDay, type Field, type Report } from './verify.ts';
 
 // The recorded check on the home page. The receipt is checked here, in this browser, by the checker and with the keys
@@ -89,6 +89,7 @@ function fail() {
 }
 
 document.querySelector<HTMLAnchorElement>('#receipt')!.href = '/r#' + RECORDED;
+document.querySelector<HTMLAnchorElement>('#receipt-set')!.href = '/r#' + RECORDED_SET;
 // A person who has asked their browser to save data gets no download they did not ask for.
 if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true) {
   paint('asking');
