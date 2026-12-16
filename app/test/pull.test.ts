@@ -487,18 +487,18 @@ it('does not comment when GitHub rejects a close and confirms the request is alr
   expect(comments).toEqual([]);
 });
 
-it('skips the note when the reply shows an earlier close despite a successful PATCH', async () => {
+it.each([1, 120, 121])('allows two minutes of clock skew for the closing note (%i s)', async seconds => {
   const { env, input, app, pulls, comments } = await examples([48]);
   const respond = app.respond;
   app.respond = (method, path, data) => {
     if (method === 'PATCH') {
       pulls[0]!.state = 'closed';
-      pulls[0]!.closed_at = new Date(lastDay - 1_000).toISOString();
+      pulls[0]!.closed_at = new Date(lastDay - seconds * 1_000).toISOString();
     }
     return respond(method, path, data);
   };
   expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 21);
-  expect(comments).toEqual([]);
+  expect(comments.map(c => c.number)).toEqual(seconds <= 120 ? [1] : []);
 });
 
 it('rechecks both repositories before closing a sample request', async () => {

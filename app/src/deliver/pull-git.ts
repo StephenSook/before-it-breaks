@@ -166,8 +166,9 @@ async function closeExample(git: GitHub, candidate: Pull, deadline: number) {
     if (error instanceof GitFailure && error.status === 422) return false;
   }
   if (closed.number !== candidate.number || closed.state !== 'closed' || !ours(git, closed)) throw invalid();
-  // GitHub times have second precision. A prior close or a merge is not ours to announce.
-  return !closed.merged && !!closed.closed_at && Date.parse(closed.closed_at) >= Math.floor(start / 1000) * 1000;
+  // GitHub reports whole seconds and Forge can be up to two minutes ahead.
+  const earliest = Math.floor(start / 1000) * 1000 - 120_000;
+  return !closed.merged && !!closed.closed_at && Date.parse(closed.closed_at) >= earliest;
 }
 
 async function hasClosingNote(git: GitHub, path: string) {
