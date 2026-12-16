@@ -1120,8 +1120,8 @@ label.call {
   width: var(--page-w);
   height: var(--page-h);
   outline: var(--edge-strong) solid var(--row-ink);
-  outline-offset: 1px;
-  background: color-mix(in srgb, var(--row-ink) 38%, transparent);
+  outline-offset: var(--edge);
+  background: var(--row-field);
 }
 
 /* A board that a person can pick an item from. The pointer shows that a square can be picked, and the keys reach it. */
@@ -1203,11 +1203,17 @@ label.call {
 
 .value:has(.missing) .word {
   flex-basis: 100%;
-  font-size: min(var(--size-word), calc(var(--value-height) - 2.125rem));
+  font-size: max(var(--size-label), min(var(--size-word), var(--value-height) - 2 * var(--space-4)));
+}
+
+@container (min-width: 13rem) {
+  .value:has(.missing) .word {
+    font-size: min(var(--size-word), var(--value-height) - var(--space-4));
+  }
 }
 
 .value:has(.missing) :is(.sub, .missing) {
-  font-size: 0.8125rem;
+  font-size: var(--size-rows);
   line-height: 1.25;
 }
 
