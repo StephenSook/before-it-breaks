@@ -513,7 +513,7 @@ export function Prove({ state, flow, site }: StepProps) {
           ) : null}
           {/* The board and the time are in Details too, so a narrow window leaves them there. */}
           {state.input ? (
-            <span className="if-wide">
+            <span className="if-wide board-label">
               <Yours>{state.input.label}</Yours>
             </span>
           ) : null}
