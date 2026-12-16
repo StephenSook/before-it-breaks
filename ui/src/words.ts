@@ -381,6 +381,7 @@ export const TEST = {
   count: 'We played the count back one lower.',
   caught: 'Caught.',
   notCaught: 'The answer did not change. Not caught.',
+  unavailable: 'Could not replay this test.',
 } as const;
 
 /** The sentence for one test with its last word, the way it is read out. */

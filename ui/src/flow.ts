@@ -391,18 +391,27 @@ export function reasonOf(proof: Proof): NotProven | null {
  * that test. A test is caught when its answer is another one than the repaired read gave.
  */
 export function testsOf(fresh: StepResult, controls: StepResult[]): Test[] {
-  const tests = controls.map(({ run, shown }): Test => {
-    // The engine names what it hid. Without that, a lower number is the count and anything else is a row.
-    const what = run.hid?.what ?? (shown !== null && fresh.shown !== null && shown < fresh.shown ? 'count' : 'item');
-    return {
-      what,
+  // A read can return an answer even after a refused request. A different answer then proves nothing.
+  const clean = (run: StepResult['run']) =>
+    run.state === 'ok' && run.answerSha256 && !run.failures.length && !run.refusals.length && !run.wantedWrites.length && !run.readStorage &&
+    run.usedNew && !run.usedOld && run.targetsSha256.length === 1 && run.targetsSha256[0] === fresh.run.targetsSha256[0];
+  if (!clean(fresh.run)) return [];
+  const tests: Test[] = [];
+  for (const { run, shown } of controls) {
+    const { hid } = run;
+    if (!clean(run) || !hid || hid.position < 1) return [];
+    const item = hid.what === 'item';
+    if (item ? hid.role !== 'new-call' || run.items >= fresh.run.items :
+      hid.role !== 'count-call' || !fresh.run.jiraTotal || run.jiraTotal !== fresh.run.jiraTotal - 1) return [];
+    tests.push({
+      what: hid.what,
       shown,
       rows: run.items,
       sameTotal: shown !== null && shown === fresh.shown,
-      position: what === 'item' ? (run.hid?.position ?? null) : null,
-      caught: run.state === 'ok' && run.answerSha256 !== undefined && run.answerSha256 !== fresh.run.answerSha256,
-    };
-  });
+      position: item ? hid.position : null,
+      caught: run.answerSha256 !== fresh.run.answerSha256,
+    });
+  }
   return [...tests.filter(({ what }) => what === 'item'), ...tests.filter(({ what }) => what === 'count')];
 }
 
@@ -901,7 +910,7 @@ export class Flow {
   }
 
   private sayTest(test: Test | undefined): void {
-    this.say(test ? tested(test).join(' ') : TEST.notCaught);
+    this.say(test ? tested(test).join(' ') : TEST.unavailable);
   }
 
   /**
@@ -986,7 +995,7 @@ export class Flow {
       if (!on()) return;
       const hidden = this.state.proof?.hidden;
       // The test could not be shown. The result stands as it was, with the sentence that says why.
-      if (!hidden || hidden === 'asking') return this.set({ tour: null });
+      if (!hidden || hidden === 'asking' || !hidden.tests.length) return this.set({ tour: null });
       await hold(PLAY_MS.test);
       if (!on()) return;
       // The test that was on the screen is not there any more: somebody put it back. Then the one press is over too,

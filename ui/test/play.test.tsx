@@ -113,6 +113,15 @@ describe('one press plays the whole proof', () => {
     expect(flow.state.proof?.hidden).toBeNull();
   });
 
+  it('stops before the receipt when the replay returned no test', async () => {
+    const run = await reach('film', 'verdict', { calls: (inner) => ({ ...inner, runStep: async (input) => (input.which === 'control' ? { ...(await inner.runStep(input)), controls: [] } : inner.runStep(input)) }) });
+    const playing = run.flow.playAll();
+    await pastAnswers(run);
+    await run.pass(PLAY_MS.test);
+    await playing;
+    expect(run.flow.state).toMatchObject({ stage: 'prove', tour: null, said: { text: 'Could not replay this test.' } });
+  });
+
   it('ends calmly on the result when the test can not be shown again', async () => {
     const run = await reach('tests-used-up', 'verdict');
     const { flow } = run;

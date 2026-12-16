@@ -112,7 +112,8 @@ describe('the item a person picks', () => {
     const run = await reach('film', 'verdict', { calls: (inner) => ({ ...inner, runStep: async (input) => (input.which === 'control' ? { ...(await inner.runStep(input)), controls: [] } : inner.runStep(input)) }) });
     await run.flow.hideOne(9);
     expect(run.flow.state.proof?.hidden).toEqual({ at: 0, picked: 9, tests: [] });
-    expect(run.flow.state.said.text).toBe('The answer did not change. Not caught.');
+    expect(run.flow.state.said.text).toBe('Could not replay this test.');
+    expect(html(run)).not.toContain('Not caught.');
   });
 
   it('is offered only where a test of this check was caught and can still be shown', async () => {

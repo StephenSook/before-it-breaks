@@ -291,7 +291,7 @@ export function Prove({ state, flow, site }: StepProps) {
     );
   }
   if (hidden) {
-    const [plain, word] = test ? tested(test) : ['', TEST.notCaught];
+    const [plain, word] = test ? tested(test) : ['', TEST.unavailable];
     // An item that the person picked is named by its key, set apart as their own data, between the same words.
     const around = test ? aroundKey(test) : null;
     const did = around ? (
