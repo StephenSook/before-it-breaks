@@ -41,4 +41,8 @@ The engine repaired 155 of 218 Forge calls and refused 63. In a draw of 20 refus
 
 The box compared the original code with the repair on mock Jira at 0, 7, 123 and 1,234 items. It gave 8 SAME, 1 DIFFERENT and 28 NOT PROVEN results. It refused 12 checks and could not run 106. Those calls need inputs from the maker.
 
-All eight SAME results matched the baseline file, call ID and patch hash. No new repair earned SAME. The box still found one difference in development. No second reader checked the labels. We did not run whole apps or check these results on real Jira.
+All 8 SAME results matched the baseline file, call ID and patch hash. No new repair earned SAME. The box still found one difference in development.
+
+Some repairs restart at the first page on each trip through a loop. Even when the answers match, the box cannot prove that larger lists will stay within the request limit. These repairs cannot earn SAME.
+
+No second reader checked the labels. We did not run whole apps or check these results on real Jira.

@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2026-12-16T05:49:43.876Z",
-  "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+  "measuredAt": "2026-12-16T06:30:01.251Z",
+  "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
   "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
   "studySha256": "e3277f5f651aa0f96db84a8cd1748f0cb3f0e93cfde3a09ba83738663e43766e",
   "seal": "0fc949605aba3c3b2f7529c4b204e14e9e8d3a2b17bf1d6c68c9aa17e1e78773",
@@ -25,7 +25,7 @@
       "unit": "files",
       "how": "JavaScript and TypeScript files from public repositories that ask Jira, after the known cases were left out.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -34,7 +34,7 @@
       "unit": "files",
       "how": "Files from the repositories of the 12 known cases our tests are built on (1), copies of their files (0) and copies of our own golden examples (0). A copy shares at least half the lines of the smaller file, and at least 10.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -43,7 +43,7 @@
       "unit": "files",
       "how": "Files the finder could not read, each read alone under its own ending.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -52,7 +52,7 @@
       "unit": "calls",
       "how": "Calls the finder reports to the eight retiring board, sprint and epic lists or the old search.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -61,7 +61,7 @@
       "unit": "calls",
       "how": "Of those, calls through Forge, which the engine tries to repair.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -70,7 +70,7 @@
       "unit": "calls",
       "how": "Of those, calls the finder only reports, mostly because they do not go through Forge.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -79,7 +79,7 @@
       "unit": "lines",
       "how": "Lines a plain text search finds for the same nine addresses. A search for a part like {boardId} takes any text without a slash or a space.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -88,7 +88,7 @@
       "unit": "lines",
       "how": "Text lines inside a call the finder reports.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -97,7 +97,7 @@
       "unit": "lines",
       "how": "Text lines outside any reported call, in a file where the finder reports a call to the same address, for example an address kept in a constant.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -106,7 +106,7 @@
       "unit": "lines",
       "how": "Text lines in files where the finder reports no call to that address.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -115,7 +115,7 @@
       "unit": "calls",
       "how": "Finder calls with no text search line inside them, for example an address put together from parts.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -124,7 +124,7 @@
       "unit": "%",
       "how": "Real requests among 40 judged held-out finder lines. Seed 20261216. Excludes the first study's cards. Unsure: 0.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -136,7 +136,7 @@
       "unit": "%",
       "how": "95% Wilson interval for judged held-out finder lines.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -145,7 +145,7 @@
       "unit": "%",
       "how": "Real requests among 40 judged held-out text lines with no reported match. Excludes the first study's cards. Unsure: 0.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -157,7 +157,7 @@
       "unit": "%",
       "how": "95% Wilson interval for judged held-out text lines without a match.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -166,7 +166,7 @@
       "unit": "labels",
       "how": "One AI coding agent read the shuffled cards from both parts and froze the labels by SHA-256 before scoring.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -175,7 +175,7 @@
       "unit": "sha256",
       "how": "Hash of the private label file, written to eval/recall.sha256 before any score was made.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -184,7 +184,7 @@
       "unit": "calls",
       "how": "Finder calls through Forge that the engine repairs, at the first level it offers.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -193,7 +193,7 @@
       "unit": "calls",
       "how": "Finder calls through Forge that the engine refuses to repair.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -202,7 +202,7 @@
       "unit": "refusals",
       "how": "Of 20 refusals drawn at random and read, the ones where refusing was right. 4 should have been repaired, 0 could not be told.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -211,7 +211,7 @@
       "unit": "sha256",
       "how": "Hash of the private refusal label file, frozen with the finding labels.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -220,7 +220,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is SAME. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -229,7 +229,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is DIFFERENT. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -238,7 +238,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is NOT PROVEN. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -247,7 +247,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is refused by the box. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -256,7 +256,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is not run. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     },
     {
@@ -265,7 +265,7 @@
       "unit": "minutes",
       "how": "Time for every box run above, one at a time.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "a731cd99a834fc906675e930bfa67dbddecf2c15",
+      "commit": "57668011f392aa4da6d3c13c66e794d78a068534",
       "date": "2026-12-16"
     }
   ],

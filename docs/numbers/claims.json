@@ -326,6 +326,14 @@
       }
     },
     {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "All {same} SAME results matched the baseline file, call ID and patch hash.",
+      "numbers": {
+        "same": { "key": "numbers[id=box-same].value", "as": "count" }
+      }
+    },
+    {
       "file": "docs/runs/README.md",
       "from": "docs/runs/2026-12-14.json",
       "text": "## {day}, {checks} checks\n\nThe sample app in `sample/`, build `{commit}`, one board of Atlassian's demo data with {items} items in its backlog",
