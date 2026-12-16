@@ -20,7 +20,7 @@ import { put, take } from '../src/store/pack.ts';
 import { ANNA, BEN, carryOn, prove, rust, sample } from './help/app.ts';
 import { desk, key, projectId, reply } from './deliver-help.ts';
 import { base, gitData, moved, samplePackage, site } from './help/git-data.ts';
-import { demoProject, sampleProject } from './help/github.ts';
+import { demoProject, reply as gitReply, sampleProject } from './help/github.ts';
 
 const fetch = vi.hoisted(() => vi.fn());
 vi.mock('@forge/api', () => ({ fetch }));
@@ -517,11 +517,44 @@ it('ignores other authors and either side from a different repository, even if o
   expect(pulls.filter(p => p.state === 'closed').map(p => p.number)).toEqual([1]);
 });
 
+const githubUnavailable = 'Could not confirm the change with GitHub. Check the branch before trying again.';
+
+it.each([502, 429])('reports GitHub %i with only three open sample requests', async status => {
+  const { env, input, app, writes } = await examples([], 3);
+  const respond = app.respond;
+  let reads = 0;
+  app.respond = (method, path, data) => {
+    if (path.startsWith('/pulls?state=open')) {
+      reads++;
+      return gitReply(status, {});
+    }
+    return respond(method, path, data);
+  };
+  const preview = await previewPull(env, input);
+  expect(preview.say).toBe(status === 502 ? githubUnavailable : 'GitHub says to slow down.');
+  expect(preview.patch?.diff).toBeTruthy();
+  expect(reads).toBe(status === 502 ? 2 : 1);
+  expect(writes).toEqual([]);
+});
+
+it('retries a temporary sample branch read failure before opening', async () => {
+  const { env, input, app } = await examples([], 3);
+  const respond = app.respond;
+  let reads = 0;
+  app.respond = (method, path, data) => {
+    if (path.startsWith('/git/matching-refs/') && ++reads === 1) return gitReply(502, {});
+    return respond(method, path, data);
+  };
+  expect(await openPull(env, press(await previewPull(env, input)))).toHaveProperty('number', 4);
+  expect(reads).toBe(2);
+});
+
 it.each(['comment', 'close', 'recount', 'reservations'])('stops at a failed sample %s and offers the patch', async fault => {
   const { env, input, mode, writes, pulls } = await examples([48, 36], fault === 'reservations' ? 20 : 21);
   const preview = await previewPull(env, input);
   mode.lose = fault;
-  expect(await openPull(env, press(preview))).toMatchObject({ refused: fullMessage, patch: preview.patch });
+  const refused = fault === 'recount' ? githubUnavailable : 'GitHub refused the app key.';
+  expect(await openPull(env, press(preview))).toMatchObject({ refused, patch: preview.patch });
   const attempted = ['POST /issues/1/comments', 'PATCH /pulls/1'];
   expect(writes.filter(w => /issues|pulls/.test(w))).toEqual(attempted.slice(0, fault === 'comment' ? 1 : 2));
   const closed = fault === 'comment' || fault === 'close' ? [] : [1];

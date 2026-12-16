@@ -129,10 +129,10 @@ export async function connect(project: string) {
   }
   return {
     project, repoId: reader.repoId, bot: install.app_slug + '[bot]',
-    async get<T>(path: string, { retry = true } = {}): Promise<T> {
+    async get<T>(path: string): Promise<T> {
       try { return await call<T>('GET', address(path), reader.token); }
       catch (error) {
-        if (!retry || !(error instanceof GitFailure && (!error.status || error.status >= 500))) throw error;
+        if (!(error instanceof GitFailure && (!error.status || error.status >= 500))) throw error;
         return call<T>('GET', address(path), reader.token);
       }
     },
