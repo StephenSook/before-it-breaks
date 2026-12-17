@@ -29,7 +29,7 @@ function signed() {
 }
 
 export class GitFailure extends Plain {
-  constructor(readonly status: number, message = unavailable) { super(message); }
+  constructor(readonly status: number, message = unavailable, readonly limited = false) { super(message); }
 }
 
 function slow(wait: string | null, reset: string | null) {
@@ -40,10 +40,13 @@ function slow(wait: string | null, reset: string | null) {
   return 'GitHub says to slow down' + time + '.';
 }
 
-async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, auth: string, data?: object, missing = gone): Promise<T> {
+async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, auth: string, data?: object, missing = gone, parent?: AbortSignal): Promise<T> {
+  parent?.throwIfAborted();
   const controller = new AbortController();
   const { signal } = controller;
-  const timer = setTimeout(() => controller.abort(), 10_000);
+  const stop = () => controller.abort();
+  parent?.addEventListener('abort', stop, { once: true });
+  const timer = setTimeout(stop, 10_000);
   const deadline = new Promise<never>((_, reject) => {
     signal.addEventListener('abort', () => reject(new GitFailure(0)), { once: true });
   });
@@ -62,7 +65,7 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, auth: str
       void body?.cancel().catch(() => {});
       const wait = headers.get('retry-after');
       if (status === 429 || (status === 403 && (wait || headers.get('x-ratelimit-remaining') === '0'))) {
-        throw new GitFailure(status, slow(wait, headers.get('x-ratelimit-reset')));
+        throw new GitFailure(status, slow(wait, headers.get('x-ratelimit-reset')), true);
       }
       if (status === 404) throw new GitFailure(status, missing);
       if (status === 401 && missing === gone) throw new GitFailure(status, 'Check that the GitHub App is still installed.');
@@ -84,6 +87,7 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, auth: str
     throw error instanceof GitFailure ? error : new GitFailure(0);
   } finally {
     clearTimeout(timer);
+    parent?.removeEventListener('abort', stop);
     controller.abort();
   }
 }
@@ -91,17 +95,17 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, auth: str
 type Grant = { token: string; repositories: { id: number; full_name: string }[]; permissions: Record<string, string> };
 type Installation = { id: number; app_id: number; app_slug: string; suspended_at?: string | null };
 
-export async function connect(project: string) {
+export async function connect(project: string, signal?: AbortSignal) {
   if (!/^[\w-]+\/[\w.-]+$/.test(project) || !/[\w-]/.test(project.split('/')[1]!)) throw new Plain(gone);
   const root = '/repos/' + project;
   const { id, jwt } = signed();
-  const install = await call<Installation>('GET', root + '/installation', jwt, undefined, removed);
+  const install = await call<Installation>('GET', root + '/installation', jwt, undefined, removed, signal);
   if (!Number.isSafeInteger(install?.id) || install.id < 1 || install.app_id !== id || install.suspended_at ||
       typeof install.app_slug !== 'string' || !/^[\w-]+$/.test(install.app_slug)) throw new Plain(removed);
   async function authorize(level: 'read' | 'write') {
     const permissions = { contents: level, pull_requests: level };
     const grant = await call<Grant>('POST', '/app/installations/' + install.id + '/access_tokens', level === 'read' ? jwt : signed().jwt,
-      { repositories: [project.split('/')[1]], permissions }, removed);
+      { repositories: [project.split('/')[1]], permissions }, removed, signal);
     const repo = grant?.repositories?.[0];
     const access = grant?.permissions;
     if (!repo || !Array.isArray(grant.repositories) || grant.repositories.length !== 1 ||
@@ -125,15 +129,16 @@ export async function connect(project: string) {
     // Only the approved path writes. Concurrent blob writes share a single grant.
     const grant = await (writer ??= authorize('write'));
     if (grant.repoId !== reader.repoId) throw new Plain(keyRefused);
-    return call<T>(method, url, grant.token, data);
+    return call<T>(method, url, grant.token, data, gone, signal);
   }
   return {
     project, repoId: reader.repoId, bot: install.app_slug + '[bot]',
     async get<T>(path: string): Promise<T> {
-      try { return await call<T>('GET', address(path), reader.token); }
+      const read = () => call<T>('GET', address(path), reader.token, undefined, gone, signal);
+      try { return await read(); }
       catch (error) {
         if (!(error instanceof GitFailure && (!error.status || error.status >= 500))) throw error;
-        return call<T>('GET', address(path), reader.token);
+        return read();
       }
     },
     post: <T>(path: string, data: object) => write<T>('POST', path, data),

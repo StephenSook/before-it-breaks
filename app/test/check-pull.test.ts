@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Check, SourceFile } from '@bib/contracts';
 import { engine as web } from '../../web/tests/samples.ts';
 import { getPatch, startScan } from '../src/deliver/page.ts';
@@ -15,6 +15,8 @@ import { ANNA, carryOn, rust, sample } from './help/app.ts';
 import { pretendJira } from './help/jira.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
+beforeEach(() => { vi.stubEnv('GITHUB_APP', undefined); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 const source = { kind: 'pull-request', url: 'https://github.com/org/project/pull/21' };
 const headSha = 'd'.repeat(40);

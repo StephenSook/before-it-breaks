@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadPullRequest, loadRepo, manifestFolders, selectApp } from '../src/input/index.ts';
+import { githubApp } from './help/github.ts';
 
 const read = vi.hoisted(() => vi.fn<typeof fetch>());
 vi.mock('@forge/api', () => ({ fetch: read }));
@@ -49,9 +50,11 @@ const answer = (status: number, headers = {}) => new Response('', { status, head
 afterEach(() => {
   read.mockReset();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe('a public pull request', () => {
+  beforeEach(() => { vi.stubEnv('GITHUB_APP', undefined); });
   const url = git + '/pull/23';
   const base = { sha: head, ref: 'main', repo: { full_name: 'org/dist', private: false } };
   const fork = { sha: branch, ref: 'work', repo: { full_name: 'other/fork', private: false } };
@@ -65,6 +68,79 @@ describe('a public pull request', () => {
       'https://codeload.github.com/other/fork/tar.gz/' + branch]);
     expect(new Headers(read.mock.calls[0]![1]?.headers).get('Accept')).toBe('application/vnd.github+json');
     for (const [, options] of read.mock.calls) expect(new Headers(options?.headers).has('authorization')).toBe(false);
+  });
+
+  it.each([[403, {}], [403, { 'x-ratelimit-remaining': '0' }], [429, {}]] as const)('gives a pull request retry message on %i with %j', async (status, headers) => {
+    read.mockResolvedValueOnce(answer(status, headers));
+    await expect(loadPullRequest(url)).rejects.toMatchObject({
+      code: 'github-busy', message: 'GitHub is limiting requests right now. Try this pull request again in a few minutes.',
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the retry advice specific to a pull request during a server outage', async () => {
+    read.mockResolvedValueOnce(answer(503));
+    await expect(loadPullRequest(url)).rejects.toThrow(/GitHub is busy.*pull request/);
+  });
+
+  it('respects a rate limit during installation lookup', async () => {
+    githubApp('org/dist');
+    read.mockResolvedValueOnce(answer(403, { 'retry-after': '60' }));
+    await expect(loadPullRequest(url)).rejects.toThrow(/limiting requests.*pull request/);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the installation read at the shared deadline', async () => {
+    vi.useFakeTimers();
+    const app = githubApp('org/dist');
+    read.mockImplementationOnce((address, options) => app.fetch(String(address), options!))
+      .mockImplementationOnce((address, options) => app.fetch(String(address), options!))
+      .mockImplementation(() => new Promise(() => {}));
+    const done = expect(loadPullRequest(url)).rejects.toMatchObject({ code: 'timeout' });
+    await vi.advanceTimersByTimeAsync(12_000);
+    await done;
+    expect(read.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true);
+  });
+
+  it('uses the installation read grant for the pull request and keeps it off both archives', async () => {
+    const app = githubApp('org/dist');
+    app.respond = () => Response.json({ number: 23, base, head: fork });
+    read.mockImplementation(async (address, options) => String(address).startsWith('https://codeload.github.com/')
+      ? archive() : app.fetch(String(address), options!));
+    const loaded = await loadPullRequest(url);
+    expect(app.events).toEqual(['GET /repos/org/dist/installation', 'POST /app/installations/17/access_tokens', 'GET /repos/org/dist/pulls/23']);
+    expect(app.bad).toBe(0);
+    expect(new Headers(read.mock.calls[2]![1]?.headers).has('authorization')).toBe(true);
+    expect(addresses().slice(3)).toEqual([download(head), 'https://codeload.github.com/other/fork/tar.gz/' + branch]);
+    for (const [, options] of read.mock.calls.slice(3)) expect(new Headers(options?.headers).has('authorization')).toBe(false);
+    expect(JSON.stringify(loaded)).not.toMatch(/test-installation-only|PRIVATE KEY/);
+  });
+
+  it('reads public metadata without a token when the app is not installed on that repository', async () => {
+    const app = githubApp('org/dist');
+    app.removed = true;
+    read.mockImplementationOnce((address, options) => app.fetch(String(address), options!))
+      .mockResolvedValueOnce(Response.json({ number: 23, base, head: fork }))
+      .mockResolvedValueOnce(archive()).mockResolvedValueOnce(archive());
+    await expect(loadPullRequest(url)).resolves.toMatchObject({ url });
+    expect(addresses()[1]).toBe('https://api.github.com/repos/org/dist/pulls/23');
+    expect(new Headers(read.mock.calls[1]![1]?.headers).has('authorization')).toBe(false);
+  });
+
+  it('stops on an authenticated rate limit without retrying anonymously', async () => {
+    const app = githubApp('org/dist');
+    app.respond = () => answer(429);
+    read.mockImplementation((address, options) => app.fetch(String(address), options!));
+    await expect(loadPullRequest(url)).rejects.toThrow(/limiting requests.*pull request/);
+    expect(app.events).toHaveLength(3);
+  });
+
+  it('still refuses a private base when the installation can read it', async () => {
+    const app = githubApp('org/dist');
+    app.respond = () => Response.json({ number: 23, base: { ...base, repo: { ...base.repo, private: true } }, head: fork });
+    read.mockImplementation((address, options) => app.fetch(String(address), options!));
+    await expect(loadPullRequest(url)).rejects.toThrow(/both repositories are public/);
+    expect(app.events).toHaveLength(3);
   });
 
   it.each([git, git + '/issues/1', git + '/pull/0', url + '?token=abc', bit + '/pull/1', 'https://github.com/../a/pull/1'])('refuses %s before a download', async bad => {

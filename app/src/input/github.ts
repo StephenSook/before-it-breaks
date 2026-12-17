@@ -1,7 +1,8 @@
+import { connect, GitFailure } from '../deliver/github-app.ts';
 import { PACKED, unpack } from './archive.ts';
 import { InputError } from './errors.ts';
 import { FileList, type LoadedFiles } from './folder.ts';
-import { bytes, metadata, request } from './http.ts';
+import { bytes, GitHubBusy, metadata, request } from './http.ts';
 import { repository, resolveRevision } from './refs.ts';
 
 export interface LoadedRepo extends LoadedFiles {
@@ -69,6 +70,30 @@ interface Side {
   repo: { full_name: string; private: boolean } | null;
 }
 
+type Pull = { number: number; base: Side; head: Side };
+
+async function pullDetails(project: string, number: string, signal: AbortSignal): Promise<Pull> {
+  const path = '/pulls/' + number;
+  // Public repositories need no installation. Keep any grant inside the client, away from archive requests.
+  const client = await connect(project, signal).catch((error: unknown) => {
+    if (error instanceof GitFailure && error.limited) throw new GitHubBusy(error.status);
+    return null;
+  });
+  signal.throwIfAborted();
+  if (client) {
+    try {
+      return await client.get<Pull>(path);
+    } catch (error) {
+      if (error instanceof GitFailure && (error.status === 403 || error.status === 429 || error.status >= 500)) {
+        throw new GitHubBusy(error.status);
+      }
+      if (!(error instanceof GitFailure && error.status === 401)) throw error;
+    }
+  }
+  const data = await metadata('https://api.github.com/repos/' + project + path, signal, 'application/vnd.github+json');
+  return JSON.parse(data.toString('utf8')) as Pull;
+}
+
 const github = 'https://github.com/';
 const missing = () => new InputError('not-found', 'We could not read this pull request. Check the link and make sure both repositories are public.');
 
@@ -91,8 +116,7 @@ export async function loadPullRequest(address: string, load = download) {
   const [, project, number] = match;
   try {
     return await withinDeadline(async signal => {
-      const data = await metadata('https://api.github.com/repos/' + project + '/pulls/' + number, signal, 'application/vnd.github+json');
-      const pull = JSON.parse(data.toString('utf8')) as { number: number; base: Side; head: Side };
+      const pull = await pullDetails(project!, number!, signal);
       const before = pinned(pull.base);
       const after = pinned(pull.head);
       if (String(pull.number) !== number || before.url.toLowerCase() !== (github + project).toLowerCase()) throw missing();
@@ -108,6 +132,10 @@ export async function loadPullRequest(address: string, load = download) {
       return { url, base, head };
     });
   } catch (error) {
+    if (error instanceof GitHubBusy) {
+      const why = error.status >= 500 ? 'GitHub is busy' : 'GitHub is limiting requests';
+      throw new InputError('github-busy', why + ' right now. Try this pull request again in a few minutes.');
+    }
     if (error instanceof InputError && !['not-found', 'broken', 'bad-address', 'blocked'].includes(error.code)) throw error;
     throw missing();
   }

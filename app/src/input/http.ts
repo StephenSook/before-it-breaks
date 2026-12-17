@@ -5,6 +5,10 @@ export type Host = 'github.com' | 'bitbucket.org';
 const hosts = new Set(['github.com', 'api.github.com', 'codeload.github.com', 'bitbucket.org']);
 const redirects = new Set([301, 302, 303, 307, 308]);
 
+export class GitHubBusy extends InputError {
+  constructor(readonly status: number) { super('github-busy'); }
+}
+
 function destination(from: string, location: string, commit?: string): string {
   // URL normalizes away explicit :443 and empty user info. Check the original authority first.
   const authority = /^(?:https:)?\/\/([^/?#]*)/i.exec(location);
@@ -52,12 +56,13 @@ export async function request(address: string, signal: AbortSignal, commit?: str
       continue;
     }
     if (status === 401 || status === 404) throw new InputError('not-found');
-    if (status === 403 && headers.get('x-ratelimit-remaining') !== '0' && !headers.has('retry-after')) {
+    const pull = host === 'api.github.com' && /\/pulls\/\d+$/.test(url);
+    if (status === 403 && !pull && headers.get('x-ratelimit-remaining') !== '0' && !headers.has('retry-after')) {
       throw new InputError('blocked');
     }
     if (status >= 500 && host === 'github.com' && !commit) throw new InputError('broken');
     if (status === 403 || status === 429 || status >= 500) {
-      throw new InputError(host === 'bitbucket.org' ? 'bitbucket-busy' : 'github-busy');
+      throw host === 'bitbucket.org' ? new InputError('bitbucket-busy') : new GitHubBusy(status);
     }
     throw new InputError('broken');
   }
