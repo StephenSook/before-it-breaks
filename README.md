@@ -26,6 +26,8 @@ The app gives six tools to MCP clients, and a Rovo agent that answers "What brea
 
 ## How one check works
 
+**Check all repositories** finds retiring Jira calls and their dates across up to 30 public GitHub repositories.
+
 Already have a fix? Choose **Check a fix** and paste a public GitHub pull request. We run its version on your Jira beside the old function, an address-only change and a one-by-one count. The signed receipt names the pull request and the exact commit we ran.
 
 ```mermaid
