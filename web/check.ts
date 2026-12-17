@@ -1,9 +1,9 @@
-import { CHECKER_URL } from '../packages/contracts/src/index.ts';
+import { CHECKER_URL, type PullRequest } from '../packages/contracts/src/index.ts';
 import { badgeUrl } from './badge.ts';
 import { load } from './load.ts';
 import { RECORDED, RECORDED_SET } from './recorded.ts';
 import {
-  approximate, changeOne, filled, longDay, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
+  approximate, changeOne, filled, longDay, pullLabel, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
 } from './verify.ts';
 
 const output = document.querySelector<HTMLElement>('#result')!;
@@ -11,6 +11,7 @@ const notes = document.querySelector<HTMLElement>('#notes')!;
 const privacy = document.querySelector<HTMLElement>('#privacy')!;
 const button = document.querySelector('button')!;
 const labels: Record<Field, string> = { old: 'App today', new: 'Repaired', counted: 'Counted one by one' };
+const label = (field: Field, record: Report) => field === 'new' && record.pullRequest ? "The pull request's version" : labels[field];
 const maxSites = 5;
 
 function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text = '', name = '') {
@@ -28,6 +29,13 @@ function plot(parent: HTMLElement, value: number | null, top: number) {
   add(frame, 'div', '', 'squares').style.setProperty('--filled', filled(value, top));
 }
 
+function showPull(parent: HTMLElement, pull: PullRequest) {
+  const fold = add(parent, 'details', '', 'item-fold');
+  add(fold, 'summary', 'Pull request ' + pullLabel(pull));
+  add(fold, 'p', pull.url);
+  add(fold, 'p', pull.headSha);
+}
+
 function show(record: Report, app: string, receipt: string, edit?: Field) {
   const { word, message, madeAt, agedDays, shown, scope, cautions } = record;
   const title = add(output, 'h1', word, 'mark');
@@ -42,6 +50,7 @@ function show(record: Report, app: string, receipt: string, edit?: Field) {
   const row = add(output, 'div', '', 'byline');
   add(row, 'bdi', app || 'Unnamed app');
   add(row, 'time', longDay(madeAt)).dateTime = new Date(madeAt).toISOString().slice(0, 10);
+  if (record.pullRequest) showPull(output, record.pullRequest);
   const board = add(output, 'div', '', 'counts');
   const top = Math.max(...Object.values(shown).map(n => n ?? 0));
   for (const field of Object.keys(labels) as Field[]) {
@@ -51,7 +60,7 @@ function show(record: Report, app: string, receipt: string, edit?: Field) {
     figure.classList.toggle('wrong', wrong);
     figure.classList.toggle('absent', value === null);
     if (field === edit) figure.dataset.edited = '';
-    add(figure, 'figcaption', labels[field]);
+    add(figure, 'figcaption', label(field, record));
     plot(figure, value, top);
     const number = add(figure, 'strong', value?.toLocaleString('en-US') ?? 'No count', 'num');
     if (value === null || value >= 100_000) number.classList.add('long');
@@ -66,9 +75,10 @@ function show(record: Report, app: string, receipt: string, edit?: Field) {
   }
   offerBadge(receipt);
   offerAnother();
+  const version = record.pullRequest ? "the pull request's version" : 'the repair';
   add(notes, 'p', scope === 'call'
     ? 'We checked one Jira call. Your code was not run.'
-    : 'We compared what the original code and the repair returned for one input, person and time.');
+    : 'We compared what the original code and ' + version + ' returned for one input, person and time.');
   if (cautions.includes('asked-as-you-not-as-the-app')) {
     add(notes, 'p', 'Asked as you: ' + word);
     add(notes, 'p', 'Asked as the app: NOT PROVEN');
@@ -81,8 +91,11 @@ function show(record: Report, app: string, receipt: string, edit?: Field) {
 function showSet(rows: CheckedReceipt[]) {
   const problems = setProblems(rows);
   const valid = problems.every(list => !list.length);
-  const sharedCaution = rows.every(({ record }) => approximate(record)) ? approximate(rows[0]!.record) : '';
-  add(output, 'h1', valid ? 'One repair, ' + rows.length + ' sites' : 'Set not proven', 'ask');
+  const first = rows[0]!.record;
+  const sharedCaution = rows.every(({ record }) => approximate(record) === approximate(first)) ? approximate(first) : '';
+  const name = first.pullRequest ? 'One pull request' : 'One repair';
+  add(output, 'h1', valid ? name + ', ' + rows.length + ' sites' : 'Set not proven', 'ask');
+  if (valid && first.pullRequest) showPull(output, first.pullRequest);
   rows.forEach(({ record }, index) => {
     const { word, madeAt, shown } = record;
     const row = add(output, 'article', '', 'site-row');
@@ -91,10 +104,11 @@ function showSet(rows: CheckedReceipt[]) {
     if (madeAt !== undefined) add(heading, 'time', longDay(madeAt)).dateTime = new Date(madeAt).toISOString().slice(0, 10);
     add(heading, 'p', word, 'mark');
     if (shown) {
+      if (!valid && record.pullRequest) showPull(heading, record.pullRequest);
       const counts = add(row, 'dl');
       for (const field of Object.keys(labels) as Field[]) {
         const pair = add(counts, 'div');
-        add(pair, 'dt', labels[field]);
+        add(pair, 'dt', label(field, record));
         add(pair, 'dd', shown[field]?.toLocaleString('en-US') ?? 'No count', 'num');
       }
       const scope = record.scope === 'call' ? 'One Jira call only.' : '';

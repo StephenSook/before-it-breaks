@@ -14,6 +14,19 @@ const base = CHECKER_URL.slice(0, -1);
 const changed = original.slice(0, 100) + (original[100] === 'A' ? 'B' : 'A') + original.slice(101);
 const request = (urls: string[]) => ({ type: 'resolve', payload: { urls } });
 
+it('names the pull request and checked commit only when the signature matches', () => {
+  const pullRequest = { url: 'https://github.com/acme/board/pull/17', headSha: 'abcdef12'.repeat(5) };
+  const token = signed({ madeAt, pullRequest, app: '\u{1f600}'.repeat(24) });
+  expect(token.length).toBeGreaterThan(534);
+  const bytes = Buffer.from(token, 'base64url');
+  bytes[bytes.length - 65] = bytes[bytes.length - 65]! ^ 1;
+  const [good, bad] = resolve(request([CHECKER_URL + token, CHECKER_URL + bytes.toString('base64url')])).entities;
+  expect(good?.entity?.displayName).toBe('SAME ANSWER, PR #17 at abcdef12');
+  expect(good?.entity?.description).toContain('Pull request #17 at abcdef12');
+  expect(bad?.entity?.displayName).toBe('CHANGED AFTER SIGNING');
+  expect(bad?.entity?.description).not.toContain('Pull request');
+});
+
 it('checks six links in order, putting only the result and counts in the title', () => {
   const forgedName = signed({ madeAt, app: '\u202eNOT\u200b PROVEN\u2028' });
   const urls = [original, changed, signed({ keyName: 'test-2' }), 'garbage', forgedName].map(s => CHECKER_URL + s);

@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, expect, test, vi } from 'vitest';
 import { engine, samples } from './samples.ts';
-import { CHECKER_URL, type Check, type Receipt } from '../../packages/contracts/src/index.ts';
+import { CHECKER_URL, MAX_RECEIPT_LENGTH, type Check, type Receipt } from '../../packages/contracts/src/index.ts';
 import { RECORDED_SET } from '../recorded.ts';
 import { badgeText } from '../badge.ts';
-import { checker } from '../verify.ts';
+import { checker, readReceipt } from '../verify.ts';
 
 let data: ReturnType<typeof samples>;
 beforeAll(() => {
@@ -28,6 +28,29 @@ test('a rebuild removes stale functions and leaves only the badge and preview', 
 
 test('the card icon is the same mark Jira uses for the app', () => {
   expect(readFileSync('web/dist/icon.svg')).toEqual(readFileSync('app/icons/icon.svg'));
+});
+
+test('the public checker verifies the pull request and commit, and still reads older receipts', () => {
+  const module = new WebAssembly.Module(readFileSync('web/dist/check.wasm'));
+  const check = checker(new WebAssembly.Instance(module), data.keys);
+  const pullRequest = { url: 'https://github.com/acme/board/pull/17', headSha: 'abcdef12'.repeat(5) };
+  const token = data.signed({ app: data.original.app, pullRequest });
+  expect(token.length).toBeGreaterThan(534);
+  const { record, fields } = readReceipt(check, token);
+  expect(record).toMatchObject({ word: 'SAME ANSWER', pullRequest });
+  expect(fields?.app).toBe(data.original.app);
+  expect(badgeText(record)).toContain('PR #17 AT ABCDEF12');
+  const decoded = data.call<Receipt>('short_decode', token);
+  for (const change of [{ url: pullRequest.url + '0' }, { headSha: 'aa'.repeat(20) }]) {
+    const edited = data.call<string>('short_encode', { ...decoded, pullRequest: { ...pullRequest, ...change } });
+    const result = readReceipt(check, edited);
+    expect(result.record.word).toBe('CHANGED AFTER SIGNING');
+    expect(result.record.pullRequest).toBeUndefined();
+    expect(result.fields).toBeUndefined();
+  }
+  const old = readReceipt(check, data.cases[0][1]);
+  expect(old.record.word).toBe('SAME ANSWER');
+  expect(old.record.pullRequest).toBeUndefined();
 });
 
 test('badge text includes the signed UTC day for zero and missing counts', () => {
@@ -73,6 +96,10 @@ test('every signed sample gives the badge its checked text and background colour
   vi.stubGlobal('PREVIEW', false);
   try {
     const handler = (await import('../share.ts')).default;
+    const pullRequest = { url: 'https://github.com/acme/board/pull/17', headSha: 'abcdef12'.repeat(5) };
+    const token = data.signed({ app: data.original.app, pullRequest });
+    const badge = handler.fetch(new Request(new URL('/badge.svg?r=' + token, CHECKER_URL)));
+    expect(await badge.text()).toContain('PR #17 AT ABCDEF12');
     for (const [label, receipt] of data.cases) {
       const [text, color] = expected[label];
       const svg = await handler.fetch(new Request(new URL('/badge.svg?r=' + receipt, CHECKER_URL))).text();
@@ -134,7 +161,7 @@ test('the built routes serve the badge and preview with the published checker an
     expect(html).toContain('property="og:image" content="https://beforeitbreaks.vercel.app/badge.svg' + query + '"');
     expect(html).toContain('http-equiv="refresh" content="0;url=/r#' + fragment + '"');
   }
-  for (const query of ['', '?r=' + first + '&r=' + second, '?r=' + 'A'.repeat(535), '?r=%22%3E%3Cscript%3E']) {
+  for (const query of ['', '?r=' + first + '&r=' + second, '?r=' + 'A'.repeat(MAX_RECEIPT_LENGTH + 1), '?r=%22%3E%3Cscript%3E']) {
     expect(await badge(query).text()).toContain('>NOT PROVEN</text>');
     const html = await preview(query).text();
     expect(html).toContain('<title>NOT PROVEN | Before It Breaks</title>');
@@ -222,7 +249,7 @@ test('refuses alternative base64 spellings and malformed inputs', () => {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
   const alias = good.slice(0, -1) + alphabet[alphabet.indexOf(good.at(-1)!) + 1];
   expect(Buffer.from(alias, 'base64url')).toEqual(Buffer.from(good, 'base64url'));
-  for (const receipt of [alias, good + '=', good + '==', good + '\n', good.slice(0, -1), 'a'.repeat(535), '']) {
+  for (const receipt of [alias, good + '=', good + '==', good + '\n', good.slice(0, -1), 'a'.repeat(MAX_RECEIPT_LENGTH + 1), '']) {
     expect(call('short_decode', receipt)).toHaveProperty('error');
     expect(call('check', { receipt, keys, now })).toMatchObject({ word: 'NOT PROVEN', message: expect.stringContaining('broken') });
   }

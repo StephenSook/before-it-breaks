@@ -1,5 +1,5 @@
 import { CHECKER_URL } from '../packages/contracts/src/index.ts';
-import { approximate, type Report } from './verify.ts';
+import { approximate, pullLabel, type Report } from './verify.ts';
 
 export function badgeUrl(receipt: string) {
   return new URL('/badge.svg?r=' + receipt, CHECKER_URL).href;
@@ -13,7 +13,8 @@ export function badgeText(record: Report) {
   const about = approximate(record);
   const count = about ? shown.new : shown.new ?? shown.old ?? shown.counted;
   const number = count?.toLocaleString('en-US');
-  const amount = about ? (number ? 'ABOUT ' + number : 'REPAIRED COUNT APPROXIMATE') : number;
+  const missing = record.pullRequest ? 'COUNT APPROXIMATE' : 'REPAIRED COUNT APPROXIMATE';
+  const amount = about ? (number ? 'ABOUT ' + number : missing) : number;
   let result = amount ? word + (about ? ', ' : ' ') + amount : word;
   if (cautions.includes('asked-as-you-not-as-the-app')) {
     // A match as the reader cannot establish a match as the app.
@@ -21,6 +22,7 @@ export function badgeText(record: Report) {
     result = 'NOT PROVEN AS APP, ' + asYou + ' AS YOU';
   }
   if (scope === 'call') result += ', ONE CALL';
+  if (record.pullRequest) result += ', PR ' + pullLabel(record.pullRequest).toUpperCase();
   const day = new Date(madeAt).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
   result += ', ' + day.toUpperCase();
   if (agedDays) result += ', ' + agedDays + (agedDays === 1 ? ' DAY OLD' : ' DAYS OLD');

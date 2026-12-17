@@ -1,5 +1,6 @@
 import { badgeColor, badgeText, badgeUrl } from './badge.ts';
 import { checker } from './verify.ts';
+import { MAX_RECEIPT_LENGTH } from '../packages/contracts/src/index.ts';
 
 // Both functions get the browser's exact checker and key list at build time.
 declare const CHECK_WASM: string;
@@ -51,7 +52,7 @@ export default {
     }
     // Only a single base64url fragment may go back into a link. No receipt field supplies markup.
     const values = new URL(request.url).searchParams.getAll('r');
-    const receipt = values.length === 1 && /^[A-Za-z0-9_-]{1,534}$/.test(values[0]!) ? values[0]! : '';
+    const receipt = values.length === 1 && values[0]!.length <= MAX_RECEIPT_LENGTH && /^[A-Za-z0-9_-]+$/.test(values[0]!) ? values[0]! : '';
     // Reuse compiled code, never a previous request's memory.
     const check = checker(new WebAssembly.Instance(module), PUBLIC_KEYS);
     const record = check(receipt, false);
