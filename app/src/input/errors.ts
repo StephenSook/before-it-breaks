@@ -2,6 +2,7 @@ import type { ScanReport } from '@bib/contracts';
 import { Plain } from '../plain.ts';
 
 const messages = {
+  'empty-repo': 'Empty repository.',
   'not-found': 'We could not find that repository or version, or it is private.',
   'too-big': 'There is too much code or data to read, so please pick a smaller folder.',
   'no-code': 'We found no JavaScript or TypeScript we could read.',

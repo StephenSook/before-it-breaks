@@ -203,12 +203,18 @@ export const REPOSITORIES = {
   stopped: 'Not checked',
   invalid: 'Type a GitHub user or organization name.',
   missing: 'We could not find that GitHub name. Check the spelling.',
-  limited: 'GitHub is limiting requests. Try again in an hour.',
+  limited: 'GitHub is limiting requests. Try again later.',
+  limit: (retryAt?: string): string => {
+    if (!retryAt) return REPOSITORIES.limited;
+    const time = retryAt.slice(11, 19).replace(/:00$/, '');
+    return `GitHub is limiting requests. Try again after ${time} UTC.`;
+  },
   network: 'We could not reach GitHub. Try again.',
   unreadable: 'Could not read this one.',
   failed: 'We could not finish the search. Try again.',
   'too-big': 'Too big.',
   'no-code': 'No readable JavaScript or TypeScript.',
+  'empty-repo': 'Empty repository.',
   'not-found': 'Repository unavailable. Check that it is public.',
 } as const;
 

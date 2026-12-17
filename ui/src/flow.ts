@@ -647,7 +647,7 @@ export class Flow {
       if (round !== this.round) return;
       if (!answer.ok) return show(false, stopReason(answer) ?? REPOSITORIES.failed);
       const list = answer.value;
-      if ('error' in list) return show(false, REPOSITORIES[list.error]);
+      if ('error' in list) return show(false, list.error === 'limited' ? REPOSITORIES.limit(list.retryAt) : REPOSITORIES[list.error]);
       skipped += list.skipped;
       for (const project of list.projects) {
         if (projects.has(project)) continue;
@@ -669,7 +669,7 @@ export class Flow {
       const stop = answer.ok ? null : stopReason(answer);
       if (stop) return show(false, stop);
       const result: RepositoryResult = answer.ok ? answer.value : { error: 'network' };
-      if ('error' in result && result.error === 'limited') return show(false, REPOSITORIES.limited);
+      if ('error' in result && result.error === 'limited') return show(false, REPOSITORIES.limit(result.retryAt));
       results.set(project, result);
       failures = 'error' in result && result.error === 'network' ? failures + 1 : 0;
       if (failures === 2) return show(false, REPOSITORIES.failed);

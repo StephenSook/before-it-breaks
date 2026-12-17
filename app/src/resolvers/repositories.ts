@@ -9,6 +9,11 @@ import { HourFull } from '../store/hour.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 
+function limit(error: GitHubBusy) {
+  const retryAt = error.retry.retryAt?.toISOString();
+  return { error: 'limited' as const, ...(retryAt && { retryAt }) };
+}
+
 export async function listRepositories(tools: Tools, person: Person, input: Record<string, unknown>): ReturnType<PageCalls['listRepositories']> {
   const { owner, page } = input;
   if (Object.keys(input).length !== 2 || typeof owner !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner) ||
@@ -22,7 +27,7 @@ export async function listRepositories(tools: Tools, person: Person, input: Reco
     return await publicRepositories(owner, page);
   } catch (error) {
     if (wantsAccess(error)) throw error;
-    if (error instanceof GitHubBusy && error.retry.limited) return { error: 'limited' };
+    if (error instanceof GitHubBusy && error.retry.limited) return limit(error);
     if (error instanceof InputError && error.code === 'not-found') return { error: 'missing' };
     return { error: 'network' };
   }
@@ -60,9 +65,9 @@ export async function scanRepository(tools: Tools, person: Person, input: Record
     // A failed cleanup must not hide a rate limit or the request for access.
     await place?.release().catch(() => tools.log({ step: 'repository-release-failed' }));
     if (error instanceof HourFull || wantsAccess(error)) throw error;
-    if (error instanceof GitHubBusy && error.retry.limited) return { error: 'limited' };
+    if (error instanceof GitHubBusy && error.retry.limited) return limit(error);
     if (!(error instanceof InputError)) return { error: 'network' };
     const { code } = error;
-    return { error: code === 'too-big' || code === 'no-code' || code === 'not-found' ? code : 'network' };
+    return { error: code === 'empty-repo' || code === 'too-big' || code === 'no-code' || code === 'not-found' ? code : 'network' };
   }
 }

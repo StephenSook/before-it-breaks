@@ -160,6 +160,30 @@ it.each([
   expect(read).toHaveBeenCalledTimes(1);
 });
 
+it('separates an empty repository from a missing one in the table', async () => {
+  const calls = makeCalls({ tools: () => bench(rust), sample: () => [] });
+  read.mockResolvedValueOnce(new Response('0000')).mockResolvedValueOnce(new Response('', { status: 404 }));
+  expect(await calls.scanRepository(person, { project: 'Maker/empty' })).toEqual({ error: 'empty-repo' });
+  expect(await calls.scanRepository(person, { project: 'Maker/missing' })).toEqual({ error: 'not-found' });
+});
+
+it('passes the reset on a listing and the shorter retry time on a download', async () => {
+  const reset = '2026-12-17T14:08:00.000Z';
+  const headers = { 'x-ratelimit-reset': String(Date.parse(reset) / 1000) };
+  const calls = makeCalls({ tools: () => bench(rust), sample: () => [] });
+  read.mockResolvedValueOnce(new Response('', { status: 429, headers }))
+    .mockResolvedValueOnce(new Response('', { status: 403, headers: { ...headers, 'retry-after': '15' } }));
+  expect(await calls.listRepositories(person, { owner, page: 1 })).toEqual({ error: 'limited', retryAt: reset });
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-12-17T14:02:00Z'));
+  try {
+    expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({
+      error: 'limited', retryAt: '2026-12-17T14:02:15.000Z',
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('recognizes the limit during a repository download without retrying', async () => {
   const tools = bench(rust);
   const calls = makeCalls({ tools: () => tools, sample: () => [] });

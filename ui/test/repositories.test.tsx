@@ -113,7 +113,7 @@ it('orders findings by date, puts unknown dates last and keeps oversized or part
 
 it.each([
   ['missing', 'We could not find that GitHub name. Check the spelling.'],
-  ['limited', 'GitHub is limiting requests. Try again in an hour.'],
+  ['limited', 'GitHub is limiting requests. Try again later.'],
   ['network', 'We could not reach GitHub. Try again.'],
 ] as const)('stops before the first scan for a %s listing', async (error, sentence) => {
   const scanRepository = vi.fn();
@@ -137,14 +137,24 @@ it.each(['listing', 'reading'])('shows the access prompt and stops while %s', as
   expect(scanRepository).toHaveBeenCalledTimes(stage === 'listing' ? 0 : 1);
 });
 
+it('shows the retry time from GitHub when listing is limited', async () => {
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, listRepositories: async () => ({ error: 'limited', retryAt: '2026-12-14T15:04:00.000Z' }),
+  }) });
+  await run.flow.sweep('Maker');
+  expect(draw(run)).toContain('Try again after 15:04 UTC.');
+});
+
 it('stops on a rate limit and preserves completed rows without counting the rest as clean', async () => {
-  const scanRepository = vi.fn().mockResolvedValueOnce(found).mockResolvedValue({ error: 'limited' });
+  const scanRepository = vi.fn().mockResolvedValueOnce(found).mockResolvedValueOnce({ error: 'empty-repo' })
+    .mockResolvedValue({ error: 'limited', retryAt: '2026-12-14T15:00:15.000Z' });
   const run = await reach('film', 'open', { wrap: calls => ({
     ...calls, scanRepository, listRepositories: async () => list,
   }) });
   await run.flow.sweep('Maker');
-  expect(scanRepository).toHaveBeenCalledTimes(2);
-  expect(draw(run)).toContain('GitHub is limiting requests. Try again in an hour.');
+  expect(scanRepository).toHaveBeenCalledTimes(3);
+  expect(draw(run)).toContain('Empty repository.');
+  expect(draw(run)).toContain('GitHub is limiting requests. Try again after 15:00:15 UTC.');
   expect(draw(run)).toContain('30 January 2027');
   expect(draw(run)).not.toContain('had none');
 });

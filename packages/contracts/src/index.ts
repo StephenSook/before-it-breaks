@@ -509,14 +509,17 @@ export const OTHER_SPACE = 'Pick another space.';
 /** The list stops after three pages of up to 100 names, including forks and archives. */
 export const REPOSITORY_PAGES = 3;
 
+type RepositoryLimit = { error: 'limited'; retryAt?: string };
+
 /** A finder result has no saved scan id. The ordinary scan opens the exact commit on request. */
 export type RepositoryResult =
   | { commit: string; count: number; earliest: string | null; partial: boolean }
-  | { error: 'limited' | 'network' | 'not-found' | 'too-big' | 'no-code' };
+  | RepositoryLimit
+  | { error: 'empty-repo' | 'network' | 'not-found' | 'too-big' | 'no-code' };
 
 export interface PageCalls {
   listRepositories(input: { owner: string; page: number }): Promise<
-    { projects: string[]; skipped: number; more: boolean } | { error: 'missing' | 'limited' | 'network' }
+    { projects: string[]; skipped: number; more: boolean } | RepositoryLimit | { error: 'missing' | 'network' }
   >;
   scanRepository(input: { project: string }): Promise<RepositoryResult>;
   startScan(input: { source: ScanSource }): Promise<{

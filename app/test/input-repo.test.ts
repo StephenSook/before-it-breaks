@@ -351,6 +351,18 @@ describe('public repository input', () => {
     expect(addresses().at(-1)).toBe(download(tag));
   });
 
+  it('recognizes an empty advertisement without mislabelling a missing branch or HEAD', async () => {
+    for (const line of ['', packet('0'.repeat(40) + ' capabilities^{}\0multi_ack\n')]) {
+      read.mockResolvedValueOnce(new Response(packet('# service=git-upload-pack\n') + '0000' + line + '0000'));
+      await expect(loadRepo(git)).rejects.toMatchObject({ code: 'empty-repo', message: 'Empty repository.' });
+    }
+    read.mockResolvedValueOnce(new Response(packet(head + ' refs/heads/main\n') + '0000'));
+    await expect(loadRepo(git)).rejects.toMatchObject({ code: 'not-found' });
+    read.mockResolvedValueOnce(refs());
+    await expect(loadRepo(git, 'missing')).rejects.toMatchObject({ code: 'not-found' });
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
   it('distinguishes a blocked address, a busy host and a missing or private repo', async () => {
     for (const status of [401, 404]) {
       read.mockResolvedValueOnce(answer(status));
