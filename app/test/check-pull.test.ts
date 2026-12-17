@@ -12,6 +12,7 @@ import { receiptWriter } from '../src/receipt.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
 import { desk, projectId } from './deliver-help.ts';
 import { ANNA, carryOn, rust, sample } from './help/app.ts';
+import { pretendJira } from './help/jira.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -56,6 +57,21 @@ async function scan(head: SourceFile[], base = sample) {
   };
   return { env, tools, input, calls, run, keys, repair, version: result.pullRequest!.versions[callId] };
 }
+
+const large = { id: 1, name: 'Large', items: 4641 };
+
+it('picks a smaller board when the pull request needs too many pages', async () => {
+  const { tools, calls, input } = await scan(example('correct'));
+  tools.ask = pretendJira({ boards: [large, { id: 2, name: 'Small', items: 900 }] }).ask;
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ args: ['2'], items: 900 });
+});
+
+it('explains the time limit before starting a pull request check even if the picker was bypassed', async () => {
+  const { tools, calls, input } = await scan(example('correct'));
+  tools.ask = pretendJira({ boards: [large] }).ask;
+  await expect(calls.bestInput(() => ANNA, input)).rejects.toThrow(/list is too long to read in time/i);
+  await expect(startProof(tools, ANNA, input)).rejects.toThrow(/list is too long to read in time/i);
+});
 
 it('checks the cursor loop, catches a hidden item, signs the source and names it on the work item', async () => {
   const head = example('correct');

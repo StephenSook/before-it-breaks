@@ -1,6 +1,7 @@
 import type { CallFacts, Need, PageCalls, Pins, PullRequest, RunRecord, ScanReport, SourceFile, Verdict } from '@bib/contracts';
 import type { loadPullRequest } from '../input/index.ts';
 import { Plain } from '../plain.ts';
+import { pullPage } from './budget.ts';
 import type { ProofEngine } from './engine.ts';
 import { filesSha256, hashParts } from './hash.ts';
 
@@ -56,11 +57,11 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
   return { source: { url, headSha: head.commit }, baseSha: base.commit, files: head.files, versions, skipped, unreadable: read.unreadable };
 }
 
-export function versionFor(pull: PullScan, callId: string) {
-  const version = pull.versions[callId];
+export function versionFor(pull: PullScan, facts: CallFacts) {
+  const version = pull.versions[facts.id];
   if (!version) throw new Plain('Scan the pull request again.');
   if ('refused' in version) throw new Plain('NOT PROVEN. ' + version.refused);
-  return version;
+  return { ...version, countPage: pullPage(facts) };
 }
 
 export const pullHash = (pull: PullScan) =>
@@ -75,7 +76,7 @@ export function pullRepair(pull: PullScan, facts: CallFacts) {
   if (facts.reads.fieldPaths.length) needs.push('fields-present');
   if (facts.call.family === 'workflow-search') needs.push('scope-seen');
   const mustCatch: Pins['mustCatch'] = ['item'];
-  return { ...versionFor(pull, facts.id), needs, mustCatch, patchSha256: pullHash(pull) };
+  return { ...versionFor(pull, facts), needs, mustCatch, patchSha256: pullHash(pull) };
 }
 
 export function pullControls(read: RunRecord): Pins['mustCatch'] {
