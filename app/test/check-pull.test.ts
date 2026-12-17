@@ -90,6 +90,8 @@ it('checks the cursor loop, catches a hidden item, signs the source and names it
   const { preview } = await proposeWork(env, { projectId, proofId, scanId: input.scanId, callId: input.callId });
   expect(preview).toContain(source.url);
   expect(preview).toContain(headSha);
+  expect(preview).toMatch(/SAME ANSWER on .+ UTC for pull request #21 at dddddddd, against base bbbbbbbb\./);
+  expect(preview).not.toContain('UTC for commit ' + baseSha);
   expect(preview).toContain("The pull request's version");
   expect(preview).not.toMatch(/Download the patch|Repaired/);
   expect(repair).not.toHaveBeenCalled();

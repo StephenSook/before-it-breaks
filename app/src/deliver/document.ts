@@ -101,7 +101,7 @@ function sources({ entry, addsPermission }: Finding): Block {
 }
 
 function limits(data: Finding, fullPath?: string): Block {
-  const { binding: { agent, revision }, check, repository, refusal } = data;
+  const { binding: { agent, revision }, check, repository, refusal, pullRequest } = data;
   const content: Paragraph[] = [];
   if (fullPath) content.push(paragraph(fullPath));
   if (agent) {
@@ -112,7 +112,10 @@ function limits(data: Finding, fullPath?: string): Block {
   } else {
     const summary = check?.summary;
     const status = summary ? summary.word + ' on ' + day(summary.at) + ' UTC for ' : 'NOT PROVEN. No finished check for ';
-    content.push(paragraph(status + describeRevision(revision) + '.'));
+    const checked = pullRequest
+      ? `pull request #${pullRequest.url.split('/').pop()} at ${pullRequest.headSha.slice(0, 8)}, against base ${revision.name.slice(0, 8)}`
+      : describeRevision(revision);
+    content.push(paragraph(status + checked + '.'));
     if (summary?.scope === 'call') content.push(paragraph('Only the call was checked. Your code was not run.'));
     if (check?.approximate || data.approximate) content.push(paragraph('The Jira count is approximate.'));
     content.push(paragraph('We did not run a type check.'));
