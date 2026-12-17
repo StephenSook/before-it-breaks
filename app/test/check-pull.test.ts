@@ -28,7 +28,7 @@ vi.mock('@forge/api', async importOriginal => ({ ...await importOriginal<typeof 
 const example = (name: string) => applyPatch(sample, readFileSync(new URL('../../docs/examples/pull-requests/' + name + '.diff', import.meta.url), 'utf8'));
 const backbone = sample.find(file => file.path === 'src/backlog.js')!;
 
-async function scan(head: SourceFile[], base = sample) {
+async function scan(head: SourceFile[], base = sample, path = backbone.path) {
   const { env, tools } = await desk();
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
@@ -44,7 +44,7 @@ async function scan(head: SourceFile[], base = sample) {
   env.repo = repo;
   const result = await startScan(env, { source });
   const { scanId, report } = result;
-  const callId = report.calls.find(call => call.file === backbone.path)!.id;
+  const callId = report.calls.find(call => call.file === path)!.id;
   const input = { scanId, callId, level: 'cheap' as const, args: ['1'], app: 'Brief' };
   expect(result.pullRequest).toMatchObject(pullRequest);
   expect(repo.mock.calls.map(call => call[1])).toEqual([baseSha, headSha]);
@@ -95,6 +95,27 @@ it('checks the cursor loop, catches a hidden item, signs the source and names it
   expect(preview).toContain("The pull request's version");
   expect(preview).not.toMatch(/Download the patch|Repaired/);
   expect(repair).not.toHaveBeenCalled();
+});
+
+it('requires a hidden item when a typed return passes the whole page through', async () => {
+  const path = 'src/backlog.ts';
+  const text = `import api, { route } from '@forge/api';
+interface Count { total: number }
+export async function brief(boardId): Promise<Count> {
+  const response = await api.asUser().requestJira(route\`/rest/agile/1.0/board/\${boardId}/backlog\`);
+  const body = await response.json();
+  return body;
+}`;
+  const head = text.replace('/agile/', '/software/').replace('return body;', `
+  const size = await api.asUser().requestJira(route\`/rest/software/1.0/board/\${boardId}/backlog/approximate-count\`);
+  return { expand: body.expand, startAt: 0, maxResults: 50, total: (await size.json()).count, issues: body.issues };`);
+  const base = [{ path, text }];
+  expect(rust.scan(base).calls[0]?.reads).toMatchObject({ issues: 'no', bodyEscapes: 'returned' });
+  const { run } = await scan([{ path, text: head }], base, path);
+  const { verdict, steps } = await run();
+  expect(verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+  expect(steps.new?.controls?.map(test => test.run.hid?.what)).toEqual(['item', 'count']);
+  expect(steps.new?.controls?.[0]?.run.answerSha256).not.toBe(steps.new?.run.answerSha256);
 });
 
 it('checks a count-only pull request by lowering the count without hiding an item', async () => {

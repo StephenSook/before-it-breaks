@@ -81,7 +81,9 @@ export function pullRepair(pull: PullScan, facts: CallFacts) {
   if (facts.reads.total === 'zero-check-only') needs.push('zero-and-some');
   if (facts.reads.fieldPaths.length) needs.push('fields-present');
   if (facts.call.family === 'workflow-search') needs.push('scope-seen');
-  const mustCatch: Pins['mustCatch'] = facts.reads.issues === 'no' ? ['count'] : ['item'];
+  // A return type can omit issues even when the whole page reaches the answer.
+  const countOnly = facts.reads.issues === 'no' && (facts.reads.bodyEscapes === 'no' || facts.params.maxResults.value === 0);
+  const mustCatch: Pins['mustCatch'] = countOnly ? ['count'] : ['item'];
   return { ...versionFor(pull, facts), needs, mustCatch, patchSha256: pullHash(pull) };
 }
 
