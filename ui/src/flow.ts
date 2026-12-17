@@ -189,6 +189,7 @@ export interface Sweep {
   problem: string | null;
   listing: boolean;
   listingCapped: boolean;
+  capped: boolean;
 }
 
 export interface State {
@@ -632,8 +633,9 @@ export class Flow {
     const projects = new Set<string>();
     let skipped = 0;
     let listingCapped = false;
+    let capped = false;
     const show = (listing: boolean, problem: string | null = null) =>
-      this.set({ stage: 'repositories', sweep: { owner, projects: [...projects], results: new Map(results), skipped, listing, listingCapped, problem } });
+      this.set({ stage: 'repositories', sweep: { owner, projects: [...projects], results: new Map(results), skipped, listing, listingCapped, capped, problem } });
     const stopReason = (answer: Extract<Asked<unknown>, { ok: false }>) => {
       if (answer.why === 'allow') return STOP.allow;
       return answer.says?.startsWith('You have used your 60 repository reads') ? answer.says : null;
@@ -648,10 +650,15 @@ export class Flow {
       if ('error' in list) return show(false, REPOSITORIES[list.error]);
       skipped += list.skipped;
       for (const project of list.projects) {
+        if (projects.has(project)) continue;
+        if (projects.size === 30) {
+          capped = true;
+          break;
+        }
         projects.add(project);
-        if (projects.size === 30) break;
       }
       if (!list.more) break;
+      capped = projects.size === 30;
       listingCapped = page === REPOSITORY_PAGES;
     }
     show(false);

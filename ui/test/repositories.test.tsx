@@ -177,6 +177,18 @@ it('uses the page bridge, fills gaps left by forks and stops at 30 distinct proj
   expect(invoke).toHaveBeenCalledTimes(32);
   expect(new Set(asked).size).toBe(30);
   expect(draw(run)).toContain('30 of 30');
+  expect(draw(run)).toContain('First 30 by latest push.');
+});
+
+it.each([false, true])('only flags extra distinct names on a final page (extra name %s)', async extra => {
+  const names = Array.from({ length: 30 }, (_, i) => 'Maker/r' + i);
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, scanRepository: async () => clean,
+    listRepositories: async () => ({ ...list, projects: [...names, extra ? 'Maker/more' : names[0]!] }),
+  }) });
+  await run.flow.sweep('Maker');
+  expect(run.flow.state.sweep?.projects).toEqual(names);
+  expect(draw(run).includes('First 30 by latest push.')).toBe(extra);
 });
 
 it('drops late replies on Back and never shows the raw bridge error', async () => {
