@@ -27,6 +27,8 @@ When the sample reaches 20 open pull requests, the app can close its own request
 
 Type the address of a public GitHub or Bitbucket repository, or pick a folder. A folder goes to our app inside Atlassian and is deleted within 3 days. A file that may hold a key stays on your computer, unless you tick it.
 
+Already have a fix? Choose **Check a fix**, paste a public GitHub pull request link and press **Check**. Pick the retiring call, then **Check this fix** and **Ask my Jira**. We compare the same file and function at both commits. A missing function or a helper we cannot run gives **NOT PROVEN**. Anyone with the receipt can see the link and the checked commit.
+
 To find the same calls in your own pull requests, without Jira: [use-in-ci.md](use-in-ci.md).
 
 ## With a colleague

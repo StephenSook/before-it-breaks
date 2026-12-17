@@ -26,16 +26,18 @@ The app gives six tools to MCP clients, and a Rovo agent that answers "What brea
 
 ## How one check works
 
+Already have a fix? Choose **Check a fix** and paste a public GitHub pull request. We run its version on your Jira beside the old function, an address-only change and a one-by-one count. The signed receipt names the pull request and the exact commit we ran.
+
 ```mermaid
 flowchart LR
   code["Your code<br/>pasted, a folder or a public repository"] --> find["Finder<br/>reads the syntax tree, in Rust"]
   list["Atlassian's own dates<br/>from its API specs and changelog"] --> find
-  find --> repair["Repair<br/>a fixed recipe, no AI"]
+  find --> repair["Fix<br/>a recipe or your pull request"]
   subgraph jira["Inside your Jira, on Forge"]
     repair --> box["Sealed box<br/>runs your function, reads only"]
     box --> old["Old code"]
     box --> swap["New address, no repair"]
-    box --> new["Repaired code"]
+    box --> new["The proposed fix"]
     own["Our own count<br/>asks for every id"]
     old --> judge{"Same answer?"}
     swap --> judge
