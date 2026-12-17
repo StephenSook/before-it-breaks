@@ -104,7 +104,9 @@ it('orders findings by date, puts unknown dates last and keeps oversized or part
   }) });
   await run.flow.sweep('Maker');
   const html = draw(run);
-  expect(html).toMatch(/Maker\/d.*1 May 2025.*Maker\/c.*30 January 2027.*Maker\/b.*No date.*Maker\/a.*Too big\..*Maker\/e/);
+  expect(html).toMatch(/Maker\/d.*Past its date, 1 May 2025.*Maker\/c.*30 January 2027.*Maker\/b.*No date.*Maker\/a.*Too big\..*Maker\/e/);
+  expect(html).not.toContain('Past its date, 30 January 2027');
+  expect(html).toContain('Earliest date');
   expect(html).not.toContain('1 repository had none');
   expect(results).toHaveLength(0);
 });

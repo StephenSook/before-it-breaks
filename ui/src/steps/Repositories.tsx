@@ -2,8 +2,9 @@ import { useState } from 'react';
 import type { RepositoryResult } from '@bib/contracts';
 import type { Flow, Sweep } from '../flow.ts';
 import { Act, Screen, Yours } from '../parts.tsx';
+import { hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { OPEN, REPOSITORIES as words, day, number } from '../words.ts';
+import { OPEN, REPOSITORIES as words, number } from '../words.ts';
 
 /** Dated findings first, then undated findings. Keep push order for ties and unread repositories. */
 function group(result?: RepositoryResult) {
@@ -11,7 +12,7 @@ function group(result?: RepositoryResult) {
   return result.earliest ? 0 : 1;
 }
 
-function Results({ sweep, flow }: { sweep: Sweep; flow: Flow }) {
+function Results({ sweep, flow, now }: { sweep: Sweep; flow: Flow; now: number }) {
   const [expanded, setExpanded] = useState(false);
   const { projects, results, problem } = sweep;
   const rows = projects.map((project, index) => ({ project, index, result: results.get(project) }));
@@ -53,7 +54,7 @@ function Results({ sweep, flow }: { sweep: Sweep; flow: Flow }) {
                         <Yours>{number(result.count)}</Yours>
                         {result.partial && <p className="quiet">{words.partial}</p>}
                       </td>
-                      <td>{result.earliest ? <Yours>{day(result.earliest)}</Yours> : result.count ? words.undated : null}</td>
+                      <td>{result.earliest ? <Yours>{words.date(result.earliest, hasPassed(result.earliest, now))}</Yours> : result.count ? words.undated : null}</td>
                       <td>{result.count > 0 && <Act disabled={!problem && results.size < projects.length} onPress={() => void flow.checkRepository(project)}>{words.check}</Act>}</td>
                     </>
                   )}
@@ -72,7 +73,7 @@ function Results({ sweep, flow }: { sweep: Sweep; flow: Flow }) {
   );
 }
 
-export function Repositories({ state: { sweep }, flow }: StepProps) {
+export function Repositories({ state: { sweep }, flow, site }: StepProps) {
   const total = sweep?.projects.length ?? 0;
   return (
     <Screen place={total ? 'repositories:results' : 'repositories'} status={total && sweep ? <Yours>{sweep.owner}</Yours> : null}
@@ -101,7 +102,7 @@ export function Repositories({ state: { sweep }, flow }: StepProps) {
           {sweep.skipped > 0 && <> <span className="quiet">{words.skipped(sweep.skipped)}</span></>}
         </p>
       )}
-      {sweep && total > 0 && <Results sweep={sweep} flow={flow} />}
+      {sweep && total > 0 && <Results sweep={sweep} flow={flow} now={site.now()} />}
       <p className="quiet">{words.privacy}</p>
     </Screen>
   );
