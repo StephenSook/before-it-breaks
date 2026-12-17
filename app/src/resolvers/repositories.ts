@@ -3,7 +3,7 @@ import { catalogue } from '../../../packages/catalogue/src/index.ts';
 import { missed } from '../../../ui/src/sendable.ts';
 import { InputError } from '../input/errors.ts';
 import { githubProject, publicRepositories, type loadRepo } from '../input/github.ts';
-import { GitHubRefusal } from '../input/http.ts';
+import { GitHubBusy } from '../input/http.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 
@@ -16,7 +16,7 @@ export async function listRepositories(input: Record<string, unknown>): ReturnTy
   try {
     return await publicRepositories(owner, page);
   } catch (error) {
-    if (error instanceof GitHubRefusal) return { error: 'limited' };
+    if (error instanceof GitHubBusy && error.retry.limited) return { error: 'limited' };
     if (error instanceof InputError && error.code === 'not-found') return { error: 'missing' };
     return { error: 'network' };
   }
@@ -51,7 +51,7 @@ export async function scanRepository(tools: Tools, person: Person, input: Record
     return result;
   } catch (error) {
     await place.release();
-    if (error instanceof GitHubRefusal) return { error: 'limited' };
+    if (error instanceof GitHubBusy && error.retry.limited) return { error: 'limited' };
     if (!(error instanceof InputError)) throw error;
     const { code } = error;
     return { error: code === 'too-big' || code === 'no-code' || code === 'not-found' ? code : 'network' };

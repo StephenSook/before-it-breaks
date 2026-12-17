@@ -46,7 +46,7 @@ it('leaves out malformed and foreign projects and asks for another page after a 
   expect(String(read.mock.calls[1]![0])).toContain('page=2');
 });
 
-it.each([[404, 'missing'], [403, 'limited'], [429, 'limited'], [503, 'network']] as const)(
+it.each([[404, 'missing'], [403, 'network'], [429, 'limited'], [503, 'network']] as const)(
   'keeps HTTP %i out of the owner reply', async (status, error) => {
     read.mockResolvedValueOnce(new Response('raw failure', { status }));
     expect(await setup().calls.listRepositories(person, { owner, page: 1 })).toEqual({ error });

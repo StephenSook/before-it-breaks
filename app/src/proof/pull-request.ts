@@ -1,6 +1,7 @@
 import type { CallFacts, Need, PageCalls, Pins, PullRequest, RunRecord, ScanReport, SourceFile, Verdict } from '@bib/contracts';
 import type { loadPullRequest } from '../input/index.ts';
 import { Plain } from '../plain.ts';
+import { pageOf } from './budget.ts';
 import type { ProofEngine } from './engine.ts';
 import { filesSha256, hashParts } from './hash.ts';
 
@@ -31,7 +32,7 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
   const paths = new Map(head.files.map(file => [file.path, file]));
   const versions: Versions = {};
   const runnable = engine.toJs(head.files).length > 0;
-  for (const { id } of report.calls) {
+  for (const { id, call } of report.calls) {
     const entry = report.entries[id];
     const file = entry && paths.get(entry.file);
     if (!file || !entry) {
@@ -46,6 +47,14 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
       versions[id] = { refused: 'We could not read the function or a helper in the pull request.' };
     } else if (!fn || functions.filter(binding => binding.name === fn).length !== 1) {
       versions[id] = { refused: 'We could not find the same function in the original file. Check for a rename or deletion.' };
+    } else if (read.calls.some(other => {
+      if (other.alreadyMoved || other.call.entryId !== call.entryId || other.file !== entry.file) return false;
+      const target = read.entries[other.id];
+      if (!target || target.nonModule) return false;
+      const name = target.fn;
+      return name === fn || (name === 'default' && functions.some(binding => binding.default && binding.name === fn));
+    })) {
+      versions[id] = { refused: 'The pull request still uses the retiring call in this function.' };
     } else {
       if (original) report.entries[id] = { ...entry, fn, exported: false };
       // No recipe, so no exemption for unread code. Budget for reading every page and counting independently.
@@ -56,11 +65,12 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
   return { source: { url, headSha: head.commit }, baseSha: base.commit, files: head.files, versions, skipped, unreadable: read.unreadable };
 }
 
-export function versionFor(pull: PullScan, callId: string) {
-  const version = pull.versions[callId];
+export function versionFor(pull: PullScan, facts: CallFacts) {
+  const version = pull.versions[facts.id];
   if (!version) throw new Plain('Scan the pull request again.');
   if ('refused' in version) throw new Plain('NOT PROVEN. ' + version.refused);
-  return version;
+  // A count-only base has no page size to use for the head's time estimate.
+  return facts.params.maxResults.value === 0 ? version : { ...version, countPage: pageOf(facts) };
 }
 
 export const pullHash = (pull: PullScan) =>
@@ -74,12 +84,16 @@ export function pullRepair(pull: PullScan, facts: CallFacts) {
   if (facts.reads.total === 'zero-check-only') needs.push('zero-and-some');
   if (facts.reads.fieldPaths.length) needs.push('fields-present');
   if (facts.call.family === 'workflow-search') needs.push('scope-seen');
-  const mustCatch: Pins['mustCatch'] = ['item'];
-  return { ...versionFor(pull, facts.id), needs, mustCatch, patchSha256: pullHash(pull) };
+  // A return type can omit issues even when the whole page reaches the answer.
+  const countOnly = facts.reads.issues === 'no' && (facts.reads.bodyEscapes === 'no' || facts.params.maxResults.value === 0);
+  const mustCatch: Pins['mustCatch'] = countOnly ? ['count'] : ['item'];
+  return { ...versionFor(pull, facts), needs, mustCatch, patchSha256: pullHash(pull) };
 }
 
-export function pullControls(read: RunRecord): Pins['mustCatch'] {
-  return read.usedCount ? ['item', 'count'] : ['item'];
+export function pullControls(read: RunRecord, required: Pins['mustCatch']): Pins['mustCatch'] {
+  // An exact total comes from items. A count call must also react to a lower count.
+  if (!read.usedCount) return ['item'];
+  return required.includes('item') ? ['item', 'count'] : ['count'];
 }
 
 export function pullVerdict(verdict: Verdict, read?: RunRecord): Verdict {

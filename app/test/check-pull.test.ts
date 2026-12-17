@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Check, SourceFile } from '@bib/contracts';
 import { engine as web } from '../../web/tests/samples.ts';
 import { getPatch, startScan } from '../src/deliver/page.ts';
@@ -11,9 +11,12 @@ import { applyPatch } from '../src/proof/patch.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
 import { desk, projectId } from './deliver-help.ts';
-import { ANNA, carryOn, rust, sample } from './help/app.ts';
+import { ANNA, bench, carryOn, rust, sample, saveApp, shape } from './help/app.ts';
+import { pretendJira } from './help/jira.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
+beforeEach(() => { vi.stubEnv('GITHUB_APP', undefined); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 const source = { kind: 'pull-request', url: 'https://github.com/org/project/pull/21' };
 const headSha = 'd'.repeat(40);
@@ -25,7 +28,7 @@ vi.mock('@forge/api', async importOriginal => ({ ...await importOriginal<typeof 
 const example = (name: string) => applyPatch(sample, readFileSync(new URL('../../docs/examples/pull-requests/' + name + '.diff', import.meta.url), 'utf8'));
 const backbone = sample.find(file => file.path === 'src/backlog.js')!;
 
-async function scan(head: SourceFile[], base = sample) {
+async function scan(head: SourceFile[], base = sample, path = backbone.path) {
   const { env, tools } = await desk();
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
@@ -41,7 +44,7 @@ async function scan(head: SourceFile[], base = sample) {
   env.repo = repo;
   const result = await startScan(env, { source });
   const { scanId, report } = result;
-  const callId = report.calls.find(call => call.file === backbone.path)!.id;
+  const callId = report.calls.find(call => call.file === path)!.id;
   const input = { scanId, callId, level: 'cheap' as const, args: ['1'], app: 'Brief' };
   expect(result.pullRequest).toMatchObject(pullRequest);
   expect(repo.mock.calls.map(call => call[1])).toEqual([baseSha, headSha]);
@@ -56,6 +59,21 @@ async function scan(head: SourceFile[], base = sample) {
   };
   return { env, tools, input, calls, run, keys, repair, version: result.pullRequest!.versions[callId] };
 }
+
+const large = { id: 1, name: 'Large', items: 4641 };
+
+it('picks a smaller board when the pull request needs too many pages', async () => {
+  const { tools, calls, input } = await scan(example('correct'));
+  tools.ask = pretendJira({ boards: [large, { id: 2, name: 'Small', items: 900 }] }).ask;
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ args: ['2'], items: 900 });
+});
+
+it('explains the time limit before starting a pull request check even if the picker was bypassed', async () => {
+  const { tools, calls, input } = await scan(example('correct'));
+  tools.ask = pretendJira({ boards: [large] }).ask;
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ none: 'too-slow' });
+  expect(await startProof(tools, ANNA, input)).toMatchObject({ refused: 'too-slow' });
+});
 
 it('checks the cursor loop, catches a hidden item, signs the source and names it on the work item', async () => {
   const head = example('correct');
@@ -72,9 +90,53 @@ it('checks the cursor loop, catches a hidden item, signs the source and names it
   const { preview } = await proposeWork(env, { projectId, proofId, scanId: input.scanId, callId: input.callId });
   expect(preview).toContain(source.url);
   expect(preview).toContain(headSha);
+  expect(preview).toMatch(/SAME ANSWER on .+ UTC for pull request #21 at dddddddd, against base bbbbbbbb\./);
+  expect(preview).not.toContain('UTC for commit ' + baseSha);
   expect(preview).toContain("The pull request's version");
   expect(preview).not.toMatch(/Download the patch|Repaired/);
   expect(repair).not.toHaveBeenCalled();
+});
+
+it('requires a hidden item when a typed return passes the whole page through', async () => {
+  const path = 'src/backlog.ts';
+  const text = `import api, { route } from '@forge/api';
+interface Count { total: number }
+export async function brief(boardId): Promise<Count> {
+  const response = await api.asUser().requestJira(route\`/rest/agile/1.0/board/\${boardId}/backlog\`);
+  const body = await response.json();
+  return body;
+}`;
+  const head = text.replace('/agile/', '/software/').replace('return body;', `
+  const size = await api.asUser().requestJira(route\`/rest/software/1.0/board/\${boardId}/backlog/approximate-count\`);
+  return { expand: body.expand, startAt: 0, maxResults: 50, total: (await size.json()).count, issues: body.issues };`);
+  const base = [{ path, text }];
+  expect(rust.scan(base).calls[0]?.reads).toMatchObject({ issues: 'no', bodyEscapes: 'returned' });
+  const { run } = await scan([{ path, text: head }], base, path);
+  const { verdict, steps } = await run();
+  expect(verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+  expect(steps.new?.controls?.map(test => test.run.hid?.what)).toEqual(['item', 'count']);
+  expect(steps.new?.controls?.[0]?.run.answerSha256).not.toBe(steps.new?.run.answerSha256);
+});
+
+it.each([101, 1150])('checks a count-only pull request on %i items by lowering the count alone', async items => {
+  const text = `import api, { route } from '@forge/api';
+export async function total(boardId) {
+  const response = await api.asUser().requestJira(route\`/rest/agile/1.0/board/\${boardId}/backlog?maxResults=0\`);
+  const page = await response.json();
+  return page.total;
+}`;
+  const head = text.replace('/agile/', '/software/').replace('?maxResults=0', '/approximate-count').replace('page.total', 'page.count');
+  const { run, keys, calls, input, tools } = await scan([{ ...backbone, text: head }], [{ ...backbone, text }]);
+  tools.ask = pretendJira({ items }).ask;
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ items });
+  const { verdict, steps, ended, counted } = await run();
+  expect(counted).toBe(items);
+  expect(steps.new?.run).toMatchObject({ items: 0, usedCount: true });
+  expect(verdict).toMatchObject({ result: 'SAME', control: 'caught', cautions: ['count-is-approximate'] });
+  expect(steps.new?.controls).toMatchObject([{ shown: items - 1, run: { hid: { what: 'count' } } }]);
+  expect(web()<Check>('check', { receipt: ended.receipt, keys, now: Date.now() })).toMatchObject({
+    word: 'SAME ANSWER', cautions: ['count-is-approximate'],
+  });
 });
 
 it('checks the address-only version twice against the original and the independent count', async () => {
@@ -100,8 +162,42 @@ it.each([
   expect(tools.jira.log).toHaveLength(0);
 });
 
+it.each([
+  ['unchanged', sample],
+  ['shifted', [{ ...backbone, text: '\n' + backbone.text }]],
+  ['default export', [{ ...backbone, text: backbone.text.replace('export async', 'export default async') }]],
+] as const)('refuses the retiring call in the same function (%s) before asking Jira', async (_kind, head) => {
+  const { tools, input, version } = await scan([...head]);
+  const refused = 'The pull request still uses the retiring call in this function.';
+  expect(version).toEqual({ refused });
+  await expect(startProof(tools, ANNA, input)).rejects.toThrow(refused);
+  expect(tools.jira.log).toHaveLength(0);
+});
+
+it.each([
+  ['object key', 'const other = { backlogBrief: async (boardId) => BODY };'],
+  ['class method', 'class Other { async backlogBrief(boardId) BODY }'],
+  ['nested const', 'function other() { const backlogBrief = async (boardId) => BODY; }'],
+])('ignores a retiring call in a same-name %s', async (_kind, declaration) => {
+  const body = backbone.text.slice(backbone.text.indexOf('{', backbone.text.indexOf('function backlogBrief')));
+  const text = example('correct').find(file => file.path === backbone.path)!.text + '\n' + declaration.replace('BODY', body);
+  const head = [{ ...backbone, text }];
+  const report = rust.scan(head);
+  const retiring = report.calls.find(call => !call.alreadyMoved)!;
+  expect(report.entries[retiring.id]).toMatchObject({ fn: 'backlogBrief', nonModule: true });
+  const { version } = await scan(head);
+  expect(version).toMatchObject({ holdsTotal: true });
+});
+
+it('ignores the retiring call in a different file or function', async () => {
+  const other = backbone.text.slice(backbone.text.indexOf('export async')).replace('backlogBrief', 'other');
+  const text = backbone.text.replace('/agile/', '/software/') + '\n' + other;
+  const { version } = await scan([{ ...backbone, text }, { ...backbone, path: 'src/other.js' }]);
+  expect(version).toMatchObject({ holdsTotal: true });
+});
+
 it.each(['outside-package', './gone.js'])('gives a plain reason when helper %s cannot run in the box', async helper => {
-  const text = `import read from '${helper}';\n` + backbone.text.replace('page.total', 'read(page)');
+  const text = `import read from '${helper}';\n` + backbone.text.replace('/agile/', '/software/').replace('page.total', 'read(page)');
   const { run } = await scan([{ ...backbone, text }]);
   expect((await run()).verdict).toMatchObject({ result: 'NOT PROVEN', say: expect.stringMatching(/helper/) });
 });
@@ -117,6 +213,20 @@ export async function count(boardId) {
   } while (n < total);
   return n;
 }`;
+it('offers practice for a slow original loop and still accepts a list that fits', async () => {
+  const tools = bench(rust, { items: 1150 });
+  const calls = makeCalls({ tools: () => tools, sample: () => sample });
+  const loop = shape('S04').files[0]!;
+  const text = loop.text.replaceAll('sprintId', 'boardId').replace('/sprint/${boardId}/issue', '/board/${boardId}/backlog');
+  const saved = await saveApp(tools, ANNA, [{ ...loop, text }]);
+  const input = { ...saved, level: 'cheap' as const, args: ['1'], app: 'Brief' };
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ none: 'too-slow' });
+  expect(await startProof(tools, ANNA, input)).toMatchObject({ refused: 'too-slow' });
+  tools.ask = pretendJira({ items: 1149 }).ask;
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ items: 1149 });
+  expect(await startProof(tools, ANNA, input)).toHaveProperty('proofId');
+});
+
 it('catches a loop that stops on the missing total after page one', async () => {
   const base = [{ ...backbone, text: old }];
   const { run } = await scan([{ ...backbone, text: old.replace('/agile/', '/software/') }], base);

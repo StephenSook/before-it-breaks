@@ -305,16 +305,18 @@ export const NO_INPUT = {
   'one-page': "Every backlog here fits on one page. That can't test the repair.",
   pull: 'This fix needs a backlog with more than one page.',
   'too-big': 'Every backlog here would use too many Jira points.',
+  'too-slow': 'This list is too long to read in time. Try a smaller list.',
 } as const;
 
 /**
- * The same three for whoever pressed the sample, when a space can take practice items. It is their first screen on a
+ * The same reasons for whoever pressed the sample, when a space can take practice items. It is their first screen on a
  * new Jira, so it asks for the one thing to do, and it stays true to what is there.
  */
 export const TRY_IT = {
   'empty-site': 'This Jira has no backlog with work yet. Add 60 items to try it?',
   'one-page': 'Every backlog here fits on one page. Add 60 items to try it?',
   'too-big': 'Every backlog here is too big for one check. Add 60 items to try it?',
+  'too-slow': NO_INPUT['too-slow'],
 } as const;
 
 export const tooManyPoints = (estimate: number, limit: number): string =>

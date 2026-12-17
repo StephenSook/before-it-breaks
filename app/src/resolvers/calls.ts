@@ -95,7 +95,7 @@ export function makeCalls({ tools: make, sample, repo = loadRepo, pull = loadPul
       const { scan, callId, facts, entry, known } = await open(tools, person, input);
       if (scan.pull) {
         if (scope === 'call' || !entry || !known) throw noPatch();
-        return bestInput(forSearch(tools, scan.owner), known, facts, entry, versionFor(scan.pull, callId));
+        return bestInput(forSearch(tools, scan.owner), known, facts, entry, versionFor(scan.pull, facts));
       }
       if (scope === 'call') {
         if (facts.alreadyMoved) throw new Plain('Run the app code for this check.');

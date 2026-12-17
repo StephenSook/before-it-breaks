@@ -350,6 +350,8 @@ pub struct EntryPoint {
     #[serde(rename = "fn")]
     pub r#fn: String,
     pub exported: bool,
+    #[serde(rename = "nonModule", skip_serializing_if = "Option::is_none")]
+    pub non_module: Option<bool>,
     pub params: Vec<EntryPointParams>,
 }
 
@@ -1363,6 +1365,8 @@ pub enum BestInputNoneNone {
     OnePage,
     #[serde(rename = "too-big")]
     TooBig,
+    #[serde(rename = "too-slow")]
+    TooSlow,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

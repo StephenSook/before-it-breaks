@@ -1,5 +1,5 @@
-import type { BestInput, CallFacts, Entry, EntryPoint, Patched } from '@bib/contracts';
-import { costOf, pageOf, START_LIMIT } from '../proof/budget.ts';
+import type { BestInput, CallFacts, Entry, EntryPoint } from '@bib/contracts';
+import { costOf, pageOf, START_LIMIT, type ReadPlan } from '../proof/budget.ts';
 import { errorOf, sizeWithStatus } from '../proof/size.ts';
 import { RESTRICTED, isRestricted } from './restricted.ts';
 import { Plain } from '../plain.ts';
@@ -67,7 +67,7 @@ async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: n
   return [...sprints.values()];
 }
 
-export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: Pick<Patched, 'usesApproximate' | 'holdsTotal'>): Promise<Picked> {
+export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: ReadPlan): Promise<Picked> {
   const endsAt = tools.clock() + PICK_MS;
   const kinds = entry.params.map(({ kind }) => kind);
   // No input to select. The code supplies the whole query. Only the walk can tell us the size.
@@ -101,7 +101,7 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   }
 
   const rest = { passedOver, notAsked: all.length - asked };
-  const none = (why: 'empty-site' | 'one-page' | 'too-big'): Picked => ({ none: why, ...rest });
+  const none = (why: 'empty-site' | 'one-page' | 'too-big' | 'too-slow'): Picked => ({ none: why, ...rest });
   // A small approximate count must not decide whether the moved code is correct.
   const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
   if (all.length > 0 && sized.length === 0) {
@@ -110,11 +110,14 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   }
   if (sized.length === 0 || (!facts.alreadyMoved && sized.every(({ items }) => items === 0))) return none('empty-site');
   if (long.length === 0) return none('one-page');
-  const fits = long
+  const affordable = long
     .map((one) => ({ ...one, cost: costOf(facts, repair, one.items) }))
-    .filter(({ cost }) => cost.points <= START_LIMIT && !cost.tooSlow)
+    .filter(({ cost }) => cost.points <= START_LIMIT);
+  if (!affordable.length) return none('too-big');
+  const fits = affordable
+    .filter(({ cost }) => !cost.tooSlow)
     .sort((a, b) => b.items - a.items || a.id.localeCompare(b.id, 'en', { numeric: true }));
   const best = fits[0];
-  if (!best) return none('too-big');
+  if (!best) return none('too-slow');
   return { args: [best.id], label: best.label, items: best.items, pointsEstimate: best.cost.points, ...rest };
 }
