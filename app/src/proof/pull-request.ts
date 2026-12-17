@@ -32,7 +32,7 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
   const paths = new Map(head.files.map(file => [file.path, file]));
   const versions: Versions = {};
   const runnable = engine.toJs(head.files).length > 0;
-  for (const { id } of report.calls) {
+  for (const { id, call } of report.calls) {
     const entry = report.entries[id];
     const file = entry && paths.get(entry.file);
     if (!file || !entry) {
@@ -47,6 +47,12 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
       versions[id] = { refused: 'We could not read the function or a helper in the pull request.' };
     } else if (!fn || functions.filter(binding => binding.name === fn).length !== 1) {
       versions[id] = { refused: 'We could not find the same function in the original file. Check for a rename or deletion.' };
+    } else if (read.calls.some(other => {
+      if (other.alreadyMoved || other.call.entryId !== call.entryId || other.file !== entry.file) return false;
+      const name = read.entries[other.id]?.fn;
+      return name === fn || (name === 'default' && functions.some(binding => binding.default && binding.name === fn));
+    })) {
+      versions[id] = { refused: 'The pull request still uses the retiring call in this function.' };
     } else {
       if (original) report.entries[id] = { ...entry, fn, exported: false };
       // No recipe, so no exemption for unread code. Budget for reading every page and counting independently.

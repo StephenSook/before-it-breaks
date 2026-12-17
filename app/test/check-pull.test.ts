@@ -136,8 +136,24 @@ it.each([
   expect(tools.jira.log).toHaveLength(0);
 });
 
+it.each(['export', 'export default'])('refuses the retiring call in the same %s function before asking Jira', async exported => {
+  const text = '\n' + backbone.text.replace('export async', exported + ' async');
+  const { tools, input, version } = await scan([{ ...backbone, text }]);
+  const refused = 'The pull request still uses the retiring call in this function.';
+  expect(version).toEqual({ refused });
+  await expect(startProof(tools, ANNA, input)).rejects.toThrow(refused);
+  expect(tools.jira.log).toHaveLength(0);
+});
+
+it('ignores the retiring call in a different file or function', async () => {
+  const other = backbone.text.slice(backbone.text.indexOf('export async')).replace('backlogBrief', 'other');
+  const text = backbone.text.replace('/agile/', '/software/') + '\n' + other;
+  const { version } = await scan([{ ...backbone, text }, { ...backbone, path: 'src/other.js' }]);
+  expect(version).toMatchObject({ holdsTotal: true });
+});
+
 it.each(['outside-package', './gone.js'])('gives a plain reason when helper %s cannot run in the box', async helper => {
-  const text = `import read from '${helper}';\n` + backbone.text.replace('page.total', 'read(page)');
+  const text = `import read from '${helper}';\n` + backbone.text.replace('/agile/', '/software/').replace('page.total', 'read(page)');
   const { run } = await scan([{ ...backbone, text }]);
   expect((await run()).verdict).toMatchObject({ result: 'NOT PROVEN', say: expect.stringMatching(/helper/) });
 });
