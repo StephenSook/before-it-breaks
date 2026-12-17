@@ -496,7 +496,7 @@ export interface StepResult {
 
 export type BestInput =
   | { args: unknown[]; label: string; items: number; pointsEstimate: number }
-  | { none: 'empty-site' | 'one-page' | 'too-big' };
+  | { none: 'empty-site' | 'one-page' | 'too-big' | 'too-slow' };
 
 /**
  * How the backend ends every sentence about a space that takes no work item of ours. The page knows such a sentence
@@ -519,7 +519,7 @@ export interface PageCalls {
     level: Level;
     /** The name that goes on the receipt, at most 24 characters. */
     app: string;
-  }): Promise<{ proofId: string; pointsEstimate: number } | { refused: 'too-many-points'; pointsEstimate: number; limit: number }>;
+  }): Promise<{ proofId: string; pointsEstimate: number } | { refused: 'too-many-points' | 'too-slow'; pointsEstimate: number; limit: number }>;
   /**
    * `new` also gives the `control` reads that were saved with it. Asking for `control` later is a live demonstration: it
    * reads the repaired code once more, hides something again, and saves nothing. With `position`, the place of an item

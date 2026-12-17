@@ -11,7 +11,7 @@ import { applyPatch } from '../src/proof/patch.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
 import { desk, projectId } from './deliver-help.ts';
-import { ANNA, carryOn, rust, sample } from './help/app.ts';
+import { ANNA, bench, carryOn, rust, sample, saveApp, shape } from './help/app.ts';
 import { pretendJira } from './help/jira.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -71,8 +71,8 @@ it('picks a smaller board when the pull request needs too many pages', async () 
 it('explains the time limit before starting a pull request check even if the picker was bypassed', async () => {
   const { tools, calls, input } = await scan(example('correct'));
   tools.ask = pretendJira({ boards: [large] }).ask;
-  await expect(calls.bestInput(() => ANNA, input)).rejects.toThrow(/list is too long to read in time/i);
-  await expect(startProof(tools, ANNA, input)).rejects.toThrow(/list is too long to read in time/i);
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ none: 'too-slow' });
+  expect(await startProof(tools, ANNA, input)).toMatchObject({ refused: 'too-slow' });
 });
 
 it('checks the cursor loop, catches a hidden item, signs the source and names it on the work item', async () => {
@@ -192,6 +192,20 @@ export async function count(boardId) {
   } while (n < total);
   return n;
 }`;
+it('offers practice for a slow original loop and still accepts a list that fits', async () => {
+  const tools = bench(rust, { items: 1150 });
+  const calls = makeCalls({ tools: () => tools, sample: () => sample });
+  const loop = shape('S04').files[0]!;
+  const text = loop.text.replaceAll('sprintId', 'boardId').replace('/sprint/${boardId}/issue', '/board/${boardId}/backlog');
+  const saved = await saveApp(tools, ANNA, [{ ...loop, text }]);
+  const input = { ...saved, level: 'cheap' as const, args: ['1'], app: 'Brief' };
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ none: 'too-slow' });
+  expect(await startProof(tools, ANNA, input)).toMatchObject({ refused: 'too-slow' });
+  tools.ask = pretendJira({ items: 1149 }).ask;
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ items: 1149 });
+  expect(await startProof(tools, ANNA, input)).toHaveProperty('proofId');
+});
+
 it('catches a loop that stops on the missing total after page one', async () => {
   const base = [{ ...backbone, text: old }];
   const { run } = await scan([{ ...backbone, text: old.replace('/agile/', '/software/') }], base);

@@ -24,7 +24,6 @@ const PAGE = 50;
 const PAGE_SECONDS = 0.6;
 /** A read gets 15 seconds. Some of it goes to starting the box. */
 const READ_SECONDS = 14;
-export const TOO_SLOW = 'This list is too long to read in time. Try a smaller list.';
 
 export const pageOf = ({ params }: Pick<CallFacts, 'params'>): number => Math.max(1, params.maxResults.value ?? PAGE);
 
@@ -64,8 +63,8 @@ export function costOf(facts: Pick<CallFacts, 'params' | 'loop'>, repair: ReadPl
   const countsPages = repair.holdsTotal && !repair.usesApproximate;
   const newRead = one + (repair.usesApproximate ? 2 : 0) + (countsPages ? walkCost(items) : 0);
   const walk = repair.holdsTotal ? walkCost(items) : 0;
-  // Our exact repairs ask for IDs in large batches. Each read gets its own deadline.
-  const countPages = countsPages ? pagesFor(items, repair.countPage ?? WALK_PAGE) : 0;
+  // Only pull requests budget a separate page walk at the original page size.
+  const countPages = countsPages && repair.countPage !== undefined ? pagesFor(items, repair.countPage) : 0;
   const tooSlow = Math.max(pages, countPages) * PAGE_SECONDS > READ_SECONDS;
   return { points: 3 * one + 2 * one + newRead + walk, read: one, newRead, walk, tooSlow };
 }

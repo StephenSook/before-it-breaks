@@ -6,7 +6,7 @@ import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import { withoutPaths } from '../store/hide.ts';
 import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, type ReadName, type Reads, type Scan, type Store } from '../store/index.ts';
-import { costOf, HARD_LIMIT, PERSON_HOUR, SITE_HOUR, START_LIMIT, TOO_SLOW, walkCost } from './budget.ts';
+import { costOf, HARD_LIMIT, PERSON_HOUR, SITE_HOUR, START_LIMIT, walkCost } from './budget.ts';
 import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
@@ -208,7 +208,7 @@ export interface StartInput {
   planted?: PlantId;
 }
 
-export type Started = { proofId: string; pointsEstimate: number; origin: Origin } | { refused: 'too-many-points'; pointsEstimate: number; limit: number };
+export type Started = { proofId: string; pointsEstimate: number; origin: Origin } | { refused: 'too-many-points' | 'too-slow'; pointsEstimate: number; limit: number };
 
 /** The only place that decides who answers the questions of a check. */
 const askerOf = (tools: Tools, { origin, facts }: Pick<Proof, 'origin' | 'facts'>): AskJira => (origin === 'live' ? tools.ask : playedJira(describerOf(tools, { facts }).about));
@@ -254,7 +254,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
     if (counted?.field === 'total' && items === null && size?.status !== 410) throw new Plain('We could not get the size of this list. Try again.');
     const cost = costOf(facts, repair, items ?? 0);
     if (cost.points > START_LIMIT) return { refused: 'too-many-points', pointsEstimate: cost.points, limit: START_LIMIT };
-    if (cost.tooSlow) throw new Plain(TOO_SLOW);
+    if (cost.tooSlow) return { refused: 'too-slow', pointsEstimate: cost.points, limit: START_LIMIT };
 
     const id = randomUUID();
     const now = clock();

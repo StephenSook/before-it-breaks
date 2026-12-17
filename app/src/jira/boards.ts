@@ -1,5 +1,5 @@
 import type { BestInput, CallFacts, Entry, EntryPoint } from '@bib/contracts';
-import { costOf, pageOf, START_LIMIT, TOO_SLOW, type ReadPlan } from '../proof/budget.ts';
+import { costOf, pageOf, START_LIMIT, type ReadPlan } from '../proof/budget.ts';
 import { errorOf, sizeWithStatus } from '../proof/size.ts';
 import { RESTRICTED, isRestricted } from './restricted.ts';
 import { Plain } from '../plain.ts';
@@ -101,7 +101,7 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   }
 
   const rest = { passedOver, notAsked: all.length - asked };
-  const none = (why: 'empty-site' | 'one-page' | 'too-big'): Picked => ({ none: why, ...rest });
+  const none = (why: 'empty-site' | 'one-page' | 'too-big' | 'too-slow'): Picked => ({ none: why, ...rest });
   // A small approximate count must not decide whether the moved code is correct.
   const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
   if (all.length > 0 && sized.length === 0) {
@@ -118,6 +118,6 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
     .filter(({ cost }) => !cost.tooSlow)
     .sort((a, b) => b.items - a.items || a.id.localeCompare(b.id, 'en', { numeric: true }));
   const best = fits[0];
-  if (!best) throw new Plain(TOO_SLOW);
+  if (!best) return none('too-slow');
   return { args: [best.id], label: best.label, items: best.items, pointsEstimate: best.cost.points, ...rest };
 }

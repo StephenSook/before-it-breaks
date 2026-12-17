@@ -223,6 +223,25 @@ describe('a sentence that our backend sends with a failure', () => {
 });
 
 describe('a site with no board that can test the repair', () => {
+  it.each(['pull-request', 'files'] as const)('offers practice when the %s list takes too long to read', async kind => {
+    for (const at of ['pick', 'start']) {
+      const run = await reach('film', 'open', {
+        calls: inner => ({
+          ...inner,
+          bestInput: at === 'pick' ? async () => ({ none: 'too-slow' as const }) : inner.bestInput,
+          startProof: async () => ({ refused: 'too-slow' as const, pointsEstimate: 9000, limit: 10000 }),
+        }),
+      });
+      await run.flow.scan(kind === 'pull-request' ? { kind, url: 'https://github.com/org/project/pull/21' } : { kind, files: [] });
+      await run.flow.toPick();
+      if (at === 'start') await run.flow.prove();
+      const markup = html(run);
+      expect(markup).toContain('This list is too long to read in time. Try a smaller list.');
+      expect(markup).toContain('>Add 60 practice items</button>');
+      expect(markup).not.toContain('>Try again</button>');
+    }
+  });
+
   it.each([
     ['pick-a-space', 'This Jira has no backlog with work yet. Add 60 items to try it?', 'This Jira has no backlog with work in it.'],
     ['one-page', 'Every backlog here fits on one page. Add 60 items to try it?', 'Every backlog here fits on one page. That can&#x27;t test the repair.'],

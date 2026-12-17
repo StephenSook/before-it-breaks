@@ -23,7 +23,7 @@ export type Stop =
   /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
   | { kind: 'failed'; say?: string }
   | { kind: 'no-repo'; says?: string }
-  | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
+  | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' | 'too-slow' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
 export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull' | 'filters';
@@ -800,6 +800,7 @@ export class Flow {
     if ('refused' in started) {
       this.again = null;
       this.set({ auto: false });
+      if (started.refused === 'too-slow') return this.findSpaces({ kind: 'no-input', none: 'too-slow' });
       return this.findSpaces({ kind: 'too-many-points', pointsEstimate: started.pointsEstimate, limit: started.limit });
     }
     // The label comes from the backend and not from the button, so it can never stand over answers of the other kind.

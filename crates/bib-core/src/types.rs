@@ -1363,6 +1363,8 @@ pub enum BestInputNoneNone {
     OnePage,
     #[serde(rename = "too-big")]
     TooBig,
+    #[serde(rename = "too-slow")]
+    TooSlow,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
