@@ -118,7 +118,7 @@ export async function brief(boardId): Promise<Count> {
   expect(steps.new?.controls?.[0]?.run.answerSha256).not.toBe(steps.new?.run.answerSha256);
 });
 
-it('checks a count-only pull request by lowering the count without hiding an item', async () => {
+it.each([101, 1150])('checks a count-only pull request on %i items by lowering the count alone', async items => {
   const text = `import api, { route } from '@forge/api';
 export async function total(boardId) {
   const response = await api.asUser().requestJira(route\`/rest/agile/1.0/board/\${boardId}/backlog?maxResults=0\`);
@@ -126,11 +126,14 @@ export async function total(boardId) {
   return page.total;
 }`;
   const head = text.replace('/agile/', '/software/').replace('?maxResults=0', '/approximate-count').replace('page.total', 'page.count');
-  const { run, keys } = await scan([{ ...backbone, text: head }], [{ ...backbone, text }]);
-  const { verdict, steps, ended } = await run();
+  const { run, keys, calls, input, tools } = await scan([{ ...backbone, text: head }], [{ ...backbone, text }]);
+  tools.ask = pretendJira({ items }).ask;
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ items });
+  const { verdict, steps, ended, counted } = await run();
+  expect(counted).toBe(items);
   expect(steps.new?.run).toMatchObject({ items: 0, usedCount: true });
   expect(verdict).toMatchObject({ result: 'SAME', control: 'caught', cautions: ['count-is-approximate'] });
-  expect(steps.new?.controls).toMatchObject([{ shown: 100, run: { hid: { what: 'count' } } }]);
+  expect(steps.new?.controls).toMatchObject([{ shown: items - 1, run: { hid: { what: 'count' } } }]);
   expect(web()<Check>('check', { receipt: ended.receipt, keys, now: Date.now() })).toMatchObject({
     word: 'SAME ANSWER', cautions: ['count-is-approximate'],
   });

@@ -1,7 +1,7 @@
 import type { CallFacts, Need, PageCalls, Pins, PullRequest, RunRecord, ScanReport, SourceFile, Verdict } from '@bib/contracts';
 import type { loadPullRequest } from '../input/index.ts';
 import { Plain } from '../plain.ts';
-import { pullPage } from './budget.ts';
+import { pageOf } from './budget.ts';
 import type { ProofEngine } from './engine.ts';
 import { filesSha256, hashParts } from './hash.ts';
 
@@ -67,7 +67,8 @@ export function versionFor(pull: PullScan, facts: CallFacts) {
   const version = pull.versions[facts.id];
   if (!version) throw new Plain('Scan the pull request again.');
   if ('refused' in version) throw new Plain('NOT PROVEN. ' + version.refused);
-  return { ...version, countPage: pullPage(facts) };
+  // A count-only base has no page size to use for the head's time estimate.
+  return facts.params.maxResults.value === 0 ? version : { ...version, countPage: pageOf(facts) };
 }
 
 export const pullHash = (pull: PullScan) =>

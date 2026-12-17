@@ -27,9 +27,6 @@ const READ_SECONDS = 14;
 
 export const pageOf = ({ params }: Pick<CallFacts, 'params'>): number => Math.max(1, params.maxResults.value ?? PAGE);
 
-// A pull request can walk the original pages. A zero size asks only for a total, so use Jira's default then.
-export const pullPage = (facts: CallFacts) => facts.params.maxResults.value === 0 ? PAGE : pageOf(facts);
-
 const pagesFor = (items: number, page: number): number => Math.floor(items / page) + 1;
 
 /** One read of the old code over a list of this size. */
