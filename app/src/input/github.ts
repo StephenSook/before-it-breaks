@@ -76,7 +76,7 @@ async function pullDetails(project: string, number: string, signal: AbortSignal)
   const path = '/pulls/' + number;
   // Public repositories need no installation. Keep any grant inside the client, away from archive requests.
   const client = await connect(project, signal).catch((error: unknown) => {
-    if (error instanceof GitFailure && error.limited) throw new GitHubBusy(error.status);
+    if (error instanceof GitFailure && error.retry?.limited) throw new GitHubBusy(error.retry);
     return null;
   });
   signal.throwIfAborted();
@@ -84,9 +84,7 @@ async function pullDetails(project: string, number: string, signal: AbortSignal)
     try {
       return await client.get<Pull>(path);
     } catch (error) {
-      if (error instanceof GitFailure && (error.status === 403 || error.status === 429 || error.status >= 500)) {
-        throw new GitHubBusy(error.status);
-      }
+      if (error instanceof GitFailure && error.retry) throw new GitHubBusy(error.retry);
       if (!(error instanceof GitFailure && error.status === 401)) throw error;
     }
   }
@@ -133,8 +131,12 @@ export async function loadPullRequest(address: string, load = download) {
     });
   } catch (error) {
     if (error instanceof GitHubBusy) {
-      const why = error.status >= 500 ? 'GitHub is busy' : 'GitHub is limiting requests';
-      throw new InputError('github-busy', why + ' right now. Try this pull request again in a few minutes.');
+      const { limited, retryAt } = error.retry;
+      const why = limited ? 'GitHub is limiting requests' : 'GitHub is busy';
+      const advice = retryAt
+        ? 'Try again after ' + retryAt.toISOString().slice(11, 16) + ' UTC.'
+        : 'Try this pull request again in a few minutes.';
+      throw new InputError('github-busy', why + ' right now. ' + advice);
     }
     if (error instanceof InputError && !['not-found', 'broken', 'bad-address', 'blocked'].includes(error.code)) throw error;
     throw missing();

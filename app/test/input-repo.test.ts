@@ -70,7 +70,39 @@ describe('a public pull request', () => {
     for (const [, options] of read.mock.calls) expect(new Headers(options?.headers).has('authorization')).toBe(false);
   });
 
-  it.each([[403, {}], [403, { 'x-ratelimit-remaining': '0' }], [429, {}]] as const)('gives a pull request retry message on %i with %j', async (status, headers) => {
+  const refused = {
+    code: 'not-found', message: 'We could not read this pull request. Check the link and make sure both repositories are public.',
+  };
+  const limited = (time: string) => ({
+    code: 'github-busy', message: 'GitHub is limiting requests right now. Try again after ' + time + ' UTC.',
+  });
+  const reset = String(Date.parse('2026-12-17T14:08:00Z') / 1000);
+
+  it.each([{}, { 'x-ratelimit-remaining': '1', 'x-ratelimit-reset': reset }])('refuses a 403 without a rate limit (%j)', async headers => {
+    read.mockResolvedValueOnce(answer(403, headers));
+    await expect(loadPullRequest(url)).rejects.toMatchObject(refused);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }, '14:08'],
+    [403, { 'retry-after': '90' }, '14:04'],
+    [429, { 'retry-after': 'Thu, 17 Dec 2026 14:06:00 GMT', 'x-ratelimit-reset': reset }, '14:06'],
+    [429, { 'retry-after': 'unknown', 'x-ratelimit-reset': reset }, '14:08'],
+  ] as const)('shows the UTC retry time on %i with %j', async (status, headers, time) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T14:02:30Z'));
+    read.mockResolvedValueOnce(answer(status, headers));
+    await expect(loadPullRequest(url)).rejects.toMatchObject(limited(time));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, { 'x-ratelimit-remaining': '0' }],
+    [429, {}],
+    [429, { 'x-ratelimit-reset': 'bad' }],
+    [429, { 'retry-after': '-1' }],
+  ] as const)('gives a pull request retry message on %i with %j', async (status, headers) => {
     read.mockResolvedValueOnce(answer(status, headers));
     await expect(loadPullRequest(url)).rejects.toMatchObject({
       code: 'github-busy', message: 'GitHub is limiting requests right now. Try this pull request again in a few minutes.',
@@ -83,10 +115,19 @@ describe('a public pull request', () => {
     await expect(loadPullRequest(url)).rejects.toThrow(/GitHub is busy.*pull request/);
   });
 
+  it('uses the retry time during an outage without calling it a rate limit', async () => {
+    read.mockResolvedValueOnce(answer(503, { 'retry-after': 'Thu, 17 Dec 2026 14:06:00 GMT' }));
+    await expect(loadPullRequest(url)).rejects.toMatchObject({
+      code: 'github-busy', message: 'GitHub is busy right now. Try again after 14:06 UTC.',
+    });
+  });
+
   it('respects a rate limit during installation lookup', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T23:59:00Z'));
     githubApp('org/dist');
     read.mockResolvedValueOnce(answer(403, { 'retry-after': '60' }));
-    await expect(loadPullRequest(url)).rejects.toThrow(/limiting requests.*pull request/);
+    await expect(loadPullRequest(url)).rejects.toMatchObject(limited('00:00'));
     expect(read).toHaveBeenCalledTimes(1);
   });
 
@@ -127,11 +168,18 @@ describe('a public pull request', () => {
     expect(new Headers(read.mock.calls[1]![1]?.headers).has('authorization')).toBe(false);
   });
 
-  it('stops on an authenticated rate limit without retrying anonymously', async () => {
+  it.each([
+    [403, {}, refused],
+    [429, {}, { code: 'github-busy', message: expect.stringMatching(/limiting requests.*pull request/) }],
+    [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }, limited('14:08')],
+    [429, { 'retry-after': '120' }, limited('14:05')],
+  ] as const)('stops on an authenticated %i with %j without retrying anonymously', async (status, headers, expected) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T14:03:00Z'));
     const app = githubApp('org/dist');
-    app.respond = () => answer(429);
+    app.respond = () => answer(status, headers);
     read.mockImplementation((address, options) => app.fetch(String(address), options!));
-    await expect(loadPullRequest(url)).rejects.toThrow(/limiting requests.*pull request/);
+    await expect(loadPullRequest(url)).rejects.toMatchObject(expected);
     expect(app.events).toHaveLength(3);
   });
 

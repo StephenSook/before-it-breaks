@@ -5,8 +5,32 @@ export type Host = 'github.com' | 'bitbucket.org';
 const hosts = new Set(['github.com', 'api.github.com', 'codeload.github.com', 'bitbucket.org']);
 const redirects = new Set([301, 302, 303, 307, 308]);
 
+export interface RetryAdvice {
+  limited: boolean;
+  retryAt?: Date;
+}
+
 export class GitHubBusy extends InputError {
-  constructor(readonly status: number) { super('github-busy'); }
+  constructor(readonly retry: RetryAdvice) { super('github-busy'); }
+}
+
+/** A reset header can appear even when GitHub has requests left. */
+export function retryAdvice(status: number, headers: Pick<Headers, 'get'>): RetryAdvice | undefined {
+  const wait = headers.get('retry-after');
+  const limited = status === 429 || (status === 403 && (wait !== null || headers.get('x-ratelimit-remaining') === '0'));
+  if (!limited && status < 500) return undefined;
+  // A date must include a clock. Date.parse also accepts invalid delays like "-1" as dates.
+  const seconds = wait && /^\d+$/.test(wait);
+  if (wait && (seconds || wait.includes(':'))) {
+    const retryAt = new Date(seconds ? Date.now() + Number(wait) * 1000 : Date.parse(wait));
+    if (Number.isFinite(retryAt.getTime())) return { limited, retryAt };
+  }
+  const reset = limited && headers.get('x-ratelimit-reset');
+  if (reset && /^\d+$/.test(reset)) {
+    const retryAt = new Date(Number(reset) * 1000);
+    if (Number.isFinite(retryAt.getTime())) return { limited, retryAt };
+  }
+  return { limited };
 }
 
 function destination(from: string, location: string, commit?: string): string {
@@ -56,14 +80,10 @@ export async function request(address: string, signal: AbortSignal, commit?: str
       continue;
     }
     if (status === 401 || status === 404) throw new InputError('not-found');
-    const pull = host === 'api.github.com' && /\/pulls\/\d+$/.test(url);
-    if (status === 403 && !pull && headers.get('x-ratelimit-remaining') !== '0' && !headers.has('retry-after')) {
-      throw new InputError('blocked');
-    }
     if (status >= 500 && host === 'github.com' && !commit) throw new InputError('broken');
-    if (status === 403 || status === 429 || status >= 500) {
-      throw host === 'bitbucket.org' ? new InputError('bitbucket-busy') : new GitHubBusy(status);
-    }
+    const retry = retryAdvice(status, headers);
+    if (retry) throw host === 'bitbucket.org' ? new InputError('bitbucket-busy') : new GitHubBusy(retry);
+    if (status === 403) throw new InputError('blocked');
     throw new InputError('broken');
   }
   throw new InputError('broken');

@@ -1,6 +1,6 @@
 import { createPrivateKey, sign } from 'node:crypto';
 import { fetch } from '@forge/api';
-import { bytes } from '../input/http.ts';
+import { bytes, retryAdvice, type RetryAdvice } from '../input/http.ts';
 import { Plain } from '../plain.ts';
 
 const keyRefused = 'GitHub refused the app key.';
@@ -29,14 +29,11 @@ function signed() {
 }
 
 export class GitFailure extends Plain {
-  constructor(readonly status: number, message = unavailable, readonly limited = false) { super(message); }
+  constructor(readonly status: number, message = unavailable, readonly retry?: RetryAdvice) { super(message); }
 }
 
-function slow(wait: string | null, reset: string | null) {
-  const when = wait ? (/^\d+$/.test(wait) ? Date.now() + Number(wait) * 1000 : Date.parse(wait))
-    : reset ? Number(reset) * 1000 : NaN;
-  const date = new Date(when);
-  const time = Number.isFinite(date.getTime()) ? ' until ' + date.toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '';
+function slow(date?: Date) {
+  const time = date ? ' until ' + date.toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '';
   return 'GitHub says to slow down' + time + '.';
 }
 
@@ -63,10 +60,8 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, auth: str
     const body = 'body' in response && response.body instanceof ReadableStream ? response.body : undefined;
     if (status !== (method === 'POST' ? 201 : 200) || !body || Number(headers.get('content-length')) > cap) {
       void body?.cancel().catch(() => {});
-      const wait = headers.get('retry-after');
-      if (status === 429 || (status === 403 && (wait || headers.get('x-ratelimit-remaining') === '0'))) {
-        throw new GitFailure(status, slow(wait, headers.get('x-ratelimit-reset')), true);
-      }
+      const retry = retryAdvice(status, headers);
+      if (retry) throw new GitFailure(status, retry.limited ? slow(retry.retryAt) : unavailable, retry);
       if (status === 404) throw new GitFailure(status, missing);
       if (status === 401 && missing === gone) throw new GitFailure(status, 'Check that the GitHub App is still installed.');
       if (status === 401 || status === 403) throw new GitFailure(status, keyRefused);
