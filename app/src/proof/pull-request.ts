@@ -49,7 +49,9 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
       versions[id] = { refused: 'We could not find the same function in the original file. Check for a rename or deletion.' };
     } else if (read.calls.some(other => {
       if (other.alreadyMoved || other.call.entryId !== call.entryId || other.file !== entry.file) return false;
-      const name = read.entries[other.id]?.fn;
+      const target = read.entries[other.id];
+      if (!target || target.nonModule) return false;
+      const name = target.fn;
       return name === fn || (name === 'default' && functions.some(binding => binding.default && binding.name === fn));
     })) {
       versions[id] = { refused: 'The pull request still uses the retiring call in this function.' };

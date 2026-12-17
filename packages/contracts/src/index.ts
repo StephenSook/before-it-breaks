@@ -67,6 +67,8 @@ export interface EntryPoint {
   file: string;
   fn: string;
   exported: boolean;
+  /** A method or local function can share a name with a callable module binding. */
+  nonModule?: boolean;
   params: { name: string; kind: 'board' | 'sprint' | 'epic' | 'jql' | 'text' | 'number' | 'unknown' }[];
 }
 

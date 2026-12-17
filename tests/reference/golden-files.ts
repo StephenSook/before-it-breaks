@@ -153,6 +153,7 @@ export const shape = exactly<GoldenShape>({
     file: text,
     fn: text,
     exported: flag,
+    nonModule: maybe(flag),
     params: list(
       exactly<EntryPoint['params'][number]>({
         name: text,

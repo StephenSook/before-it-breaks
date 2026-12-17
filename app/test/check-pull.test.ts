@@ -162,13 +162,31 @@ it.each([
   expect(tools.jira.log).toHaveLength(0);
 });
 
-it.each(['export', 'export default'])('refuses the retiring call in the same %s function before asking Jira', async exported => {
-  const text = '\n' + backbone.text.replace('export async', exported + ' async');
-  const { tools, input, version } = await scan([{ ...backbone, text }]);
+it.each([
+  ['unchanged', sample],
+  ['shifted', [{ ...backbone, text: '\n' + backbone.text }]],
+  ['default export', [{ ...backbone, text: backbone.text.replace('export async', 'export default async') }]],
+] as const)('refuses the retiring call in the same function (%s) before asking Jira', async (_kind, head) => {
+  const { tools, input, version } = await scan([...head]);
   const refused = 'The pull request still uses the retiring call in this function.';
   expect(version).toEqual({ refused });
   await expect(startProof(tools, ANNA, input)).rejects.toThrow(refused);
   expect(tools.jira.log).toHaveLength(0);
+});
+
+it.each([
+  ['object key', 'const other = { backlogBrief: async (boardId) => BODY };'],
+  ['class method', 'class Other { async backlogBrief(boardId) BODY }'],
+  ['nested const', 'function other() { const backlogBrief = async (boardId) => BODY; }'],
+])('ignores a retiring call in a same-name %s', async (_kind, declaration) => {
+  const body = backbone.text.slice(backbone.text.indexOf('{', backbone.text.indexOf('function backlogBrief')));
+  const text = example('correct').find(file => file.path === backbone.path)!.text + '\n' + declaration.replace('BODY', body);
+  const head = [{ ...backbone, text }];
+  const report = rust.scan(head);
+  const retiring = report.calls.find(call => !call.alreadyMoved)!;
+  expect(report.entries[retiring.id]).toMatchObject({ fn: 'backlogBrief', nonModule: true });
+  const { version } = await scan(head);
+  expect(version).toMatchObject({ holdsTotal: true });
 });
 
 it('ignores the retiring call in a different file or function', async () => {

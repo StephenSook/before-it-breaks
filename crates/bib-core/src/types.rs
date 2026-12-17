@@ -350,6 +350,8 @@ pub struct EntryPoint {
     #[serde(rename = "fn")]
     pub r#fn: String,
     pub exported: bool,
+    #[serde(rename = "nonModule", skip_serializing_if = "Option::is_none")]
+    pub non_module: Option<bool>,
     pub params: Vec<EntryPointParams>,
 }
 
