@@ -1,0 +1,150 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { expect, it, vi } from 'vitest';
+import type { Check, SourceFile } from '@bib/contracts';
+import { engine as web } from '../../web/tests/samples.ts';
+import { getPatch, startScan } from '../src/deliver/page.ts';
+import { proposeWork } from '../src/deliver/work-item.ts';
+import { runStep, startProof } from '../src/proof/check.ts';
+import { filesSha256 } from '../src/proof/hash.ts';
+import { applyPatch } from '../src/proof/patch.ts';
+import { receiptWriter } from '../src/receipt.ts';
+import { makeCalls } from '../src/resolvers/calls.ts';
+import { desk, projectId } from './deliver-help.ts';
+import { ANNA, carryOn, rust, sample } from './help/app.ts';
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const source = { kind: 'pull-request', url: 'https://github.com/org/project/pull/21' };
+const headSha = 'd'.repeat(40);
+const baseSha = 'b'.repeat(40);
+const pullRequest = { url: source.url, headSha };
+const read = vi.hoisted(() => vi.fn<typeof fetch>());
+vi.mock('@forge/api', async importOriginal => ({ ...await importOriginal<typeof import('@forge/api')>(), fetch: read }));
+
+const example = (name: string) => applyPatch(sample, readFileSync(new URL('../../docs/examples/pull-requests/' + name + '.diff', import.meta.url), 'utf8'));
+const backbone = sample.find(file => file.path === 'src/backlog.js')!;
+
+async function scan(head: SourceFile[], base = sample) {
+  const { env, tools } = await desk();
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
+  const keys = { local: publicKey.export({ format: 'jwk' }).x! };
+  const repair = vi.fn(() => { throw new Error('Never substitute an automatic repair'); });
+  tools.engine = { ...rust, repair };
+  const side = (sha: string) => ({ sha, repo: { private: false, full_name: 'org/project' } });
+  read.mockResolvedValueOnce(Response.json({ number: 21, base: side(baseSha), head: side(headSha) }));
+  const repo = vi.fn(async (_url: string, commit = '') => {
+    const files = commit === baseSha ? base : head;
+    return { commit, label: commit, found: files.length, files, skipped: [] };
+  });
+  env.repo = repo;
+  const result = await startScan(env, { source });
+  const { scanId, report } = result;
+  const callId = report.calls.find(call => call.file === backbone.path)!.id;
+  const input = { scanId, callId, level: 'cheap' as const, args: ['1'], app: 'Brief' };
+  expect(result.pullRequest).toMatchObject(pullRequest);
+  expect(repo.mock.calls.map(call => call[1])).toEqual([baseSha, headSha]);
+  const calls = makeCalls({ tools: () => tools, sample: () => sample });
+  const run = async () => {
+    const started = await startProof(tools, ANNA, input);
+    if ('refused' in started) throw new Error('Check refused');
+    const done = await carryOn(tools, started.proofId);
+    expect(repair).not.toHaveBeenCalled();
+    expect(repo).toHaveBeenCalledTimes(2);
+    return done;
+  };
+  return { env, tools, input, calls, run, keys, repair, version: result.pullRequest!.versions[callId] };
+}
+
+it('checks the cursor loop, catches a hidden item, signs the source and names it on the work item', async () => {
+  const head = example('correct');
+  const { env, tools, input, calls, keys, run, repair } = await scan(head);
+  expect(await calls.bestInput(() => ANNA, input)).toMatchObject({ items: 101 });
+  const { verdict, steps, proofId, counted, ended } = await run();
+  expect(verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+  expect(counted).toBe(101);
+  expect(steps.new?.run.executedSha256).toBe(filesSha256(rust.toJs(head)));
+  expect(steps.new?.controls?.[0]?.run.hid?.what).toBe('item');
+  const hidden = await runStep(tools, ANNA, { proofId, which: 'control', position: 1 });
+  expect(hidden.controls?.[0]?.run.answerSha256).not.toBe(steps.new?.run.answerSha256);
+  expect(web()<Check>('check', { receipt: ended.receipt, keys, now: Date.now() })).toMatchObject({ word: 'SAME ANSWER', pullRequest });
+  const { preview } = await proposeWork(env, { projectId, proofId, scanId: input.scanId, callId: input.callId });
+  expect(preview).toContain(source.url);
+  expect(preview).toContain(headSha);
+  expect(preview).toContain("The pull request's version");
+  expect(preview).not.toMatch(/Download the patch|Repaired/);
+  expect(repair).not.toHaveBeenCalled();
+});
+
+it('checks the address-only version twice against the original and the independent count', async () => {
+  const { run } = await scan(example('address-only'));
+  const { verdict, steps, counted, swap } = await run();
+  expect([verdict.result, swap.result, counted]).toEqual(['DIFFERENT', 'DIFFERENT', 101]);
+  expect(steps.new2?.run.answerSha256).toBe(steps.new?.run.answerSha256);
+  expect(steps.new?.run.answerSha256).toBe(steps.swap?.run.answerSha256);
+});
+
+it.each([
+  ['renamed function', [{ ...backbone, text: backbone.text.replace('backlogBrief', 'otherName') + '\n// function backlogBrief() {}' }], /function/],
+  ['deleted file', sample.filter(file => file.path !== backbone.path), /file/],
+  ['deleted last source file', [], /file/],
+] as const)('returns NOT PROVEN for a %s without substituting a repair', async (_case, files, why) => {
+  const { tools, input, version, calls, env, repair } = await scan([...files]);
+  expect(version).toMatchObject({ refused: expect.stringMatching(why) });
+  await expect(startProof(tools, ANNA, input)).rejects.toThrow(/NOT PROVEN/);
+  await expect(startProof(tools, ANNA, { ...input, scope: 'call' })).rejects.toThrow();
+  await expect(calls.getRepair(() => ANNA, input)).rejects.toThrow(/pull request/);
+  await expect(getPatch(env, { scanId: input.scanId, callId: input.callId, level: 'cheap' })).rejects.toThrow(/pull request/);
+  expect(repair).not.toHaveBeenCalled();
+  expect(tools.jira.log).toHaveLength(0);
+});
+
+it.each(['outside-package', './gone.js'])('gives a plain reason when helper %s cannot run in the box', async helper => {
+  const text = `import read from '${helper}';\n` + backbone.text.replace('page.total', 'read(page)');
+  const { run } = await scan([{ ...backbone, text }]);
+  expect((await run()).verdict).toMatchObject({ result: 'NOT PROVEN', say: expect.stringMatching(/helper/) });
+});
+
+const old = `import api, { route } from '@forge/api';
+export async function count(boardId) {
+  let n = 0, total;
+  do {
+    const response = await api.asUser().requestJira(route\`/rest/agile/1.0/board/\${boardId}/backlog?startAt=\${n}\`);
+    const page = await response.json();
+    n += page.issues.length;
+    total = page.total;
+  } while (n < total);
+  return n;
+}`;
+it('catches a loop that stops on the missing total after page one', async () => {
+  const base = [{ ...backbone, text: old }];
+  const { run } = await scan([{ ...backbone, text: old.replace('/agile/', '/software/') }], base);
+  const { verdict, steps } = await run();
+  expect([steps.old?.run.items, steps.new?.run.items, verdict.result]).toEqual([101, 50, 'DIFFERENT']);
+});
+
+it.each(['export', 'export default'])('follows each cursor when the base uses %s and the fix uses a local arrow', async exported => {
+  const text = `import api, { route } from '@forge/api';
+const count = async (boardId) => {
+  let n = 0, cursor;
+  do {
+    const path = cursor
+      ? route\`/rest/software/1.0/board/\${boardId}/backlog?nextPageToken=\${cursor}\`
+      : route\`/rest/software/1.0/board/\${boardId}/backlog\`;
+    const page = await (await api.asUser().requestJira(path)).json();
+    n += page.issues.length;
+    cursor = page.nextPageToken;
+  } while (cursor);
+  return n;
+};`;
+  const { run } = await scan([{ ...backbone, text }], [{ ...backbone, text: old.replace('export', exported) }]);
+  const { verdict, steps } = await run();
+  expect([steps.new?.run.items, verdict.result, verdict.control]).toEqual([101, 'SAME', 'caught']);
+});
+
+it('refuses a renamed function even when both versions use the default export', async () => {
+  const text = old.replace('export', 'export default');
+  const { version } = await scan([{ ...backbone, text: text.replace('count', 'renamed') }], [{ ...backbone, text }]);
+  expect(version).toMatchObject({ refused: expect.stringMatching(/function/) });
+});

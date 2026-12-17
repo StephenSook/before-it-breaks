@@ -15,11 +15,12 @@ const firstBytes = (hash: string | undefined, bytes: number): string => (hash ??
 /** One line of at most 24 characters, whatever the maker typed. An emoji counts as one and is never cut in half. */
 const shortName = (name: string): string => [...name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim()].slice(0, 24).join('');
 
-/** Everything in the receipt except the signature. No answer, no site and no person can be read from it. */
+/** No Jira answer, site or account is included. The optional pull request names a public repository. */
 export function factsOf(ended: ForReceipt, keyName: string): Receipt {
   const { pins, verdict, reads, shown } = ended;
   return {
     v: 1,
+    ...(ended.pullRequest && { pullRequest: ended.pullRequest }),
     keyName,
     scope: verdict.scope,
     control: verdict.control,

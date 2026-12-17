@@ -1,0 +1,24 @@
+diff --git a/src/backlog.js b/src/backlog.js
+--- a/src/backlog.js
++++ b/src/backlog.js
+@@ -4,9 +4,18 @@
+ export async function backlogBrief(boardId) {
+-  const answer = await api.asUser().requestJira(route`/rest/agile/1.0/board/${boardId}/backlog?fields=summary`);
++  const answer = await api.asUser().requestJira(route`/rest/software/1.0/board/${boardId}/backlog?fields=summary`);
+   if (!answer.ok) throw new Error(`Jira answered ${answer.status}`);
+   const page = await answer.json();
++  let total = page.issues.length;
++  let nextPageToken = page.nextPageToken;
++  while (nextPageToken) {
++    const more = await api.asUser().requestJira(route`/rest/software/1.0/board/${boardId}/backlog?fields=summary&nextPageToken=${nextPageToken}`);
++    if (!more.ok) throw new Error(`Jira answered ${more.status}`);
++    const next = await more.json();
++    total += next.issues.length;
++    nextPageToken = next.nextPageToken;
++  }
+   return {
+-    waiting: page.total,
++    waiting: total,
+     next: page.issues.map((issue) => ({ key: issue.key, summary: issue.fields.summary })),
+   };
+ }

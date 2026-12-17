@@ -78,8 +78,9 @@ function fileIn(value: unknown): SourceFile {
 
 export function sourceIn({ source }: Input): ScanSource {
   const given = asInput(source);
-  const kind = oneOf(given.kind, ['sample', 'repo', 'files'] as const);
+  const kind = oneOf(given.kind, ['sample', 'repo', 'files', 'pull-request'] as const);
   if (kind === 'sample') return { kind };
+  if (kind === 'pull-request') return { kind, url: text(given.url, 500) };
   if (kind === 'repo') return { kind, url: text(given.url, 500), ref: text(given.ref, 200) };
   if (!Array.isArray(given.files)) return no();
   const files = given.files.map(fileIn);

@@ -7,6 +7,7 @@ import { pendingCall } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
 import { openScan, outOfDate, ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { filesSha256, hashParts } from '../proof/hash.ts';
+import { pullRepair } from '../proof/pull-request.ts';
 import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn } from '../resolvers/edge.ts';
 import { PROOF_MS, SCAN_MS } from '../store/index.ts';
 import type { Kv } from '../store/kv.ts';
@@ -59,7 +60,7 @@ export async function revisionOf({ kv, tools }: Delivery, scanId: string, source
 async function finding(env: Delivery, salt: string, input: ScanInput) {
   const { tools, person } = env;
   const { scanId, callId, proofId } = input;
-  const { files, report } = await openScan(tools, salt, person, scanId);
+  const { files, report, pull: compared } = await openScan(tools, salt, person, scanId);
   const facts = report.calls.find(c => c.id === callId);
   const entry = tools.catalogue.entries.find(e => e.id === facts?.call.entryId);
   if (!facts || !entry || /[\p{Cc}\p{Cf}]/u.test(facts.file)) throw changed();
@@ -70,28 +71,32 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
   if (proof && proof.origin !== 'live') throw new Plain('This check was simulated. Run a live check first.');
   if (proof?.planted) throw new Plain('We broke this repair on purpose. Check the whole repair first.');
   const engine = tools.engine;
-  const level = proof?.level ?? input.level ?? ('offer' in engine && typeof engine.offer === 'function' ? engine.offer(files, callId)[0] as Level : undefined) ?? 'cheap';
-  const repair = engine.repair(files, callId, level);
+  const level = proof?.level ?? input.level ?? (!compared && 'offer' in engine && typeof engine.offer === 'function' ? engine.offer(files, callId)[0] as Level : undefined) ?? 'cheap';
+  const repair = compared
+    ? { kind: 'pull-request' as const, files: compared.files, recipe: 'pull-request', ...pullRepair(compared, facts) }
+    : engine.repair(files, callId, level);
   const source = filesSha256(files);
-  const revision = await revisionOf(env, scanId, source);
-  const patch = repair.kind === 'patched' ? patchFile(files, repair, { ...revision, name: oneLine(revision.name) }) : undefined;
+  const revision: Source = compared ? { kind: 'commit', name: compared.baseSha } : await revisionOf(env, scanId, source);
+  const patch = repair.kind === 'pull-request' ? { patchSha256: repair.patchSha256, addsPermission: false }
+    : repair.kind === 'patched' ? patchFile(files, repair, { ...revision, name: oneLine(revision.name) }) : undefined;
   if (proof && (proof.scanId !== scanId || proof.callId !== callId || input.level && input.level !== level ||
       !patch || outOfDate(proof, { files, patchSha256: patch.patchSha256, args: proof.args, who: who(salt, person) }) ||
       filesSha256(engine.toJs(files)) !== proof.pins.oldExecutedSha256 ||
-      repair.kind !== 'patched' || filesSha256(engine.toJs(repair.files)) !== proof.pins.newExecutedSha256)) throw changed();
+      repair.kind === 'refused' || filesSha256(engine.toJs(repair.files)) !== proof.pins.newExecutedSha256)) throw changed();
   const repository = revision.sample ? 'https://github.com/' + sampleRepo : revision.url;
   const saved = proofId && patch ? await savedPull(env, ownerOf(salt, person), proofId) : undefined;
   const pull = saved && saved.record.patchSha256 === patch?.patchSha256 &&
     repository === 'https://github.com/' + saved.target.project &&
     saved.record.url === repository + '/pull/' + saved.record.number ? saved.record.url : undefined;
   const binding = {
-    source, revision, level, patch: patch?.patchSha256, recipe: repair.kind === 'patched' ? repair.recipe : repair.code,
-    after: repair.kind === 'patched' ? filesSha256(repair.files) : undefined,
+    source, revision, level, patch: patch?.patchSha256, recipe: repair.kind === 'refused' ? repair.code : repair.recipe,
+    after: repair.kind === 'refused' ? undefined : filesSha256(repair.files),
     target: history?.target, args: proof?.pins.argsSha256, proofId, callId, file: facts.file, entryId: entry.id,
   };
   return {
     entry, file: facts.file, line: facts.line, addsPermission: patch?.addsPermission ?? false, binding, board: history?.board,
     panel: !!(repository && binding.after && binding.target && binding.args),
+    ...(compared && { pullRequest: compared.source }),
     ...(repository && { repository }), ...(pull && { pull }), ...(history && { check: history }),
     ...(repair.kind === 'refused' ? { refusal: repair.code + ': ' + repair.message } : { approximate: repair.usesApproximate }),
   };

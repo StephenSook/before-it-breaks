@@ -4,6 +4,7 @@ import { validPath } from '../input/paths.ts';
 import { Plain } from '../plain.ts';
 import { judge, openScan, outOfDate, pinsAfter, sealed } from '../proof/check.ts';
 import { filesSha256, hashParts } from '../proof/hash.ts';
+import { noPatch } from '../proof/pull-request.ts';
 import { runsOf } from '../store/index.ts';
 import { changed, historyOf, who } from './history.ts';
 import { read } from './jira.ts';
@@ -25,6 +26,7 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
     throw new Plain('Run the whole repair on live Jira first. It must give SAME ANSWER.');
   }
   const { proof, summary, target, forAll } = history;
+  if (proof.pullRequest) throw noPatch();
   const { pins, level } = proof;
   if (pins.scope !== 'code' || proof.scanId !== scanId || proof.callId !== callId ||
       (input.level && input.level !== level) || !person.site) throw changed();
