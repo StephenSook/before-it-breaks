@@ -4,6 +4,7 @@ import { catalogue as defaults } from '@bib/catalogue';
 export interface Engine {
   version(): string;
   scan(files: SourceFile[], catalogue?: Catalogue): ScanReport;
+  functionNames(file: SourceFile): { name: string; default: boolean }[] | null;
   offer(files: SourceFile[], callId: string, catalogue?: Catalogue): Level[];
   repair(files: SourceFile[], callId: string, level?: Level, catalogue?: Catalogue): RepairOutcome;
   swapOnly(files: SourceFile[], callId: string): SourceFile[];
@@ -71,7 +72,7 @@ export function openEngine(wasm: Uint8Array<ArrayBuffer>): Engine {
   const send = openTransport(wasm);
   function call<K extends Operation>(op: K, request: object): ReturnType<Engine[K]> {
     const answer = JSON.parse(send(op, request));
-    if (answer.error) throw new Error(answer.error);
+    if (answer?.error) throw new Error(answer.error);
     return answer;
   }
   function receipt(op: ReceiptOperation, facts: Receipt): string {
@@ -82,6 +83,7 @@ export function openEngine(wasm: Uint8Array<ArrayBuffer>): Engine {
   return {
     version: () => send('version'),
     scan: (files, catalogue = defaults) => call('scan', { files, catalogue }),
+    functionNames: file => call('functionNames', { files: [file] }),
     offer: (files, callId, catalogue = defaults) => call('offer', { files, callId, catalogue }),
     repair: (files, callId, level, catalogue = defaults) => call('repair', { files, callId, level, catalogue }),
     swapOnly: (files, callId) => call('swapOnly', { files, callId }),

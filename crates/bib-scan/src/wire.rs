@@ -51,6 +51,11 @@ pub fn run_json(operation: &str, input: &str) -> Result<String, &'static str> {
     let cat = || r.catalogue.as_ref().ok_or("Missing catalogue.");
     match operation {
         "scan" => serde_json::to_string(&scan(files, cat()?)),
+        "functionNames" => serde_json::to_string(
+            &files
+                .first()
+                .and_then(|file| parse::with_file(file, entry::function_names)),
+        ),
         "offer" => serde_json::to_string(&offer(files, id()?, cat()?)),
         "repair" => serde_json::to_string(&repair(
             files,

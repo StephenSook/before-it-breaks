@@ -27,6 +27,52 @@ fn input(p: &Parsed<'_>, param: &FormalParameter<'_>) -> Input {
     Input { name, kind }
 }
 
+#[derive(serde::Serialize)]
+pub(crate) struct Binding {
+    name: String,
+    default: bool,
+}
+
+/// A corrected function need not contain a retiring call. Match only callable
+/// module bindings, never a comment, a nested helper or an imported alias.
+pub(crate) fn function_names(p: &Parsed<'_>) -> Vec<Binding> {
+    let nodes = p.sem.nodes();
+    nodes
+        .iter()
+        .filter_map(|node| {
+            let name = match node.kind() {
+                AstKind::Function(f) if f.body.is_some() => {
+                    f.id.as_ref().map(|id| id.name.to_string())
+                }
+                AstKind::ArrowFunctionExpression(_) => None,
+                _ => return None,
+            };
+            let mut parents = nodes.ancestor_kinds(node.id());
+            let mut parent = parents.next()?;
+            let binding = if let AstKind::VariableDeclarator(var) = parent {
+                if !matches!(parents.next(), Some(AstKind::VariableDeclaration(_))) {
+                    return None;
+                }
+                parent = parents.next()?;
+                var.id.get_identifier_name()?.to_string()
+            } else {
+                name?
+            };
+            matches!(
+                parent,
+                AstKind::Program(_)
+                    | AstKind::ExportNamedDeclaration(_)
+                    | AstKind::ExportDeclaration(_)
+                    | AstKind::ExportDefaultDeclaration(_)
+            )
+            .then_some(Binding {
+                name: binding,
+                default: matches!(parent, AstKind::ExportDefaultDeclaration(_)),
+            })
+        })
+        .collect()
+}
+
 pub(crate) fn find(p: &Parsed<'_>, call: NodeId, recursive: bool) -> EntryPoint {
     let nodes = p.sem.nodes();
     let mut functions = nodes
