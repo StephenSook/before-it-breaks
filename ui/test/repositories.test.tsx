@@ -50,7 +50,8 @@ it('reads one project at a time and starts the ordinary scan with the full commi
   expect(html).toContain('3 of 3');
   expect(html).toContain('Skipped 2');
   expect(html).toMatch(/<tbody><tr[^>]*>.*?Maker\/report.*?f3c8a201.*?30 January 2027.*?Check this one/);
-  expect(html).toContain('2 repositories had none of the calls Jira is switching off');
+  expect(html).toContain('2 repositories had none in the JavaScript and TypeScript we read.');
+  expect(html).toContain('JavaScript and TypeScript only.');
   expect(html).not.toContain('Maker/first');
   expect(start).not.toHaveBeenCalled();
   await run.flow.checkRepository('Maker/report');
@@ -103,7 +104,7 @@ it('orders findings by date, puts unknown dates last and keeps oversized or part
   }) });
   await run.flow.sweep('Maker');
   const html = draw(run);
-  expect(html).toMatch(/Maker\/d.*1 May 2025.*Maker\/c.*30 January 2027.*Maker\/b.*No date.*Maker\/a.*Too big to read here.*Maker\/e/);
+  expect(html).toMatch(/Maker\/d.*1 May 2025.*Maker\/c.*30 January 2027.*Maker\/b.*No date.*Maker\/a.*Too big\..*Maker\/e/);
   expect(html).not.toContain('1 repository had none');
   expect(results).toHaveLength(0);
 });
