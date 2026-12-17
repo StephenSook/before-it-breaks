@@ -2,7 +2,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Target } from '../calls.ts';
 import { changedLines } from '../diff.ts';
-import { callOf, nextCallOf, type Pull, type State, type Work } from '../flow.ts';
+import { callOf, nextCallOf, versionLabels, type Pull, type State, type Work } from '../flow.ts';
 import { Act, Screen, Yours, soft } from '../parts.tsx';
 import { entryOf, hasPassed } from '../schedule.ts';
 import type { PageSite, StepProps } from '../site.ts';
@@ -117,8 +117,9 @@ function ItemArt({ state, site }: { state: State; site: PageSite }) {
   const call = callOf(state);
   const proof = state.proof;
   const stops = call ? (entryOf(site.entries, call)?.planFor ?? null) : null;
+  const labels = versionLabels(state);
   const answers: [string, number | null][] = proof
-    ? [[PROVE.old, proof.reads.old?.shown ?? null], [PROVE.fixed, proof.reads.new?.shown ?? null], [PROVE.ours, proof.countDone ? proof.counted : null]]
+    ? [[labels.old, proof.reads.old?.shown ?? null], [labels.fixed, proof.reads.new?.shown ?? null], [PROVE.ours, proof.countDone ? proof.counted : null]]
     : [];
   const shown = answers.filter((answer): answer is [string, number] => answer[1] !== null);
   return (

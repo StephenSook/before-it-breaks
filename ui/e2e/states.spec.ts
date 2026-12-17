@@ -206,7 +206,7 @@ const STATES: Record<string, Reach> = {
   },
   'open-address-not-read': async (page) => {
     await open(page, 'film');
-    await page.getByLabel('Or check your own app').fill('hello');
+    await page.getByLabel('Public repository').fill('hello');
     await press(page, 'Check');
     await expect(page.getByRole('alert')).toHaveText('Type the address of a public repository.');
   },
@@ -319,13 +319,13 @@ const STATES: Record<string, Reach> = {
   },
   'find-repository-not-read': async (page) => {
     await open(page, 'film');
-    await page.getByLabel('Or check your own app').fill('github.com/someone/missing');
+    await page.getByLabel('Public repository').fill('github.com/someone/missing');
     await press(page, 'Check');
     await expect(page.locator('h1')).toContainText('We could not read that repository.');
   },
   'find-repository-busy': async (page) => {
     await open(page, 'film');
-    await page.getByLabel('Or check your own app').fill('github.com/someone/busy');
+    await page.getByLabel('Public repository').fill('github.com/someone/busy');
     await press(page, 'Check');
     await expect(page.locator('h1')).toHaveText('GitHub is busy, so try again later or upload the folder.');
   },

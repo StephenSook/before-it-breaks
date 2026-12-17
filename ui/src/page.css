@@ -1442,6 +1442,11 @@ label.call {
   }
 }
 
+/* The pull request's name can wrap. Keep every number and picture in its row. */
+.answers[data-pull] .answer-box figcaption {
+  min-height: calc(2 * var(--size-caption) * var(--line-text));
+}
+
 /* The verdict: a word and a shape, never colour alone. It stands at the foot of its room, where the line comes down to it. */
 .verdict {
   display: flex;

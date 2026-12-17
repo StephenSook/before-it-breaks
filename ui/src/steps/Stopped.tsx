@@ -75,7 +75,7 @@ export function Stopped({ state, flow, site }: StepProps) {
     );
   }
   // No board that can test the repair, or a check that would cost too much: practice items are the way on.
-  const ask = stop.kind === 'no-input' ? NO_INPUT[stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
+  const ask = stop.kind === 'no-input' ? NO_INPUT[state.scan?.pullRequest && stop.none === 'one-page' ? 'pull' : stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
   const spaces = state.spaces;
   const mine = state.practice;
   if (mine && !mine.removed) {

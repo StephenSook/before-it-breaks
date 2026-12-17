@@ -331,7 +331,11 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       answer('startScan', undefined, () => {
         if (source.kind === 'repo' && /missing|404/.test(source.url)) throw new Error('404');
         if (source.kind === 'repo' && /busy/.test(source.url)) throw new Error('GitHub is busy, so try again later or upload the folder.');
-        return { scanId: 'scan-1', report: report() };
+        const scan = { scanId: 'scan-1', report: report() };
+        if (source.kind !== 'pull-request') return scan;
+        if (!source.url.includes('/pull/')) throw new Error('Paste the link to a public GitHub pull request.');
+        const versions = Object.fromEntries(scan.report.calls.map(({ id }) => [id, { holdsTotal: true, usesApproximate: true }]));
+        return { ...scan, pullRequest: { url: source.url, headSha: PULLED.commit, versions } };
       }),
     getRepair: ({ level }) =>
       answer('getRepair', undefined, (): RepairOutcome => {

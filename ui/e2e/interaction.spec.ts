@@ -52,7 +52,7 @@ test('the files that were read light up before the result takes their place', as
   await page.goto('/dev.html?case=files-skipped&speed=2000');
   // Motion is allowed here, so the way in plays first. Any key ends it.
   await page.keyboard.press('Shift');
-  await page.getByLabel('Or check your own app').fill('github.com/you/your-app');
+  await page.getByLabel('Public repository').fill('github.com/you/your-app');
   await page.getByRole('button', { name: 'Check', exact: true }).click();
   const frame = page.locator('.reading');
   await expect(frame).toHaveAttribute('data-state', 'waiting');

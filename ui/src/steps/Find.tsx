@@ -109,7 +109,7 @@ function Found({ state, flow, site }: StepProps) {
           </Act>
         ) : (
           <Act main onPress={() => void flow.toPick()}>
-            {FIND.choose}
+            {state.scan.pullRequest ? FIND.check : FIND.choose}
           </Act>
         )
       }

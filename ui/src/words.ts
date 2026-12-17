@@ -161,7 +161,11 @@ export const before = ({ result, madeAt }: { result: 'SAME' | 'DIFFERENT'; madeA
 export const OPEN = {
   ask: 'Will your Jira app still give the right answer?',
   sample: 'Show me on a sample app',
-  own: 'Or check your own app',
+  own: 'Public repository',
+  pull: 'Check a fix',
+  pullAsk: 'Check a fix you already have',
+  pullLabel: 'Public GitHub pull request',
+  pullSays: 'We compare the fix with your old code and a one-by-one count on your Jira.',
   badAddress: 'Type the address of a public repository.',
   check: 'Check',
   folder: 'Pick a folder',
@@ -195,6 +199,8 @@ export const FIND = {
   /** Under the picture of the files while they are read. Only a number that the page really holds. */
   sent: (n: number): string => `${number(n)} ${plural(n, 'file', 'files')} sent.`,
   choose: 'Choose the repair',
+  check: 'Check this fix',
+  noVersion: "We could not read the pull request's version.",
   other: NEXT['other-app'],
   noRepo: 'We could not read that repository. Check the address, or upload the folder.',
   nothing: 'Nothing in this app stops working.',
@@ -265,6 +271,7 @@ export const board = (label: string, items: number, points: number): [string, st
 export const NO_INPUT = {
   'empty-site': 'This Jira has no backlog with work in it.',
   'one-page': "Every backlog here fits on one page. That can't test the repair.",
+  pull: 'This fix needs a backlog with more than one page.',
   'too-big': 'Every backlog here would use too many Jira points.',
 } as const;
 
@@ -329,6 +336,7 @@ export const PROVE = {
   old: 'App today',
   swap: 'New address, no repair',
   fixed: 'Repaired',
+  pull: { old: 'Old', swap: 'Address only', fixed: "The pull request's version" },
   noTotal: 'No total',
   outOfSight: (n: number): string => `${number(n)} out of sight`,
   rows: (n: number): string => `${number(n)} ${plural(n, 'row', 'rows')}`,
@@ -378,6 +386,7 @@ export const GUESS = {
 /** Both tests replay one fresh read of Jira. The changes stay in the replay. */
 export const TEST = {
   item: 'We hid one item from the repaired code.',
+  pull: "We hid one item from the pull request's version.",
   /** The row is gone and the total did not move, so a look at the number alone would have passed. */
   itemSameTotal: 'Both totals still match. One item is gone.',
   count: 'We played the count back one lower.',
@@ -388,18 +397,19 @@ export const TEST = {
 } as const;
 
 /** The sentence for one test with its last word, the way it is read out. */
-export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }, picked?: number): [string, string] => {
+export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }, picked?: number, pull = false): [string, string] => {
   const { what, sameTotal, caught } = test;
-  const around = aroundKey(test);
-  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? (picked === undefined ? TEST.count : TEST.counted) : sameTotal ? TEST.itemSameTotal : TEST.item, caught ? TEST.caught : TEST.notCaught];
+  const around = aroundKey(test, pull);
+  const item = sameTotal ? TEST.itemSameTotal : pull ? TEST.pull : TEST.item;
+  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? (picked === undefined ? TEST.count : TEST.counted) : item, caught ? TEST.caught : TEST.notCaught];
 };
 
 /**
  * The same sentence about one item that a person picked, as the words before and after its key. The key is the
  * person's own data, so a screen sets it apart. Null for a test that has no key to name.
  */
-export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }): [string, string] | null =>
-  what !== 'item' || key == null ? null : sameTotal ? ['Both totals still match.', 'is gone.'] : ['We hid', 'from the repaired code.'];
+export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }, pull = false): [string, string] | null =>
+  what !== 'item' || key == null ? null : sameTotal ? ['Both totals still match.', 'is gone.'] : ['We hid', pull ? "from the pull request's version." : 'from the repaired code.'];
 
 /**
  * A repair that gives the same answer before the day its call stops. The days are counted from today and that day.

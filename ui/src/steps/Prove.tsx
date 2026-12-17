@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
-import { callOf, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, type Proof, type Test } from '../flow.ts';
+import { callOf, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, versionLabels, versionOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { daysLeft, entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
@@ -245,6 +245,9 @@ export function Prove({ state, flow, site }: StepProps) {
     );
   }
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
+  const version = versionOf(state);
+  const holdsTotal = version && 'holdsTotal' in version ? version.holdsTotal : repair?.holdsTotal;
+  const hand = proof.receipt ? CHANGE.receipt : CHANGE.hand;
   const reads = readsOf(proof);
   const reason = reasonOf(proof);
   const verdict = proof.verdict;
@@ -290,13 +293,14 @@ export function Prove({ state, flow, site }: StepProps) {
     </p>
   );
 
+  const labels = versionLabels(state);
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
-    { name: 'old', label: PROVE.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
-    { name: 'swap', label: PROVE.swap, seen: covered },
-    { name: 'new', label: short ? PLANT.filter : PROVE.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost, false, hidden?.picked ?? null) },
+    { name: 'old', label: labels.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
+    { name: 'swap', label: labels.swap, seen: covered },
+    { name: 'new', label: short ? PLANT.filter : labels.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost, false, hidden?.picked ?? null) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
     // calls are compared, because our own function then gives the total back.
-    ...((getting && !repair ? !call || wantsTotal : proof.scope === 'call' || repair?.holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
+    ...((getting && !repair && !version ? !call || wantsTotal : proof.scope === 'call' || holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
   const stops = entry?.planFor ?? null;
@@ -335,9 +339,9 @@ export function Prove({ state, flow, site }: StepProps) {
     );
   }
   if (hidden) {
-    const [plain, word] = test ? tested(test, hidden.picked) : ['', TEST.unavailable];
+    const [plain, word] = test ? tested(test, hidden.picked, !!version) : ['', TEST.unavailable];
     // An item that the person picked is named by its key, set apart as their own data, between the same words.
-    const around = test ? aroundKey(test) : null;
+    const around = test ? aroundKey(test, !!version) : null;
     const did = around ? (
       <span className="named">
         {around[0]} <Yours>{test?.key}</Yours> {around[1]}
@@ -371,7 +375,7 @@ export function Prove({ state, flow, site }: StepProps) {
     result = (
       <>
         <Mark kind="dashed">{VERDICT['NOT PROVEN']}</Mark>
-        <p className="say">{line.say}</p>
+        <p className="say">{version && verdict && (reason === 'not-pinned' || reason === 'read-failed') ? verdict.say : line.say}</p>
         {/* What was signed before stays true for its own day. It never stands without that day. */}
         {proof.before ? (
           <p className="earlier">
@@ -383,7 +387,7 @@ export function Prove({ state, flow, site }: StepProps) {
     const canDo = line.next !== 'practice' || site.project !== null ? line.next : 'again';
     next = (
       <Act main onPress={() => void flow.next(canDo)}>
-        {NEXT[canDo]}
+        {version && canDo === 'change' ? hand : NEXT[canDo]}
       </Act>
     );
   } else if (verdict?.result === 'DIFFERENT') {
@@ -456,7 +460,7 @@ export function Prove({ state, flow, site }: StepProps) {
     next = (
       <>
         <Act main onPress={() => void flow.next('change')}>
-          {NEXT.change}
+          {version ? hand : NEXT.change}
         </Act>
         {/* The receipt is there as soon as the result is signed. It waits for nothing. */}
         {proof.receipt !== null && repair ? (
@@ -577,6 +581,9 @@ export function Prove({ state, flow, site }: StepProps) {
       actions={
         <>
           {next}
+          {done && tour === null && version && verdict && verdict.result !== 'SAME' && line?.next !== 'change' && line?.next !== 'work' ? (
+            <Act onPress={() => void flow.next('change')}>{hand}</Act>
+          ) : null}
           {done && tour === null && plants && noEpic && proof.planted === null ? (
             <Act onPress={() => void flow.plant('parent-null')} disabled={state.busy !== null}>{PLANT.break}</Act>
           ) : null}
@@ -661,12 +668,12 @@ export function Prove({ state, flow, site }: StepProps) {
             <Yours>{number(proof.pointsEstimate)}</Yours>
           </Fact>
           {/* The day after the date, played before it comes. Jira is asked nothing, and every screen then says so. */}
-          {verdict !== null && proof.origin === 'live' && proof.planted === null ? <Act onPress={() => void flow.playSwitchOff()}>{PLAY.go}</Act> : null}
+          {!version && verdict !== null && proof.origin === 'live' && proof.planted === null ? <Act onPress={() => void flow.playSwitchOff()}>{PLAY.go}</Act> : null}
           <Act onPress={flow.startAgain}>{DETAILS.again}</Act>
         </dl>
       )}
     >
-      <div className="answers" key={proof.attempt} data-tour={tour?.at === 'answers' ? 'answers' : undefined}>
+      <div className="answers" key={proof.attempt} data-pull={version ? true : undefined} data-tour={tour?.at === 'answers' ? 'answers' : undefined}>
         {frames.map(({ name, label, seen }, i) => (
           <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} lit={tour?.at === 'answers' && tour.frame === name} picks={name === 'new' && pickable ? picks : undefined} under={name === 'swap' ? guessed : null} />
         ))}
@@ -677,7 +684,7 @@ export function Prove({ state, flow, site }: StepProps) {
         ))}
       </div>
       <div className="verdict" data-joined={from === 0}>
-        {getting && call ? <p className="wait">{state.repair === null ? PICK.writing : PICK.looking}</p> : null}
+        {getting && call ? <p className="wait">{state.repair === null && !version ? PICK.writing : PICK.looking}</p> : null}
         {getting && state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}
         {below ? <Asking proof={proof} now={site.now} /> : null}
         {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}

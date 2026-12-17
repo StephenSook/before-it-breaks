@@ -37,7 +37,7 @@ test('one press on the sample app goes to its three answers, with the keyboard o
 test('the whole path of a person\'s own app with the keyboard only', async ({ page }) => {
   await open(page, 'film');
   await expect(page.locator('h1')).toBeFocused();
-  await tabTo(page, 'Or check your own app', false);
+  await tabTo(page, 'Public repository', false);
   await page.keyboard.type('github.com/you/your-app');
   await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toHaveText('1 of 3 Jira calls stops working on 30 January 2027.');
@@ -174,7 +174,7 @@ test('a new app that fails to load leaves nothing of the last one on the page', 
   await expect(page.locator('main')).toContainText('4,641');
   await press(page, 'Details');
   await press(page, 'Start again');
-  await page.getByLabel('Or check your own app').fill('github.com/someone/missing');
+  await page.getByLabel('Public repository').fill('github.com/someone/missing');
   await press(page, 'Check');
   await expect(page.locator('h1')).toContainText('We could not read that repository.');
   await expect(page.locator('main')).not.toContainText('4,641');
