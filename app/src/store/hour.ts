@@ -77,8 +77,10 @@ export const book = (kv: Kv, now: number, { id, who, points, free }: Booking, mo
     return { ...all, [id]: [one, (all[id]?.[1] ?? 0) + points] };
   });
 
+export type StartKind = 'scans' | 'checks' | 'repositories';
+
 /** One place per start in the same UTC hour as the points. A failed scan gives only its own place back. */
-export async function start(kv: Kv, now: number, who: string, kind: 'scans' | 'checks') {
+export async function start(kv: Kv, now: number, who: string, kind: StartKind) {
   const prefix = `starts:${who}:${Math.floor(now / HOUR)}:${kind}:`;
   // The hint is only for speed. A failed or concurrent call can leave a hole on either side of it.
   const hint = (await take(kv, prefix + 'next', now) as number | undefined) ?? 0;
@@ -93,7 +95,8 @@ export async function start(kv: Kv, now: number, who: string, kind: 'scans' | 'c
     };
   }
   const minutes = Math.ceil((HOUR - now % HOUR) / 60_000);
-  throw new Plain(`You have used your 60 ${kind} for this hour, so try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
+  const what = kind === 'repositories' ? 'repository reads' : kind;
+  throw new Plain(`You have used your 60 ${what} for this hour, so try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
 }
 
 /** Once a booking is settled, only the person's sum stays. A second settlement finds no booking. */

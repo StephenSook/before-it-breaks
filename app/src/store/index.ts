@@ -8,7 +8,7 @@ import type { Cost } from '../proof/budget.ts';
 import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
 import type { Sent } from '../proof/sent.ts';
-import { book, settle, start, type Booking, type Full } from './hour.ts';
+import { book, settle, start, type Booking, type Full, type StartKind } from './hour.ts';
 import type { Kv } from './kv.ts';
 import { hasPaths, withoutPaths } from './hide.ts';
 import { drop, lock, put, putNew, putSqueezed, squeeze, take } from './pack.ts';
@@ -229,7 +229,7 @@ export function makeStore(kv: Kv, now: () => number) {
       return (await take(kv, keys.claim(id, step, 1), now())) !== undefined;
     },
 
-    start: (who: string, kind: 'scans' | 'checks') => start(kv, now(), who, kind),
+    start: (who: string, kind: StartKind) => start(kv, now(), who, kind),
 
     /** Books points of this hour. Gives null, or the sum that has no room left. */
     book: (booking: Booking, most: Record<Full, number>): Promise<Full | null> => book(kv, now(), booking, most),

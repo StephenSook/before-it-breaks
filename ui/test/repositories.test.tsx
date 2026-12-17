@@ -57,6 +57,40 @@ it('reads one project at a time and starts the ordinary scan with the full commi
   expect(start).toHaveBeenCalledExactlyOnceWith({ source: { kind: 'repo', url: 'https://github.com/Maker/report', ref: commit } });
   expect(run.flow.state.stage).toBe('find');
   expect(run.flow.state.scan).not.toBeNull();
+  expect(run.flow.state.sweep?.results.size).toBe(3);
+  expect(draw(run)).toContain('>Back<');
+  run.flow.backToRepositories();
+  expect(run.flow.state.scan).toBeNull();
+  expect(draw(run)).toBe(html);
+  expect(asked).toEqual(projects);
+  run.flow.startAgain();
+  expect(run.flow.state.sweep).toBeNull();
+});
+
+it('keeps the table when opening a result needs a retry or fails', async () => {
+  const startScan = vi.fn().mockRejectedValueOnce({ code: 'NEEDS_AUTHENTICATION_ERR' }).mockRejectedValueOnce(new Error());
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, startScan, listRepositories: async () => list, scanRepository: async () => found,
+  }) });
+  await run.flow.sweep('Maker');
+  const table = draw(run);
+  await run.flow.checkRepository('Maker/first');
+  expect(draw(run)).toContain('>Back<');
+  await run.flow.retry();
+  expect(draw(run)).toContain('>Back<');
+  run.flow.backToRepositories();
+  expect(draw(run)).toBe(table);
+});
+
+it('shows the time left on the separate repository allowance', async () => {
+  const message = 'You have used your 60 repository reads for this hour, so try again in 5 minutes.';
+  const scanRepository = vi.fn().mockRejectedValue(new Error(message));
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, scanRepository, listRepositories: async () => list,
+  }) });
+  await run.flow.sweep('Maker');
+  expect(draw(run)).toContain(message);
+  expect(scanRepository).toHaveBeenCalledTimes(1);
 });
 
 it('orders findings by date, puts unknown dates last and keeps oversized or partial reads out of the clean count', async () => {

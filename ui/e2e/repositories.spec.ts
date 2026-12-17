@@ -29,6 +29,11 @@ test('choose an owner, then check one result through the usual repair screen', a
   await expect(page.getByText('example/small')).toHaveCount(0);
   await press(page, 'Check this one');
   await expect(page.locator('.status')).toContainText('backlog-brief');
+  await expect(page.getByRole('button', { name: 'Choose the repair' })).toBeVisible();
+  await press(page, 'Back');
+  await expect(page.getByText('3 of 3')).toBeVisible();
+  await expect(row).toContainText('9d2e4f6a');
+  await press(page, 'Check this one');
   await press(page, 'Choose the repair');
   await expect(page.getByRole('button', { name: 'Ask my Jira' })).toBeVisible();
 });

@@ -54,7 +54,7 @@ function Results({ sweep, flow }: { sweep: Sweep; flow: Flow }) {
                         {result.partial && <p className="quiet">{words.partial}</p>}
                       </td>
                       <td>{result.earliest ? <Yours>{day(result.earliest)}</Yours> : result.count ? words.undated : null}</td>
-                      <td>{result.count > 0 && <Act onPress={() => void flow.checkRepository(project)}>{words.check}</Act>}</td>
+                      <td>{result.count > 0 && <Act disabled={!problem && results.size < projects.length} onPress={() => void flow.checkRepository(project)}>{words.check}</Act>}</td>
                     </>
                   )}
                 </tr>

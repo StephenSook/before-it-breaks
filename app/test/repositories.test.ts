@@ -14,9 +14,21 @@ const repo = (name: string) => ({ full_name: owner + '/' + name, private: false,
 function setup(files = sample) {
   const tools = bench(rust);
   const load = vi.fn(async () => ({ files, commit, found: files.length, skipped: [], label: 'github.com/Maker/app@HEAD' }));
-  const calls = makeCalls({ tools: () => tools, sample: () => [], repo: load });
+  const calls = makeCalls({ tools: () => tools, sample: () => sample, repo: load });
   return { calls, tools, load };
 }
+
+it('keeps the sample and ordinary scans available after all repository reads are used', async () => {
+  const { calls, tools, load } = setup();
+  const readOne = () => calls.scanRepository(person, { project: 'Maker/app' });
+  for (let n = 0; n < 60; n++) await readOne();
+  await expect(readOne()).rejects.toThrow(/60 repository reads.*minutes?\.$/);
+  expect(load).toHaveBeenCalledTimes(60);
+  expect(await calls.startScan(person, { source: { kind: 'sample' } })).toHaveProperty('scanId');
+  expect(await calls.startScan(person, { source: { kind: 'repo', url: 'https://github.com/Maker/app', ref: commit } })).toHaveProperty('scanId');
+  tools.later(3_600_000);
+  expect(await readOne()).toHaveProperty('commit');
+});
 
 it('lists only the public repositories of the named owner in push order and counts exclusions once', async () => {
   read.mockResolvedValueOnce(Response.json([

@@ -37,11 +37,11 @@ function summary(report: ScanReport) {
   return { count: retiring.length, earliest: days.sort()[0] ?? null };
 }
 
-/** Use the same hourly allowance as an ordinary scan. Keep no code or results and leave the last scan alone. */
+/** Count repository reads separately from scans. Keep no code or results and leave the last scan alone. */
 export async function scanRepository(tools: Tools, person: Person, input: Record<string, unknown>, load: typeof loadRepo): Promise<RepositoryResult> {
   const { project } = input;
   if (Object.keys(input).length !== 1 || !githubProject(project)) throw new Plain('Choose one public GitHub repository.');
-  const place = await tools.store.start(ownerOf(await tools.store.salt(), person), 'scans');
+  const place = await tools.store.start(ownerOf(await tools.store.salt(), person), 'repositories');
   try {
     const { files, commit, skipped } = await load('https://github.com/' + project);
     const report = tools.engine.scan(files);

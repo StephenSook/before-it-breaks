@@ -5,7 +5,7 @@ import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import { missed } from '../sendable.ts';
 import type { StepProps } from '../site.ts';
-import { DETAILS, FIND, MOVED, STOP, VERDICT, clock, counted, day, notSent } from '../words.ts';
+import { DETAILS, FIND, MOVED, OPEN, STOP, VERDICT, clock, counted, day, notSent } from '../words.ts';
 
 /** No more lines than this are drawn above the call. A longer file fades out at the top. */
 const LINES_MOST = 48;
@@ -42,12 +42,13 @@ const READ_SHOWN_MS = 600;
  * one empty square for each file that went. When the answer comes, the files that were read light up, and the ones
  * that were skipped stay empty. There is no bar and no percent, because the scan tells us nothing while it runs.
  */
-function Reading({ state, site }: Pick<StepProps, 'state' | 'site'>) {
+function Reading({ state, site, flow }: StepProps) {
   const since = useRef(site.now()).current;
   const report = state.scan?.report ?? null;
   const total = report ? report.filesFound : state.sending;
   return (
-    <Screen place="find:reading" ask={FIND.reading} status={<Yours>{state.appName}</Yours>}>
+    <Screen place="find:reading" ask={FIND.reading} status={<Yours>{state.appName}</Yours>}
+      actions={state.sweep && <Act onPress={flow.backToRepositories}>{OPEN.back}</Act>}>
       <div className="frame plot reading" data-state={total === null ? 'waiting' : report ? 'read' : 'sent'}>
         {total === null ? <Seconds since={since} now={site.now} /> : <DotField total={total} lit={report ? report.filesRead : 0} />}
       </div>
@@ -73,7 +74,7 @@ export function Find(props: StepProps) {
     const shown = setTimeout(() => setWaited(false), READ_SHOWN_MS);
     return () => clearTimeout(shown);
   }, [read, waited]);
-  return read && !waited ? <Found {...props} /> : <Reading state={props.state} site={props.site} />;
+  return read && !waited ? <Found {...props} /> : <Reading {...props} />;
 }
 
 /** What the scan found: how many calls stop and where, with every file accounted for. */
@@ -103,15 +104,14 @@ function Found({ state, flow, site }: StepProps) {
       status={<Yours>{state.appName}</Yours>}
       ask={headline(report, site.entries, site.now(), state.gone, held)}
       actions={
-        !repairable ? (
-          <Act main onPress={flow.startAgain}>
-            {FIND.other}
-          </Act>
-        ) : (
-          <Act main onPress={() => void flow.toPick()}>
-            {state.scan.pullRequest ? FIND.check : FIND.choose}
-          </Act>
-        )
+        <>
+          {repairable ? (
+            <Act main onPress={() => void flow.toPick()}>
+              {state.scan.pullRequest ? FIND.check : FIND.choose}
+            </Act>
+          ) : !state.sweep && <Act main onPress={flow.startAgain}>{FIND.other}</Act>}
+          {state.sweep && <Act main={!repairable} onPress={flow.backToRepositories}>{OPEN.back}</Act>}
+        </>
       }
       details={
         <dl>

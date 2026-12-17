@@ -611,13 +611,17 @@ export class Flow {
   };
 
   /** Back to the first screen. Nothing of the last app stays on the page. */
-  startAgain = (): void => {
+  startAgain = (): void => this.reset(null);
+
+  backToRepositories = (): void => this.reset(this.state.sweep);
+
+  private reset(sweep: Sweep | null): void {
     this.round += 1;
     this.again = null;
     this.sent = null;
     this.heldFiles = [];
-    this.set({ ...START, gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, saved: { ...this.state.saved, counting: null }, said: this.state.said });
-  };
+    this.set({ ...START, sweep, stage: sweep ? 'repositories' : 'open', gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, saved: { ...this.state.saved, counting: null }, said: sweep ? START.said : this.state.said });
+  }
 
   /** One page of names or one download per request. Leaving the screen cancels the rest of the queue. */
   sweep = async (name: string): Promise<void> => {
@@ -630,7 +634,7 @@ export class Flow {
       this.set({ stage: 'repositories', sweep: { owner, projects: [...projects], results: new Map(results), skipped, listing, problem } });
     const failed = (answer: Extract<Asked<unknown>, { ok: false }>) => {
       if (answer.why === 'allow') return show(false, STOP.allow);
-      return show(false, answer.says?.startsWith('You have used your 60 scans') ? answer.says : REPOSITORIES.failed);
+      return show(false, answer.says?.startsWith('You have used your 60 repository reads') ? answer.says : REPOSITORIES.failed);
     };
     if (!/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner)) return show(false, REPOSITORIES.invalid);
     show(true);
@@ -677,7 +681,8 @@ export class Flow {
   };
 
   scan = async (source: ScanSource, left: { path: string; why: string }[] = [], held: Held[] = [], auto = false): Promise<void> => {
-    this.startAgain();
+    // Only a repository opened from a row (or its retry) has a table to go back to.
+    this.reset(source.kind === 'repo' ? this.state.sweep : null);
     this.sent = source;
     this.heldFiles = held;
     this.set({ stage: 'find', auto, appName: appNameOf(source), sample: source.kind === 'sample', sending: source.kind === 'files' ? source.files.length : null, left, held: held.map(({ path }) => path) });
