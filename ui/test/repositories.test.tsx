@@ -1,0 +1,148 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+import { View } from '../src/App.tsx';
+import { bridgeCalls } from '../src/calls.ts';
+import { reach, type Reached } from './states.ts';
+
+const draw = ({ flow, site }: Reached) => renderToStaticMarkup(<View state={flow.state} flow={flow} site={site} />);
+const commit = 'f3c8a201'.repeat(5);
+const clean = { commit, count: 0, earliest: null, partial: false };
+const found = { ...clean, count: 1, earliest: '2027-01-30' };
+const projects = ['Maker/first', 'Maker/report', 'Maker/last'];
+const list = { projects, skipped: 2, more: false };
+
+it('reads one project at a time and starts the ordinary scan with the full commit only on request', async () => {
+  const start = vi.fn();
+  const asked: string[] = [];
+  let release!: () => void;
+  let ready!: () => void;
+  const waiting = new Promise<void>(done => { release = done; });
+  const second = new Promise<void>(done => { ready = done; });
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls,
+    listRepositories: async input => {
+      expect(input).toEqual({ owner: 'Maker', page: 1 });
+      return list;
+    },
+    scanRepository: async input => {
+      expect(input).toEqual({ project: projects[asked.length] });
+      asked.push(input.project);
+      if (input.project === 'Maker/report') {
+        ready();
+        await waiting;
+        return found;
+      }
+      return clean;
+    },
+    startScan: input => { start(input); return calls.startScan(input); },
+  }) });
+  expect(draw(run)).toContain('Check all repositories');
+  run.flow.go('repositories');
+  expect(draw(run)).toContain('Check all my repositories');
+  const sweep = run.flow.sweep(' Maker ');
+  await second;
+  expect(asked).toEqual(projects.slice(0, 2));
+  expect(draw(run)).toContain('1 of 3');
+  release();
+  await sweep;
+  const html = draw(run);
+  expect(asked).toEqual(projects);
+  expect(html).toContain('3 of 3');
+  expect(html).toContain('Skipped 2');
+  expect(html).toMatch(/<tbody><tr[^>]*>.*?Maker\/report.*?f3c8a201.*?30 January 2027.*?Check this one/);
+  expect(html).toContain('2 repositories had none of the calls Jira is switching off');
+  expect(html).not.toContain('Maker/first');
+  expect(start).not.toHaveBeenCalled();
+  await run.flow.checkRepository('Maker/report');
+  expect(start).toHaveBeenCalledExactlyOnceWith({ source: { kind: 'repo', url: 'https://github.com/Maker/report', ref: commit } });
+  expect(run.flow.state.stage).toBe('find');
+  expect(run.flow.state.scan).not.toBeNull();
+});
+
+it('orders findings by date, puts unknown dates last and keeps oversized or partial reads out of the clean count', async () => {
+  const results = [{ error: 'too-big' } as const, { ...found, earliest: null }, found,
+    { ...found, earliest: '2025-05-01' }, { ...clean, partial: true }];
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls,
+    listRepositories: async () => ({ ...list, projects: ['a', 'b', 'c', 'd', 'e'].map(n => 'Maker/' + n) }),
+    scanRepository: async () => results.shift()!,
+  }) });
+  await run.flow.sweep('Maker');
+  const html = draw(run);
+  expect(html).toMatch(/Maker\/d.*1 May 2025.*Maker\/c.*30 January 2027.*Maker\/b.*No date.*Maker\/a.*Too big to read here.*Maker\/e/);
+  expect(html).not.toContain('1 repository had none');
+  expect(results).toHaveLength(0);
+});
+
+it.each([
+  ['missing', 'We could not find that GitHub name. Check the spelling.'],
+  ['limited', 'GitHub is limiting requests. Try again in an hour.'],
+  ['network', 'We could not reach GitHub. Try again.'],
+] as const)('stops before the first scan for a %s listing', async (error, sentence) => {
+  const scanRepository = vi.fn();
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, scanRepository, listRepositories: async () => ({ error }),
+  }) });
+  await run.flow.sweep('Maker');
+  expect(draw(run)).toContain(sentence);
+  expect(scanRepository).not.toHaveBeenCalled();
+});
+
+it.each(['listing', 'reading'])('shows the access prompt and stops while %s', async stage => {
+  const blocked = vi.fn().mockRejectedValue({ code: 'NEEDS_AUTHENTICATION_ERR' });
+  const scanRepository = stage === 'listing' ? vi.fn() : blocked;
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, scanRepository, listRepositories: stage === 'listing' ? blocked : async () => list,
+  }) });
+  await run.flow.sweep('Maker');
+  expect(draw(run)).toContain('Press Allow access.');
+  expect(blocked).toHaveBeenCalledTimes(1);
+  expect(scanRepository).toHaveBeenCalledTimes(stage === 'listing' ? 0 : 1);
+});
+
+it('stops on a rate limit and preserves completed rows without counting the rest as clean', async () => {
+  const scanRepository = vi.fn().mockResolvedValueOnce(found).mockResolvedValue({ error: 'limited' });
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, scanRepository, listRepositories: async () => list,
+  }) });
+  await run.flow.sweep('Maker');
+  expect(scanRepository).toHaveBeenCalledTimes(2);
+  expect(draw(run)).toContain('GitHub is limiting requests. Try again in an hour.');
+  expect(draw(run)).toContain('30 January 2027');
+  expect(draw(run)).not.toContain('had none');
+});
+
+it('uses the page bridge, fills gaps left by forks and stops at 30 distinct projects', async () => {
+  const asked: string[] = [];
+  const invoke = vi.fn(async (name: string, input: Record<string, unknown>) => {
+    if (name === 'listRepositories') return { ...list, more: true, projects: input.page === 1 ? ['Maker/a'] :
+      ['Maker/a', ...Array.from({ length: 40 }, (_, i) => 'Maker/r' + i)] };
+    if (name !== 'scanRepository') throw new Error('Unexpected call ' + name);
+    asked.push(String(input.project));
+    return clean;
+  });
+  const run = await reach('film', 'open', { wrap: () => bridgeCalls(invoke) });
+  await run.flow.sweep('Maker');
+  expect(invoke).toHaveBeenNthCalledWith(2, 'listRepositories', { owner: 'Maker', page: 2 });
+  expect(invoke).toHaveBeenCalledTimes(32);
+  expect(new Set(asked).size).toBe(30);
+  expect(draw(run)).toContain('30 of 30');
+});
+
+it('drops late replies on Back and never shows the raw bridge error', async () => {
+  let release!: () => void;
+  const pending = new Promise<void>(done => { release = done; });
+  const scanRepository = vi.fn().mockRejectedValueOnce(new Error('Raw 500 gateway error.'));
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, scanRepository, listRepositories: async () => { await pending; return list; },
+  }) });
+  const sweep = run.flow.sweep('Maker');
+  run.flow.startAgain();
+  release();
+  await sweep;
+  expect(scanRepository).not.toHaveBeenCalled();
+  expect(run.flow.state.stage).toBe('open');
+  await run.flow.sweep('Maker');
+  expect(draw(run)).not.toContain('Raw 500');
+  expect(draw(run)).toContain('Try again');
+});

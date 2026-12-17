@@ -1,16 +1,16 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
-import { OTHER_SPACE, type BestInput, type CallFacts, type Level, type RepairOutcome, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
+import { OTHER_SPACE, type BestInput, type CallFacts, type Level, type RepairOutcome, type RepositoryResult, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { daysLeft, entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
 
-export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch' | 'filters';
+export type Stage = 'open' | 'repositories' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch' | 'filters';
 
 /** No more filters than this can be counted, and so no more stand in the list on the screen. */
 export const MOST_COUNTED = 10;
@@ -181,8 +181,18 @@ export interface Practice {
   removed?: { removed: number; left: number | null };
 }
 
+export interface Sweep {
+  owner: string;
+  skipped: number;
+  projects: string[];
+  results: Map<string, RepositoryResult>;
+  problem: string | null;
+  listing: boolean;
+}
+
 export interface State {
   stage: Stage;
+  sweep: Sweep | null;
   busy: { what: Busy; slow: boolean } | null;
   stop: Stop | null;
   /** The sample goes straight to its answers, both on the first press and on the next call. */
@@ -283,6 +293,7 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
 
 const START: State = {
   stage: 'open',
+  sweep: null,
   busy: null,
   stop: null,
   auto: false,
@@ -606,6 +617,53 @@ export class Flow {
     this.sent = null;
     this.heldFiles = [];
     this.set({ ...START, gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, saved: { ...this.state.saved, counting: null }, said: this.state.said });
+  };
+
+  /** One page of names or one download per request. Leaving the screen cancels the rest of the queue. */
+  sweep = async (name: string): Promise<void> => {
+    const owner = name.trim();
+    const round = ++this.round;
+    const results = new Map<string, RepositoryResult>();
+    const projects = new Set<string>();
+    let skipped = 0;
+    const show = (listing: boolean, problem: string | null = null) =>
+      this.set({ stage: 'repositories', sweep: { owner, projects: [...projects], results: new Map(results), skipped, listing, problem } });
+    const failed = (answer: Extract<Asked<unknown>, { ok: false }>) => {
+      if (answer.why === 'allow') return show(false, STOP.allow);
+      return show(false, answer.says?.startsWith('You have used your 60 scans') ? answer.says : REPOSITORIES.failed);
+    };
+    if (!/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner)) return show(false, REPOSITORIES.invalid);
+    show(true);
+    for (let page = 1; projects.size < 30; page++) {
+      const answer = await ask(() => this.calls.listRepositories({ owner, page }), this.timers);
+      if (round !== this.round) return;
+      if (!answer.ok) return failed(answer);
+      const list = answer.value;
+      if ('error' in list) return show(false, REPOSITORIES[list.error]);
+      skipped += list.skipped;
+      for (const project of list.projects) {
+        projects.add(project);
+        if (projects.size === 30) break;
+      }
+      if (!list.more) break;
+    }
+    show(false);
+    for (const project of projects) {
+      const answer = await ask(() => this.calls.scanRepository({ project }), this.timers);
+      if (round !== this.round) return;
+      if (!answer.ok) return failed(answer);
+      const result = answer.value;
+      if ('error' in result && result.error === 'limited') return show(false, REPOSITORIES.limited);
+      results.set(project, result);
+      show(false);
+    }
+  };
+
+  checkRepository = async (project: string): Promise<void> => {
+    const row = this.state.sweep?.results.get(project);
+    if (row && 'commit' in row && row.count > 0) {
+      await this.scan({ kind: 'repo', url: 'https://github.com/' + project, ref: row.commit });
+    }
   };
 
   /** The sample app in one press: reads it, takes the board we would offer, and starts the check. A stop still stops it. */

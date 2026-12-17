@@ -49,7 +49,7 @@ export function Open({ state, flow, site }: StepProps) {
   return (
     <Screen
       place="open"
-      status="Before It Breaks"
+      status={mode === 'address' && state.watch && state.saved.list?.hits.length ? undefined : 'Before It Breaks'}
       ask={pull ? OPEN.pullAsk : OPEN.ask}
       actions={mode === 'address' && (
         <>
@@ -72,6 +72,7 @@ export function Open({ state, flow, site }: StepProps) {
                 <>
                   <Act onPress={() => { setProblem(''); setMode('folder'); }}>{OPEN.folder}</Act>
                   <Act onPress={() => { setProblem(''); setMode('pull-request'); }}>{OPEN.pull}</Act>
+                  <Act onPress={() => flow.go('repositories')}>{OPEN.repositories}</Act>
                 </>
               )}
             </div>

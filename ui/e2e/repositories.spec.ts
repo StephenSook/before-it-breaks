@@ -1,0 +1,34 @@
+import { expect, test } from '@playwright/test';
+import { open, ourWords, press, shoot } from './helpers.ts';
+
+test('choose an owner, then check one result through the usual repair screen', async ({ page }) => {
+  await open(page, 'filters-some');
+  await expect(page.locator('.filters-line')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'What changed at Atlassian' })).toBeVisible();
+  expect((await ourWords(page)).length).toBeLessThanOrEqual(40);
+  await expect(page.getByRole('button', { name: 'Check all repositories' })).toBeInViewport({ ratio: 1 });
+  await press(page, 'Check all repositories');
+  await expect(page.getByRole('heading', { name: 'Check all my repositories' })).toBeVisible();
+  const owner = page.getByLabel('GitHub user or organization');
+  await owner.fill('example');
+  expect((await ourWords(page)).length).toBeLessThanOrEqual(40);
+  await shoot(page, 'repositories-open');
+  await press(page, 'Find calls');
+  await expect(page.getByText('3 of 3')).toBeVisible();
+  const row = page.getByRole('row').nth(1);
+  await expect(row).toContainText('example/backlog-brief');
+  await expect(row).toContainText('9d2e4f6a');
+  await expect(row).toContainText('30 January 2027');
+  expect((await ourWords(page)).length).toBeLessThanOrEqual(40);
+  await shoot(page, 'repositories-found');
+  const clean = page.getByRole('button', { name: /1 repository had none/ });
+  await clean.click();
+  await expect(page.getByRole('row').last()).toContainText('example/small');
+  await expect(page.getByRole('row').last()).toContainText('9d2e4f6a');
+  await clean.click();
+  await expect(page.getByText('example/small')).toHaveCount(0);
+  await press(page, 'Check this one');
+  await expect(page.locator('.status')).toContainText('backlog-brief');
+  await press(page, 'Choose the repair');
+  await expect(page.getByRole('button', { name: 'Ask my Jira' })).toBeVisible();
+});
