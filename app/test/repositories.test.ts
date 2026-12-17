@@ -20,6 +20,7 @@ function setup(files = sample) {
 
 it('keeps the sample and ordinary scans available after all repository reads are used', async () => {
   const { calls, tools, load } = setup();
+  tools.later(3_600_000 - tools.clock() % 3_600_000);
   const readOne = () => calls.scanRepository(person, { project: 'Maker/app' });
   for (let n = 0; n < 60; n++) await readOne();
   await expect(readOne()).rejects.toThrow(/60 repository reads.*minutes?\.$/);
@@ -46,7 +47,23 @@ it('lists only the public repositories of the named owner in push order and coun
   expect(new Headers(init?.headers).get('accept')).toBe('application/vnd.github+json');
   expect(new Headers(init?.headers).has('authorization')).toBe(false);
   expect(tools.jira.log).toEqual([]);
-  expect(tools.kv.keys()).toEqual([]);
+  expect(tools.kv.keys().filter(key => /:repositories:\d+$/.test(key))).toHaveLength(1);
+  expect(tools.kv.keys().filter(key => key !== 'salt' && !key.startsWith('starts:'))).toEqual([]);
+});
+
+it('rejects page four and charges each listing against the same allowance as a read', async () => {
+  const { calls, tools, load } = setup();
+  tools.later(3_600_000 - tools.clock() % 3_600_000);
+  const page = (page: number) => calls.listRepositories(person, { owner, page });
+  await expect(page(4)).rejects.toThrow();
+  expect(read).not.toHaveBeenCalled();
+  read.mockImplementation(async () => Response.json([]));
+  for (let n = 0; n < 59; n++) await page(1);
+  await page(3);
+  await expect(page(1)).rejects.toThrow(/60 repository reads/);
+  await expect(calls.scanRepository(person, { project: 'Maker/app' })).rejects.toThrow(/60 repository reads/);
+  expect(read).toHaveBeenCalledTimes(60);
+  expect(load).not.toHaveBeenCalled();
 });
 
 it('leaves out malformed and foreign projects and asks for another page after a full page of forks', async () => {

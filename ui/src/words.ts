@@ -186,6 +186,7 @@ export const REPOSITORIES = {
   privacy: 'JavaScript and TypeScript only. No Jira reads. No saved results.',
   listing: 'Looking up repositories...',
   empty: 'No public repositories to check.',
+  listingCapped: 'Only the first 300 repositories were listed.',
   skipped: (n: number) => `Skipped ${number(n)} ${plural(n, 'fork or archive', 'forks or archives')}.`,
   progress: (done: number, total: number) => `${done} of ${total}`,
   none: (n: number) => `${n} ${plural(n, 'repository', 'repositories')} had none in the JavaScript and TypeScript we read.`,

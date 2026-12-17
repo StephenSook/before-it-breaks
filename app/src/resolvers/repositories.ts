@@ -1,4 +1,4 @@
-import type { PageCalls, RepositoryResult, ScanReport } from '@bib/contracts';
+import { REPOSITORY_PAGES, type PageCalls, type RepositoryResult, type ScanReport } from '@bib/contracts';
 import { catalogue } from '../../../packages/catalogue/src/index.ts';
 import { missed } from '../../../ui/src/sendable.ts';
 import { InputError } from '../input/errors.ts';
@@ -9,15 +9,19 @@ import { HourFull } from '../store/hour.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 
-export async function listRepositories(input: Record<string, unknown>): ReturnType<PageCalls['listRepositories']> {
+export async function listRepositories(tools: Tools, person: Person, input: Record<string, unknown>): ReturnType<PageCalls['listRepositories']> {
   const { owner, page } = input;
   if (Object.keys(input).length !== 2 || typeof owner !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner) ||
-      typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1) {
+      typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 || page > REPOSITORY_PAGES) {
     throw new Plain('Type a GitHub user or organization name.');
   }
+  // Each page costs one read, even if GitHub cannot return a list.
+  const place = await tools.store.start(ownerOf(await tools.store.salt(), person), 'repositories');
+  await place.keep();
   try {
     return await publicRepositories(owner, page);
   } catch (error) {
+    if (wantsAccess(error)) throw error;
     if (error instanceof GitHubBusy && error.retry.limited) return { error: 'limited' };
     if (error instanceof InputError && error.code === 'not-found') return { error: 'missing' };
     return { error: 'network' };

@@ -149,6 +149,19 @@ it('stops on a rate limit and preserves completed rows without counting the rest
   expect(draw(run)).not.toContain('had none');
 });
 
+it.each([true, false])('lists at most three full pages and reports the limit even with no matches (%s)', async empty => {
+  const listRepositories = vi.fn(async ({ page }: { page: number }) => ({
+    projects: empty ? [] : ['Maker/' + page], skipped: empty ? 100 : 99, more: page < 4,
+  }));
+  const scanRepository = vi.fn().mockResolvedValue(found);
+  const run = await reach('film', 'open', { wrap: calls => ({ ...calls, scanRepository, listRepositories }) });
+  await run.flow.sweep('Maker');
+  expect(listRepositories).toHaveBeenCalledTimes(3);
+  expect(scanRepository).toHaveBeenCalledTimes(empty ? 0 : 3);
+  expect(draw(run)).toContain('Only the first 300 repositories were listed.');
+  expect(draw(run)).not.toContain('No public repositories to check.');
+});
+
 it('uses the page bridge, fills gaps left by forks and stops at 30 distinct projects', async () => {
   const asked: string[] = [];
   const invoke = vi.fn(async (name: string, input: Record<string, unknown>) => {

@@ -1,5 +1,5 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
-import { OTHER_SPACE, type BestInput, type CallFacts, type Level, type RepairOutcome, type RepositoryResult, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
+import { OTHER_SPACE, REPOSITORY_PAGES, type BestInput, type CallFacts, type Level, type RepairOutcome, type RepositoryResult, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
@@ -188,6 +188,7 @@ export interface Sweep {
   results: Map<string, RepositoryResult>;
   problem: string | null;
   listing: boolean;
+  listingCapped: boolean;
 }
 
 export interface State {
@@ -630,15 +631,16 @@ export class Flow {
     const results = new Map<string, RepositoryResult>();
     const projects = new Set<string>();
     let skipped = 0;
+    let listingCapped = false;
     const show = (listing: boolean, problem: string | null = null) =>
-      this.set({ stage: 'repositories', sweep: { owner, projects: [...projects], results: new Map(results), skipped, listing, problem } });
+      this.set({ stage: 'repositories', sweep: { owner, projects: [...projects], results: new Map(results), skipped, listing, listingCapped, problem } });
     const stopReason = (answer: Extract<Asked<unknown>, { ok: false }>) => {
       if (answer.why === 'allow') return STOP.allow;
       return answer.says?.startsWith('You have used your 60 repository reads') ? answer.says : null;
     };
     if (!/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner)) return show(false, REPOSITORIES.invalid);
     show(true);
-    for (let page = 1; projects.size < 30; page++) {
+    for (let page = 1; page <= REPOSITORY_PAGES && projects.size < 30; page++) {
       const answer = await ask(() => this.calls.listRepositories({ owner, page }), this.timers);
       if (round !== this.round) return;
       if (!answer.ok) return show(false, stopReason(answer) ?? REPOSITORIES.failed);
@@ -650,6 +652,7 @@ export class Flow {
         if (projects.size === 30) break;
       }
       if (!list.more) break;
+      listingCapped = page === REPOSITORY_PAGES;
     }
     show(false);
     let failures = 0;

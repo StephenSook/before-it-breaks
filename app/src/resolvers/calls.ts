@@ -57,7 +57,7 @@ export function makeCalls({ tools: make, sample, repo = loadRepo, pull = loadPul
   };
 
   return {
-    listRepositories: answer<'listRepositories'>((_tools, _person, input) => listRepositories(input)),
+    listRepositories: answer<'listRepositories'>(listRepositories),
     scanRepository: answer<'scanRepository'>((tools, person, input) => scanRepository(tools, person, input, repo)),
 
     startScan: answer<'startScan'>(async (tools, person, input) => {

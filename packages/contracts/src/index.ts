@@ -506,6 +506,9 @@ export type BestInput =
  */
 export const OTHER_SPACE = 'Pick another space.';
 
+/** The list stops after three pages of up to 100 names, including forks and archives. */
+export const REPOSITORY_PAGES = 3;
+
 /** A finder result has no saved scan id. The ordinary scan opens the exact commit on request. */
 export type RepositoryResult =
   | { commit: string; count: number; earliest: string | null; partial: boolean }

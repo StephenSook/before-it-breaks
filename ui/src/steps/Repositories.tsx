@@ -98,7 +98,8 @@ export function Repositories({ state: { sweep }, flow, site }: StepProps) {
       {sweep?.problem && <p className="problem" role="alert">{sweep.problem}</p>}
       {sweep && (
         <p role="status">
-          {sweep.listing ? words.listing : total ? <Yours>{words.progress(sweep.results.size, total)}</Yours> : !sweep.problem && words.empty}
+          {sweep.listing ? words.listing : total ? <Yours>{words.progress(sweep.results.size, total)}</Yours> : !sweep.problem && !sweep.listingCapped && words.empty}
+          {sweep.listingCapped && <> {words.listingCapped}</>}
           {sweep.skipped > 0 && <> <span className="quiet">{words.skipped(sweep.skipped)}</span></>}
         </p>
       )}

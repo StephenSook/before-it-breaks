@@ -77,7 +77,7 @@ export async function publicRepositories(owner: string, page: number) {
   return withinDeadline(async signal => {
     const data = await metadata(address, signal, 'application/vnd.github+json');
     const rows: unknown = JSON.parse(data.toString('utf8'));
-    if (!Array.isArray(rows)) throw new InputError('broken');
+    if (!Array.isArray(rows) || rows.length > 100) throw new InputError('broken');
     const projects: string[] = [];
     let skipped = 0;
     for (const row of rows) {
