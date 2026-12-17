@@ -3,8 +3,8 @@
 //! All times are Unix milliseconds. Binary integers are big endian.
 
 use crate::types::{
-    CautionId, Check, CheckWord, ControlState, ReasonId, Receipt, ReceiptExecuted, ReceiptShown,
-    ReceiptV, Result as Outcome, Scope,
+    CautionId, Check, CheckWord, ControlState, PullRequest, ReasonId, Receipt, ReceiptExecuted,
+    ReceiptShown, ReceiptV, Result as Outcome, Scope,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -14,7 +14,12 @@ use std::collections::BTreeMap;
 
 /// Key name to unpadded base64url of the 32 public bytes.
 pub type Keys = BTreeMap<String, String>;
-pub const MAX_BYTES: usize = 400;
+const GITHUB: &str = "https://github.com/";
+const PULL_FLAG: u8 = 1 << 5;
+const MAX_PATH: usize = 179;
+const COMMIT: usize = 20;
+// Keep every original V1 byte. Only a pull request adds the path length, path and head commit.
+pub const MAX_BYTES: usize = 400 + 1 + MAX_PATH + COMMIT;
 const SIGNATURE: usize = 64;
 const NULL_COUNT: u32 = 0xff_ffff;
 const BROKEN: &str = "This receipt is broken or cut short.";
@@ -111,6 +116,32 @@ fn date(text: Option<&str>) -> Result<u16, &'static str> {
     Ok(((year - 2000) << 9) | (month << 5) | day)
 }
 
+fn pull_path(url: &str) -> Option<&str> {
+    let path = url.strip_prefix(GITHUB)?;
+    if path.len() > MAX_PATH {
+        return None;
+    }
+    let mut parts = path.split('/');
+    for part in [parts.next()?, parts.next()?] {
+        if matches!(part, "" | "." | "..")
+            || !part
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
+        {
+            return None;
+        }
+    }
+    if parts.next()? != "pull" {
+        return None;
+    }
+    let number = parts.next()?;
+    (!number.is_empty()
+        && !number.starts_with('0')
+        && number.bytes().all(|c| c.is_ascii_digit())
+        && parts.next().is_none())
+    .then_some(path)
+}
+
 /// The exact bytes to sign. The signature field is not part of this input.
 pub fn build_body(r: &Receipt) -> Result<Vec<u8>, &'static str> {
     if !(1..=6).contains(&r.key_name.len())
@@ -127,7 +158,17 @@ pub fn build_body(r: &Receipt) -> Result<Vec<u8>, &'static str> {
     let mut out = Vec::with_capacity(MAX_BYTES);
     out.extend([u8::from(r.v), r.key_name.len() as u8]);
     out.extend(r.key_name.as_bytes());
-    out.push(tag(SCOPES, r.scope)? | tag(CONTROLS, r.control)? << 1 | tag(RESULTS, r.result)? << 3);
+    let pull = if r.pull_request.is_some() {
+        PULL_FLAG
+    } else {
+        0
+    };
+    out.push(
+        tag(SCOPES, r.scope)?
+            | tag(CONTROLS, r.control)? << 1
+            | tag(RESULTS, r.result)? << 3
+            | pull,
+    );
     let mut bits = 0;
     for &c in &r.cautions {
         bits |= 1 << tag(CAUTIONS, c)?;
@@ -168,6 +209,15 @@ pub fn build_body(r: &Receipt) -> Result<Vec<u8>, &'static str> {
     }
     out.extend(&r.made_at.to_be_bytes()[2..]);
     out.extend(date(r.call_ends.as_deref())?.to_be_bytes());
+    if let Some(source) = &r.pull_request {
+        if r.scope != Scope::Code {
+            return Err("A pull request needs a check of the code.");
+        }
+        let path = pull_path(&source.url).ok_or("Check the GitHub pull request address.")?;
+        out.push(path.len() as u8);
+        out.extend(path.as_bytes());
+        hash(&mut out, &source.head_sha, COMMIT)?;
+    }
     Ok(out)
 }
 
@@ -248,7 +298,7 @@ fn parse(bytes: &[u8]) -> Option<Receipt> {
         key_name,
         scope: SCOPES[flags & 1],
         control: *CONTROLS.get((flags >> 1) & 3)?,
-        result: *RESULTS.get(flags >> 3)?,
+        result: *RESULTS.get((flags & !usize::from(PULL_FLAG)) >> 3)?,
         reason: *REASONS.get((reason & 31) as usize)?,
         cautions: cautions(reason >> 5),
         app: input.text()?.to_owned(),
@@ -271,6 +321,7 @@ fn parse(bytes: &[u8]) -> Option<Receipt> {
         },
         made_at: input.integer(6)?,
         call_ends: None,
+        pull_request: None,
         signature: String::new(),
     };
     let day = input.integer(2)?;
@@ -281,6 +332,12 @@ fn parse(bytes: &[u8]) -> Option<Receipt> {
             (day >> 5) & 15,
             day & 31
         ));
+    }
+    if flags & usize::from(PULL_FLAG) != 0 {
+        r.pull_request = Some(PullRequest {
+            url: format!("{GITHUB}{}", input.text()?),
+            head_sha: input.hex(COMMIT)?,
+        });
     }
     r.signature = B64.encode(input.take(SIGNATURE)?);
     input.0.is_empty().then_some(r)
@@ -310,6 +367,7 @@ fn refuse(word: CheckWord, message: Option<&'static str>) -> Report {
     Report {
         check: Check {
             word,
+            pull_request: None,
             made_at: None,
             aged_days: None,
             shown: None,
@@ -385,8 +443,12 @@ fn signer_name(bytes: &[u8]) -> Option<&str> {
     let app_len = input.byte()?;
     input.take(app_len.into())?;
     // Five hashes, three answers, three counts, two code hashes and two dates.
-    const TAIL: usize = 5 * 32 + 3 * 12 + 3 * 3 + 2 * 8 + 6 + 2 + SIGNATURE;
-    (input.0.len() == TAIL).then_some(key)
+    input.take(5 * 32 + 3 * 12 + 3 * 3 + 2 * 8 + 6 + 2)?;
+    if input.0.len() > SIGNATURE {
+        let path_len = input.byte()?;
+        input.take(usize::from(path_len) + COMMIT)?;
+    }
+    (input.0.len() == SIGNATURE).then_some(key)
 }
 
 pub fn inspect(bytes: &[u8], keys: &Keys, now: u64) -> Report {
@@ -418,6 +480,7 @@ pub fn inspect(bytes: &[u8], keys: &Keys, now: u64) -> Report {
     Report {
         check: Check {
             word,
+            pull_request: r.pull_request,
             made_at: Some(r.made_at),
             aged_days: Some(now.saturating_sub(r.made_at) / DAY),
             shown: Some(r.shown),

@@ -404,9 +404,16 @@ export interface Verdict {
 
 /** The public page that checks a receipt. The receipt goes after the `#`, so it is never sent to the page's server. */
 export const CHECKER_URL = 'https://beforeitbreaks.vercel.app/r#';
+export const MAX_RECEIPT_LENGTH = 800;
+
+export interface PullRequest {
+  url: string;
+  headSha: string;
+}
 
 export interface Receipt {
   v: 1;
+  pullRequest?: PullRequest;
   keyName: string;
   scope: 'code' | 'call';
   control: ControlState;
@@ -439,6 +446,7 @@ export type CheckWord = 'SAME ANSWER' | 'DIFFERENT ANSWER' | 'NOT PROVEN' | 'CHA
 
 export interface Check {
   word: CheckWord;
+  pullRequest?: PullRequest;
   madeAt?: number;
   agedDays?: number;
   shown?: Receipt['shown'];
@@ -476,6 +484,7 @@ export interface Catalogue {
 
 export type ScanSource =
   | { kind: 'sample' }
+  | { kind: 'pull-request'; url: string }
   | { kind: 'repo'; url: string; ref: string }
   | { kind: 'files'; files: SourceFile[] };
 
@@ -496,7 +505,11 @@ export type BestInput =
 export const OTHER_SPACE = 'Pick another space.';
 
 export interface PageCalls {
-  startScan(input: { source: ScanSource }): Promise<{ scanId: string; report: ScanReport }>;
+  startScan(input: { source: ScanSource }): Promise<{
+    scanId: string;
+    report: ScanReport;
+    pullRequest?: PullRequest & { versions: Record<string, { holdsTotal: boolean; usesApproximate: boolean } | { refused: string }> };
+  }>;
   getRepair(input: { scanId: string; callId: string; level: Level }): Promise<RepairOutcome>;
   bestInput(input: { scanId: string; callId: string }): Promise<BestInput>;
   startProof(input: {

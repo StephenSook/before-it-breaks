@@ -1034,6 +1034,13 @@ pub struct Verdict {
     pub first_difference: Option<FirstDifference>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PullRequest {
+    pub url: String,
+    #[serde(rename = "headSha")]
+    pub head_sha: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "u8", into = "u8")]
 pub enum ReceiptV {
@@ -1074,6 +1081,8 @@ pub struct ReceiptExecuted {
 #[serde(deny_unknown_fields)]
 pub struct Receipt {
     pub v: ReceiptV,
+    #[serde(rename = "pullRequest", skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullRequest>,
     #[serde(rename = "keyName")]
     pub key_name: String,
     pub scope: Scope,
@@ -1121,6 +1130,8 @@ pub enum CheckWord {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Check {
     pub word: CheckWord,
+    #[serde(rename = "pullRequest", skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullRequest>,
     #[serde(rename = "madeAt", skip_serializing_if = "Option::is_none")]
     pub made_at: Option<u64>,
     #[serde(rename = "agedDays", skip_serializing_if = "Option::is_none")]
@@ -1224,6 +1235,19 @@ pub struct ScanSourceSample {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScanSourcePullRequestKind {
+    #[serde(rename = "pull-request")]
+    PullRequest,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScanSourcePullRequest {
+    pub kind: ScanSourcePullRequestKind,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanSourceRepoKind {
     #[serde(rename = "repo")]
     Repo,
@@ -1255,6 +1279,7 @@ pub struct ScanSourceFiles {
 #[serde(untagged)]
 pub enum ScanSource {
     Sample(ScanSourceSample),
+    PullRequest(ScanSourcePullRequest),
     Repo(ScanSourceRepo),
     Files(ScanSourceFiles),
 }
