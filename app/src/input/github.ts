@@ -64,6 +64,30 @@ export function loadRepo(url: string, ref?: string): Promise<LoadedRepo> {
   return withinDeadline(signal => download(url, ref, signal));
 }
 
+/** Only a full GitHub name, never a URL, a version or a path inside the repository. */
+export function githubProject(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z0-9][a-z0-9_-]{0,38}\/[\w.-]{1,100}$/i.test(value)
+    && /[\w-]/.test(value.split('/')[1]!) && !/\.git$/i.test(value);
+}
+
+/** GitHub lists public repositories for both people and organizations on this route. */
+export async function publicRepositories(owner: string, page: number) {
+  const address = 'https://api.github.com/users/' + owner + '/repos?type=owner&sort=pushed&direction=desc&per_page=100&page=' + page;
+  return withinDeadline(async signal => {
+    const data = await metadata(address, signal, 'application/vnd.github+json');
+    const rows: unknown = JSON.parse(data.toString('utf8'));
+    if (!Array.isArray(rows)) throw new InputError('broken');
+    const projects: string[] = [];
+    let skipped = 0;
+    for (const row of rows) {
+      if (row?.private !== false || !githubProject(row.full_name) || !row.full_name.toLowerCase().startsWith(owner.toLowerCase() + '/')) continue;
+      if (row.archived || row.fork) skipped++;
+      else if (row.archived === false && row.fork === false) projects.push(row.full_name);
+    }
+    return { projects, skipped, more: rows.length === 100 };
+  });
+}
+
 interface Side {
   sha: string;
   repo: { full_name: string; private: boolean } | null;

@@ -327,6 +327,14 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
   };
 
   return {
+    listRepositories: ({ owner }) => answer('listRepositories', undefined, () => ({
+      projects: ['small', 'backlog-brief', 'large'].map(name => owner + '/' + name), skipped: 2, more: false,
+    })),
+    scanRepository: ({ project }) => answer('scanRepository', undefined, () => {
+      if (project.endsWith('/large')) return { error: 'too-big' as const };
+      const count = project.endsWith('/small') ? 0 : 1;
+      return { count, commit: PULLED.commit, earliest: count ? '2027-01-30' : null, partial: false };
+    }),
     startScan: ({ source }) =>
       answer('startScan', undefined, () => {
         if (source.kind === 'repo' && /missing|404/.test(source.url)) throw new Error('404');

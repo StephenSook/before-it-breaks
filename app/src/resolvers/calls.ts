@@ -7,12 +7,13 @@ import { oneCallOf } from '../proof/call-only.ts';
 import { finishProof, forSearch, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
 import { knownEntry } from '../proof/moved.ts';
 import { matchPull, noPatch, versionFor } from '../proof/pull-request.ts';
+import { listRepositories, scanRepository } from './repositories.ts';
 import { appIn, argsIn, asInput, atTheEdge, batchIdIn, callIdIn, levelIn, mineOnlyIn, plantedIn, play410In, positionIn, projectIdIn, proofIdIn, scanIdIn, scopeIn, sourceIn, whichIn } from './edge.ts';
 
 // The page calls that find, repair and check. Each one checks its input, opens only what belongs to this person, and
 // answers with a result or with one plain sentence.
 
-type Mine = 'startScan' | 'getRepair' | 'bestInput' | 'startProof' | 'runStep' | 'walkStep' | 'finishProof' | 'makePractice' | 'removePractice';
+type Mine = 'listRepositories' | 'scanRepository' | 'startScan' | 'getRepair' | 'bestInput' | 'startProof' | 'runStep' | 'walkStep' | 'finishProof' | 'makePractice' | 'removePractice';
 export type Calls = { [Name in Mine]: (person: () => Person, input: unknown) => ReturnType<PageCalls[Name]> } & {
   /** The spaces that can take practice items. It only reads, so it can be asked before the press. */
   practiceSpaces: (person: () => Person, input: unknown) => ReturnType<typeof practiceSpaces>;
@@ -56,6 +57,9 @@ export function makeCalls({ tools: make, sample, repo = loadRepo, pull = loadPul
   };
 
   return {
+    listRepositories: answer<'listRepositories'>((_tools, _person, input) => listRepositories(input)),
+    scanRepository: answer<'scanRepository'>((tools, person, input) => scanRepository(tools, person, input, repo)),
+
     startScan: answer<'startScan'>(async (tools, person, input) => {
       const source = sourceIn(input);
       const started = tools.clock();

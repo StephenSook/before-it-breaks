@@ -81,6 +81,7 @@ describe('the built app', () => {
       }
       return out;`) as Record<string, string>;
     const built = [
+      'listRepositories', 'scanRepository',
       'startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof',
       'getPatch', 'listSpaces', 'pendingWork', 'reviewWork', 'proposeWork', 'approveWork', 'rejectWork',
       'openWork', 'checkShipped', 'closeWork', 'makePractice', 'removePractice',

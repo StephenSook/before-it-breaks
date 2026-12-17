@@ -504,7 +504,16 @@ export type BestInput =
  */
 export const OTHER_SPACE = 'Pick another space.';
 
+/** A finder result has no saved scan id. The ordinary scan opens the exact commit on request. */
+export type RepositoryResult =
+  | { commit: string; count: number; earliest: string | null; partial: boolean }
+  | { error: 'limited' | 'network' | 'not-found' | 'too-big' | 'no-code' };
+
 export interface PageCalls {
+  listRepositories(input: { owner: string; page: number }): Promise<
+    { projects: string[]; skipped: number; more: boolean } | { error: 'missing' | 'limited' | 'network' }
+  >;
+  scanRepository(input: { project: string }): Promise<RepositoryResult>;
   startScan(input: { source: ScanSource }): Promise<{
     scanId: string;
     report: ScanReport;

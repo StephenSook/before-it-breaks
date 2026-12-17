@@ -5,6 +5,9 @@ export type Host = 'github.com' | 'bitbucket.org';
 const hosts = new Set(['github.com', 'api.github.com', 'codeload.github.com', 'bitbucket.org']);
 const redirects = new Set([301, 302, 303, 307, 308]);
 
+/** Stop a sweep on either response, even if the rate headers were stripped. Keep the single-read messages. */
+export class GitHubRefusal extends InputError {}
+
 function destination(from: string, location: string, commit?: string): string {
   // URL normalizes away explicit :443 and empty user info. Check the original authority first.
   const authority = /^(?:https:)?\/\/([^/?#]*)/i.exec(location);
@@ -52,13 +55,14 @@ export async function request(address: string, signal: AbortSignal, commit?: str
       continue;
     }
     if (status === 401 || status === 404) throw new InputError('not-found');
-    if (status === 403 && headers.get('x-ratelimit-remaining') !== '0' && !headers.has('retry-after')) {
-      throw new InputError('blocked');
+    const busy = host === 'bitbucket.org' ? 'bitbucket-busy' : 'github-busy';
+    if (status === 403 || status === 429) {
+      const blocked = status === 403 && headers.get('x-ratelimit-remaining') !== '0' && !headers.has('retry-after');
+      const Refusal = host === 'bitbucket.org' ? InputError : GitHubRefusal;
+      throw new Refusal(blocked ? 'blocked' : busy);
     }
     if (status >= 500 && host === 'github.com' && !commit) throw new InputError('broken');
-    if (status === 403 || status === 429 || status >= 500) {
-      throw new InputError(host === 'bitbucket.org' ? 'bitbucket-busy' : 'github-busy');
-    }
+    if (status >= 500) throw new InputError(busy);
     throw new InputError('broken');
   }
   throw new InputError('broken');

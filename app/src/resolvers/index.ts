@@ -18,6 +18,8 @@ const built = <Name extends keyof Calls & keyof PageCalls>(name: Name) =>
   ((request: Request<unknown>) => calls[name](() => personOf(request.context), request.payload)) as unknown as Answers[Name];
 
 const answers: Answers = {
+  listRepositories: built('listRepositories'),
+  scanRepository: built('scanRepository'),
   startScan: built('startScan'),
   getRepair: built('getRepair'),
   bestInput: built('bestInput'),

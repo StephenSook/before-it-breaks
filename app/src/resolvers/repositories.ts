@@ -1,0 +1,59 @@
+import type { PageCalls, RepositoryResult, ScanReport } from '@bib/contracts';
+import { catalogue } from '../../../packages/catalogue/src/index.ts';
+import { missed } from '../../../ui/src/sendable.ts';
+import { InputError } from '../input/errors.ts';
+import { githubProject, publicRepositories, type loadRepo } from '../input/github.ts';
+import { GitHubRefusal } from '../input/http.ts';
+import { Plain } from '../plain.ts';
+import { ownerOf, type Person, type Tools } from '../proof/check.ts';
+
+export async function listRepositories(input: Record<string, unknown>): ReturnType<PageCalls['listRepositories']> {
+  const { owner, page } = input;
+  if (Object.keys(input).length !== 2 || typeof owner !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner) ||
+      typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1) {
+    throw new Plain('Type a GitHub user or organization name.');
+  }
+  try {
+    return await publicRepositories(owner, page);
+  } catch (error) {
+    if (error instanceof GitHubRefusal) return { error: 'limited' };
+    if (error instanceof InputError && error.code === 'not-found') return { error: 'missing' };
+    return { error: 'network' };
+  }
+}
+
+// The finder also recognizes Bitbucket and Confluence. Neither is a Jira retirement.
+const jira = new Map(catalogue.entries
+  .filter(entry => /^(jira|jsm)(-|$)/.test(entry.product) && entry.status !== 'withdrawn')
+  .map(entry => [entry.id, entry.planFor]));
+
+function summary(report: ScanReport) {
+  const calls = [...report.calls.filter(call => !call.alreadyMoved).map(call => call.call), ...report.reportOnly];
+  const retiring = calls.filter(call => jira.has(call.entryId));
+  const days = retiring.flatMap(call => {
+    const day = jira.get(call.entryId) ?? ('reason' in call && call.reason?.planFor);
+    return day ? [day] : [];
+  });
+  return { count: retiring.length, earliest: days.sort()[0] ?? null };
+}
+
+/** Use the same hourly allowance as an ordinary scan. Keep no code or results and leave the last scan alone. */
+export async function scanRepository(tools: Tools, person: Person, input: Record<string, unknown>, load: typeof loadRepo): Promise<RepositoryResult> {
+  const { project } = input;
+  if (Object.keys(input).length !== 1 || !githubProject(project)) throw new Plain('Choose one public GitHub repository.');
+  const place = await tools.store.start(ownerOf(await tools.store.salt(), person), 'scans');
+  try {
+    const { files, commit, skipped } = await load('https://github.com/' + project);
+    const report = tools.engine.scan(files);
+    const partial = !report.filesRead || report.unreadable.length > 0 || missed(skipped) + missed(report.skipped) > 0;
+    const result = { commit, ...summary(report), partial };
+    await place.keep();
+    return result;
+  } catch (error) {
+    await place.release();
+    if (error instanceof GitHubRefusal) return { error: 'limited' };
+    if (!(error instanceof InputError)) throw error;
+    const { code } = error;
+    return { error: code === 'too-big' || code === 'no-code' || code === 'not-found' ? code : 'network' };
+  }
+}

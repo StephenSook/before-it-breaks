@@ -1,0 +1,109 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { InputError } from '../src/input/index.ts';
+import { makeCalls } from '../src/resolvers/calls.ts';
+import { ANNA, bench, rust, sample } from './help/app.ts';
+
+const read = vi.hoisted(() => vi.fn<typeof fetch>());
+vi.mock('@forge/api', () => ({ fetch: read }));
+afterEach(() => read.mockReset());
+
+const person = () => ANNA;
+const owner = 'Maker';
+const commit = 'ca01ab23'.repeat(5);
+const repo = (name: string) => ({ full_name: owner + '/' + name, private: false, archived: false, fork: false });
+function setup(files = sample) {
+  const tools = bench(rust);
+  const load = vi.fn(async () => ({ files, commit, found: files.length, skipped: [], label: 'github.com/Maker/app@HEAD' }));
+  const calls = makeCalls({ tools: () => tools, sample: () => [], repo: load });
+  return { calls, tools, load };
+}
+
+it('lists only the public repositories of the named owner in push order and counts exclusions once', async () => {
+  read.mockResolvedValueOnce(Response.json([
+    repo('z'), { ...repo('copy'), fork: true }, { ...repo('old'), archived: true },
+    { ...repo('both'), archived: true, fork: true }, { ...repo('hidden'), private: true }, repo('a'),
+  ]));
+  const { calls, tools } = setup();
+  expect(await calls.listRepositories(person, { owner: 'maker', page: 1 })).toEqual({
+    projects: ['Maker/z', 'Maker/a'], skipped: 3, more: false,
+  });
+  const [address, init] = read.mock.calls[0]!;
+  const url = new URL(String(address));
+  expect(url.origin + url.pathname).toBe('https://api.github.com/users/maker/repos');
+  expect(Object.fromEntries(url.searchParams)).toEqual({ type: 'owner', sort: 'pushed', direction: 'desc', per_page: '100', page: '1' });
+  expect(new Headers(init?.headers).get('accept')).toBe('application/vnd.github+json');
+  expect(new Headers(init?.headers).has('authorization')).toBe(false);
+  expect(tools.jira.log).toEqual([]);
+  expect(tools.kv.keys()).toEqual([]);
+});
+
+it('leaves out malformed and foreign projects and asks for another page after a full page of forks', async () => {
+  const { calls } = setup();
+  read.mockResolvedValueOnce(Response.json(Array.from({ length: 100 }, (_, i) => ({ ...repo('f' + i), fork: true }))))
+    .mockResolvedValueOnce(Response.json([repo('a/b'), repo('..'), { ...repo('ok'), full_name: 'other/app' }, repo('real')]));
+  expect(await calls.listRepositories(person, { owner, page: 1 })).toEqual({ projects: [], skipped: 100, more: true });
+  expect(await calls.listRepositories(person, { owner, page: 2 })).toEqual({ projects: ['Maker/real'], skipped: 0, more: false });
+  expect(String(read.mock.calls[1]![0])).toContain('page=2');
+});
+
+it.each([[404, 'missing'], [403, 'limited'], [429, 'limited'], [503, 'network']] as const)(
+  'keeps HTTP %i out of the owner reply', async (status, error) => {
+    read.mockResolvedValueOnce(new Response('raw failure', { status }));
+    expect(await setup().calls.listRepositories(person, { owner, page: 1 })).toEqual({ error });
+    expect(read).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('turns a broken listing into a failure, never an empty list', async () => {
+  read.mockRejectedValueOnce(new Error('raw failure')).mockResolvedValueOnce(Response.json({}));
+  const { calls } = setup();
+  for (const page of [1, 2]) expect(await calls.listRepositories(person, { owner, page })).toEqual({ error: 'network' });
+});
+
+it('rejects addresses, extra fields and multiple projects before any read', async () => {
+  const { calls, load } = setup();
+  for (const input of [{ owner: '../other', page: 1 }, { owner, page: -1 }, { owner, page: 1, ref: 'main' }]) {
+    await expect(calls.listRepositories(person, input)).rejects.toThrow();
+  }
+  for (const project of ['../x', 'Maker/..', 'Maker/a.git', 'Maker/a/b', ['Maker/a', 'Maker/b']]) {
+    await expect(calls.scanRepository(person, { project })).rejects.toThrow();
+  }
+  await expect(calls.scanRepository(person, { project: 'Maker/a', projects: [] })).rejects.toThrow();
+  expect(read).not.toHaveBeenCalled();
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('runs only the finder, counts report-only calls and returns the earliest catalogue day and actual commit', async () => {
+  const files = [...sample, { path: 'extra.js', text: "fetch('/rest/api/3/search');" }];
+  const { calls, tools, load } = setup(files);
+  const repair = vi.spyOn(tools.engine, 'repair');
+  expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({
+    commit, count: 3, earliest: '2025-05-01', partial: false,
+  });
+  expect(load).toHaveBeenCalledWith('https://github.com/Maker/app');
+  expect(tools.jira.log).toEqual([]);
+  expect(repair).not.toHaveBeenCalled();
+  repair.mockRestore();
+  expect(tools.kv.keys().filter(key => key !== 'salt' && !key.startsWith('starts:'))).toEqual([]);
+});
+
+it('counts a readable file with no calls without requiring a saved scan', async () => {
+  const { calls } = setup([{ path: 'app.js', text: 'export const n = 1;' }]);
+  expect(await calls.scanRepository(person, { project: 'Maker/empty' })).toEqual({ count: 0, earliest: null, partial: false, commit });
+});
+
+it('distinguishes an unreadable repository from a scan with no matches', async () => {
+  const { calls, load } = setup();
+  for (const error of ['too-big', 'no-code', 'not-found', 'timeout'] as const) {
+    load.mockRejectedValueOnce(new InputError(error));
+    expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ error: error === 'timeout' ? 'network' : error });
+  }
+});
+
+it('recognizes the limit during a repository download without retrying', async () => {
+  const tools = bench(rust);
+  const calls = makeCalls({ tools: () => tools, sample: () => [] });
+  read.mockResolvedValueOnce(new Response('', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }));
+  expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ error: 'limited' });
+  expect(read).toHaveBeenCalledTimes(1);
+});
