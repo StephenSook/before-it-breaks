@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadRepo, manifestFolders, selectApp } from '../src/input/index.ts';
+import { loadPullRequest, loadRepo, manifestFolders, selectApp } from '../src/input/index.ts';
 
 const read = vi.hoisted(() => vi.fn<typeof fetch>());
 vi.mock('@forge/api', () => ({ fetch: read }));
@@ -49,6 +49,38 @@ const answer = (status: number, headers = {}) => new Response('', { status, head
 afterEach(() => {
   read.mockReset();
   vi.useRealTimers();
+});
+
+describe('a public pull request', () => {
+  const url = git + '/pull/23';
+  const base = { sha: head, ref: 'main', repo: { full_name: 'org/dist', private: false } };
+  const fork = { sha: branch, ref: 'work', repo: { full_name: 'other/fork', private: false } };
+
+  it('uses only the two exact commits, including a fork', async () => {
+    read.mockResolvedValueOnce(Response.json({ number: 23, base, head: fork }))
+      .mockResolvedValueOnce(archive()).mockResolvedValueOnce(archive({ 'a.js': 'export default 2;' }));
+    const loaded = await loadPullRequest(url);
+    expect(loaded).toMatchObject({ url, base: { commit: head }, head: { commit: branch, files: [{ text: 'export default 2;' }] } });
+    expect(addresses()).toEqual(['https://api.github.com/repos/org/dist/pulls/23', download(head),
+      'https://codeload.github.com/other/fork/tar.gz/' + branch]);
+    expect(new Headers(read.mock.calls[0]![1]?.headers).get('Accept')).toBe('application/vnd.github+json');
+    for (const [, options] of read.mock.calls) expect(new Headers(options?.headers).has('authorization')).toBe(false);
+  });
+
+  it.each([git, git + '/issues/1', git + '/pull/0', url + '?token=abc', bit + '/pull/1', 'https://github.com/../a/pull/1'])('refuses %s before a download', async bad => {
+    await expect(loadPullRequest(bad)).rejects.toThrow(/public GitHub pull request/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('refuses missing, private or unpinned copies without reading a branch', async () => {
+    for (const response of [answer(404), ...[null, { ...fork.repo, private: true }, { full_name: '../app', private: false }]
+      .map(repo => Response.json({ number: 23, base, head: { ...fork, repo } })),
+      Response.json({ number: 23, base, head: { ...fork, sha: 'main' } }), new Response('bad json')]) {
+      read.mockResolvedValueOnce(response);
+      await expect(loadPullRequest(url)).rejects.toThrow(/pull request|private/);
+    }
+    expect(addresses().every(address => address === 'https://api.github.com/repos/org/dist/pulls/23')).toBe(true);
+  });
 });
 
 describe('public repository input', () => {

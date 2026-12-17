@@ -1,7 +1,7 @@
 import { PACKED, unpack } from './archive.ts';
 import { InputError } from './errors.ts';
 import { FileList, type LoadedFiles } from './folder.ts';
-import { bytes, request } from './http.ts';
+import { bytes, metadata, request } from './http.ts';
 import { repository, resolveRevision } from './refs.ts';
 
 export interface LoadedRepo extends LoadedFiles {
@@ -42,7 +42,7 @@ async function download(url: string, ref: string | undefined, signal: AbortSigna
   return { ...list.finish(), commit, ref: version, label };
 }
 
-export async function loadRepo(url: string, ref?: string): Promise<LoadedRepo> {
+async function withinDeadline<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const timeout = new InputError('timeout');
   const timer = setTimeout(() => controller.abort(timeout), 12_000);
@@ -50,12 +50,65 @@ export async function loadRepo(url: string, ref?: string): Promise<LoadedRepo> {
     controller.signal.addEventListener('abort', () => reject(timeout), { once: true });
   });
   try {
-    return await Promise.race([download(url, ref, controller.signal), deadline]);
+    return await Promise.race([read(controller.signal), deadline]);
   } catch (error) {
     if (error instanceof InputError) throw error;
     throw new InputError('broken');
   } finally {
     clearTimeout(timer);
     controller.abort();
+  }
+}
+
+export function loadRepo(url: string, ref?: string): Promise<LoadedRepo> {
+  return withinDeadline(signal => download(url, ref, signal));
+}
+
+interface Side {
+  sha: string;
+  repo: { full_name: string; private: boolean } | null;
+}
+
+const github = 'https://github.com/';
+const missing = () => new InputError('not-found', 'We could not read this pull request. Check the link and make sure both repositories are public.');
+
+function pinned(side: Side) {
+  const project = side?.repo?.full_name;
+  if (side?.repo?.private !== false || typeof project !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(project) ||
+      typeof side.sha !== 'string' || !/^[a-f0-9]{40}$/.test(side.sha)) throw missing();
+  const url = github + project;
+  if (repository(url).project !== project) throw missing();
+  return { url, sha: side.sha };
+}
+
+/** Read the pair once. Both downloads share the same deadline, including a fork's own archive. */
+export async function loadPullRequest(address: string, load = download) {
+  const url = address.trim().replace(/\/$/, '');
+  const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)$/.exec(url);
+  if (!match || url.length > github.length + 179 || !match[1]!.split('/').every(part => /[\w-]/.test(part))) {
+    throw new InputError('bad-address', 'Paste a public GitHub pull request link ending in /pull/ and its number.');
+  }
+  const [, project, number] = match;
+  try {
+    return await withinDeadline(async signal => {
+      const data = await metadata('https://api.github.com/repos/' + project + '/pulls/' + number, signal, 'application/vnd.github+json');
+      const pull = JSON.parse(data.toString('utf8')) as { number: number; base: Side; head: Side };
+      const before = pinned(pull.base);
+      const after = pinned(pull.head);
+      if (String(pull.number) !== number || before.url.toLowerCase() !== (github + project).toLowerCase()) throw missing();
+      const [base, head] = await Promise.all([
+        load(before.url, before.sha, signal),
+        load(after.url, after.sha, signal).catch((error: unknown) => {
+          // Deleting the last source file is a result for every base call.
+          if (!(error instanceof InputError) || error.code !== 'no-code') throw error;
+          return { files: [], skipped: [], found: 0, commit: after.sha };
+        }),
+      ]);
+      if (base.commit !== before.sha || head.commit !== after.sha) throw missing();
+      return { url, base, head };
+    });
+  } catch (error) {
+    if (error instanceof InputError && !['not-found', 'broken', 'bad-address', 'blocked'].includes(error.code)) throw error;
+    throw missing();
   }
 }

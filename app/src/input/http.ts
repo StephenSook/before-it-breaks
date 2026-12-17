@@ -20,7 +20,7 @@ function destination(from: string, location: string, commit?: string): string {
 }
 
 /** No account or site data leaves the app. Forge can return its own 403 for an unlisted host. */
-export async function request(address: string, signal: AbortSignal, commit?: string): Promise<ReadableStream<Uint8Array>> {
+export async function request(address: string, signal: AbortSignal, commit?: string, accept = 'application/vnd.github.sha'): Promise<ReadableStream<Uint8Array>> {
   let url = address;
   for (let hop = 0; hop <= 3; hop++) {
     signal.throwIfAborted();
@@ -28,7 +28,7 @@ export async function request(address: string, signal: AbortSignal, commit?: str
     if (!hosts.has(host)) throw new InputError('blocked');
     const response = await fetch(url, {
       redirect: 'manual', signal,
-      headers: { 'User-Agent': 'before-it-breaks', Accept: host === 'api.github.com' ? 'application/vnd.github.sha' : '*/*' },
+      headers: { 'User-Agent': 'before-it-breaks', Accept: host === 'api.github.com' ? accept : '*/*' },
     }).catch((error: unknown) => {
       if (error instanceof Error && /egress|not allowed|external fetch permissions/i.test(error.message)) {
         throw new InputError('blocked');
@@ -87,8 +87,8 @@ export async function* bytes(body: ReadableStream<Uint8Array>, signal: AbortSign
 }
 
 /** Only collect the small revision response. The archive streams into gunzip. */
-export async function metadata(address: string, signal: AbortSignal) {
-  const reply = await request(address, signal);
+export async function metadata(address: string, signal: AbortSignal, accept?: string) {
+  const reply = await request(address, signal, undefined, accept);
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of bytes(reply, signal)) {
