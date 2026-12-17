@@ -75,12 +75,14 @@ export function pullRepair(pull: PullScan, facts: CallFacts) {
   if (facts.reads.total === 'zero-check-only') needs.push('zero-and-some');
   if (facts.reads.fieldPaths.length) needs.push('fields-present');
   if (facts.call.family === 'workflow-search') needs.push('scope-seen');
-  const mustCatch: Pins['mustCatch'] = ['item'];
+  const mustCatch: Pins['mustCatch'] = facts.reads.issues === 'no' ? ['count'] : ['item'];
   return { ...versionFor(pull, facts), needs, mustCatch, patchSha256: pullHash(pull) };
 }
 
-export function pullControls(read: RunRecord): Pins['mustCatch'] {
-  return read.usedCount ? ['item', 'count'] : ['item'];
+export function pullControls(read: RunRecord, required: Pins['mustCatch']): Pins['mustCatch'] {
+  // An exact total comes from items. A count call must also react to a lower count.
+  if (!read.usedCount) return ['item'];
+  return required.includes('item') ? ['item', 'count'] : ['count'];
 }
 
 export function pullVerdict(verdict: Verdict, read?: RunRecord): Verdict {

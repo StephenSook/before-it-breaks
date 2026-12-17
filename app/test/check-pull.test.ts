@@ -93,6 +93,24 @@ it('checks the cursor loop, catches a hidden item, signs the source and names it
   expect(repair).not.toHaveBeenCalled();
 });
 
+it('checks a count-only pull request by lowering the count without hiding an item', async () => {
+  const text = `import api, { route } from '@forge/api';
+export async function total(boardId) {
+  const response = await api.asUser().requestJira(route\`/rest/agile/1.0/board/\${boardId}/backlog?maxResults=0\`);
+  const page = await response.json();
+  return page.total;
+}`;
+  const head = text.replace('/agile/', '/software/').replace('?maxResults=0', '/approximate-count').replace('page.total', 'page.count');
+  const { run, keys } = await scan([{ ...backbone, text: head }], [{ ...backbone, text }]);
+  const { verdict, steps, ended } = await run();
+  expect(steps.new?.run).toMatchObject({ items: 0, usedCount: true });
+  expect(verdict).toMatchObject({ result: 'SAME', control: 'caught', cautions: ['count-is-approximate'] });
+  expect(steps.new?.controls).toMatchObject([{ shown: 100, run: { hid: { what: 'count' } } }]);
+  expect(web()<Check>('check', { receipt: ended.receipt, keys, now: Date.now() })).toMatchObject({
+    word: 'SAME ANSWER', cautions: ['count-is-approximate'],
+  });
+});
+
 it('checks the address-only version twice against the original and the independent count', async () => {
   const { run } = await scan(example('address-only'));
   const { verdict, steps, counted, swap } = await run();

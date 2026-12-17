@@ -485,7 +485,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which, po
     if (live && (onTop || n > 1 || hourOf(started) !== hourOf(proof.madeAt))) await bookHour(tools, proof.owner, payer, booked.points);
     const read = await readOnce(input);
     if (proof.pullRequest && (which === 'new' || which === 'control')) {
-      input.pins = { ...input.pins, mustCatch: pullControls(read.run) };
+      input.pins = { ...input.pins, mustCatch: pullControls(read.run, proof.pins.mustCatch) };
     }
     const hidden = pick !== undefined ? await hidePicked(input, read, pick) : which === 'new' || which === 'control' ? { runs: await hideAndRead(input, read) } : undefined;
     const controls = hidden?.runs;
@@ -631,7 +631,7 @@ export function pinsAfter({ pins, untilRun = 0, pullRequest }: Pick<Proof, 'pins
   // The copy with only the address changed may run for ever, and no verdict on the repair reads it.
   const reads = [...must.map((name) => kept[name]), ...(kept.new2 ? [kept.new2] : [])];
   const clear = reads.every((read) => read?.clear === true);
-  const checked = pullRequest && kept.new ? { ...pins, mustCatch: pullControls(kept.new.run) } : pins;
+  const checked = pullRequest && kept.new ? { ...pins, mustCatch: pullControls(kept.new.run, pins.mustCatch) } : pins;
   return clear ? { ...checked, unread: checked.unread - untilRun } : checked;
 }
 
