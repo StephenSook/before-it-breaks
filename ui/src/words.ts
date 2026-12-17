@@ -203,6 +203,7 @@ export const REPOSITORIES = {
   missing: 'We could not find that GitHub name. Check the spelling.',
   limited: 'GitHub is limiting requests. Try again in an hour.',
   network: 'We could not reach GitHub. Try again.',
+  unreadable: 'Could not read this one.',
   failed: 'We could not finish the search. Try again.',
   'too-big': 'Too big.',
   'no-code': 'No readable JavaScript or TypeScript.',

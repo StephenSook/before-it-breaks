@@ -169,7 +169,7 @@ it('uses the page bridge, fills gaps left by forks and stops at 30 distinct proj
 it('drops late replies on Back and never shows the raw bridge error', async () => {
   let release!: () => void;
   const pending = new Promise<void>(done => { release = done; });
-  const scanRepository = vi.fn().mockRejectedValueOnce(new Error('Raw 500 gateway error.'));
+  const scanRepository = vi.fn().mockRejectedValueOnce(new Error('Raw 500 gateway error.')).mockResolvedValue(found);
   const run = await reach('film', 'open', { wrap: calls => ({
     ...calls, scanRepository, listRepositories: async () => { await pending; return list; },
   }) });
@@ -181,5 +181,21 @@ it('drops late replies on Back and never shows the raw bridge error', async () =
   expect(run.flow.state.stage).toBe('open');
   await run.flow.sweep('Maker');
   expect(draw(run)).not.toContain('Raw 500');
+  expect(draw(run)).toContain('Could not read this one.');
+  expect(scanRepository).toHaveBeenCalledTimes(3);
+  expect(draw(run)).toContain('30 January 2027');
+});
+
+it('stops after two consecutive read failures, resetting the count after a good row', async () => {
+  const scanRepository = vi.fn().mockResolvedValueOnce({ error: 'network' }).mockResolvedValueOnce(found)
+    .mockRejectedValueOnce(new Error('private details')).mockResolvedValue({ error: 'network' });
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, scanRepository, listRepositories: async () => ({ ...list, projects: [...projects, 'Maker/bad', 'Maker/wait'] }),
+  }) });
+  await run.flow.sweep('Maker');
+  expect(scanRepository).toHaveBeenCalledTimes(4);
+  expect(draw(run).match(/Could not read this one\./g)).toHaveLength(3);
+  expect(draw(run)).toContain('Not checked');
   expect(draw(run)).toContain('Try again');
+  expect(draw(run)).not.toContain('private details');
 });

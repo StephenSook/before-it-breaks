@@ -47,7 +47,7 @@ function Results({ sweep, flow, now }: { sweep: Sweep; flow: Flow; now: number }
                   {!result ? (
                     <td colSpan={3} className="quiet">{problem ? words.stopped : index === results.size ? words.reading : words.waiting}</td>
                   ) : 'error' in result ? (
-                    <td colSpan={3}>{words[result.error]}</td>
+                    <td colSpan={3}>{result.error === 'network' ? words.unreadable : words[result.error]}</td>
                   ) : (
                     <>
                       <td>

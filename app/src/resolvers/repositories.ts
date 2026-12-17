@@ -4,6 +4,8 @@ import { missed } from '../../../ui/src/sendable.ts';
 import { InputError } from '../input/errors.ts';
 import { githubProject, publicRepositories, type loadRepo } from '../input/github.ts';
 import { GitHubBusy } from '../input/http.ts';
+import { wantsAccess } from '../jira/ask.ts';
+import { HourFull } from '../store/hour.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 
@@ -41,8 +43,9 @@ function summary(report: ScanReport) {
 export async function scanRepository(tools: Tools, person: Person, input: Record<string, unknown>, load: typeof loadRepo): Promise<RepositoryResult> {
   const { project } = input;
   if (Object.keys(input).length !== 1 || !githubProject(project)) throw new Plain('Choose one public GitHub repository.');
-  const place = await tools.store.start(ownerOf(await tools.store.salt(), person), 'repositories');
+  let place;
   try {
+    place = await tools.store.start(ownerOf(await tools.store.salt(), person), 'repositories');
     const { files, commit, skipped } = await load('https://github.com/' + project);
     const report = tools.engine.scan(files);
     const partial = !report.filesRead || report.unreadable.length > 0 || missed(skipped) + missed(report.skipped) > 0;
@@ -50,9 +53,11 @@ export async function scanRepository(tools: Tools, person: Person, input: Record
     await place.keep();
     return result;
   } catch (error) {
-    await place.release();
+    // A failed cleanup must not hide a rate limit or the request for access.
+    await place?.release().catch(() => tools.log({ step: 'repository-release-failed' }));
+    if (error instanceof HourFull || wantsAccess(error)) throw error;
     if (error instanceof GitHubBusy && error.retry.limited) return { error: 'limited' };
-    if (!(error instanceof InputError)) throw error;
+    if (!(error instanceof InputError)) return { error: 'network' };
     const { code } = error;
     return { error: code === 'too-big' || code === 'no-code' || code === 'not-found' ? code : 'network' };
   }

@@ -77,6 +77,8 @@ export const book = (kv: Kv, now: number, { id, who, points, free }: Booking, mo
     return { ...all, [id]: [one, (all[id]?.[1] ?? 0) + points] };
   });
 
+export class HourFull extends Plain {}
+
 export type StartKind = 'scans' | 'checks' | 'repositories';
 
 /** One place per start in the same UTC hour as the points. A failed scan gives only its own place back. */
@@ -96,7 +98,7 @@ export async function start(kv: Kv, now: number, who: string, kind: StartKind) {
   }
   const minutes = Math.ceil((HOUR - now % HOUR) / 60_000);
   const what = kind === 'repositories' ? 'repository reads' : kind;
-  throw new Plain(`You have used your 60 ${what} for this hour, so try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
+  throw new HourFull(`You have used your 60 ${what} for this hour, so try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
 }
 
 /** Once a booking is settled, only the person's sum stays. A second settlement finds no booking. */

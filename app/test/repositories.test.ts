@@ -112,6 +112,37 @@ it('distinguishes an unreadable repository from a scan with no matches', async (
   }
 });
 
+it('keeps storage and engine failures on one row, but passes on the access prompt', async () => {
+  const { calls, tools, load } = setup();
+  const scan = () => calls.scanRepository(person, { project: 'Maker/app' });
+  const failed = new Error('private details');
+  vi.spyOn(tools.store, 'start').mockRejectedValueOnce(failed);
+  expect(await scan()).toEqual({ error: 'network' });
+  const engine = vi.spyOn(tools.engine, 'scan').mockImplementationOnce(() => { throw failed; });
+  try {
+    expect(await scan()).toEqual({ error: 'network' });
+  } finally {
+    engine.mockRestore();
+  }
+  const prompt = Object.assign(new Error(), { name: 'NEEDS_AUTHENTICATION_ERR' });
+  load.mockRejectedValueOnce(prompt);
+  await expect(scan()).rejects.toBe(prompt);
+  expect(tools.kv.keys().filter(key => /:repositories:\d+$/.test(key))).toEqual([]);
+  expect(await scan()).toHaveProperty('commit');
+});
+
+it.each([
+  [403, {}, 'network'],
+  [403, { 'x-ratelimit-reset': '1800000000' }, 'network'],
+  [403, { 'retry-after': '15' }, 'limited'],
+  [429, {}, 'limited'],
+] as const)('classifies HTTP %i during a download using the limit headers', async (status, headers, error) => {
+  const calls = makeCalls({ tools: () => bench(rust), sample: () => [] });
+  read.mockResolvedValueOnce(new Response('', { status, headers }));
+  expect(await calls.scanRepository(person, { project: 'Maker/app' })).toMatchObject({ error });
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
 it('recognizes the limit during a repository download without retrying', async () => {
   const tools = bench(rust);
   const calls = makeCalls({ tools: () => tools, sample: () => [] });

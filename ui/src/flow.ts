@@ -632,16 +632,16 @@ export class Flow {
     let skipped = 0;
     const show = (listing: boolean, problem: string | null = null) =>
       this.set({ stage: 'repositories', sweep: { owner, projects: [...projects], results: new Map(results), skipped, listing, problem } });
-    const failed = (answer: Extract<Asked<unknown>, { ok: false }>) => {
-      if (answer.why === 'allow') return show(false, STOP.allow);
-      return show(false, answer.says?.startsWith('You have used your 60 repository reads') ? answer.says : REPOSITORIES.failed);
+    const stopReason = (answer: Extract<Asked<unknown>, { ok: false }>) => {
+      if (answer.why === 'allow') return STOP.allow;
+      return answer.says?.startsWith('You have used your 60 repository reads') ? answer.says : null;
     };
     if (!/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner)) return show(false, REPOSITORIES.invalid);
     show(true);
     for (let page = 1; projects.size < 30; page++) {
       const answer = await ask(() => this.calls.listRepositories({ owner, page }), this.timers);
       if (round !== this.round) return;
-      if (!answer.ok) return failed(answer);
+      if (!answer.ok) return show(false, stopReason(answer) ?? REPOSITORIES.failed);
       const list = answer.value;
       if ('error' in list) return show(false, REPOSITORIES[list.error]);
       skipped += list.skipped;
@@ -652,13 +652,17 @@ export class Flow {
       if (!list.more) break;
     }
     show(false);
+    let failures = 0;
     for (const project of projects) {
       const answer = await ask(() => this.calls.scanRepository({ project }), this.timers);
       if (round !== this.round) return;
-      if (!answer.ok) return failed(answer);
-      const result = answer.value;
+      const stop = answer.ok ? null : stopReason(answer);
+      if (stop) return show(false, stop);
+      const result: RepositoryResult = answer.ok ? answer.value : { error: 'network' };
       if ('error' in result && result.error === 'limited') return show(false, REPOSITORIES.limited);
       results.set(project, result);
+      failures = 'error' in result && result.error === 'network' ? failures + 1 : 0;
+      if (failures === 2) return show(false, REPOSITORIES.failed);
       show(false);
     }
   };
