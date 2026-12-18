@@ -1,8 +1,8 @@
 # What the finder missed
 
-On the held-out files, **11 of 40** unreported lines led to real requests. All **40 of 40** sampled finder calls were real. Helpers and branches can still hide calls.
+On the held-out files, **11 of 40** unreported lines led to real requests. All **40 of 40** sampled finder calls were real. Helpers and branches can still hide calls in files where the finder reported nothing.
 
-We ran [the study](../docs/numbers/study.json) on 1,393 public JavaScript and TypeScript files asking Jira. The results come from `scripts/study.mjs`, 16 December 2026. The files and labels stay private.
+We ran [the study](../docs/numbers/study.json) on 1,393 public JavaScript and TypeScript files asking Jira. The results come from `scripts/study.mjs`, 18 December 2026. The files and labels stay private.
 
 ## How we counted
 
@@ -27,10 +27,13 @@ We count each warning separately. A warning can appear on a different line from 
 | Files | 1,114 | 279 |
 | Files the finder could not read | 6 | 0 |
 | Calls reported | 492 | 136 |
+| Warnings in all files | 1,253 | 350 |
 | Real calls in the finder sample | 39/40 | 40/40 |
 | Text lines | 783 | 275 |
 | Unreported lines | 333 | 136 |
 | Real requests in the unreported sample | 18/40 | 11/40 |
+| Sampled misses with a warning on the text line | 0 | 0 |
+| Sampled misses in files with no findings | 9 | 6 |
 | Forge calls repaired | 128 | 27 |
 | Forge calls refused | 51 | 12 |
 | SAME | 6 | 2 |
@@ -39,7 +42,7 @@ We count each warning separately. A warning can appear on a different line from 
 | Box refused | 9 | 3 |
 | Box did not run | 86 | 20 |
 
-The finder reported 628 calls across both parts. Text search found 1,058 lines, including 469 without a match. Of the 136 unmatched held-out lines, 124 were eligible for the fresh draw.
+The finder reported 628 calls across both parts. Text search found 1,058 lines, including 469 without a match. Of the 136 unmatched held-out lines, 124 were eligible for the draw.
 
 On the held-out draw, 27.5% of unmatched lines led to real requests (95% Wilson interval 16.1% to 42.8%). The share of real requests among reported calls was 100% (91.2% to 100%). Neither measure tells us how many calls the text search also missed. In development, one reported call used a different search address.
 
