@@ -221,6 +221,19 @@ it('drops late replies on Back and never shows the raw bridge error', async () =
   expect(draw(run)).toContain('30 January 2027');
 });
 
+it('keeps the row message and reads the next repository after two download timeouts', async () => {
+  const scanRepository = vi.fn().mockResolvedValueOnce({ error: 'timeout' }).mockResolvedValueOnce({ error: 'timeout' })
+    .mockResolvedValueOnce(found);
+  const run = await reach('film', 'open', { wrap: calls => ({
+    ...calls, scanRepository, listRepositories: async () => list,
+  }) });
+  await run.flow.sweep('Maker');
+  expect(scanRepository).toHaveBeenCalledTimes(3);
+  expect(run.flow.state.sweep?.problem).toBeNull();
+  expect(run.flow.state.sweep?.results.get('Maker/last')).toEqual(found);
+  expect(draw(run).match(/Could not read this one\./g)).toHaveLength(2);
+});
+
 it('stops after two consecutive read failures, resetting the count after a good row', async () => {
   const scanRepository = vi.fn().mockResolvedValueOnce({ error: 'network' }).mockResolvedValueOnce(found)
     .mockRejectedValueOnce(new Error('private details')).mockResolvedValue({ error: 'network' });

@@ -515,7 +515,7 @@ type RepositoryLimit = { error: 'limited'; retryAt?: string };
 export type RepositoryResult =
   | { commit: string; count: number; earliest: string | null; partial: boolean }
   | RepositoryLimit
-  | { error: 'empty-repo' | 'network' | 'not-found' | 'too-big' | 'no-code' };
+  | { error: 'empty-repo' | 'network' | 'not-found' | 'too-big' | 'no-code' | 'timeout' };
 
 export interface PageCalls {
   listRepositories(input: { owner: string; page: number }): Promise<

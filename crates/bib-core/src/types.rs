@@ -1417,6 +1417,8 @@ pub enum RepositoryResultErrorError {
     TooBig,
     #[serde(rename = "no-code")]
     NoCode,
+    #[serde(rename = "timeout")]
+    Timeout,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
