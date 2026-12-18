@@ -223,6 +223,35 @@ describe('a sentence that our backend sends with a failure', () => {
 });
 
 describe('a site with no board that can test the repair', () => {
+  it.each(['jql', 'sprint'] as const)('keeps removal on a %s stop, including on a later visit', async kind => {
+    const mine = { batchId: 'prior', projectId: '10000', name: 'Demo', made: 60, ready: true, closing: false };
+    for (const returning of [true, false]) {
+      const lookups: unknown[] = [];
+      const removed: string[] = [];
+      const run = await reach('film', 'find', {
+        calls: inner => ({
+          ...inner,
+          bestInput: async () => ({ none: 'too-slow' as const }),
+          practiceSpaces: async input => { lookups.push(input); return { spaces: [], mine }; },
+          removePractice: async ({ batchId }) => { removed.push(batchId); return { batchId, removed: 60, left: [] }; },
+        }),
+      });
+      const { scan, callId } = run.flow.state;
+      const entry = scan!.report.entries[callId!]!;
+      scan!.report.entries[callId!] = { ...entry, params: [{ name: kind, kind }] };
+      if (!returning) run.flow.state.practice = { ...mine, note: 'Try removal again.' };
+      await run.flow.toPick();
+      expect(html(run)).toContain('>Remove the practice items</button>');
+      expect(html(run)).not.toContain('>Add 60 practice items</button>');
+      if (!returning) expect(html(run)).toContain('Try removal again.');
+      expect(lookups).toEqual(returning ? [{ mineOnly: true }] : []);
+      await run.flow.removePractice();
+      expect(removed).toEqual(['prior']);
+      expect(html(run)).toContain('Removed 60 practice items.');
+      expect(html(run)).not.toContain('>Remove the practice items</button>');
+    }
+  });
+
   it.each(['jql', 'sprint'] as const)('offers another app instead of practice for a slow %s list', async kind => {
     for (const at of ['pick', 'start']) {
       let lookups = 0;
@@ -231,7 +260,7 @@ describe('a site with no board that can test the repair', () => {
           ...inner,
           bestInput: at === 'pick' ? async () => ({ none: 'too-slow' as const }) : inner.bestInput,
           startProof: async () => ({ refused: 'too-slow' as const, pointsEstimate: 9000, limit: 10000 }),
-          practiceSpaces: async input => { lookups++; return inner.practiceSpaces!(input); },
+          practiceSpaces: async input => { if (!input.mineOnly) lookups++; return inner.practiceSpaces!(input); },
         }),
       });
       const { scan, callId } = run.flow.state;

@@ -1437,6 +1437,7 @@ export class Flow {
       this.set({ spaces: null, stop });
       if (stop?.kind === 'no-input') this.say(NO_INPUT[stop.none]);
       if (stop?.kind === 'too-many-points') this.say(tooManyPoints(stop.pointsEstimate, stop.limit));
+      if (!this.state.practice) await this.findPractice();
       return;
     }
     const found = await this.call('board', () => this.calls.practiceSpaces?.({}) ?? Promise.resolve({ spaces: [] as Space[] }), () => this.findSpaces(stop), { lookup: true });

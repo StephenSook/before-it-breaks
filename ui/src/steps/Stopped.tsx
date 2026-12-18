@@ -80,7 +80,13 @@ export function Stopped({ state, flow, site }: StepProps) {
   const ask = stop.kind === 'no-input' ? NO_INPUT[state.scan?.pullRequest && stop.none === 'one-page' ? 'pull' : stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
   if (!takesBoard(state)) {
     return (
-      <Screen place={place} ask={ask} actions={<Act main onPress={flow.startAgain}>{NEXT['other-app']}</Act>}>
+      <Screen place={place} ask={ask} actions={
+        <>
+          <Act main onPress={flow.startAgain}>{NEXT['other-app']}</Act>
+          <Remove state={state} flow={flow} />
+        </>
+      }>
+        {state.practice && !state.practice.removed ? <Cleanup state={state} /> : null}
         <CallsOnly state={state} flow={flow} site={site} />
       </Screen>
     );
