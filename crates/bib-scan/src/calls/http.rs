@@ -290,7 +290,14 @@ impl Client {
         bindings: &Bindings,
         cat: &Catalogue,
     ) -> Option<Finding> {
-        let target = arg(&c.arguments, self.path)?;
+        // A missing path is unreadable. A missing key in a known route is not.
+        let unreadable = || {
+            let path = format!("{}{{...}}", self.prefix);
+            (!known_path(cat, &path, self.forge)).then_some(Finding::Choice)
+        };
+        let Some(target) = arg(&c.arguments, self.path) else {
+            return unreadable();
+        };
         if choice(p, target, bindings, cat, 6)
             || matches!(p.resolve(target), Expression::ConditionalExpression(t)
                 if [&t.consequent, &t.alternate].iter().any(|branch|
@@ -298,7 +305,9 @@ impl Client {
         {
             return Some(Finding::Choice);
         }
-        let path = address(p, target, bindings, 10)?;
+        let Some(path) = address(p, target, bindings, 10) else {
+            return unreadable();
+        };
         let url = format!("{}{}", self.prefix, path);
         let verb = client_method(p, c, &self.verb);
         report(

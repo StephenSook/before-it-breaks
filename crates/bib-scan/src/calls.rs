@@ -308,6 +308,24 @@ fn matches_path(pattern: &str, path: &str) -> bool {
         && parts.next().is_none()
 }
 
+fn known_path(cat: &Catalogue, path: &str, jira: bool) -> bool {
+    matches_path("/rest/api/3/issue/{id}", path)
+        || matches_path("/rest/api/2/issue/{id}", path)
+        || (jira && matches_path("/rest/agile/1.0/sprint/{sprintId}/properties/{key}", path))
+        || cat.entries.iter().any(|e| {
+            matches_path(&e.path, path)
+                || e.count_call
+                    .as_deref()
+                    .and_then(|call| call.split_whitespace().nth(1))
+                    .is_some_and(|url| {
+                        matches_path(url.split('?').next().unwrap_or_default(), path)
+                    })
+                || e.replacement
+                    .as_ref()
+                    .is_some_and(|r| matches_path(&r.path, path))
+        })
+}
+
 fn which(entry: &Entry) -> Endpoint {
     let rest = entry.path.trim_start_matches("/rest/agile/1.0/");
     match rest.split('/').collect::<Vec<_>>().as_slice() {
@@ -539,23 +557,7 @@ pub(crate) fn collect(
             }
             // A template for an unknown resource may select a retiring route.
             // A recognized replacement with a variable id is still readable.
-            let known = matches_path("/rest/api/3/issue/{id}", path)
-                || matches_path("/rest/api/2/issue/{id}", path)
-                || (product == "requestJira"
-                    && matches_path("/rest/agile/1.0/sprint/{sprintId}/properties/{key}", path))
-                || cat.entries.iter().any(|e| {
-                    matches_path(&e.path, path)
-                        || e.count_call
-                            .as_deref()
-                            .and_then(|call| call.split_whitespace().nth(1))
-                            .is_some_and(|url| {
-                                matches_path(url.split('?').next().unwrap_or_default(), path)
-                            })
-                        || e.replacement
-                            .as_ref()
-                            .is_some_and(|r| matches_path(&r.path, path))
-                });
-            if path.contains('{') && !known {
+            if path.contains('{') && !known_path(cat, path, product == "requestJira") {
                 links.unknown.push((c.span.start, unreadable()));
             } else {
                 report.other_atlassian_calls += 1;

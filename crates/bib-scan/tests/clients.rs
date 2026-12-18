@@ -531,6 +531,75 @@ read(site, '/metrics');"#,
 }
 
 #[test]
+fn a_variable_issue_key_is_not_an_unreadable_client_address() {
+    let (files, cat) = input(
+        r#"import { readItem } from './items';
+readItem(payload.key);"#,
+    );
+    let files = [
+        files[0].clone(),
+        SourceFile {
+            path: "src/items.ts".into(),
+            text: r#"export async function readItem(key) {
+  const answer = await api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=summary`);
+  return answer.json();
+}"#
+            .into(),
+        },
+    ];
+    let r = scan(&files, &cat);
+    assert_eq!(r.other_atlassian_calls, 1);
+    assert!(r.unreadable.is_empty(), "{:?}", r.unreadable);
+}
+
+#[test]
+fn unread_invocations_of_a_promise_client_keep_their_own_lines() {
+    for (request, known) in [
+        ("requestJira(path)", "/rest/api/3/search"),
+        ("fetch(`${base}/rest/api/3/${path}`)", "search"),
+    ] {
+        let (files, cat) = input(&format!(
+            r#"function send(path) {{
+  return new Promise(resolve => resolve({request}));
+}}
+send('{known}');
+function load(path) {{ return send(path); }}
+send('status');"#
+        ));
+        let r = scan(&files, &cat);
+        assert!(r.calls.is_empty() && r.skipped.is_empty());
+        assert_eq!(
+            r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+            [4],
+            "{request}"
+        );
+        assert_eq!(
+            r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+            [5],
+            "{request}"
+        );
+    }
+}
+
+#[test]
+fn unread_invocations_of_a_fetch_client_survive_a_known_path_argument() {
+    let (files, cat) = input(
+        r#"function fetchResponse(url, h) { return fetch(url, {headers: h}); }
+fetchResponse(buildSearchUrl(base, "/rest/api/3/search", jql), h);
+fetchResponse(urls.boardIssues(base, boardId), h);
+fetchResponse('/status', h);
+fetchResponse(...args);
+fetchResponse();"#,
+    );
+    let r = scan(&files, &cat);
+    assert!(r.calls.is_empty() && r.report_only.is_empty() && r.skipped.is_empty());
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 3, 5, 6]
+    );
+}
+
+#[test]
 fn jira_helper_with_context_then_method_uses_the_third_argument() {
     let (files, cat) = input(
         r#"import { jiraFetch } from './network';
