@@ -3,10 +3,15 @@
     "name": "Before It Breaks Receipts",
     "slug": "before-it-breaks-receipts",
     "version": "1.0.0",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "icon": "./assets/icon.png",
     "backgroundColor": "#000000",
-    "updates": { "enabled": false },
+    "updates": {
+      "enabled": false
+    },
     "ios": {
       "bundleIdentifier": "com.stephensookra.beforeitbreaks.receipts",
       "infoPlist": {
@@ -18,7 +23,9 @@
     },
     "android": {
       "package": "com.stephensookra.beforeitbreaks.receipts",
-      "permissions": ["android.permission.CAMERA"],
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
       "blockedPermissions": [
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
@@ -33,20 +40,32 @@
       ]
     },
     "plugins": [
-      ["expo-camera", {
-        "cameraPermission": "Reads a receipt square.",
-        "microphonePermission": false,
-        "recordAudioAndroid": false
-      }],
-      ["expo-image-picker", {
-        "cameraPermission": "Reads a receipt square.",
-        "photosPermission": "Reads a receipt square from a photo.",
-        "microphonePermission": false
-      }],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Reads a receipt square.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Reads a receipt square.",
+          "photosPermission": "Reads a receipt square from a photo.",
+          "microphonePermission": false
+        }
+      ],
       "expo-font",
       "expo-asset",
       "expo-status-bar",
       "./scripts/launcher-name.js"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e9a1a580-3220-4731-8290-0865f6643779"
+      }
+    },
+    "owner": "stephensook"
   }
 }
