@@ -7,6 +7,7 @@ import { getPatch, startScan } from '../src/deliver/page.ts';
 import { proposeWork } from '../src/deliver/work-item.ts';
 import { runStep, startProof } from '../src/proof/check.ts';
 import { filesSha256 } from '../src/proof/hash.ts';
+import { matchPull } from '../src/proof/pull-request.ts';
 import { applyPatch } from '../src/proof/patch.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
@@ -187,6 +188,22 @@ it.each([
   expect(report.entries[retiring.id]).toMatchObject({ fn: 'backlogBrief', nonModule: true });
   const { version } = await scan(head);
   expect(version).toMatchObject({ holdsTotal: true });
+});
+
+it('refuses a retiring call inside a method even when the same-name module function is fixed', () => {
+  const body = backbone.text.slice(backbone.text.indexOf('{', backbone.text.indexOf('function backlogBrief')));
+  const method = '\nclass Other { async backlogBrief(boardId) ' + body + ' }';
+  const baseFiles = [{ ...backbone, text: backbone.text + method }];
+  const headFiles = [{ ...backbone, text: example('correct').find(file => file.path === backbone.path)!.text + method }];
+  const report = rust.scan(baseFiles);
+  const retiring = report.calls.filter(call => !call.alreadyMoved);
+  const inMethod = retiring.find(call => report.entries[call.id]?.nonModule);
+  const inModule = retiring.find(call => !report.entries[call.id]?.nonModule);
+  expect(inMethod && inModule).toBeTruthy();
+  const side = (commit: string, files: SourceFile[]) => ({ commit, label: commit, found: files.length, files, skipped: [] });
+  const pull = matchPull(rust, report, { url: source.url, base: side(baseSha, baseFiles), head: side(headSha, headFiles) } as Parameters<typeof matchPull>[2]);
+  expect(pull.versions[inMethod!.id]).toEqual({ refused: expect.stringMatching(/method or a nested function/) });
+  expect(pull.versions[inModule!.id]).toMatchObject({ holdsTotal: true });
 });
 
 it('ignores the retiring call in a different file or function', async () => {
