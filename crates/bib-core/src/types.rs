@@ -1381,3 +1381,54 @@ pub enum BestInput {
     Args(BestInputArgs),
     None(BestInputNone),
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepositoryLimitError {
+    #[serde(rename = "limited")]
+    Limited,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepositoryLimit {
+    pub error: RepositoryLimitError,
+    #[serde(rename = "retryAt", skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryResultCommit {
+    pub commit: String,
+    pub count: u64,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub earliest: Option<String>,
+    pub partial: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepositoryResultErrorError {
+    #[serde(rename = "empty-repo")]
+    EmptyRepo,
+    #[serde(rename = "network")]
+    Network,
+    #[serde(rename = "not-found")]
+    NotFound,
+    #[serde(rename = "too-big")]
+    TooBig,
+    #[serde(rename = "no-code")]
+    NoCode,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryResultError {
+    pub error: RepositoryResultErrorError,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RepositoryResult {
+    Commit(RepositoryResultCommit),
+    RepositoryLimit(RepositoryLimit),
+    Error(RepositoryResultError),
+}
