@@ -1,0 +1,25 @@
+# Reads the printed receipt square from the photo library and expects the receipt to check.
+appId: com.stephensookra.beforeitbreaks.receipts
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Read a photo"
+    timeout: 60000
+- takeScreenshot: 1-scanner
+- tapOn: "Read a photo"
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: 2-photo-picker
+# The printed square was added today; the sample photos are years old.
+- tapOn:
+    text: ".*(${TODAY_US}|${TODAY_GB}).*"
+    index: 0
+- extendedWaitUntil:
+    visible: "SAME ANSWER"
+    timeout: 60000
+- assertVisible: "4,641"
+- scrollUntilVisible:
+    element: "Checked on this phone. Nothing was sent."
+    direction: DOWN
+- takeScreenshot: 3-result

@@ -1,0 +1,112 @@
+# Builds the receipt app for the iPhone simulator, adds a printed receipt square to the
+# simulator's photos, and reads it with the app. Runs when the app changes. Needs no secret.
+name: receipt app on iPhone simulator
+
+on:
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - 'web/verify.ts'
+      - 'packages/contracts/src/**'
+      - '.github/workflows/receipts-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: receipts-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: read a printed square on the iPhone simulator
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP_ID: com.stephensookra.beforeitbreaks.receipts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install the app's packages
+        working-directory: mobile
+        run: npm ci
+
+      - name: Make the native project
+        working-directory: mobile
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install pods
+        working-directory: mobile/ios
+        run: pod install
+
+      - name: Build for the simulator
+        working-directory: mobile/ios
+        run: |
+          set -o pipefail
+          workspace=$(ls -d *.xcworkspace | head -n 1)
+          xcodebuild -workspace "$workspace" -scheme "${workspace%.xcworkspace}" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > ../../xcodebuild.log 2>&1 || { tail -n 80 ../../xcodebuild.log; exit 1; }
+          tail -n 5 ../../xcodebuild.log
+
+      - name: Start an iPhone simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          phones = [(runtime, d) for runtime, ds in devices.items() if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")]
+          phones.sort(key=lambda p: p[0])
+          print(phones[-1][1]["udid"])')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl list devices | grep "$udid"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Install the app and add the printed square to Photos
+        run: |
+          app=$(find mobile/ios/build/Build/Products -maxdepth 2 -name '*.app' | head -n 1)
+          xcrun simctl install "$UDID" "$app"
+          xcrun simctl addmedia "$UDID" mobile/tests/fixtures/printed-receipt-8cm.png
+          xcrun simctl privacy "$UDID" grant camera "$APP_ID"
+          xcrun simctl privacy "$UDID" grant photos "$APP_ID"
+
+      - name: Install Maestro
+        run: |
+          brew tap mobile-dev-inc/tap
+          brew install mobile-dev-inc/tap/maestro
+          maestro --version
+
+      - name: Read the printed square from a photo
+        run: |
+          mkdir -p e2e-out
+          maestro --device "$UDID" test mobile/e2e/read-photo.yaml \
+            -e TODAY_US="$(date -u '+%B %-d')" -e TODAY_GB="$(date -u '+%-d %B')" \
+            --test-output-dir e2e-out
+
+      - name: Keep the screen and the view tree
+        if: always()
+        run: |
+          mkdir -p e2e-out
+          xcrun simctl io "$UDID" screenshot e2e-out/last-screen.png || true
+          maestro --device "$UDID" hierarchy > e2e-out/hierarchy.json 2>&1 || true
+          cp xcodebuild.log e2e-out/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: receipts-ios-simulator
+          path: e2e-out
+          retention-days: 30
