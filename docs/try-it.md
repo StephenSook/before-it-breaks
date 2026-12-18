@@ -8,7 +8,7 @@
 
 ## In your own Jira, 3 minutes
 
-You need a Jira Cloud site where you may install apps. The app reads Jira as you, so it sees only what you see.
+You must be a Jira site admin to install. No site? [Make a free one](https://www.atlassian.com/try/cloud/signup?bundle=jira-software&edition=free&skipBundles=true). The app reads Jira as you, so it sees only what you see.
 
 1. Press **Install on your Jira** on the front page. The install page lists every permission. The reason for each one is in [permissions.md](permissions.md).
 2. In Jira open **Apps**, then **Before It Breaks**.
