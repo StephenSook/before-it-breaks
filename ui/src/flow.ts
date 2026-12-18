@@ -1059,7 +1059,8 @@ export class Flow {
         (row ? test.what !== 'item' || test.position !== position : test.what !== 'count')) tests.length = 0;
     }
     const item = tests[0];
-    if (item?.what === 'item' && item.caught && told?.position === item.position && typeof told.key === 'string' && KEY.test(told.key)) item.key = told.key;
+    // A person's own pick shows its key whether or not it was caught; the app's pick shows it only when caught.
+    if (item?.what === 'item' && (position !== undefined || item.caught) && told?.position === item.position && typeof told.key === 'string' && KEY.test(told.key)) item.key = told.key;
     this.setProof({ hidden: { tests, at: 0, ...(position === undefined ? {} : { picked: position }) } });
     this.sayTest(tests[0], position);
   };
