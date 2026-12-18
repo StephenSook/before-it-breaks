@@ -209,7 +209,7 @@ function ask() {
   add(output, 'h1', 'Scan a square or paste a link', 'ask');
   receiptField(output);
   add(output, 'a', 'See a recorded receipt', 'act act-main').href = '#' + RECORDED;
-  add(output, 'a', 'Same repair on two sites', 'act').href = '#' + RECORDED_SET;
+  add(output, 'a', 'Same repair on three sites', 'act').href = '#' + RECORDED_SET;
 }
 
 async function start() {

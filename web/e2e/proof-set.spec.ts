@@ -2,11 +2,11 @@ import type { Receipt } from '../../packages/contracts/src/index.ts';
 import { RECORDED_SET } from '../recorded.ts';
 import { test, expect, capture, fit } from '../tests/site.ts';
 
-test('both production receipts verify for the same source and repair on distinct sites', async ({ page, site }) => {
+test('the three production receipts verify for the same source and repair on distinct sites', async ({ page, site }) => {
   // Serve only the published keys. Decode fields with the app engine after the browser checks each signature.
   site.files.delete('/keys.json');
   const fragments = RECORDED_SET.split('~');
-  expect(fragments).toHaveLength(2);
+  expect(fragments).toHaveLength(3);
   const records: Receipt[] = [];
   for (const fragment of fragments) {
     await page.goto(site.prefix + fragment);
@@ -16,14 +16,16 @@ test('both production receipts verify for the same source and repair on distinct
     await expect(page.locator('figure strong').first()).toHaveText(record.shown.old!.toLocaleString('en-US'));
     records.push(record);
   }
-  const [first, second] = records;
-  expect(second!.patchSha256).toBe(first!.patchSha256);
-  expect(second!.sourceSha256).toBe(first!.sourceSha256);
-  expect(second!.siteHash).not.toBe(first!.siteHash);
+  const [first, ...rest] = records;
+  for (const other of rest) {
+    expect(other.patchSha256).toBe(first!.patchSha256);
+    expect(other.sourceSha256).toBe(first!.sourceSha256);
+  }
+  expect(new Set(records.map(record => record.siteHash)).size).toBe(3);
   await page.goto(site.prefix + RECORDED_SET);
-  await expect(page.locator('h1')).toHaveText('One repair, 2 sites');
-  await expect(page.locator('article time')).toHaveText(['16 December 2026', '16 December 2026']);
-  await expect(page.locator('article dd')).toHaveText(['4,641', '4,641', '4,641', '60', '60', '60']);
+  await expect(page.locator('h1')).toHaveText('One repair, 3 sites');
+  await expect(page.locator('article time')).toHaveText(['16 December 2026', '16 December 2026', '18 December 2026']);
+  await expect(page.locator('article dd')).toHaveText(['4,641', '4,641', '4,641', '60', '60', '60', '63', '63', '63']);
   await expect(page.getByText('Atlassian calls the repaired count approximate.')).toHaveCount(1);
   await expect(page.locator('body')).toContainText('Receipts stay on your device.');
   await expect(page.getByText('Your browser checked the signatures.', { exact: true })).toBeVisible();
