@@ -187,15 +187,35 @@ for (const action of ['key', 'button', 'click'] as const) {
     await page.goto(site.origin);
     await page.clock.runFor(200);
     expect(await seenOf(page)).toMatchObject({ loader: true, covers: true, bar: true });
+    const point = await page.getByRole('button', { name: 'Skip' }).evaluate((skip, onButton) => {
+      const box = skip.getBoundingClientRect();
+      const link = document.createElement('a');
+      link.id = 'under';
+      link.href = '#pressed';
+      Object.assign(link.style, { position: 'fixed', inset: '0', zIndex: 'var(--depth-control)' });
+      link.addEventListener('click', () => { link.dataset.pressed = 'yes'; });
+      document.body.append(link);
+      return onButton ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: 10, y: 10 };
+    }, action === 'button');
+    if (action === 'button') {
+      expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent, point)).toBe('Skip');
+    }
     if (action === 'key') await page.keyboard.press('Escape');
-    if (action === 'button') await page.getByRole('button', { name: 'Skip' }).click();
-    if (action === 'click') await page.mouse.click(10, 10);
+    else await page.mouse.click(point.x, point.y);
     // No time has passed on the page's clock.
     await expect(ready(page)).toHaveCount(0);
     expect(await seenOf(page)).toMatchObject(gone);
     await expect(page.getByRole('heading')).toBeVisible();
-    // The press that ended it did not also press what was under it.
-    await expect(page.locator('#intro')).toBeVisible();
+    const under = page.locator('#under');
+    await expect(under).toHaveCount(1);
+    expect(await under.getAttribute('data-pressed')).toBeNull();
+    await expect(page).toHaveURL(site.origin + '/');
+    // A second press at exactly the same spot must reach the link and follow it.
+    if (action !== 'key') {
+      await page.mouse.click(point.x, point.y);
+      await expect(under).toHaveAttribute('data-pressed', 'yes');
+      await expect(page).toHaveURL(site.origin + '/#pressed');
+    }
   });
 }
 

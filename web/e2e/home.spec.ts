@@ -24,6 +24,32 @@ async function paste(page: Page, text: string) {
   }, text);
 }
 
+test('the old call line shows the UTC check time and stays empty for an unknown result', async ({ page, site }) => {
+  const line = page.locator('#old-call');
+  const checkedAt = '2027-01-29T13:05:31.000Z';
+  for (const [state, status, words] of [
+    ['still-there', 401, "Jira's old call still answers. Its stop date is 30 January 2027."],
+    ['gone', 410, "Jira's old call is gone (410). Atlassian switched it off."],
+    ['unknown', 401, ''],
+  ] as const) {
+    site.files.set('/old-call', Buffer.from(JSON.stringify({ state, status, checkedAt })));
+    const response = page.waitForResponse(site.origin + '/old-call');
+    await page.goto(site.origin);
+    await (await response).finished();
+    await expect(line).toHaveText(words ? `Checked 29 Jan 2027, 13:05 UTC. ${words}` : '');
+    if (!words) await expect(line).toBeHidden();
+    for (const [width, height] of [[390, 844], [1280, 720]] as const) {
+      await page.setViewportSize({ width, height });
+      await fit(page);
+      if (words && width === 1280) {
+        await expect(line).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('.ways p')).toBeInViewport({ ratio: 1 });
+      }
+    }
+  }
+  expect(site.log.filter(r => r.url === '/old-call')).toHaveLength(3);
+});
+
 test('the sample uses the shipped patch and works again offline', async ({ page, site, context }) => {
   const { calls } = site.call<ScanReport>('scan', { files: sample, catalogue });
   expect(calls).toHaveLength(1);
@@ -33,9 +59,12 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await expect(page.getByRole('heading')).toHaveText('Will your Jira app still give the right answer?');
   await expect(page.getByText('This page reads code. The proof runs inside your own Jira.')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'View repository' })).toHaveAttribute('href', 'https://github.com/StephenSook/before-it-breaks');
+  await expect(page.locator('.ways p')).toHaveText('You must be a Jira site admin to install. No site? Make a free one.');
+  await expect(page.getByRole('link', { name: 'Make a free one' })).toHaveAttribute('href',
+    'https://www.atlassian.com/try/cloud/signup?bundle=jira-software&edition=free&skipBundles=true');
   await expect(page.getByRole('link')).toHaveText([
     'Open the receipt', 'Pull request', 'Run record',
-    'Install on your Jira', 'View repository', 'Privacy', 'Terms',
+    'Install on your Jira', 'Make a free one', 'View repository', 'Privacy', 'Terms',
   ]);
   await ready(page);
   // The small receipt checker is here for the recorded check. The reader and the engine wait until someone asks.

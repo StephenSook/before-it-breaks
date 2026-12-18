@@ -449,7 +449,7 @@ export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caugh
 };
 
 /**
- * The same sentence about one item that a person picked, as the words before and after its key. The key is the
+ * The same sentence about the hidden item, as the words before and after its key. The key is the
  * person's own data, so a screen sets it apart. Null for a test that has no key to name.
  */
 export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }, pull = false): [string, string] | null =>

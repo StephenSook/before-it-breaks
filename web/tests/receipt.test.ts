@@ -22,8 +22,46 @@ beforeAll(() => {
   return () => { clock.mockRestore(); };
 }, 240_000);
 
-test('a rebuild removes stale functions and leaves only the badge and preview', () => {
-  expect(readdirSync('web/dist/api').sort()).toEqual(['badge.mjs', 'p.mjs']);
+test('a rebuild removes stale functions and leaves only the three public routes', () => {
+  expect(readdirSync('web/dist/api').sort()).toEqual(['badge.mjs', 'old-call.mjs', 'p.mjs']);
+});
+
+test('the built old call route reports only the monitor result, status and UTC time for one hour', async () => {
+  const config = JSON.parse(readFileSync('web/dist/vercel.json', 'utf8'));
+  const route = config.rewrites.find((rule: { source: string }) => rule.source === '/old-call');
+  expect(route?.destination).toBe('/api/old-call');
+  const handler = (await import(new URL('../dist' + route.destination + '.mjs', import.meta.url).href)).default;
+  const request = new Request('https://example.org/old-call', { headers: { cookie: 'private' } });
+  const ask = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', ask);
+  try {
+    // A query string never reaches Atlassian, so it cannot be used to skip the cache.
+    const queried: Response = await handler.fetch(new Request('https://example.org/old-call?url=ignored'));
+    expect(queried.status).toBe(404);
+    expect(ask).not.toHaveBeenCalled();
+    const message = 'Client must be authenticated to access this resource.';
+    for (const [status, body, state] of [
+      [401, JSON.stringify({ errorMessages: [message] }), 'still-there'],
+      [410, 'private upstream text', 'gone'],
+      [401, 'other refusal', 'unknown'],
+      [404, message, 'unknown'],
+      [200, 'private upstream text', 'unknown'],
+      [null, 'timeout', 'unknown'],
+    ] as const) {
+      ask.mockClear();
+      if (status === null) ask.mockRejectedValueOnce(new Error(body));
+      else ask.mockResolvedValueOnce(new Response(body, { status }));
+      const reply: Response = await handler.fetch(request);
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(ask).toHaveBeenCalledWith('https://ecosystem.atlassian.net/rest/agile/1.0/board/1/backlog?maxResults=1',
+        { redirect: 'error', signal: expect.any(AbortSignal) });
+      expect(reply.status).toBe(200);
+      expect(reply.headers.get('cache-control')).toBe(state === 'unknown' ? 'public, s-maxage=60' : 'public, s-maxage=3600, stale-while-revalidate=300');
+      expect(await reply.json()).toEqual({ state, status, checkedAt: new Date(Date.now()).toISOString() });
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test('the card icon is the same mark Jira uses for the app', () => {

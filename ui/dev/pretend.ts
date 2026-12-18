@@ -371,10 +371,14 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         if (!read) throw new Error(`The golden row ${row.id} has no ${which} read.`);
         const sunset = play.sunset ?? '2027-01-30';
         const mark = { ...(planted === undefined ? {} : { planted }), ...(played ? { origin: 'simulated' as const } : {}) };
-        if (which === 'control' && position !== undefined) {
+        if (which === 'control') {
           // As our backend does it: an item that the repaired code read is hidden and named by its key. For one that it
           // never read the count is played one lower. A place that holds no item gives no test at all.
           const item = controls.find(({ run }) => run.hid?.what === 'item');
+          if (position === undefined) {
+            const at = item?.run.hid?.position;
+            return { ...read, ...mark, controls, ...(at ? { picked: { position: at, key: `DEMO-${at}` } } : {}) };
+          }
           const count = controls.find(({ run }) => run.hid?.what === 'count');
           if (item?.run.hid && position <= read.run.items) return { ...read, ...mark, controls: [{ ...item, run: { ...item.run, hid: { ...item.run.hid, position } } }], picked: { position, key: `DEMO-${position}` } };
           return { ...read, ...mark, controls: count && position <= (read.shown ?? 0) ? [count] : [], picked: { position } };
@@ -387,7 +391,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
           const headers = sunset === false ? [] : [{ ...SHUTDOWN[0], value: '@1777593600' }, { ...SHUTDOWN[1], value: sunset === '2027-01-30' ? 'Sat, 30 Jan 2027 00:00:00 GMT' : null }, { ...SHUTDOWN[2], value: '<https://developer.atlassian.com/changelog/#CHANGE-3193>; rel="deprecation"; type="text/html"' }];
           return { ...read, ...mark, ...(sunset === false ? {} : { sunset }), ...told(headers, ['expand', 'startAt', 'maxResults', 'total', 'issues'], 412) };
         }
-        return which === 'new' || which === 'control' ? { ...read, ...mark, controls, ...(which === 'new' ? told([], ['expand', 'issues', 'isLast', 'nextPageToken'], 388) : {}) } : { ...read, ...mark };
+        return which === 'new' ? { ...read, ...mark, controls, ...told([], ['expand', 'issues', 'isLast', 'nextPageToken'], 388) } : { ...read, ...mark };
       }),
     walkStep: () =>
       answer('walkStep', undefined, () => {

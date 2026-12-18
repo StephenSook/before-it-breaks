@@ -51,7 +51,7 @@ test('the whole path of a person\'s own app with the keyboard only', async ({ pa
   await tabTo(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
   await tabTo(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toHaveText('Both totals still match. One item is gone. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-1 is gone. Caught.');
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,641');
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');
@@ -93,7 +93,7 @@ test('each result is read out once, in order', async ({ page }) => {
   await press(page, 'Ask my Jira');
   await expect(page.locator('.verdict .mark')).toBeVisible();
   await press(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toContainText('One item is gone.');
+  await expect(page.locator('.verdict')).toContainText('DEMO-1 is gone.');
   await press(page, 'Test it: lower the count');
   await expect(page.locator('.verdict')).toContainText('one lower.');
   expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
@@ -103,7 +103,7 @@ test('each result is read out once, in order', async ({ page }) => {
     'Repaired: 4,641.',
     'Counted one by one: 4,641.',
     'Same answer.',
-    'Both totals still match. One item is gone. Caught.',
+    'Both totals still match. DEMO-1 is gone. Caught.',
     'We played the count back one lower. Caught.',
   ]);
   await expect(page.locator('[aria-live]')).toHaveCount(1);

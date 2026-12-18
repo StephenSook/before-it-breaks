@@ -269,7 +269,9 @@ footer {
 .proof time { display: inline-block; min-width: var(--day-width); color: var(--ink); }
 /* One row under the check: where it comes from on the left, the two ways on at the right. */
 .next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--gap); }
-.sources { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
+.sources { display: flex; flex: 1 1 25rem; flex-wrap: wrap; gap: 0 var(--space-5); }
+#old-call { flex-basis: 100%; min-height: 2lh; }
+#old-call:empty { visibility: hidden; }
 .home .sources a { color: var(--ink-quiet); }
 .proof .squares { --filled: 0%; }
 /* A number, or the words that stand where a number would. Both stand on one line of one height. */
@@ -329,8 +331,15 @@ footer {
 #note { min-height: calc(var(--size-label) * var(--line-text)); color: var(--ink-quiet); font-size: var(--size-label); }
 /* The button keeps its room while there is nothing to press, so the word beside it never moves. */
 #change[hidden] { display: inline-flex; visibility: hidden; }
-.ways { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.ways { display: grid; gap: var(--space-1) var(--space-3); }
+.ways p { grid-column: 1 / -1; }
 @container sheet (min-width: 42rem) {
+  /* Keep both notes and both actions in view on a short laptop screen. */
+  .home .mast { margin-bottom: var(--space-4); }
+  #intro { gap: var(--space-4); }
+  #intro > .ask { font-size: min(9.6cqw, 10.5vh); }
+  .ways { grid-template-columns: auto auto; }
+  .ways #sample { grid-column: 2; grid-row: 1; }
   /* Four counts side by side: the name, the number, its picture, then the line of that count. */
   .proof .counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .proof figure { gap: var(--space-2); }
@@ -359,7 +368,9 @@ footer {
   #note { min-height: calc(var(--size-label) * var(--line-text) * 2); }
   .said { grid-template-columns: minmax(0, 1fr); }
   .next { display: grid; }
-  .ways { flex-direction: column; }
+  .sources { column-gap: var(--space-3); font-size: var(--size-label); }
+  #old-call { min-height: 3lh; }
+  .ways { display: flex; flex-direction: column; }
   #change, .ways .act { width: 100%; justify-content: space-between; }
 }
 @property --filled {

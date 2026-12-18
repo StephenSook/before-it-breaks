@@ -29,12 +29,17 @@ async function serve() {
   // The pages show one recorded receipt of our own app, so the keys we publish are served beside the key of this test.
   const published: Record<string, string> = JSON.parse(read('keys.json').toString());
   const files = new Map<string, Buffer | Promise<Buffer>>([['/keys.json', Buffer.from(JSON.stringify({ ...published, ...data.keys }))]]);
+  files.set('/old-call', Buffer.from(JSON.stringify({ state: 'unknown', status: null, checkedAt: new Date().toISOString() })));
   const log: { url: string, method: string, headers: string[], body: string }[] = [];
   const server = createServer(async (req, res) => {
     const url = req.url ?? '';
     const record = { url, method: req.method ?? '', headers: req.rawHeaders, body: '' };
     log.push(record);
     for await (const chunk of req) record.body += chunk;
+    if (url === '/old-call') {
+      res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }).end(await files.get(url));
+      return;
+    }
     const file = config.rewrites.find((rule: { source: string }) => rule.source === url)?.destination ?? (url === '/' ? '/index.html' : url);
     const type = types[file.split('.').pop()];
     try {
@@ -78,7 +83,7 @@ export const test = base.extend<{ site: Awaited<ReturnType<typeof serve>> }>({
         const from = request.headers.findIndex(h => /^referer$/i.test(h));
         const own = request.url === '/sw.js' && [site.origin + '/sw.js', site.origin + '/'].includes(request.headers[from + 1] ?? '');
         expect(from >= 0 && !own, carried).toBe(false);
-        expect(request.url).toMatch(/^\/(?:r|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|preview\.png|first\.js|fonts\.js|home\.js|scan\.js|engine\.bin)?$/);
+        expect(request.url).toMatch(/^\/(?:r|old-call|privacy(?:\.html)?|terms(?:\.html)?|favicon\.ico|check\.js|check\.wasm|keys\.json|style\.css|[\w-]+\.woff2|sw\.js|app\.webmanifest|icon\.svg|icon-\d+\.png|preview\.png|first\.js|fonts\.js|home\.js|scan\.js|engine\.bin)?$/);
       }
       const sent = JSON.stringify(site.log);
       for (const [, receipt] of site.cases) expect(sent).not.toContain(receipt.slice(0, 20));

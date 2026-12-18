@@ -8,7 +8,7 @@
 
 ## In your own Jira, 3 minutes
 
-You need a Jira Cloud site where you may install apps. The app reads Jira as you, so it sees only what you see.
+You must be a Jira site admin to install. No site? [Make a free one](https://www.atlassian.com/try/cloud/signup?bundle=jira-software&edition=free&skipBundles=true). The app reads Jira as you, so it sees only what you see.
 
 1. Press **Install on your Jira** on the front page. The install page lists every permission. The reason for each one is in [permissions.md](permissions.md).
 2. In Jira open **Apps**, then **Before It Breaks**.
@@ -48,6 +48,8 @@ The app gives six tools to any MCP client: **Check calls**, **Get repair**, **Ch
 3. Your client opens an Atlassian page. Choose your site and approve.
 4. Ask: **What breaks next in my app?**
 
+We checked the tools on 16 December 2026 with a Streamable HTTP client sending `MCP-Protocol-Version: 2025-03-26`, but Atlassian's gateway may refuse clients that send a newer version ("Protocol or method header mismatch").
+
 For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on the result or to `proofId` from `next-breaks`.
 
 ## Every Monday, by itself (Jira Automation)
@@ -60,3 +62,5 @@ For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on th
 ## Come back on 30 January 2027
 
 Atlassian turns off the first eight of these calls on 30 January 2027. Our daily check reads one of the old calls and records the day it stops answering: [monitor.md](monitor.md).
+
+Once Jira answers 410, the [public page](https://beforeitbreaks.vercel.app) says so.

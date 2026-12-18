@@ -22,6 +22,8 @@ Before It Breaks is a Jira app for people who make Jira apps. It finds those cal
 
 The app gives six tools to MCP clients, and a Rovo agent that answers "What breaks next in my app?". An admin turns the tools on once per site. Then a client connects to `https://mcp.atlassian.com/forge/19d68ee0-6bcf-4267-b66d-f8e806285716`. The steps, and a weekly Jira Automation rule that asks the agent for you: [docs/try-it.md](docs/try-it.md).
 
+We checked the tools on 16 December 2026 with a Streamable HTTP client sending `MCP-Protocol-Version: 2025-03-26`, but Atlassian's gateway may refuse clients that send a newer version ("Protocol or method header mismatch").
+
 `get-proof` takes the proof id shown under **Details** on the result or returned as `proofId` by `next-breaks`.
 
 ## How one check works

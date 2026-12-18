@@ -399,7 +399,7 @@ describe('the three answers', () => {
   it('shows the missing row first: caught, with the total as it was and its place marked', async () => {
     const run = await reach('film', 'hidden');
     const markup = html(run);
-    expect(markup).toContain('Both totals still match. One item is gone. <strong class="mark caught">Caught.</strong>');
+    expect(markup).toContain('Both totals still match. <bdi>DEMO-1</bdi> is gone.</span> <strong class="mark caught">Caught.</strong>');
     expect(repaired(markup)).toContain('<p class="num">4,641</p>');
     expect(repaired(markup)).toMatch(/data-wrong="true" data-same="true"/);
     // The next test is the main action, and the way back stays beside it.

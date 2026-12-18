@@ -121,7 +121,7 @@ export interface More {
   planted: { planted?: Plant };
   /** `sunset` is the day that this person's own Jira sent with the old answer, when it sent one. */
   /** `sent` is what Jira sent for the call of an old or a new read: names, numbers and headers, no text of an item. */
-  /** `picked` comes with a test whose item the person picked: that place, and the key of the item when Jira gave one. */
+  /** `picked` names the place the app or the person picked, with the key when Jira gave one. */
   runStep: { sunset?: string; sent?: Sent; picked?: { position: number; key?: string } };
   finishProof: { before?: { receipt: string; result: 'SAME' | 'DIFFERENT'; madeAt: number } };
   makePractice: { pending?: boolean; retryMs?: number; before?: number; seen?: Record<'old' | 'new' | 'count' | 'walk', number | null> | null; stop?: string };

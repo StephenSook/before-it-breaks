@@ -28,6 +28,25 @@ let open = false;
 /** While the way in runs, it is told what is here. */
 let tell: ((name: string, share: number) => void) | undefined;
 
+// The live check is independent of the recorded receipt. Never infer a switch from the date.
+async function showOldCall() {
+  if (!navigator.onLine) return;
+  try {
+    const response = await fetch('/old-call', { mode: 'same-origin', credentials: 'omit', redirect: 'error' });
+    if (!response.ok) return;
+    const { state, status, checkedAt } = await response.json();
+    const words = state === 'still-there' && status === 401 ? "Jira's old call still answers. Its stop date is 30 January 2027."
+      : state === 'gone' && status === 410 ? "Jira's old call is gone (410). Atlassian switched it off." : '';
+    if (!words || typeof checkedAt !== 'string') return;
+    const when = new Date(checkedAt);
+    const day = when.toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+    document.getElementById('old-call')!.textContent = `Checked ${day}, ${when.toISOString().slice(11, 16)} UTC. ${words}`;
+  } catch {
+    // Leave the line empty offline or when the check is unavailable.
+  }
+}
+window.addEventListener('load', showOldCall);
+
 function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text = '', name = '') {
   const el = document.createElement(tag);
   el.className = name;

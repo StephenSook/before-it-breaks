@@ -22,6 +22,9 @@ describe('the case of the film, from start to end', () => {
     // The button: the repaired code reads once more, and nothing of it is saved.
     const before = JSON.stringify(await tools.store.openReads(proofId));
     const again = await runStep(tools, ANNA, { proofId, which: 'control' });
+    expect(steps.new).not.toHaveProperty('picked');
+    expect(again.picked).toEqual({ position: 1, key: 'DEMO-1' });
+    expect(JSON.stringify(again.controls)).not.toContain('DEMO-1');
     expect([again.shown, ...(again.controls ?? []).map(({ shown }) => shown)]).toEqual([4641, 4641, 4640]);
     expect(JSON.stringify(await tools.store.openReads(proofId))).toBe(before);
   });

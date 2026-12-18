@@ -103,7 +103,7 @@ it('finds, picks the board, proves, and hides one item again', async () => {
   expect(flow.state.proof?.hidden).toEqual({
     at: 0,
     tests: [
-      { what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 1, caught: true },
+      { what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 1, caught: true, key: 'DEMO-1' },
       { what: 'count', shown: 4640, rows: 50, sameTotal: false, position: null, caught: true },
     ],
   });
