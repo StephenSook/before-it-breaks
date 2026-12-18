@@ -151,6 +151,27 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
+      "text": "We reused {reused} of the {total} scored held-out labels, including {finder} finder labels and {text} text labels.",
+      "numbers": {
+        "reused": { "find": "We reused ([0-9]+) of the [0-9]+ scored held-out labels", "as": "count" },
+        "total": { "find": "of the ([0-9]+) scored held-out labels", "as": "count" },
+        "finder": { "find": "including ([0-9]+) finder labels", "as": "count" },
+        "text": { "find": "finder labels and ([0-9]+) text labels", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "We carried over all {labels} refusal labels unchanged from {day} December. One refusal card still showed the old X{code} explanation",
+      "numbers": {
+        "labels": { "find": "all ([0-9]+) refusal labels unchanged", "as": "count" },
+        "day": { "find": "refusal labels unchanged from ([0-9]+) December", "as": "count" },
+        "code": { "find": "refusal card still showed the old X([0-9]+) explanation", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
       "text": "| Files | {dev} | {held} |",
       "numbers": {
         "dev": { "key": "parts.dev.files", "as": "count" },

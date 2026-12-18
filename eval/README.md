@@ -18,7 +18,7 @@ One automated reader labelled the 108 new cards in a single pass a few minutes a
 
 A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
 
-We count each warning separately. The finder warns when it cannot read an address or follow a function. It may warn on the request line when the text search matched an argument on another line. A file with no findings has no reported calls, warnings or skipped reads.
+We count each warning separately. The finder warns when it cannot read an address or follow a function. If a helper also serves as a callback, the finder can warn at both the request and a call to the helper. It may warn on the request line when the text search matched an argument on another line. A file with no findings has no reported calls, warnings or skipped reads.
 
 ## Results
 
@@ -27,7 +27,7 @@ We count each warning separately. The finder warns when it cannot read an addres
 | Files | 1,114 | 279 |
 | Files the finder could not read | 6 | 0 |
 | Calls reported | 505 | 138 |
-| Warnings in all files | 1,570 | 407 |
+| Warnings in all files | 1,801 | 410 |
 | Real calls in the finder sample | 40/40 | 40/40 |
 | Text lines | 783 | 275 |
 | Unreported lines | 320 | 134 |

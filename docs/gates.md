@@ -77,7 +77,10 @@ Evidence:
 - crates/bib-scan/tests/finder.rs:9, 42 and 146 check a sprint property write, the file count and the line of each unreadable call.
 - crates/bib-scan/tests/reading.rs:65 skips_explain_which_limit_or_line_stopped_the_read
 - crates/bib-scan/tests/clients.rs checks Forge aliases at lines 15 and 60, issue keys at 534, unread calls at 556 and 585, and helper warnings at 659 and 689.
-- eval/README.md and docs/numbers/study.json (18 December UTC). Held-out calls rose from 136 to 138. All 40 sampled calls were real. Unmatched lines fell from 136 to 134. The new sample contained 13 real requests in 40 unmatched lines. Two had warnings on the text line. Four were in files with no findings.
+- The same tests at lines 743 to 905 cover other hosts, storage keys, retries and calls through a helper passed as a callback.
+- eval/README.md and docs/numbers/study.json (18 December UTC, engine 6425600). Across 1,393 files, warnings rose from 1,977 to 2,211. Development files had 1,801 warnings and held-out files had 410.
+- Matching warnings by file and line, 413 disappeared and 647 appeared. All 196 earlier client wrapper warnings and all 9 warnings for other hosts disappeared. One warning belonged to both groups.
+- The held-out files still had 138 reported calls and 134 unmatched lines. All 40 sampled calls were real. Of 40 unmatched lines, 13 led to real requests. Two had warnings on the text line. Four were in files with no findings.
 - On the previous sample, all 11 missed requests still lacked a confirmed match. Files with no findings accounted for 4 of those lines, down from 6. Only one had a warning on the text line.
 
 Still missing:
