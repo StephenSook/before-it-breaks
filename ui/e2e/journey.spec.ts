@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SIZES, look, open, ourWords, own, press, toFind, toHand, toPick, toVerdict } from './helpers.ts';
+import { SIZES, look, open, ourWords, own, press, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
 
 /** Tabs until the control with this name has the focus, checks that the focus can be seen, then presses Enter. */
 async function tabTo(page: Page, name: string, enter = true): Promise<void> {
@@ -167,6 +167,52 @@ test('the square is big enough to read at every laptop size', async ({ page }) =
   }
   await press(page, 'Open the checker page');
   expect(await page.evaluate(() => window.pretendSaw.opened)).toEqual([expect.stringMatching(/^https:\/\/[a-z.]+\/r#pretend-receipt-/)]);
+});
+
+test('the receipt prints an 8 cm square and a note only on paper', async ({ page }) => {
+  await toReceipt(page);
+  const square = page.locator('.receipt svg.square');
+  const copy = page.locator('.receipt > div');
+  const note = () => copy.evaluate((node) => getComputedStyle(node, '::before').content);
+  await expect(square.locator('path')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  // A letter sheet with one-inch margins has 624 CSS pixels across the printable area.
+  for (const [width, screenWidth] of [[1120, 420], [624, 592], [320, 288]] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await note()).toBe('none');
+    const screen = await square.boundingBox();
+    const words = await copy.boundingBox();
+    expect(screen?.width).toBe(screenWidth);
+    expect(screen?.height).toBe(screen?.width);
+    if (width === 1120) expect(words!.x).toBeGreaterThan(screen!.x + screen!.width);
+    else expect(words!.y).toBeGreaterThan(screen!.y + screen!.height);
+
+    await page.emulateMedia({ media: 'print' });
+    const paper = await square.boundingBox();
+    const eightCm = 8 * 96 / 2.54;
+    expect(paper?.width).toBeCloseTo(eightCm, 1);
+    expect(paper?.height).toBeCloseTo(eightCm, 1);
+    await expect(square).toBeInViewport({ ratio: 1 });
+    await expect(square).toHaveCSS('border-width', '0px');
+    await expect(square.locator('rect')).toHaveCSS('fill', 'rgb(255, 255, 255)');
+    await expect(square.locator('path')).toHaveCSS('fill', 'rgb(0, 0, 0)');
+    const margins = await square.evaluate((svg: SVGSVGElement) => {
+      const ink = svg.querySelector('path')!.getBBox();
+      const tile = svg.viewBox.baseVal;
+      return [ink.x, ink.y, tile.width - ink.x - ink.width, tile.height - ink.y - ink.height];
+    });
+    expect(margins).toEqual([4, 4, 4, 4]);
+    expect(await note()).toBe('"Keep it flat. 8 cm or larger."');
+    const printedWords = await copy.boundingBox();
+    expect(printedWords!.y).toBeLessThan((await copy.locator('.lead').boundingBox())!.y);
+    if (width >= 624) expect(printedWords!.x).toBeGreaterThan(paper!.x + paper!.width);
+
+    await page.emulateMedia({ media: 'screen' });
+    expect(await note()).toBe('none');
+    expect(await square.boundingBox()).toEqual(screen);
+    expect(await copy.boundingBox()).toEqual(words);
+  }
 });
 
 test('a new app that fails to load leaves nothing of the last one on the page', async ({ page }) => {

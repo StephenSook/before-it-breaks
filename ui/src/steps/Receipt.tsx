@@ -50,7 +50,7 @@ export function Receipt({ state, flow, site }: StepProps) {
       {link ? (
         <div className="receipt">
           <Square text={link} />
-          <div>
+          <div data-print={RECEIPT.print}>
             <p className="lead">{RECEIPT.answer}</p>
             <p>{RECEIPT.signed}</p>
           </div>

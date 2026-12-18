@@ -491,6 +491,7 @@ export const RECEIPT = {
   hand: 'Hand it over',
   none: 'This result has no receipt.',
   square: 'A square code that holds the receipt',
+  print: 'Keep it flat. 8 cm or larger.',
   failed: 'The square code did not load.',
 } as const;
 

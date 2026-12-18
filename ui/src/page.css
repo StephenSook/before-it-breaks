@@ -1975,6 +1975,43 @@ label.call {
   fill: var(--tile-ink);
 }
 
+@media print {
+  :root:has(.receipt) {
+    color-scheme: light;
+    --page: var(--tile);
+    --ink: var(--tile-ink);
+  }
+
+  [data-place='receipt'] .acts {
+    display: none;
+  }
+
+  /* Wrap the words only when the paper has no room beside the square. */
+  .receipt {
+    display: flex;
+    flex-wrap: wrap;
+    break-inside: avoid;
+  }
+
+  /* The SVG includes the white margin. Keep the whole tile at its paper size. */
+  .receipt .square {
+    flex: none;
+    width: var(--print-square);
+    height: var(--print-square);
+    border: 0;
+    print-color-adjust: exact;
+  }
+
+  .receipt > div {
+    flex: 1 1 var(--print-note);
+  }
+
+  .receipt:has(.square-ink) > div::before {
+    content: attr(data-print);
+    font-size: var(--size-label);
+  }
+}
+
 /* The ways to break our own sample on purpose: quiet choices, side by side. */
 .plants {
   display: flex;
