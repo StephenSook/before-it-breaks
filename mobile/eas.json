@@ -1,4 +1,7 @@
 {
+  "cli": {
+    "appVersionSource": "remote"
+  },
   "build": {
     "preview": {
       "distribution": "internal",
@@ -7,8 +10,14 @@
     },
     "production": {
       "distribution": "store",
+      "autoIncrement": true,
       "android": { "buildType": "app-bundle" },
       "ios": { "simulator": false }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {}
     }
   }
 }
