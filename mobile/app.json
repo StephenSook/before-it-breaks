@@ -13,6 +13,7 @@
       "enabled": false
     },
     "ios": {
+      "supportsTablet": false,
       "bundleIdentifier": "com.stephensookra.beforeitbreaks.receipts",
       "infoPlist": {
         "CFBundleDisplayName": "BIB Receipts",
