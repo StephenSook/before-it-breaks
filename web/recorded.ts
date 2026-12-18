@@ -9,7 +9,7 @@ export const RECORDED =
   'y1p32HHexg3EiLPey1p32HHexg3EiLPeywASIQASIQASIYeGCX98tHkcAXUD5ZbBcTIBonzMs0U2PsyhqByeYFkcPgRlVm3qcGw1-mWv3ad55No4op1B12R8' +
   'Am8SqpsaWDEoaerHQJsBa1N0yN-oDdZJOP_puEAVNg0';
 
-/** Production app, 16 December 2026. Two sites, in link order. */
+/** Production app, 16 and 18 December 2026. Three sites, in link order. */
 export const RECORDED_SET = [
   // one-atlas-tvoe, 4,641 items. From the receipt screen's QR code.
   'AQRiaWIxAE0Kc2FtcGxlIGFwcIgVp18gtER1Q7Lb94J4OB21DU1C_hD0wPQGv6JJVwYkghuMfmkGeT6Ja0jmSA4-ESjOI2fPKdifeTHH5WH6GZL2TU9SPvmK' +
@@ -21,6 +21,11 @@ export const RECORDED_SET = [
   'nJ9trDLWZU1mJXePqv18VoRg_l7lSS2owtT_FoR-QPcsYWGy0XpK2R06YEVcQ1TwiuTu_jiSSlJOutBGnzRqwECY4pfgPABmX0hntWCwE4EE-91h2-f5fytP' +
   '0rG1u_k5hk3WubRP0rG1u_k5hk3WubRP0rG1u_k5hk3WubQAADwAADwAADyHhgl_fLR5HAF1A-WWwXEyAaJ8x3U3Nj4yHuNjDH4U5QkHX3pdt8d_Uc9SPKeS' +
   '775Sth8B6uA6mQxCV4euS14p8Jkk4OrUqTOwmJXC6p_CXL7QrhcoxcwK',
+  // A new free site, 63 items, 60 of them practice items the app made. From the checker link on the receipt screen.
+  'AQRiaWIxAE0Kc2FtcGxlIGFwcIgVp18gtER1Q7Lb94J4OB21DU1C_hD0wPQGv6JJVwYkghuMfmkGeT6Ja0jmSA4-ESjOI2fPKdifeTHH5WH6GZJTOstFu9-7' +
+  'NCrv5aM_XGxAhS18KlERXErwWRpvCuiVxSX1igTVPuR2SE2VoTcB9h227KVDBJ1LPddP6IhWieL0hGVRgUn5S87niPDnA7XA0zXwzpQBMr7OLuI5sZWoJrm0' +
+  'FT2jk7lUP0VKLk60FT2jk7lUP0VKLk60FT2jk7lUP0VKLk4AAD8AAD8AAD-Hhgl_fLR5HAF1A-WWwXEyAaKHsN4aNj7lRPG__9KHWIG5cfMrKSzpbZohAPej' +
+  'ggn2mNAyQSU3emKToGmxWWW2M0i5SLWT-NGFSKY-A8eolnx38PkKATcB',
 ].join('~');
 
 /** The pull request that our app opened from inside Jira. Its text holds the receipt above. */

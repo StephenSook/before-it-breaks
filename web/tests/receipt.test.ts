@@ -96,7 +96,7 @@ test('badge text includes the signed UTC day for zero and missing counts', () =>
   const check = checker(new WebAssembly.Instance(module), { ...JSON.parse(readFileSync('web/keys.json', 'utf8')), ...data.keys });
   const text = (receipt: string) => badgeText(check(receipt, false));
   expect(RECORDED_SET.split('~').map(text)).toEqual([
-    'SAME ANSWER, ABOUT 4,641, 16 DEC 2026', 'SAME ANSWER, ABOUT 60, 16 DEC 2026',
+    'SAME ANSWER, ABOUT 4,641, 16 DEC 2026', 'SAME ANSWER, ABOUT 60, 16 DEC 2026', 'SAME ANSWER, ABOUT 63, 18 DEC 2026',
   ]);
   expect(text(data.signed({
     result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 4641, new: 50, counted: 4641 },

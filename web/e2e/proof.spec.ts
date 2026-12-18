@@ -199,12 +199,12 @@ test('the receipt, the pull request, the run record and the install link open fr
 
 test('the empty checker opens the recorded pair', async ({ page, site }) => {
   await page.goto(site.prefix);
-  const pair = page.getByRole('link', { name: 'Same repair on two sites' });
+  const pair = page.getByRole('link', { name: 'Same repair on three sites' });
   await expect(pair).toHaveAttribute('href', '#' + RECORDED_SET);
   await pair.click();
   await expect(page).toHaveURL(site.prefix + RECORDED_SET);
-  await expect(page.locator('h1')).toHaveText('One repair, 2 sites');
-  await expect(page.locator('article')).toContainText(['4,641', '60']);
+  await expect(page.locator('h1')).toHaveText('One repair, 3 sites');
+  await expect(page.locator('article')).toContainText(['4,641', '60', '63']);
   for (const fragment of RECORDED_SET.split('~')) expect(JSON.stringify(site.log)).not.toContain(fragment);
 });
 

@@ -34,7 +34,7 @@ test('privacy and terms open from the checker, including offline', async ({ page
   const heading = page.getByRole('heading', { level: 1 });
   for (const [url, title] of [
     [site.origin + '/r', 'Scan a square or paste a link'],
-    [site.prefix + RECORDED_SET, 'One repair, 2 sites'],
+    [site.prefix + RECORDED_SET, 'One repair, 3 sites'],
     [site.prefix + '!', 'NOT PROVEN'],
     [site.prefix + RECORDED, 'SAME ANSWER'],
   ] as const) {
