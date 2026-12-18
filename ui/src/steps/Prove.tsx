@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
-import { callOf, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, takesBoard, testOf, testsOf, versionLabels, versionOf, type Proof, type Test } from '../flow.ts';
+import { callOf, canPractice, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, versionLabels, versionOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { daysLeft, entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
@@ -384,7 +384,7 @@ export function Prove({ state, flow, site }: StepProps) {
         ) : null}
       </>
     );
-    const canDo = line.next !== 'practice' ? line.next : !takesBoard(state) ? 'other-app' : site.project ? 'practice' : 'again';
+    const canDo = line.next !== 'practice' ? line.next : !canPractice(state) ? 'other-app' : site.project ? 'practice' : 'again';
     next = (
       <Act main onPress={() => void flow.next(canDo)}>
         {version && canDo === 'change' ? hand : NEXT[canDo]}

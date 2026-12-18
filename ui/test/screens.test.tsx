@@ -358,6 +358,23 @@ describe('a site with no board that can test the repair', () => {
     expect(writes).toBe(0);
   });
 
+  it('offers practice after NOT PROVEN only when the board can use it', async () => {
+    const run = await reach('need-not-tested', 'verdict');
+    const { scan, callId, proof } = run.flow.state;
+    expect(proof?.verdict?.result).toBe('NOT PROVEN');
+    const report = scan!.report;
+    report.calls = structuredClone(report.calls);
+    const call = report.calls.find(call => call.id === callId)!;
+    const entry = report.entries[callId!]!;
+    for (const [kind, size, offered] of [['board', 59, true], ['jql', 59, false], ['board', 60, false], ['board', 100, false]] as const) {
+      report.entries[callId!] = { ...entry, params: [{ name: kind, kind }] };
+      call.params.maxResults = { kind: 'fixed', value: size };
+      const markup = html(run);
+      expect(markup.includes('>Add 60 practice items</button>'), `${kind} page ${size}`).toBe(offered);
+      expect(markup.includes('>Check another app</button>')).toBe(!offered);
+    }
+  });
+
   it.each(['jql', 'sprint'] as const)('offers another app instead of practice for a slow %s list', async kind => {
     for (const at of ['pick', 'start']) {
       let lookups = 0;
