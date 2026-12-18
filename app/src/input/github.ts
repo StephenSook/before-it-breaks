@@ -157,8 +157,10 @@ export async function loadPullRequest(address: string, load = download) {
     if (error instanceof GitHubBusy) {
       const { limited, retryAt } = error.retry;
       const why = limited ? 'GitHub is limiting requests' : 'GitHub is busy';
-      const advice = retryAt
-        ? 'Try again after ' + retryAt.toISOString().slice(11, 16) + ' UTC.'
+      // Round up to the next whole minute, so a retry at the time shown is never still limited.
+      const minute = retryAt && new Date(Math.ceil(retryAt.getTime() / 60_000) * 60_000);
+      const advice = minute
+        ? 'Try again after ' + minute.toISOString().slice(11, 16) + ' UTC.'
         : 'Try this pull request again in a few minutes.';
       throw new InputError('github-busy', why + ' right now. ' + advice);
     }
