@@ -34,6 +34,7 @@ export const DIED_MS = 30_000;
 /** How far Jira's clock and ours may be apart. */
 const CLOCKS_MS = 60_000;
 const MOST_SPACES = 5;
+const BOARDS_PER_STEP = 30;
 const AT_ONCE = 5;
 // Forge ends a function at 25 seconds. On a new free Jira ten items took 4.8 seconds (14 December 2026). A step has room for
 // a Jira that is more than three times as slow, and then time is left to save the answer.
@@ -516,8 +517,14 @@ interface Counted {
   agreed: boolean;
 }
 
-/** A board can belong to the project and still filter out every item we made. Check the offered board first. */
-async function boardForBatch(tools: Tools, batch: Batch, endsAt: number): Promise<{ boardId?: string; checkedAll: boolean }> {
+interface BoardSearch {
+  boardId?: string;
+  /** Resume a long list here. The offered board is always checked first. */
+  next?: number;
+}
+
+/** A board can belong to the project and still filter out every item we made. */
+async function boardForBatch(tools: Tools, batch: Batch, endsAt: number, start = 0): Promise<BoardSearch & { checkedAll: boolean }> {
   const jql = encodeURIComponent(`labels = "${batch.label}"`);
   const batchCount = async (id: string) => {
     const path = BACKLOG.replace('{boardId}', encodeURIComponent(id));
@@ -532,16 +539,25 @@ async function boardForBatch(tools: Tools, batch: Batch, endsAt: number): Promis
   if (offered === TITLES.length) return { boardId: batch.boardId, checkedAll: false };
   const { ids, complete } = await projectBoardIds(tools, batch.projectId, endsAt);
   const others = ids.filter(id => id !== batch.boardId);
-  let checkedAll = complete && offered !== null && offered < TITLES.length;
-  for (let at = 0; at < others.length; at += AT_ONCE) {
-    if (tools.clock() >= endsAt) return { checkedAll: false };
-    const group = others.slice(at, at + AT_ONCE);
+  const end = Math.min(others.length, start + BOARDS_PER_STEP - 1);
+  // A partial pass can find a match, but it cannot rule out all the boards.
+  let checkedAll = complete && start === 0 && end === others.length && offered !== null && offered < TITLES.length;
+  for (let at = start; at < end; at += AT_ONCE) {
+    if (tools.clock() >= endsAt) return { checkedAll: false, next: at };
+    const group = others.slice(at, Math.min(end, at + AT_ONCE));
     const counts = await Promise.all(group.map(batchCount));
-    const match = group.find((_, i) => counts[i] === TITLES.length);
-    if (match) return { boardId: match, checkedAll: false };
-    if (counts.some(count => count === null || count > TITLES.length)) checkedAll = false;
+    for (const [i, id] of group.entries()) {
+      const total = counts[i];
+      if (total != null && total < TITLES.length) continue;
+      checkedAll = false;
+      if (total !== TITLES.length) continue;
+      // Only size a match. A large board would make every later count read too many pages.
+      const size = await ask(tools, 'GET', countPath(id), endsAt);
+      const items = size.status === 200 ? whole(size.body.count) : null;
+      if (items !== null && items <= MOST_THERE) return { boardId: id, checkedAll: false };
+    }
   }
-  return { checkedAll };
+  return end < others.length ? { checkedAll: false, next: end } : { checkedAll };
 }
 
 /** Asks for the same list in four ways. The last two read all of it, so they wait until the quick ones agree. */
@@ -610,11 +626,17 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
   if (items.length !== TITLES.length) return stopAt(CLEAN_UP);
   if ((await store.openOwn(owner, readyName(batchId))) !== undefined) return { batchId, made: items.length, ready: true, before, seen: null };
 
-  const waiting = (await store.openOwn(owner, waitName(batchId))) as { since: number } | undefined;
+  const waiting = (await store.openOwn(owner, waitName(batchId))) as (BoardSearch & { since: number }) | undefined;
   const since = waiting?.since ?? clock();
   if (waiting) await tools.wait(PAUSE_MS);
   else await store.saveOwn(owner, waitName(batchId), { since });
-  const { boardId, checkedAll } = await boardForBatch(tools, batch, endsAt);
+  const { checkedAll, ...search } = waiting?.boardId
+    ? { boardId: waiting.boardId, checkedAll: false }
+    : await boardForBatch(tools, batch, endsAt, waiting?.next);
+  const { boardId } = search;
+  if (boardId !== waiting?.boardId || search.next !== waiting?.next) {
+    await store.saveOwn(owner, waitName(batchId), { since, ...search });
+  }
   // Keep the offered board's counts while indexing catches up.
   const { seen, agreed, asked } = await countAll(tools, boardId ?? batch.boardId, items, endsAt);
   const prior = boardId && boardId !== batch.boardId ? Math.max(0, (seen.old ?? seen.count ?? 0) - items.length) : before;

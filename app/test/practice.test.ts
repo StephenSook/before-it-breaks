@@ -323,6 +323,56 @@ describe('the practice items', () => {
     }
   });
 
+  it('skips a fallback above 200 items and accepts one at the limit', async () => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
+      { id: 2, name: 'Large', items: 201 },
+      { id: 3, name: 'Fits', items: 140 },
+    ] });
+    const step = last(await setUp(tools));
+    expect(step).toMatchObject({ ready: true, before: 140, seen: { walk: 200 } });
+    expect(tools.spaces.log.some(({ path }) => path === '/rest/software/1.0/board/2/backlog/approximate-count')).toBe(true);
+    expect(tools.spaces.log.some(({ path }) => path.startsWith('/rest/software/1.0/board/2/backlog?'))).toBe(false);
+  });
+
+  it('keeps the reason neutral when only an oversized board shows the batch', async () => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
+      { id: 2, name: 'Large', items: 201 },
+    ] });
+    expect(last(await setUp(tools))).toMatchObject({ ready: false, stop: LATE });
+  });
+
+  it('reuses the matched board while the new count catches up', async () => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
+      { id: 2, name: 'All', items: 7 },
+    ] });
+    tools.spaces.late.new = 10_000;
+    const first = last(await setUp(tools, SHOP.id, ANNA, 3));
+    expect(first).toMatchObject({ ready: false, before: 7, seen: { old: 67, new: 7 } });
+    const at = tools.spaces.log.length;
+    const steps = await setUp(tools);
+    expect(steps.length).toBeGreaterThan(1);
+    expect(last(steps)).toMatchObject({ ready: true, before: 7, seen: { walk: 67 } });
+    const later = tools.spaces.log.slice(at);
+    expect(later.some(({ path }) => path.includes('/board/2/backlog'))).toBe(true);
+    expect(later.filter(({ path }) => path.includes('/board?') || path.includes('jql=') || path.includes('/board/1/'))).toEqual([]);
+  });
+
+  it('probes at most 30 boards per step including the offer and continues past board 30', async () => {
+    const boards = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: 'Team', items: 0, requiresLabel: 'team' }));
+    const tools = world({ ...SHOP, boards: [...boards, { id: 31, name: 'All', items: 4 }] });
+    const first = last(await setUp(tools, SHOP.id, ANNA, 3));
+    const probes = () => tools.spaces.log.filter(({ path }) => path.includes('/backlog?jql='));
+    expect(probes()).toHaveLength(30);
+    expect(first.ready).toBe(false);
+    tools.later(101_000);
+    const next = await makePractice(tools, ANNA, { projectId: SHOP.id, batchId: first.batchId });
+    expect(next).toMatchObject({ ready: true, before: 4, seen: { walk: 64 } });
+    expect(probes().slice(30).length).toBeLessThanOrEqual(30);
+  });
+
   it('explains when all boards filter the batch and still removes the items', async () => {
     const tools = world({ ...SHOP, boards: [
       { id: 4, name: 'First team', items: 0, requiresLabel: 'first' },
