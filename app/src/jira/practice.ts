@@ -82,6 +82,7 @@ function within(tools: Tools, endsAt: number, expired = () => false): Tools {
 }
 
 const BACKLOG = '/rest/agile/1.0/board/{boardId}/backlog';
+const countPath = (id: string) => `/rest/software/1.0/board/${encodeURIComponent(id)}/backlog/approximate-count`;
 
 export interface Space {
   projectId: string;
@@ -232,7 +233,7 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
   let long = false;
   for (const row of rowsIn(boards.body.values)) {
     if (board) break;
-    const { status, body } = await get(`/rest/software/1.0/board/${encodeURIComponent(String(row.id))}/backlog/approximate-count`);
+    const { status, body } = await get(countPath(String(row.id)));
     const items = status === 200 ? whole(body.count) : null;
     // A board without a backlog answers 400.
     if (items === null) continue;
@@ -521,6 +522,10 @@ async function boardForBatch(tools: Tools, batch: Batch, endsAt: number): Promis
   const batchCount = async (id: string) => {
     const path = BACKLOG.replace('{boardId}', encodeURIComponent(id));
     const { status, body } = await ask(tools, 'GET', `${path}?jql=${jql}&maxResults=0`, endsAt);
+    if (status === 410) {
+      const count = await ask(tools, 'GET', `${countPath(id)}?jql=${jql}`, endsAt);
+      return count.status === 200 ? whole(count.body.count) : null;
+    }
     return status === 200 ? whole(body.total) : null;
   };
   const offered = await batchCount(batch.boardId);
@@ -610,8 +615,8 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
   if (waiting) await tools.wait(PAUSE_MS);
   else await store.saveOwn(owner, waitName(batchId), { since });
   const { boardId, checkedAll } = await boardForBatch(tools, batch, endsAt);
-  // Keep the offered board's counts while indexing catches up, or if the old call has gone away.
-  const { seen, agreed } = await countAll(tools, boardId ?? batch.boardId, items, endsAt);
+  // Keep the offered board's counts while indexing catches up.
+  const { seen, agreed, asked } = await countAll(tools, boardId ?? batch.boardId, items, endsAt);
   const prior = boardId && boardId !== batch.boardId ? Math.max(0, (seen.old ?? seen.count ?? 0) - items.length) : before;
   const step = { batchId, made: items.length, ready: agreed, before: prior, seen };
   tools.log({ step: 'practice-wait', made: items.length, ready: agreed, old: seen.old ?? -1, new: seen.new ?? -1, count: seen.count ?? -1, walk: seen.walk ?? -1 });
@@ -624,7 +629,7 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
   }
   // Equal board counts can both be stale. Check that Jira can find every saved id outside the boards first.
   let filtered = false;
-  if (checkedAll && clock() - since >= FILTER_MS && seen.old !== null && seen.old === seen.count) {
+  if (checkedAll && clock() - since >= FILTER_MS && seen.count !== null && (!asked.includes('old') || seen.old === seen.count)) {
     const indexed = new Set((await withLabel(tools, batch, endsAt))?.map(item => item.id));
     filtered = items.every(item => indexed.has(item.id));
   }

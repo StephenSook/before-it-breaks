@@ -301,6 +301,27 @@ describe('the practice items', () => {
     expect(posts(tools)).toHaveLength(6);
   });
 
+  it.each(['visible', 'filtered', 'failed'])('probes by label after a 410 when the second board is %s', async result => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
+      { id: 2, name: 'Second', items: 7, ...(result === 'filtered' && { requiresLabel: 'another' }) },
+    ] });
+    tools.spaces.before = ({ path }) => {
+      if (path.includes('/rest/agile/') && path.includes('/backlog?')) return { status: 410, headers: {}, body: '{}' };
+      if (result === 'failed' && path.includes('/board/2/backlog/approximate-count?')) return { status: 503, headers: {}, body: '{}' };
+    };
+    const step = last(await setUp(tools));
+    const probes = tools.spaces.log.filter(({ path }) => path.includes('/board/2/backlog/approximate-count?'));
+    expect(probes.length).toBeGreaterThan(0);
+    const label = (Array.from(tools.spaces.made.values())[0]!.fields.labels as string[])[1];
+    expect(new URLSearchParams(probes[0]!.path.split('?')[1]).get('jql')).toBe(`labels = "${label}"`);
+    if (result === 'visible') {
+      expect(step).toMatchObject({ ready: true, before: 7, seen: { old: null, count: 67, new: 67, walk: 67 } });
+    } else {
+      expect(step.stop).toBe(result === 'filtered' ? "None of this space's boards shows new items. Its boards filter by team or label." : LATE);
+    }
+  });
+
   it('explains when all boards filter the batch and still removes the items', async () => {
     const tools = world({ ...SHOP, boards: [
       { id: 4, name: 'First team', items: 0, requiresLabel: 'first' },
