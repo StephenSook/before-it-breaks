@@ -62,16 +62,26 @@ jobs:
             CODE_SIGNING_ALLOWED=NO > ../../xcodebuild.log 2>&1 || { tail -n 80 ../../xcodebuild.log; exit 1; }
           tail -n 5 ../../xcodebuild.log
 
+      # Apple asks every framework that reads file dates to declare why. The runtime ships without one.
+      - name: Check the runtime privacy manifest is in the app
+        run: |
+          found=$(find mobile/ios/build/Build/Products -path '*hermesvm.framework/PrivacyInfo.xcprivacy' | head -n 1)
+          test -n "$found" || { echo "No PrivacyInfo.xcprivacy in hermesvm.framework"; exit 1; }
+          grep -q C617.1 "$found"
+          echo "$found"
+
+      # The largest iPhone gives the 6.9-inch screenshots App Store Connect asks for.
       - name: Start an iPhone simulator
         run: |
           udid=$(xcrun simctl list devices available --json | python3 -c '
           import json, sys
           devices = json.load(sys.stdin)["devices"]
           phones = [(runtime, d) for runtime, ds in devices.items() if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")]
-          phones.sort(key=lambda p: p[0])
+          phones.sort(key=lambda p: (p[0], "Pro Max" in p[1]["name"]))
           print(phones[-1][1]["udid"])')
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl list devices | grep "$udid"
           echo "UDID=$udid" >> "$GITHUB_ENV"
 
