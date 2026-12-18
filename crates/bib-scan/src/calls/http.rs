@@ -659,6 +659,13 @@ pub(super) fn external<'a>(
     bindings: &Bindings,
     cat: &Catalogue,
 ) -> Option<Finding> {
+    // A Forge import or binding can have the same local name as a helper.
+    if matches!(
+        direct,
+        "requestJira" | "requestConfluence" | "requestBitbucket" | "requestGraph"
+    ) {
+        return None;
+    }
     let warning =
         || uncertain_helper(p, c, direct, receiver, bindings, cat).then_some(Finding::Choice);
     let Some(Request { target, verb, base }) = request_parts(p, c, direct, receiver, bindings)

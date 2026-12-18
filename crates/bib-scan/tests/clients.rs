@@ -12,6 +12,63 @@ fn input(text: &str) -> ([SourceFile; 1], Catalogue) {
 }
 
 #[test]
+fn forge_aliases_keep_their_search_repairs() {
+    for (binding, alias, tag) in [
+        (
+            "import { requestJira as jiraRequest } from '@forge/bridge'",
+            "jiraRequest",
+            "",
+        ),
+        (
+            "import { requestJira as get } from '@forge/bridge'",
+            "get",
+            "",
+        ),
+        (
+            "import { requestJira as post } from '@forge/bridge'",
+            "post",
+            "",
+        ),
+        (
+            "import { requestJira as api } from '@forge/bridge'",
+            "api",
+            "",
+        ),
+        (
+            "const { requestJira: jiraFetch } = api.asApp()",
+            "jiraFetch",
+            "route",
+        ),
+        ("const jiraGet = requestJira", "jiraGet", ""),
+    ] {
+        let (files, cat) = input(&format!(
+            "{binding};\nawait {alias}({tag}`/rest/api/3/search?jql=${{jql}}&maxResults=50`);"
+        ));
+        let r = scan(&files, &cat);
+        assert_eq!(r.calls.len(), 1, "{alias}");
+        assert_eq!(r.calls[0].line, 2);
+        assert!(r.skipped.is_empty() && r.report_only.is_empty() && r.unreadable.is_empty());
+        let RepairOutcome::Patched(patch) = repair(&files, &r.calls[0].id, Level::Cheap, &cat)
+        else {
+            panic!("expected a repair for {alias}");
+        };
+        assert!(patch.files[0].text.contains("/search/jql?"), "{alias}");
+    }
+}
+
+#[test]
+fn other_forge_products_are_not_uncertain_jira_helpers() {
+    for product in ["requestConfluence", "requestBitbucket", "requestGraph"] {
+        let (files, cat) = input(&format!(
+            "import {{ {product} as get }} from '@forge/api'; get('/rest/api/3/search');"
+        ));
+        let r = scan(&files, &cat);
+        assert_eq!(r.other_atlassian_calls, 1, "{product}");
+        assert!(r.calls.is_empty() && r.report_only.is_empty() && r.unreadable.is_empty());
+    }
+}
+
+#[test]
 fn external_requests_get_locations_dates_and_no_repair() {
     let (files, cat) = input(
         r#"const endpoint = '/rest/api/3/search';
