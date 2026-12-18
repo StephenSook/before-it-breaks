@@ -100,6 +100,9 @@ jobs:
           maestro --version
 
       - name: Read the printed square from a photo
+        env:
+          # The larger simulator can take more than Maestro's default to start its test driver.
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
         run: |
           mkdir -p e2e-out
           maestro --device "$UDID" test mobile/e2e/read-photo.yaml \
