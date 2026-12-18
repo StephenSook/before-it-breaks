@@ -74,15 +74,15 @@ How it is checked: `crates/bib-scan/tests/finder.rs`; `crates/bib-scan/tests/rea
 
 Evidence:
 
-- crates/bib-scan/tests/finder.rs:9 count_files_and_only_real_calls and :113 list_each_unresolved_call_once_at_its_own_line (rust-tests, run 49739509524)
+- crates/bib-scan/tests/finder.rs:42 count_files_and_only_real_calls and :146 list_each_unresolved_call_once_at_its_own_line (local Rust tests)
 - crates/bib-scan/tests/reading.rs:65 skips_explain_which_limit_or_line_stopped_the_read
 - crates/bib-scan/tests/clients.rs:400 recall_one_local_helper_with_a_url_or_a_query; :427 recall_if_and_switch_at_the_request_line; :454 recall_ternary_never_silently_picks_one_of_two_retirements (added 16 December: the finder follows one helper and flags a branch choice at the call)
-- eval/README.md and docs/numbers/study.json (16 December): on the held-out files, 11 of 40 sampled lines that a plain text search found and the finder did not report led to real requests.
-- README.md:67 says the finder can miss a Jira call when a helper passes the address to another function.
+- The 18 December study at cd8e3fd (eval/README.md and docs/numbers/study.json) found 136 reported calls and 350 warnings in the held-out files. All 40 sampled calls were real. Of 40 sampled unreported lines, 11 led to real requests. Six of those misses were in files with no findings.
+- README.md:75 says the finder can miss a Jira call when a helper passes the address to another function.
 
 Still missing:
 
-- Report or resolve the calls that still reach the address through a helper or a branch (11 of 40 in the held-out sample); until then a scan can miss a call.
+- Report or resolve the missed calls, including those in files where the scan gave no warning.
 - An independent walk of the repository reconciled against read, parsed, failed and capped files, as one assertion.
 
 ## G-03

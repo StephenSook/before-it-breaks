@@ -105,13 +105,14 @@ function linesOf(id, text) {
 
 function readAll(rows) {
   const files = [];
-  const counts = { files: rows.length, notRead: 0, finderHits: 0, finderCalls: 0, finderReportOnly: 0, otherRetiring: 0, textLines: 0,
+  const counts = { files: rows.length, notRead: 0, unresolved: 0, finderHits: 0, finderCalls: 0, finderReportOnly: 0, otherRetiring: 0, textLines: 0,
     textOnACall: 0, textSameAddressElsewhere: 0, textNotReported: 0, finderWithText: 0, finderWithoutText: 0 };
   for (const row of rows) {
     const source = asSource(row);
     const text = source[0].text;
     const report = engine.scan(source);
     if (report.skipped.length) counts.notRead++;
+    counts.unresolved += report.unreadable.length;
     const hits = [];
     for (const call of report.calls) {
       if (call.alreadyMoved) continue;
@@ -375,7 +376,7 @@ for (const part of ['dev', 'holdout']) {
   selected.push(...draw(text, SAMPLE.text, next), ...draw(finder, SAMPLE.finder, next));
   parts[part] = { ...read.counts, repaired: 0, refused: 0, box: {},
     freshText: text.length, freshFinder: finder.length, finderDraw: 0, real: 0, finderUnsure: 0,
-    textDraw: 0, missed: 0, unsure: 0 };
+    textDraw: 0, missed: 0, missedWithWarning: 0, missedInCleanFiles: 0, unsure: 0 };
   for (const [key, value] of Object.entries(read.counts)) bump(counts, key, value);
   files.push(...read.files);
 }
@@ -485,8 +486,12 @@ cards.forEach((card, at) => {
   if (label.real === false) bump(finding.notReal, `${card.group}: ${label.why}`);
   if (card.group === 'text' && label.real === true) {
     const file = fileOf.get(card.sha);
-    const seen = file.report.skipped.length ? 'the finder could not read the file'
-      : file.report.unreadable.some(({ line }) => line === card.line) ? 'listed as an address made while the code runs'
+    const { unreadable, skipped, calls, reportOnly } = file.report;
+    const warned = unreadable.some(({ line }) => line === card.line);
+    if (warned) part.missedWithWarning++;
+    if (!unreadable.length && !skipped.length && !calls.length && !reportOnly.length) part.missedInCleanFiles++;
+    const seen = skipped.length ? 'the finder could not read the file'
+      : warned ? 'warning on the text line'
         : 'no matching call reported at the text line or elsewhere in the file';
     bump(finding.missedWhy, missedRead?.[String(at + 1)] ?? seen);
   }
@@ -527,7 +532,7 @@ number('text-lines-on-a-finder-call', counts.textOnACall, 'lines', 'Text lines i
 number('text-lines-same-address-elsewhere', counts.textSameAddressElsewhere, 'lines', 'Text lines outside any reported call, in a file where the finder reports a call to the same address, for example an address kept in a constant.');
 number('text-lines-not-reported', counts.textNotReported, 'lines', 'Text lines in files where the finder reports no call to that address.');
 number('finder-hits-without-text', counts.finderWithoutText, 'calls', 'Finder calls with no text search line inside them, for example an address put together from parts.');
-// Only the sealed part is a score. The dev sample describes the files used for tuning.
+// Only the held-out files contribute to the score.
 const score = parts.holdout;
 const requests = score.finderDraw - score.finderUnsure;
 const lines = score.textDraw - score.unsure;
@@ -536,8 +541,8 @@ number('finder-precision-interval', wilson(score.real, requests), '%', '95% Wils
 number('text-not-reported-real', percent(score.missed, lines), '%', `Real requests among ${lines} judged held-out text lines with no reported match. Excludes the first study's cards. Unsure: ${score.unsure}.`);
 number('text-not-reported-real-interval', wilson(score.missed, lines), '%', '95% Wilson interval for judged held-out text lines without a match.');
 if (missedRead) number('missed-why-sha256', fileHash(missedPath), 'sha256', 'Hash of the private file that says why each missed call was missed. Written after the labels were frozen.');
-number('hand-labels', cards.length, 'labels', 'One AI coding agent read the shuffled cards from both parts and froze the labels by SHA-256 before scoring.');
-number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, written to eval/recall.sha256 before any score was made.');
+number('hand-labels', cards.length, 'labels', 'Finding cards from both parts with labels frozen by SHA-256 before scoring.');
+number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, checked against the frozen hash before scoring.');
 number('forge-calls-repaired', repaired.length, 'calls', 'Finder calls through Forge that the engine repairs, at the first level it offers.');
 number('forge-calls-refused', refused.length, 'calls', 'Finder calls through Forge that the engine refuses to repair.');
 number('refusals-judged-right', refusalJudged.right, 'refusals', `Of ${refusalDraw.length} refusals drawn at random and read, the ones where refusing was right. ${refusalJudged.shouldRepair} should have been repaired, ${refusalJudged.unsure} could not be told.`);
@@ -547,13 +552,16 @@ for (const outcome of ['SAME', 'DIFFERENT', 'NOT PROVEN', 'refused by the box', 
 }
 number('box-minutes', Math.round(box.ms / 6000) / 10, 'minutes', 'Time for every box run above, one at a time.');
 
+// Only this frozen draw has the labelling history below.
+const decemberDraw = !values.seal && fileHash(values.frozen) === fileHash(join(root, 'eval', 'recall.sha256'));
 const record = {
   measuredAt: new Date().toISOString(), commit, script: SCRIPT,
   studySha256: fileHash(fileURLToPath(import.meta.url)),
   seal: readFileSync(values.seal ?? join(root, 'eval', 'holdout.sha256'), 'utf8').trim(),
   what: 'A quality study on code we did not write: public JavaScript and TypeScript files that ask Jira, each read alone. Counts only. No name of any repository, person or file.',
   rules: {
-    draw: 'The first fifth by file content hash is held out. Draw fresh text and finder lines from each part after excluding earlier cards. Only the held-out part is scored.',
+    draw: 'The first fifth by file content hash is held out. Each draw excludes the original finding cards. Only the held-out part is scored.',
+    ...(decemberDraw && { labels: 'One automated reader labelled the shuffled cards in a single pass. For a separate draw with a different finder, we carried over 52 finding labels unchanged from 16 December. The file hash, line, address and group matched in each case. One automated reader labelled the 108 new cards in a single pass.' }),
     same: 'SAME needs the product verdict SAME at one size or more, and at every other size SAME or "this size did not test what the repair needs".',
     different: 'DIFFERENT means the product verdict was DIFFERENT, twice in a row, at one size or more.',
     refusedByTheBox: 'The box would not send a request, for example the old search by POST, which reads like a change to Jira.',
@@ -562,7 +570,12 @@ const record = {
   limits: [
     'Each file is read alone, not as part of its app, so calls that cross files can be missed or refused.',
     'The box results come from a pretend Jira. They are not results on real Jira.',
-    'One reader labelled every card, an AI coding agent. Nobody has checked the labels a second time.',
+    'Nobody checked any label a second time.',
+    ...(decemberDraw ? [
+      'We looked at earlier held-out results while changing the finder. We scored the same held-out fifth more than once. This run repeats the 16 December draw.',
+      'That separate draw reused 39 of the 80 scored held-out labels, including 19 finder labels and 20 text labels.',
+      'We carried over all 20 refusal labels unchanged from 16 December. One refusal card still showed the old X5 explanation when the reader labelled it.',
+    ] : []),
     'A text line counts as reported when the finder reports the same address in that file, so a second, missed call in the same file is not seen.',
   ],
   numbers, parts,

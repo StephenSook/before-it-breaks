@@ -6,6 +6,39 @@ fn catalogue() -> Catalogue {
 }
 
 #[test]
+fn sprint_property_write_is_read_and_retiring_field_write_is_reported() {
+    let text = r#"async function store(sprintId, fieldId, values) {
+    const saved = await asApp().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/properties/startInfo`, {
+        method: 'PUT',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+    });
+    const changed = await asApp().requestJira(route`/rest/api/3/field/${fieldId}/context/defaultValue`, {
+        method: 'PUT',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+    });
+}"#;
+    let report = scan(
+        &[SourceFile {
+            path: "settings.js".into(),
+            text: text.into(),
+        }],
+        &catalogue(),
+    );
+    assert!(report.skipped.is_empty() && report.calls.is_empty());
+    assert_eq!(report.report_only.len(), 1);
+    let found = &report.report_only[0];
+    assert_eq!(found.line, 7);
+    assert_eq!(
+        found.entry_id,
+        "PUT /rest/api/3/field/{fieldId}/context/defaultValue"
+    );
+    assert!(report.unreadable.is_empty(), "{:?}", report.unreadable);
+    assert_eq!(report.other_atlassian_calls, 1);
+}
+
+#[test]
 fn count_files_and_only_real_calls() {
     let mut files: Vec<_> = ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"]
         .iter()

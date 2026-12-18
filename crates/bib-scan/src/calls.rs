@@ -541,6 +541,8 @@ pub(crate) fn collect(
             // A recognized replacement with a variable id is still readable.
             let known = matches_path("/rest/api/3/issue/{id}", path)
                 || matches_path("/rest/api/2/issue/{id}", path)
+                || (product == "requestJira"
+                    && matches_path("/rest/agile/1.0/sprint/{sprintId}/properties/{key}", path))
                 || cat.entries.iter().any(|e| {
                     matches_path(&e.path, path)
                         || e.count_call
