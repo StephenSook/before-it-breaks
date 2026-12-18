@@ -537,6 +537,13 @@ pub(crate) fn collect(
             let target = c.arguments.get(index)?.as_expression()?;
             http::partial(p, c, cat, &bindings, target, &verb)
         };
+        if product == "fetch"
+            && path.starts_with('{')
+            && known_path(cat, http::without_base(path), false)
+        {
+            report.other_atlassian_calls += 1;
+            continue;
+        }
         if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
             if let Some(found) = partial() {
                 report.report_only.push(found);

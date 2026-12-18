@@ -282,6 +282,15 @@ pub(super) fn class(p: &Parsed<'_>, c: &CallExpression<'_>) -> Option<u32> {
         })
 }
 
+// A template can put the entire base URL in the first interpolation.
+pub(super) fn without_base(url: &str) -> &str {
+    url.strip_prefix('{')
+        .and_then(|s| s.split_once('}'))
+        .map(|(_, path)| path)
+        .filter(|path| path.starts_with('/'))
+        .unwrap_or(url)
+}
+
 impl Client {
     pub(super) fn read<'a>(
         &self,
@@ -292,8 +301,20 @@ impl Client {
     ) -> Option<Finding> {
         // A missing path is unreadable. A missing key in a known route is not.
         let unreadable = || {
-            let path = format!("{}{{...}}", self.prefix);
-            (!known_path(cat, &path, self.forge)).then_some(Finding::Choice)
+            let url = format!("{}{{...}}", self.prefix);
+            let path = if let Some((_, rest)) = url.split_once("://") {
+                let host = rest.split('/').next()?;
+                if !host.ends_with(".atlassian.net") && host != "api.atlassian.com" {
+                    return None;
+                }
+                &rest[host.len()..]
+            } else {
+                without_base(&url)
+            };
+            if !path.starts_with(['/', '{']) {
+                return None;
+            }
+            (!known_path(cat, path, self.forge)).then_some(Finding::Choice)
         };
         let Some(target) = arg(&c.arguments, self.path) else {
             return unreadable();

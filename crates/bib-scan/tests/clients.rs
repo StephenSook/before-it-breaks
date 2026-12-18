@@ -732,6 +732,48 @@ this.json(connection, flag ? '/rest/api/3/search' : '/other');"#,
     );
 }
 
+fn assert_silent_client(source: &str) {
+    let (files, cat) = input(source);
+    let r = scan(&files, &cat);
+    assert!(r.skipped.is_empty() && r.calls.is_empty() && r.report_only.is_empty());
+    assert!(r.unreadable.is_empty(), "{:?}", r.unreadable);
+}
+
+#[test]
+fn client_prefix_on_another_host_is_silent() {
+    assert_silent_client(
+        "async function send(method, body) { return fetch(`https://example.org/api/${method}`, {method:'POST', body}); }
+send(kind, {text});",
+    );
+}
+
+#[test]
+fn client_prefix_from_a_fixed_base_is_silent() {
+    assert_silent_client(
+        "const BASE = 'https://api.example.org/v1';
+function send(path) { return fetch(`${BASE}/${path}`); }
+send(value);",
+    );
+}
+
+#[test]
+fn client_prefix_with_an_issue_key_is_silent() {
+    for base in ["https://${site}", "https://team.atlassian.net", "${base}"] {
+        assert_silent_client(&format!(
+            "function read(key) {{ return fetch(`{base}/rest/api/3/issue/${{key}}`); }}
+read(value);"
+        ));
+    }
+}
+
+#[test]
+fn client_prefix_for_a_storage_key_is_silent() {
+    assert_silent_client(
+        "function read(id) { return client.get('issue-decision:' + id); }
+read(value);",
+    );
+}
+
 #[test]
 fn recall_ternary_never_silently_picks_one_of_two_retirements() {
     let (files, cat) = input(
