@@ -35,7 +35,7 @@ async function showOldCall() {
     const response = await fetch('/old-call', { mode: 'same-origin', credentials: 'omit', redirect: 'error' });
     if (!response.ok) return;
     const { state, status, checkedAt } = await response.json();
-    const words = state === 'still-there' && status === 401 ? "Jira's old call still answers. Atlassian's date for it to stop is 30 January 2027."
+    const words = state === 'still-there' && status === 401 ? "Jira's old call still answers. Its stop date is 30 January 2027."
       : state === 'gone' && status === 410 ? "Jira's old call is gone (410). Atlassian switched it off." : '';
     if (!words || typeof checkedAt !== 'string') return;
     const when = new Date(checkedAt);
