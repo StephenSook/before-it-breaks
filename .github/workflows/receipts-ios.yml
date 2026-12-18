@@ -8,6 +8,8 @@ on:
       - 'mobile/**'
       - 'web/verify.ts'
       - 'packages/contracts/src/**'
+      - 'crates/**'
+      - 'web/keys.json'
       - '.github/workflows/receipts-ios.yml'
   workflow_dispatch:
 
@@ -43,6 +45,13 @@ jobs:
       - name: Install the app's packages
         working-directory: mobile
         run: npm ci
+
+      # The square parser and the result screen. The byte comparison of the shipped checker
+      # with a fresh Rust build (tests/checker.test.mjs) runs on the Windows host that made the copy,
+      # because Rust embeds host path separators in the WebAssembly.
+      - name: Test the square parser and the result screen
+        working-directory: mobile
+        run: node --test --test-concurrency=1 tests/scan.test.mjs tests/render.test.mjs
 
       - name: Make the native project
         working-directory: mobile
