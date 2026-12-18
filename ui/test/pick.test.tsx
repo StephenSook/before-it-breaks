@@ -150,7 +150,29 @@ describe('the item a person picks', () => {
     await run.flow.hideOne();
     expect(run.flow.state.proof?.hidden).toMatchObject({ at: 0, tests: [{ what: 'item', position: 1 }, { what: 'count' }] });
     expect(run.flow.state.proof?.hidden).not.toHaveProperty('picked');
-    expect(run.flow.state.proof?.hidden).not.toHaveProperty('tests.0.key');
+    expect(run.flow.state.proof?.hidden).toHaveProperty('tests.0.key', 'DEMO-1');
+    expect(html(run)).not.toContain('DEMO-3');
+  });
+
+  it.each([
+    [1, 'SCRUM-16', 'SCRUM-16'],
+    [2, 'SCRUM-16', 'Item 1'],
+    [1, 'not a key', 'Item 1'],
+    [1, undefined, 'Item 1'],
+  ] as const)('names the automatic pick only with a matching key (%s, %s)', async (position, key, label) => {
+    const run = await reach('film', 'hidden', {
+      calls: (inner) => ({
+        ...inner,
+        runStep: async (input) => {
+          const answer = await inner.runStep(input);
+          return input.which === 'control' ? { ...answer, picked: { position, ...(key ? { key } : {}) } } : answer;
+        },
+      }),
+    });
+    expect(html(run)).toContain(`<span class="loupe" aria-hidden="true"><canvas></canvas><bdi>${label}</bdi></span>`);
+    await run.flow.hideOne();
+    expect(html(run)).not.toContain('class="loupe"');
+    expect(html(run)).not.toContain('SCRUM-16');
   });
 
   it('does not put a changed Jira answer beside the old totals and call them a match', async () => {

@@ -171,7 +171,7 @@ test('the missing row is the first square of the first page, and the lower count
       return { x: x / n, y: y / n, n };
     });
   await press(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toContainText('One item is gone.');
+  await expect(page.locator('.verdict')).toContainText('DEMO-1 is gone.');
   const row = await darkAt();
   expect([1, 4]).toContain(row.n);
   expect(row.x).toBeLessThan(0.1);

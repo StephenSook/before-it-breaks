@@ -54,7 +54,8 @@ describe('one press plays the whole proof', () => {
       'New address, no repair: no total, 50 rows.',
       'Repaired: 4,641.',
       'Counted one by one: 4,641.',
-      'Both totals still match. One item is gone. Caught.',
+      'Both totals still match. DEMO-1 is gone. Caught.',
+      '', // Clear the item key when its test leaves the live region.
       'We played the count back one lower. Caught.',
       'Who can check this? Any phone can check it.',
     ]);

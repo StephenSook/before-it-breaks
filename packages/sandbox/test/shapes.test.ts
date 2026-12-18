@@ -104,11 +104,11 @@ describe('the hidden item', () => {
   it('tries the first, then the last, then the others, and tells which one was noticed', async () => {
     const tried = async (body: string) => {
       const [found] = await control(S01, code(body), ['item']);
-      return [found?.noticed, found?.hid?.position, found?.hid?.tried];
+      return [found?.noticed, found?.hid?.position, found?.hid?.tried, found?.key];
     };
-    expect(await tried(`const { issues } = await ask(${LIST}); return issues[0].key;`)).toEqual([true, 1, 1]);
-    expect(await tried(`const { issues } = await ask(${LIST}); return issues.filter((i) => i.key === 'DEMO-50').map((i) => i.key);`)).toEqual([true, 50, 2]);
-    expect(await tried(`const { issues } = await ask(${LIST}); return issues.filter((i) => i.key === 'DEMO-3').map((i) => i.key);`)).toEqual([true, 3, 4]);
+    expect(await tried(`const { issues } = await ask(${LIST}); return issues[0].key;`)).toEqual([true, 1, 1, 'DEMO-1']);
+    expect(await tried(`const { issues } = await ask(${LIST}); return issues.filter((i) => i.key === 'DEMO-50').map((i) => i.key);`)).toEqual([true, 50, 2, 'DEMO-50']);
+    expect(await tried(`const { issues } = await ask(${LIST}); return issues.filter((i) => i.key === 'DEMO-3').map((i) => i.key);`)).toEqual([true, 3, 4, 'DEMO-3']);
   });
 
   it('is not noticed by code that can not see a loss, and then names the first item', async () => {

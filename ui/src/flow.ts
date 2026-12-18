@@ -53,7 +53,7 @@ export interface Test {
   position: number | null;
   /** True when the answer came out different, so the check noticed. */
   caught: boolean;
-  /** The key of the hidden item, such as `DEMO-7`. Only for an item that the person picked, when Jira gave it one. */
+  /** The key of the hidden item, such as `DEMO-7`. Only when Jira gave it one. */
   key?: string;
 }
 
@@ -1057,8 +1057,9 @@ export class Flow {
       const row = position <= fresh.run.items;
       if (told?.position !== position || tests.length !== 1 || !test || original?.run.items !== fresh.run.items ||
         (row ? test.what !== 'item' || test.position !== position : test.what !== 'count')) tests.length = 0;
-      else if (test.what === 'item' && typeof told.key === 'string' && KEY.test(told.key)) test.key = told.key;
     }
+    const item = tests[0];
+    if (item?.what === 'item' && item.caught && told?.position === item.position && typeof told.key === 'string' && KEY.test(told.key)) item.key = told.key;
     this.setProof({ hidden: { tests, at: 0, ...(position === undefined ? {} : { picked: position }) } });
     this.sayTest(tests[0], position);
   };

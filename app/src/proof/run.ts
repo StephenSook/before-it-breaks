@@ -149,19 +149,14 @@ export async function readOnce(input: ReadInput): Promise<Read> {
  */
 export interface Hidden {
   runs: RunRecord[];
-  /** The key of the one item that a person picked, when Jira gave it one. For that person's eyes only: never kept. */
-  key?: string;
+  /** Only the replay shows the key. It never goes in the saved runs. */
+  picked?: { position: number; key?: string };
 }
 
-export const hideAndRead = async (input: ReadInput, read: Read): Promise<RunRecord[]> => (await hide(input, read)).runs;
+export const hideAndRead = async (input: ReadInput, read: Read): Promise<RunRecord[]> => (await hideForShow(input, read)).runs;
 
-/**
- * The same for the test that is shown, when a person picked its item. `pick` is the place of that item. Only that
- * item is hidden, or the count is played one lower when the code never read that item.
- */
-export const hidePicked = (input: ReadInput, read: Read, pick: number): Promise<Hidden> => hide(input, read, pick);
-
-async function hide(input: ReadInput, read: Read, pick?: number): Promise<Hidden> {
+/** With no explicit pick, keep the position of the row the test actually hid. */
+export async function hideForShow(input: ReadInput, read: Read, pick?: number): Promise<Hidden> {
   const { files, entry, args, pins, describer, clock, endsAt } = input;
   const { run, recorded } = read;
   if (run.state !== 'ok' || run.answerText === undefined) return { runs: [] };
@@ -188,6 +183,9 @@ async function hide(input: ReadInput, read: Read, pick?: number): Promise<Hidden
   const runs = controls.flatMap(({ hid, run: box }) =>
     box && hid ? [recordOf(box, { ...input, which: 'control' }, { hid, startedAt, ms: ms / controls.length, points: 0 })] : [],
   );
-  const key = pick === undefined ? undefined : controls[0]?.key;
-  return key === undefined ? { runs } : { runs, key };
+  const item = controls.find(({ hid }) => hid?.what === 'item');
+  const position = pick ?? item?.hid?.position;
+  if (position === undefined) return { runs };
+  const key = item?.key;
+  return { runs, picked: { position, ...(key === undefined ? {} : { key }) } };
 }

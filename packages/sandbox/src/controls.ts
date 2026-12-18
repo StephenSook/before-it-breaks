@@ -33,7 +33,7 @@ export interface Control {
   hid?: Hid;
   /** The run with the thing hidden. Not there when there was nothing to hide. */
   run?: BoxRun;
-  /** The key of the one item that a person picked, when Jira gave it one. It is shown to that person and never kept. */
+  /** The hidden row can name itself on the page. Its key stays out of the run record. */
   key?: string;
 }
 
@@ -94,11 +94,11 @@ export async function runControls(input: ControlInput): Promise<Control[]> {
   const plain = await play();
   if (plain.changed || plain.run.state !== 'ok' || plain.run.refusals.length > 0) return (picked ? [picked.what] : kinds).map((what) => ({ what, noticed: false, run: plain.run }));
 
-  if (picked) {
-    const { run, hid, changed, key } = await play(picked);
-    const { what } = picked;
-    return [{ what, noticed: changed && comparable(run) && hid !== undefined, run, ...(hid ? { hid } : {}), ...(what === 'item' && hid && key !== undefined ? { key } : {}) }];
-  }
+  const tryOne = async (hide: Hide): Promise<Control> => {
+    const { run, hid, changed, key } = await play(hide);
+    return { what: hide.what, noticed: changed && comparable(run) && hid !== undefined, run, ...(hid ? { hid } : {}), ...(key === undefined ? {} : { key }) };
+  };
+  if (picked) return [await tryOne(picked)];
 
   const controls: Control[] = [];
   for (const what of kinds) {
@@ -110,8 +110,7 @@ export async function runControls(input: ControlInput): Promise<Control[]> {
     for (const position of places(count)) {
       if (tried > 0 && (tried >= maxTries || performance.now() - started >= maxMs)) break;
       tried++;
-      const { run, hid, changed } = await play(what === 'item' ? { what, position } : { what });
-      const control: Control = { what, noticed: changed && comparable(run) && hid !== undefined, run, ...(hid ? { hid } : {}) };
+      const control = await tryOne(what === 'item' ? { what, position } : { what });
       first ??= control;
       if (control.noticed) {
         noticed = control;
