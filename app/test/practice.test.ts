@@ -302,13 +302,15 @@ describe('the practice items', () => {
     expect(posts(tools)).toHaveLength(6);
   });
 
-  it.each(['visible', 'filtered', 'failed'])('probes by label after a 410 when the second board is %s', async result => {
+  it.each([
+    [401, 'visible'], [404, 'visible'], [410, 'visible'], [410, 'filtered'], [410, 'failed'],
+  ] as const)('probes by label after a %i when the second board is %s', async (status, result) => {
     const tools = world({ ...SHOP, boards: [
       { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
       { id: 2, name: 'Second', items: 7, ...(result === 'filtered' && { requiresLabel: 'another' }) },
     ] });
     tools.spaces.before = ({ path }) => {
-      if (path.includes('/rest/agile/') && path.includes('/backlog?')) return { status: 410, headers: {}, body: '{}' };
+      if (path.includes('/rest/agile/') && path.includes('/backlog?')) return { status, headers: {}, body: '{}' };
       if (result === 'failed' && path.includes('/board/2/backlog/approximate-count?')) return { status: 503, headers: {}, body: '{}' };
     };
     const step = last(await setUp(tools));

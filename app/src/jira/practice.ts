@@ -83,6 +83,7 @@ function within(tools: Tools, endsAt: number, expired = () => false): Tools {
 }
 
 const BACKLOG = '/rest/agile/1.0/board/{boardId}/backlog';
+const USE_REPLACEMENT: readonly number[] = [401, 404, 410];
 const countPath = (id: string) => `/rest/software/1.0/board/${encodeURIComponent(id)}/backlog/approximate-count`;
 
 export interface Space {
@@ -529,7 +530,7 @@ async function boardForBatch(tools: Tools, batch: Batch, endsAt: number, start =
   const batchCount = async (id: string) => {
     const path = BACKLOG.replace('{boardId}', encodeURIComponent(id));
     const { status, body } = await ask(tools, 'GET', `${path}?jql=${jql}&maxResults=1&fields=id`, endsAt);
-    if (status === 410) {
+    if (USE_REPLACEMENT.includes(status)) {
       const count = await ask(tools, 'GET', `${countPath(id)}?jql=${jql}`, endsAt);
       return count.status === 200 ? whole(count.body.count) : null;
     }
@@ -567,7 +568,7 @@ async function countAll(tools: Tools, boardId: string, items: readonly Item[], e
   const get = (path: string) => ask(tools, 'GET', path.replace('{boardId}', encodeURIComponent(boardId)), endsAt);
   const [old, count] = await Promise.all([get(`${known.path}?maxResults=1&fields=id`), get(known.countCall.replace(/^GET /, ''))]);
   const seen: Numbers = { old: old.status === 200 ? whole(old.body.total) : null, new: null, count: count.status === 200 ? whole(count.body.count) : null, walk: null };
-  const asked: Counted['asked'] = [401, 404, 410].includes(old.status) ? ['count'] : ['old', 'count'];
+  const asked: Counted['asked'] = USE_REPLACEMENT.includes(old.status) ? ['count'] : ['old', 'count'];
   if (seen.count === null || seen.count < items.length || asked.some((way) => seen[way] !== seen.count)) return { seen, asked, agreed: false };
   asked.push('new', 'walk');
 
