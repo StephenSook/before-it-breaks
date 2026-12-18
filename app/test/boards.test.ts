@@ -44,6 +44,12 @@ describe('which board to ask about', () => {
     ['only lists that cost too much', [board(1, 20_000)], 'too-big'],
   ])('says so when there is %s', async (_name, boards, none) => expect(await pick('S02', boards).found).toMatchObject({ none }));
 
+  it('reports the largest one-page list for practice', async () => {
+    expect(await pick('S02', [board(1, 7), board(2, 41), board(3, 12)]).found).toMatchObject({ none: 'one-page', largest: 41 });
+    const search = pick('S05', [], { before: () => ({ status: 200, headers: {}, body: '{"count":41}' }) });
+    expect(await search.found).toMatchObject({ none: 'one-page', largest: 41 });
+  });
+
   it('reads every page of the list of boards, and the same board wins every time', async () => {
     const many = Array.from({ length: 120 }, (_, n) => board(n + 1, n === 110 || n === 115 ? 900 : 60));
     expect(await pick('S02', many).found).toMatchObject({ args: ['111'], items: 900, notAsked: 0 });

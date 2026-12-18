@@ -270,12 +270,17 @@ describe('a site with no board that can test the repair', () => {
     expect(flow.state).toMatchObject({ busy: null, stop: null, practice: null });
   });
 
-  it.each(['board', 'jql'] as const)('offers practice only when 60 items go past one %s page', async kind => {
-    for (const size of [undefined, 59, 60, 100]) {
+  it.each(['board', 'jql'] as const)('offers practice only when adding 60 goes past one %s page', async kind => {
+    for (const [size, items, offered] of [[undefined, 0, true], [59, 0, true], [60, 0, false], [100, 40, false], [100, 41, true], [60, 1, true]] as const) {
       let writes = 0;
       const run = await reach('pick-a-space', 'find', {
         calls: inner => ({
           ...inner,
+          bestInput: async () => items ? { none: 'one-page', largest: items } as const : { none: 'empty-site' } as const,
+          practiceSpaces: async () => ({ spaces: [
+            { projectId: '10000', name: 'Empty', board: 'Empty board', items: 0 },
+            { projectId: '10001', name: 'Shop', board: 'Shop board', items: kind === 'board' ? items : 0 },
+          ] }),
           makePractice: async input => { writes++; return inner.makePractice(input); },
         }),
       });
@@ -286,10 +291,17 @@ describe('a site with no board that can test the repair', () => {
       const call = report.calls.find(call => call.id === callId)!;
       call.params.maxResults = size === undefined ? { kind: 'none' } : { kind: 'fixed', value: size };
       await run.flow.toPick();
-      const offered = size === undefined || size === 59;
-      expect(html(run).includes('>Add 60 practice items</button>'), String(size)).toBe(offered);
+      expect(html(run).includes('>Add 60 practice items</button>'), `${items} items, page ${size}`).toBe(offered);
+      if (offered && size && size >= 60) {
+        expect(run.flow.state.spaces?.list.map(space => space.projectId)).toEqual(kind === 'board' ? ['10001'] : ['10000', '10001']);
+        if (kind === 'board') {
+          await run.flow.addPractice('10000');
+          expect(writes).toBe(0);
+        }
+      }
       if (!offered) {
         expect(html(run)).toContain('>Check another app</button>');
+        expect(run.flow.state.said.text).not.toContain('create a Scrum space');
         await run.flow.addPractice('10000');
         expect(writes).toBe(0);
       }

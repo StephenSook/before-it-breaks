@@ -25,7 +25,7 @@ export type Stop =
   /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
   | { kind: 'failed'; say?: string }
   | { kind: 'no-repo'; says?: string }
-  | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' | 'too-slow' }
+  | ({ kind: 'no-input' } & Extract<BestInput, { none: string }>)
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
 export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull' | 'filters';
@@ -341,12 +341,19 @@ function inputKind({ scan, callId }: State) {
 
 export const takesBoard = (state: State): boolean => inputKind(state) === 'board';
 
-/** Our JQL choice sees every item on the site. Adding items can only help when that list is short. */
-export function canPractice(state: State, stop = state.stop): boolean {
-  // The 60 practice items must fill more than one page. Jira defaults to 50.
-  if ((callOf(state)?.params.maxResults.value ?? 50) >= 60) return false;
-  const kind = inputKind(state);
-  return kind === 'board' || (kind === 'jql' && stop?.kind === 'no-input' && (stop.none === 'one-page' || stop.none === 'empty-site'));
+const pastPage = (state: State, items: number) => items + 60 > (callOf(state)?.params.maxResults.value ?? 50);
+
+/** JQL sees the whole site. A board gets the items in its own space only. */
+function noInput(state: State, { none, largest }: Extract<BestInput, { none: string }>): Stop {
+  return { kind: 'no-input', none, ...(inputKind(state) === 'jql' && largest !== undefined && { largest }) };
+}
+
+export function canPractice(state: State, stop = state.stop, projectId?: string): boolean {
+  if (takesBoard(state)) {
+    const space = stop && state.spaces?.list.find(one => projectId === undefined || one.projectId === projectId);
+    return pastPage(state, space?.items ?? 0);
+  }
+  return inputKind(state) === 'jql' && stop?.kind === 'no-input' && (stop.none === 'one-page' || stop.none === 'empty-site') && pastPage(state, stop.largest ?? 0);
 }
 
 /** A missing match never asks for our repair instead. */
@@ -832,7 +839,7 @@ export class Flow {
     if ('none' in input) {
       this.again = null;
       this.set({ input: null, auto: false });
-      return this.findSpaces({ kind: 'no-input', none: input.none });
+      return this.findSpaces(noInput(this.state, input));
     }
     this.set({ input });
     if (this.state.auto) await this.check({ scope: 'code', play410: false, guess: this.state.sample });
@@ -864,7 +871,7 @@ export class Flow {
       if ('none' in input) {
         this.again = null;
         this.set({ input: null });
-        return this.findSpaces({ kind: 'no-input', none: input.none });
+        return this.findSpaces(noInput(this.state, input));
       }
       this.set({ input });
     }
@@ -1448,23 +1455,28 @@ export class Flow {
    * of items there and that Jira may send notices, and only then presses.
    */
   findSpaces = async (stop = this.state.stop): Promise<void> => {
-    if (!canPractice(this.state, stop)) {
-      this.set({ spaces: null, stop });
+    const sayWhy = () => {
       if (stop?.kind === 'no-input') this.say(NO_INPUT[stop.none]);
       if (stop?.kind === 'too-many-points') this.say(tooManyPoints(stop.pointsEstimate, stop.limit));
+    };
+    if (!takesBoard(this.state) && !canPractice(this.state, stop)) {
+      this.set({ spaces: null, stop });
+      sayWhy();
       if (!this.state.practice) await this.findPractice();
       return;
     }
     const found = await this.call('board', () => this.calls.practiceSpaces?.({}) ?? Promise.resolve({ spaces: [] as Space[] }), () => this.findSpaces(stop), { lookup: true });
     if (!found) return;
-    const { spaces, why = null, mine } = found as More['practiceSpaces'];
+    const { spaces: all, why = null, mine } = found as More['practiceSpaces'];
+    const spaces = takesBoard(this.state) ? all.filter(space => pastPage(this.state, space.items)) : all;
     this.set({ spaces: { list: spaces, why }, stop, ...(mine && !this.state.practice ? { practice: mine } : {}) });
+    if (!canPractice(this.state, stop)) return sayWhy();
     this.say(spaces.length > 0 ? `${PRACTICE.pick} ${PRACTICE.notices}` : (why ?? PRACTICE.noSpace));
   };
 
   /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
   addPractice = async (projectId = this.state.spaces?.list[0]?.projectId, offer = this.state.stop): Promise<void> => {
-    if (this.state.busy || projectId === undefined || !canPractice(this.state, offer)) return;
+    if (this.state.busy || projectId === undefined || !canPractice(this.state, offer, projectId)) return;
     const round = this.round;
     let since = this.timers.now();
     let limited = false;
