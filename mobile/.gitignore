@@ -1,0 +1,7 @@
+/.expo/
+/.generated/
+/android/
+/ios/
+*.jks
+*.keystore
+*.mobileprovision
