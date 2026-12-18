@@ -1,8 +1,8 @@
 {
-  "measuredAt": "2026-12-18T03:17:17.801Z",
-  "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+  "measuredAt": "2026-12-18T04:59:41.656Z",
+  "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
   "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-  "studySha256": "2e3933f96edcd6e6224fe9c81741e67a195aa611860d1a664faa250382238fd4",
+  "studySha256": "90b29a141a567cb3a6b3fc4ffa35f5304cbec83adc5a49f47bb92fb95d1412f3",
   "seal": "0fc949605aba3c3b2f7529c4b204e14e9e8d3a2b17bf1d6c68c9aa17e1e78773",
   "what": "A quality study on code we did not write: public JavaScript and TypeScript files that ask Jira, each read alone. Counts only. No name of any repository, person or file.",
   "rules": {
@@ -27,7 +27,7 @@
       "unit": "files",
       "how": "JavaScript and TypeScript files from public repositories that ask Jira, after the known cases were left out.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -36,7 +36,7 @@
       "unit": "files",
       "how": "Files from the repositories of the 12 known cases our tests are built on (1), copies of their files (0) and copies of our own golden examples (0). A copy shares at least half the lines of the smaller file, and at least 10.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -45,7 +45,7 @@
       "unit": "files",
       "how": "Files the finder could not read, each read alone under its own ending.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -54,7 +54,7 @@
       "unit": "calls",
       "how": "Calls the finder reports to the eight retiring board, sprint and epic lists or the old search.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -63,7 +63,7 @@
       "unit": "calls",
       "how": "Of those, calls through Forge, which the engine tries to repair.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -72,7 +72,7 @@
       "unit": "calls",
       "how": "Of those, calls the finder only reports, mostly because they do not go through Forge.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -81,7 +81,7 @@
       "unit": "lines",
       "how": "Lines a plain text search finds for the same nine addresses. A search for a part like {boardId} takes any text without a slash or a space.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -90,7 +90,7 @@
       "unit": "lines",
       "how": "Text lines inside a call the finder reports.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -99,7 +99,7 @@
       "unit": "lines",
       "how": "Text lines outside any reported call, in a file where the finder reports a call to the same address, for example an address kept in a constant.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -108,7 +108,7 @@
       "unit": "lines",
       "how": "Text lines in files where the finder reports no call to that address.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -117,7 +117,7 @@
       "unit": "calls",
       "how": "Finder calls with no text search line inside them, for example an address put together from parts.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -126,7 +126,7 @@
       "unit": "%",
       "how": "Real requests among 40 judged held-out finder lines. Seed 20261216. Excludes the first study's cards. Unsure: 0.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -138,7 +138,7 @@
       "unit": "%",
       "how": "95% Wilson interval for judged held-out finder lines.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -147,7 +147,7 @@
       "unit": "%",
       "how": "Real requests among 40 judged held-out text lines with no reported match. Excludes the first study's cards. Unsure: 0.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -159,7 +159,7 @@
       "unit": "%",
       "how": "95% Wilson interval for judged held-out text lines without a match.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -168,7 +168,7 @@
       "unit": "labels",
       "how": "The shuffled cards from both parts have labels frozen by SHA-256 before scoring.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -177,7 +177,7 @@
       "unit": "sha256",
       "how": "Hash of the private label file, checked against the frozen hash before scoring.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -186,7 +186,7 @@
       "unit": "calls",
       "how": "Finder calls through Forge that the engine repairs, at the first level it offers.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -195,7 +195,7 @@
       "unit": "calls",
       "how": "Finder calls through Forge that the engine refuses to repair.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -204,7 +204,7 @@
       "unit": "refusals",
       "how": "Of 20 refusals drawn at random and read, the ones where refusing was right. 4 should have been repaired, 0 could not be told.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -213,7 +213,7 @@
       "unit": "sha256",
       "how": "Hash of the private refusal label file, frozen with the finding labels.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -222,7 +222,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is SAME. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -231,7 +231,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is DIFFERENT. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -240,7 +240,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is NOT PROVEN. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -249,7 +249,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is refused by the box. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -258,7 +258,7 @@
       "unit": "calls",
       "how": "Repaired calls whose result is not run. A differential test on a pretend Jira (tests/mock-jira), never real Jira: the old code against its old answers, the repair against its new answers, with the same data at 0, 7, 123, 1234 items.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     },
     {
@@ -267,7 +267,7 @@
       "unit": "minutes",
       "how": "Time for every box run above, one at a time.",
       "script": "node --experimental-transform-types scripts/study.mjs --corpus <private folder>",
-      "commit": "978e90e892be8efa7d9b194eefe3083e898000de with local changes",
+      "commit": "852ec437863d1e32fca9c6c04ac889e2c9665e76",
       "date": "2026-12-18"
     }
   ],
@@ -275,7 +275,7 @@
     "dev": {
       "files": 1114,
       "notRead": 6,
-      "unresolved": 1339,
+      "unresolved": 1570,
       "finderHits": 505,
       "finderCalls": 179,
       "finderReportOnly": 326,
@@ -309,7 +309,7 @@
     "holdout": {
       "files": 279,
       "notRead": 0,
-      "unresolved": 362,
+      "unresolved": 407,
       "finderHits": 138,
       "finderCalls": 39,
       "finderReportOnly": 99,
@@ -357,7 +357,7 @@
       "X5: The whole answer is passed on from here ((place)). We cannot see which parts are used. We did not change it.": 9,
       "X8: The new call gives less of this data (changelog). A repair could lose some without an error. We did not change it.": 6,
       "X6: This search has no limit, for example only ORDER BY. The new call refuses it. Add a filter, then scan again.": 22,
-      "X5: Line N reads pages in a loop. The loop may stop after a set number of pages, or we cannot tell how it selects the next page. We only repair loops that read to the last page.": 4,
+      "X5: Line N reads pages in a loop. The loop may stop after a set number of pages, or we cannot tell how it selects the next page.": 4,
       "X12: The changed code did not pass a second scan. We did not change it.": 3,
       "X5: Line N passes the page on. We cannot rebuild the old page for this request. Return only the fields the caller needs.": 2,
       "X8: The new call gives less of this data (comment). A repair could lose some without an error. We did not change it.": 2,

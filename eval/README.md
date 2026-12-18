@@ -27,7 +27,7 @@ We count each warning separately. The finder warns when it cannot read an addres
 | Files | 1,114 | 279 |
 | Files the finder could not read | 6 | 0 |
 | Calls reported | 505 | 138 |
-| Warnings in all files | 1,339 | 362 |
+| Warnings in all files | 1,570 | 407 |
 | Real calls in the finder sample | 40/40 | 40/40 |
 | Text lines | 783 | 275 |
 | Unreported lines | 320 | 134 |

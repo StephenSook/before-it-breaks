@@ -80,6 +80,17 @@ function label(folder) {
 }
 
 describe('the quality study', () => {
+  it('ties every published number to one clean commit and the scoring script', () => {
+    const report = JSON.parse(readFileSync(join(root, 'docs/numbers/study.json'), 'utf8'));
+    expect(report.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(report.studySha256).toBe(hash(join(root, 'scripts/study.mjs')));
+    expect(report.numbers.length).toBeGreaterThan(0);
+    for (const row of report.numbers) {
+      expect(row.commit).toBe(report.commit);
+      expect(row.date).toBe(report.measuredAt.slice(0, 10));
+    }
+  });
+
   it('records how the published labels and held-out results were used', () => {
     const report = JSON.parse(readFileSync(join(root, 'docs/numbers/study.json'), 'utf8'));
     const page = readFileSync(join(root, 'eval/README.md'), 'utf8');
