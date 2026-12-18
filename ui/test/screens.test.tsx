@@ -1071,7 +1071,7 @@ describe('while Jira catches up with new practice items', () => {
     expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 72 true', 'New call: 72 true', 'Jira&#x27;s count: 63 true', 'Counted one by one: - false']);
   });
 
-  it.each([119_999, 120_000])('keeps the two-minute deadline neutral after a %i ms pause', async pause => {
+  it.each([199_999, 200_000])('keeps the practice deadline neutral after a %i ms pause', async pause => {
     let calls = 0;
     const run = await reach('one-page', 'practice', {
       pass: 0,
@@ -1084,8 +1084,8 @@ describe('while Jira catches up with new practice items', () => {
         },
       }),
     });
-    await run.pass(119_999);
-    const expected = pause === 119_999 ? 3 : 2;
+    await run.pass(199_999);
+    const expected = pause === 199_999 ? 3 : 2;
     expect(calls).toBe(expected);
     expect(html(run)).toContain('Waiting until Jira counts them all.');
     await run.pass(1);

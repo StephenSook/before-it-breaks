@@ -15,7 +15,8 @@ export type Stage = 'open' | 'repositories' | 'find' | 'pick' | 'prove' | 'chang
 /** No more filters than this can be counted, and so no more stand in the list on the screen. */
 export const MOST_COUNTED = 10;
 
-const PRACTICE_COUNT_MS = 120_000;
+// Leave room for one last step after the server's 180-second count window.
+const PRACTICE_COUNT_MS = 200_000;
 
 /** Something that stops the journey until the person acts. */
 export type Stop =
