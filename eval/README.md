@@ -14,7 +14,7 @@ The finder read one file at a time. A text search looked for the same nine addre
 
 We excluded the [original finding cards](labels.sha256) and drew again with the same seed. The eligible lines changed, so the samples differ. We shuffled 160 cards and [froze the labels](recall-2.sha256) before scoring.
 
-One automated reader labelled the 108 new cards in a single pass a few minutes after the draw. We carried over 52 labels unchanged from the [earlier study](recall.sha256). The file hash, line, address and group matched in each case. Nobody checked any label a second time.
+One automated reader labelled the 108 new cards in a single pass a few minutes after the draw. We carried over 52 labels unchanged from the [earlier study](recall.sha256). The file hash, line, address and group matched in each case. We reused 39 of the 80 scored held-out labels, including 19 finder labels and 20 text labels. Nobody checked any label a second time.
 
 A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
 
@@ -48,7 +48,7 @@ On the held-out draw, 32.5% of unmatched lines led to real requests (95% Wilson 
 
 ## Repairs and checks
 
-The engine repaired 155 of 218 Forge calls and refused 63. In a draw of 20 refusals, the reader agreed with 16 and disputed 4. This sample can include earlier refusals.
+The engine repaired 155 of 218 Forge calls and refused 63. In a draw of 20 refusals, the reader agreed with 16 and disputed 4. We carried over all 20 refusal labels unchanged from 16 December. One refusal card still showed the old X5 explanation when the reader labelled it.
 
 The box compared the original code with the repair on mock Jira at 0, 7, 123 and 1,234 items. It gave 8 SAME, 1 DIFFERENT and 28 NOT PROVEN results. It refused 12 checks and could not run 106. Those calls need inputs from the maker.
 

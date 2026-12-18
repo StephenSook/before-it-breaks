@@ -570,8 +570,10 @@ const record = {
   limits: [
     'Each file is read alone, not as part of its app, so calls that cross files can be missed or refused.',
     'The box results come from a pretend Jira. They are not results on real Jira.',
+    'Nobody checked any label a second time.',
     ...(secondDraw ? [
-      'Nobody checked any label a second time.',
+      'We reused 39 of the 80 scored held-out labels, including 19 finder labels and 20 text labels.',
+      'We carried over all 20 refusal labels unchanged from 16 December. One refusal card still showed the old X5 explanation when the reader labelled it.',
       'We looked at earlier held-out results while changing the finder. We scored the same held-out fifth twice with different draws. This run repeats the second draw.',
     ] : []),
     'A text line counts as reported when the finder reports the same address in that file, so a second, missed call in the same file is not seen.',

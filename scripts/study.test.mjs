@@ -103,6 +103,10 @@ describe('the quality study', () => {
       expect(text).toContain('52 labels unchanged');
       expect(text).toContain('file hash, line, address and group');
       expect(text).toContain('Nobody checked any label a second time.');
+      expect(text).toContain('39 of the 80 scored held-out labels');
+      expect(text).toContain('19 finder labels and 20 text labels');
+      expect(text).toContain('all 20 refusal labels unchanged from 16 December');
+      expect(text).toContain('One refusal card still showed the old X5 explanation');
       expect(text).toContain('looked at earlier held-out results while changing the finder');
       expect(text).toContain('scored the same held-out fifth twice');
     }
@@ -161,7 +165,8 @@ describe('the quality study', () => {
     expect(numbers['hand-labels']).toBe(2);
     const { parts, seal, rules, limits } = JSON.parse(written);
     expect(rules.labels).toBeUndefined();
-    expect(limits.join(' ')).not.toMatch(/second reader|second time|held-out fifth twice/);
+    expect(limits).toContain('Nobody checked any label a second time.');
+    expect(limits.join(' ')).not.toMatch(/held-out fifth twice|16 December|39 of the 80|old X5/);
     expect(seal).toBe(readFileSync(join(folder, 'seal'), 'utf8'));
     expect(parts.dev.files).toBe(1);
     expect(parts.holdout.files).toBe(1);
