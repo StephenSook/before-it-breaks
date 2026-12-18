@@ -157,6 +157,8 @@
   --measure-wide: 56rem;
   --page-width: 90rem;
   --square: 26.25rem;
+  --print-square: 8cm;
+  --print-note: 15rem;
   --field-min: 14rem;
   --answer-min: 11rem;
 
