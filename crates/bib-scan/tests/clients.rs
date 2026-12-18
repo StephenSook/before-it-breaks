@@ -775,6 +775,67 @@ read(value);",
 }
 
 #[test]
+fn generic_clients_need_jira_evidence_for_an_unknown_address() {
+    for method in ["axios.get", "client.get", "this.request"] {
+        assert_silent_client(&format!(
+            "{method}(x);
+function get(u) {{ return {method}(u); }}
+get(x);"
+        ));
+    }
+    assert_silent_client(
+        "function read(key) { return client.get('/v1/items/' + key); }
+read(value);",
+    );
+}
+
+#[test]
+fn generic_clients_keep_warnings_for_unknown_jira_resources() {
+    for prefix in [
+        "https://team.atlassian.net/",
+        "https://api.atlassian.com/",
+        "/rest/api/3/",
+        "/rest/agile/1.0/",
+        "/rest/software/1.0/",
+    ] {
+        let (files, cat) = input(&format!(
+            "axios.get('{prefix}' + x);
+function get(u) {{ return axios.get('{prefix}' + u); }}
+get(x);"
+        ));
+        let r = scan(&files, &cat);
+        assert_eq!(
+            r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+            [1, 3],
+            "{prefix}"
+        );
+    }
+}
+
+#[test]
+fn a_retry_is_not_a_second_client_invocation() {
+    let (files, cat) = input(
+        "async function load(path) {
+  try { return await fetch(path); }
+  catch { return load(path); }
+}
+load(value);",
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [5]);
+}
+
+#[test]
+fn generic_clients_do_not_warn_about_ids_in_fixed_resources() {
+    assert_silent_client(
+        "axios.get(`/rest/agile/1.0/board/${id}/sprint`);
+client.get(`/rest/api/3/issue/${id}/comment`);
+function project(id) { return client.get('/rest/api/3/project/' + id); }
+project(key);",
+    );
+}
+
+#[test]
 fn recall_ternary_never_silently_picks_one_of_two_retirements() {
     let (files, cat) = input(
         r#"const path = old ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/9/issue';

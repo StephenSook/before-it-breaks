@@ -133,6 +133,8 @@ fn base<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> Option<&'a Expressi
 pub(super) struct Client {
     pub site: (String, u32),
     pub forge: bool,
+    fetch: bool,
+    owner: oxc::span::Span,
     path: usize,
     prefix: String,
     verb: String,
@@ -236,6 +238,8 @@ pub(super) fn forwarded<'a>(
         Client {
             site: (p.file.path.clone(), c.span.start),
             forge: direct == "requestJira",
+            fetch: direct == "fetch",
+            owner: nodes.kind(id).span(),
             path,
             prefix,
             verb,
@@ -291,6 +295,35 @@ pub(super) fn without_base(url: &str) -> &str {
         .unwrap_or(url)
 }
 
+// Generic clients also read unrelated services and storage keys. Only a
+// Jira host or route makes a hole in their address a Jira warning.
+fn unknown_resource(cat: &Catalogue, url: &str, forge: bool, fetch: bool) -> Option<Finding> {
+    let url = url.split(['?', '#']).next()?;
+    let (path, jira_host) = if let Some((_, rest)) = url.split_once("://") {
+        let host = rest.split('/').next()?;
+        if !host.ends_with(".atlassian.net") && host != "api.atlassian.com" {
+            return None;
+        }
+        (&rest[host.len()..], true)
+    } else {
+        (without_base(url), false)
+    };
+    let jira_route = ["/rest/api/", "/rest/agile/", "/rest/software/"]
+        .iter()
+        .any(|prefix| path.starts_with(prefix));
+    if !forge && !fetch {
+        // After /rest/<api>/<version>/ the first segment names the resource.
+        // A later hole may just be its id, even outside the catalogue.
+        let resource = path.split('/').nth(if jira_route { 4 } else { 1 })?;
+        if !(jira_host || jira_route) || !resource.starts_with('{') {
+            return None;
+        }
+    } else if !forge && !jira_host && !jira_route && !path.starts_with('{') {
+        return None;
+    }
+    (path.contains('{') && !known_path(cat, path, forge)).then_some(Finding::Choice)
+}
+
 impl Client {
     pub(super) fn read<'a>(
         &self,
@@ -299,22 +332,13 @@ impl Client {
         bindings: &Bindings,
         cat: &Catalogue,
     ) -> Option<Finding> {
-        // A missing path is unreadable. A missing key in a known route is not.
+        // A retry inside the same helper is not a new caller.
+        if self.site.0 == p.file.path && self.owner.contains_inclusive(c.span) {
+            return None;
+        }
         let unreadable = || {
             let url = format!("{}{{...}}", self.prefix);
-            let path = if let Some((_, rest)) = url.split_once("://") {
-                let host = rest.split('/').next()?;
-                if !host.ends_with(".atlassian.net") && host != "api.atlassian.com" {
-                    return None;
-                }
-                &rest[host.len()..]
-            } else {
-                without_base(&url)
-            };
-            if !path.starts_with(['/', '{']) {
-                return None;
-            }
-            (!known_path(cat, path, self.forge)).then_some(Finding::Choice)
+            unknown_resource(cat, &url, self.forge, self.fetch)
         };
         let Some(target) = arg(&c.arguments, self.path) else {
             return unreadable();
@@ -736,7 +760,9 @@ pub(super) fn external<'a>(
             url.trim_start_matches('/')
         );
     }
-    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
+    report(p, c, cat, &verb, &url, OUTSIDE)
+        .map(Finding::Call)
+        .or_else(|| unknown_resource(cat, &url, false, false))
 }
 
 pub(super) fn partial<'a>(
