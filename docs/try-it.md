@@ -60,3 +60,5 @@ For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on th
 ## Come back on 30 January 2027
 
 Atlassian turns off the first eight of these calls on 30 January 2027. Our daily check reads one of the old calls and records the day it stops answering: [monitor.md](monitor.md).
+
+On or after 30 January 2027 the [public page](https://beforeitbreaks.vercel.app) shows the old call answering 410.

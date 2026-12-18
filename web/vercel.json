@@ -5,7 +5,8 @@
     { "source": "/privacy", "destination": "/privacy.html" },
     { "source": "/terms", "destination": "/terms.html" },
     { "source": "/badge.svg", "destination": "/api/badge" },
-    { "source": "/p", "destination": "/api/p" }
+    { "source": "/p", "destination": "/api/p" },
+    { "source": "/old-call", "destination": "/api/old-call" }
   ],
   "headers": [
     {

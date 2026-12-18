@@ -6,6 +6,7 @@ The picture named "New address, no repair" is not in a receipt. It holds no numb
 A visitor who asks for less data starts that check with a button. Then choose the sample or paste JavaScript or TypeScript.
 The first visit of a session opens with the app's way in and loads the Rust engine under it, so the first check is ready.
 Every other visit loads the engine on demand. So does a visitor who asks for less motion or for less data.
+After load the page asks `/old-call` for the result of the anonymous Jira check. The server caches the result for an hour and sends no Jira response text.
 The worker reads the code as text and uses the bundled catalogue. After the first scan, it can work offline.
 The sample comes from [backlog.js](../sample/src/backlog.js) and [its manifest](../sample/manifest.yml) at build time.
 Calls without a repair still appear with their file, line and any date Atlassian gave.
@@ -39,10 +40,10 @@ The functions neither save nor log receipts and return `Cache-Control: private, 
 1. Run `npm ci` at the repository root. Install the Rust toolchain in `rust-toolchain.toml`.
 2. Add each app's **public** Ed25519 key to `web/keys.json`. Map its name to the unpadded base64url of the 32 raw public bytes.
    The public JWK field `x` has this form. Give a new key a new name. Keep earlier trusted keys for old receipts.
-3. Run `node web/build.mjs`. It writes the static site and two self-contained functions to `web/dist`.
+3. Run `node web/build.mjs`. It writes the static site and three self-contained functions to `web/dist`.
    Rebuild when keys change. An empty key list cannot verify a signature.
 4. Check that the Vercel project owns the host in `CHECKER_URL`. Run `vercel deploy --prod` from **only** `web/dist`.
-   Include `vercel.json` and the `api` folder. The rewrites send `/badge.svg` to `/api/badge` and `/p` to `/api/p`.
+   Include `vercel.json` and the `api` folder. The rewrites send `/badge.svg` to `/api/badge`, `/p` to `/api/p` and `/old-call` to `/api/old-call`.
    Keep the page rewrites and response headers. Disable injected scripts and analytics.
    `web/preview.png` is the picture for link previews. `node --experimental-strip-types web/preview.ts` draws it again
    from the built site and the recorded receipt. Do that after the recorded receipt or the look changes, and look at it.
