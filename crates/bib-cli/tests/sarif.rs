@@ -108,6 +108,31 @@ fn ends_with_0_on_clean_code_and_leaves_out_what_no_customer_runs() {
 }
 
 #[test]
+fn each_note_keeps_the_reason_from_the_scanner() {
+    let root = folder("reasons");
+    put(
+        &root,
+        "src/a.js",
+        "requestJira(first);\nrequestJira(unknown);",
+    );
+    let (code, file, said) = scan(&root, ".");
+    assert_eq!(code, Some(0), "{said}");
+    let notes = &file["runs"][0]["invocations"][0]["toolExecutionNotifications"];
+    assert_eq!(notes.as_array().expect("notes").len(), 2);
+    for (i, why) in [
+        "We could not read the address of this call (src/a.js:1). We did not check it and did not change it.",
+        "We could not read the address of this call (src/a.js:2). We did not check it and did not change it.",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(notes[i]["message"]["text"], *why);
+        let line = i + 1;
+        assert!(said.contains(&format!("src/a.js:{line}  {why}")), "{said}");
+    }
+}
+
+#[test]
 fn a_file_that_it_can_not_read_is_never_a_clean_run() {
     for (name, text) in [
         ("broken", b"function (".to_vec()),
