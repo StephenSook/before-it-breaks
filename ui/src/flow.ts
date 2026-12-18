@@ -334,9 +334,17 @@ const START: State = {
 
 export const callOf = (state: State): CallFacts | undefined => state.scan?.report.calls.find((call) => call.id === state.callId);
 
-export function takesBoard({ scan, callId }: State): boolean {
+function inputKind({ scan, callId }: State) {
   const params = scan?.report.entries[callId ?? '']?.params;
-  return params?.length === 1 && params[0]?.kind === 'board';
+  return params?.length === 1 ? params[0]?.kind : undefined;
+}
+
+export const takesBoard = (state: State): boolean => inputKind(state) === 'board';
+
+/** Our JQL choice sees every item on the site. Adding items can only help when that list is short. */
+export function canPractice(state: State, stop = state.stop): boolean {
+  const kind = inputKind(state);
+  return kind === 'board' || (kind === 'jql' && stop?.kind === 'no-input' && (stop.none === 'one-page' || stop.none === 'empty-site'));
 }
 
 /** A missing match never asks for our repair instead. */
@@ -1433,7 +1441,7 @@ export class Flow {
    * of items there and that Jira may send notices, and only then presses.
    */
   findSpaces = async (stop = this.state.stop): Promise<void> => {
-    if (!takesBoard(this.state)) {
+    if (!canPractice(this.state, stop)) {
       this.set({ spaces: null, stop });
       if (stop?.kind === 'no-input') this.say(NO_INPUT[stop.none]);
       if (stop?.kind === 'too-many-points') this.say(tooManyPoints(stop.pointsEstimate, stop.limit));
@@ -1448,13 +1456,13 @@ export class Flow {
   };
 
   /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
-  addPractice = async (projectId = this.state.spaces?.list[0]?.projectId): Promise<void> => {
-    if (this.state.busy || projectId === undefined || !takesBoard(this.state)) return;
+  addPractice = async (projectId = this.state.spaces?.list[0]?.projectId, offer = this.state.stop): Promise<void> => {
+    if (this.state.busy || projectId === undefined || !canPractice(this.state, offer)) return;
     const round = this.round;
     let since = this.timers.now();
     let limited = false;
-    const again = (): Promise<void> => this.addPractice(projectId);
-    const offer = this.state.stop;
+    // A failed step replaces the stop. Keep the reason that allowed this batch when the person retries.
+    const again = (): Promise<void> => this.addPractice(projectId, offer);
     this.set({ stage: 'pick', stop: null, proof: null, auto: false });
     // Items that were taken away belong to a setup that is over.
     if (this.state.practice?.removed) this.set({ practice: null });

@@ -252,6 +252,56 @@ describe('a site with no board that can test the repair', () => {
     }
   });
 
+  it.each(['one-page', 'empty-site'] as const)('lets JQL grow after %s and keeps the same batch on retry', async none => {
+    const batches: (string | undefined)[] = [];
+    const run = await reach(none === 'empty-site' ? 'pick-a-space' : 'one-page', 'find', {
+      calls: inner => ({
+        ...inner,
+        makePractice: async input => {
+          batches.push(input.batchId);
+          const step = await inner.makePractice(input);
+          return batches.length === 2 ? { ...step, ready: false, stop: 'Wait again.' } : step;
+        },
+      }),
+    });
+    const { scan, callId } = run.flow.state;
+    const entry = scan!.report.entries[callId!]!;
+    scan!.report.entries[callId!] = { ...entry, params: [{ name: 'query', kind: 'jql' }] };
+    await run.flow.toPick();
+    expect(run.flow.state.stop).toEqual({ kind: 'no-input', none });
+    expect(html(run)).toContain('>Add 60 practice items</button>');
+    await run.flow.addPractice();
+    expect(html(run)).toContain('>Wait again</button>');
+    await run.flow.retry();
+    expect(batches).toEqual([undefined, 'batch-1', 'batch-1']);
+    expect(run.flow.state).toMatchObject({ stop: null, practice: { ready: true }, input: { items: 60 } });
+  });
+
+  it.each([
+    ['sprint', 'one-page'], ['sprint', 'empty-site'], ['sprint', 'too-big'], ['sprint', 'too-many-points'],
+    ['jql', 'too-big'], ['jql', 'too-many-points'], ['jql', 'too-slow'],
+  ] as const)('never starts a batch for %s with %s', async (kind, why) => {
+    let writes = 0;
+    const run = await reach('film', 'find', {
+      calls: inner => ({
+        ...inner,
+        bestInput: why === 'too-many-points' ? inner.bestInput : async () => ({ none: why }),
+        startProof: async () => ({ refused: 'too-many-points' as const, pointsEstimate: 12000, limit: 10000 }),
+        makePractice: async input => { writes++; return inner.makePractice(input); },
+      }),
+    });
+    const { scan, callId } = run.flow.state;
+    const entry = scan!.report.entries[callId!]!;
+    scan!.report.entries[callId!] = { ...entry, params: [{ name: kind, kind }] };
+    await run.flow.toPick();
+    if (why === 'too-many-points') await run.flow.prove();
+    expect(run.flow.state.stop).toEqual(why === 'too-many-points'
+      ? { kind: why, pointsEstimate: 12000, limit: 10000 } : { kind: 'no-input', none: why });
+    expect(html(run)).not.toContain('>Add 60 practice items</button>');
+    await run.flow.addPractice('10000');
+    expect(writes).toBe(0);
+  });
+
   it.each(['jql', 'sprint'] as const)('offers another app instead of practice for a slow %s list', async kind => {
     for (const at of ['pick', 'start']) {
       let lookups = 0;
