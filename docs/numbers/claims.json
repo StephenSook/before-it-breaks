@@ -539,6 +539,22 @@
       }
     },
     {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-16-mcp.md",
+      "text": "## {day}, MCP tools",
+      "numbers": {
+        "day": { "find": "^# MCP tools, ([0-9]+ December [0-9]+)", "as": "text" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-18.md",
+      "text": "## {days}, checks on the installed app and the public page",
+      "numbers": {
+        "days": { "find": "^# Checks on ([0-9]+ and [0-9]+ December [0-9]+)", "as": "text" }
+      }
+    },
+    {
       "file": "docs/install.md",
       "from": "docs/runs/2026-12-14.json",
       "text": "One check of a list with {items} items uses about {points} points of it. So one person can run about {checks} checks of that size in an hour.",

@@ -1,6 +1,6 @@
 # Checks on a real Jira
 
-Each file here is made by `scripts/save-runs.mjs` from the app's own log. Nobody types a number into it.
+`scripts/save-runs.mjs` makes the JSON files from the app's own log. The Markdown notes record what we saw on the sites.
 
 ## 14 December 2026, five checks
 
@@ -29,3 +29,12 @@ The same sample, board and site, code `a1f8ea8` with three extra buttons on the 
 | The repaired code asks about the next board | Not proven: the old and the new code asked different questions |
 
 None of the seven read "same answer". The record is `2026-12-14-broken-on-purpose.json`.
+
+## 16 December 2026, MCP tools
+
+The [MCP run](2026-12-16-mcp.md) lists the tools that answered and the protocol header that worked.
+
+## 16 and 18 December 2026, checks on the installed app and the public page
+
+The [live runs](2026-12-18.md) cover the free sites, the two example pull requests, the repository list and the receipts.
+They also record the fix for the wait on a filtered board and the old call's reply.
