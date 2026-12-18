@@ -225,31 +225,49 @@ describe('a sentence that our backend sends with a failure', () => {
 describe('a site with no board that can test the repair', () => {
   it.each(['jql', 'sprint'] as const)('keeps removal on a %s stop, including on a later visit', async kind => {
     const mine = { batchId: 'prior', projectId: '10000', name: 'Demo', made: 60, ready: true, closing: false };
-    for (const returning of [true, false]) {
+    for (const visit of ['known', 'returning', 'retry']) {
       const lookups: unknown[] = [];
       const removed: string[] = [];
       const run = await reach('film', 'find', {
         calls: inner => ({
           ...inner,
           bestInput: async () => ({ none: 'too-slow' as const }),
-          practiceSpaces: async input => { lookups.push(input); return { spaces: [], mine }; },
+          practiceSpaces: async input => {
+            lookups.push(input);
+            if (visit === 'retry' && lookups.length === 1) throw new Error('Lookup failed');
+            return { spaces: [], mine };
+          },
           removePractice: async ({ batchId }) => { removed.push(batchId); return { batchId, removed: 60, left: [] }; },
         }),
       });
       const { scan, callId } = run.flow.state;
       const entry = scan!.report.entries[callId!]!;
       scan!.report.entries[callId!] = { ...entry, params: [{ name: kind, kind }] };
-      if (!returning) run.flow.state.practice = { ...mine, note: 'Try removal again.' };
+      if (visit === 'known') run.flow.state.practice = { ...mine, note: 'Try removal again.' };
       await run.flow.toPick();
       expect(html(run)).toContain('>Remove the practice items</button>');
       expect(html(run)).not.toContain('>Add 60 practice items</button>');
-      if (!returning) expect(html(run)).toContain('Try removal again.');
-      expect(lookups).toEqual(returning ? [{ mineOnly: true }] : []);
+      if (visit === 'known') expect(html(run)).toContain('Try removal again.');
+      const tries = visit === 'known' ? 0 : visit === 'retry' ? 2 : 1;
+      expect(lookups).toEqual(Array(tries).fill({ mineOnly: true }));
       await run.flow.removePractice();
       expect(removed).toEqual(['prior']);
       expect(html(run)).toContain('Removed 60 practice items.');
       expect(html(run)).not.toContain('>Remove the practice items</button>');
     }
+  });
+
+  it.each([['failed', 2], ['NEEDS_AUTHENTICATION_ERR', 1]] as const)('limits quiet practice lookups after %s', async (message, tries) => {
+    let calls = 0;
+    const { flow } = await reach('film', 'open', {
+      calls: inner => ({
+        ...inner,
+        practiceSpaces: async () => { calls++; throw new Error(message); },
+      }),
+    });
+    await flow.findPractice();
+    expect(calls).toBe(tries);
+    expect(flow.state).toMatchObject({ busy: null, stop: null, practice: null });
   });
 
   it.each(['board', 'jql'] as const)('offers practice only when 60 items go past one %s page', async kind => {

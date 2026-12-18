@@ -1433,9 +1433,14 @@ export class Flow {
 
   /** A setup of this person that is already there, from an earlier visit or from a page that was closed. Asks Jira nothing. */
   findPractice = async (): Promise<void> => {
+    const read = this.calls.practiceSpaces;
+    if (!read) return;
     const round = this.round;
-    const answer = this.calls.practiceSpaces && (await ask(() => this.calls.practiceSpaces!({ mineOnly: true }), this.timers));
-    if (answer?.ok && answer.value.mine && this.state.practice === null && round === this.round) this.set({ practice: answer.value.mine });
+    const current = () => round === this.round && this.state.practice === null;
+    const once = () => ask(() => read({ mineOnly: true }), this.timers);
+    let answer = await once();
+    if (!answer.ok && answer.why !== 'allow' && current()) answer = await once();
+    if (answer.ok && answer.value.mine && current()) this.set({ practice: answer.value.mine });
   };
 
   /**
