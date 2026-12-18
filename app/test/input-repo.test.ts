@@ -89,6 +89,7 @@ describe('a public pull request', () => {
     [403, { 'retry-after': '90' }, '14:04'],
     [429, { 'retry-after': 'Thu, 17 Dec 2026 14:06:00 GMT', 'x-ratelimit-reset': reset }, '14:06'],
     [429, { 'retry-after': 'unknown', 'x-ratelimit-reset': reset }, '14:08'],
+    [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Date.parse('2026-12-17T14:05:59Z') / 1000) }, '14:06'],
   ] as const)('shows the UTC retry time on %i with %j', async (status, headers, time) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-17T14:02:30Z'));

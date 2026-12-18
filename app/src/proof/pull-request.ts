@@ -39,6 +39,11 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
       versions[id] = { refused: 'We could not find the original file in the pull request.' };
       continue;
     }
+    // The box calls a top-level binding by name, so a call in a method would run a same-name function instead.
+    if (entry.nonModule) {
+      versions[id] = { refused: 'This call sits in a method or a nested function. We can only check a top-level function.' };
+      continue;
+    }
     // The finder calls a default export "default". Only its declared name can survive a change of exports.
     const original = entry.fn === 'default' && base.files.find(source => source.path === entry.file);
     const fn = original ? bindings(original)?.find(binding => binding.default)?.name : entry.fn;
