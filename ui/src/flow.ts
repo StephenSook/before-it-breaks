@@ -15,6 +15,8 @@ export type Stage = 'open' | 'repositories' | 'find' | 'pick' | 'prove' | 'chang
 /** No more filters than this can be counted, and so no more stand in the list on the screen. */
 export const MOST_COUNTED = 10;
 
+const PRACTICE_COUNT_MS = 120_000;
+
 /** Something that stops the journey until the person acts. */
 export type Stop =
   | { kind: 'allow' }
@@ -566,22 +568,24 @@ export class Flow {
   /** One backend call. Marks the wait, notices a slow one, and turns a failure into a stop with one next step. */
   /** `hold` keeps the wait up after a good answer, for a caller that asks again at once. That caller ends the wait itself. */
   /** `own` takes a sentence of our backend that the caller answers itself. When it does, there is no stop and nothing to try again. */
-  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; lookup?: boolean; hold?: boolean; own?: (says: string) => Promise<void> | undefined } = {}): Promise<T | undefined> {
+  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; countUntil?: number; lookup?: boolean; hold?: boolean; own?: (says: string) => Promise<void> | undefined } = {}): Promise<T | undefined> {
     const round = this.round;
     const practice = what === 'practice' || options.lookup;
     const since = options.since ?? this.timers.now();
     const remaining = practice ? Math.max(0, since + 8_000 - this.timers.now()) : SLOW_MS;
     this.set({ busy: { what, slow: remaining === 0 }, stop: null });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what, slow: true } }), remaining);
-    let answer = await ask(start, this.timers, practice ? 19_000 : undefined);
+    const left = () => (options.countUntil ?? Infinity) - this.timers.now();
+    const once = () => ask(start, this.timers, practice ? Math.min(19_000, left()) : undefined);
+    let answer = await once();
     if (practice && round === this.round && !answer.ok && answer.why !== 'allow') {
       // A lookup only reads. Writes resume from saved ids. Retrying a proof start would use a second check.
-      answer = await ask(start, this.timers, 19_000);
+      if (left() > 0) answer = await once();
       if (!answer.ok && answer.why !== 'allow') {
         this.timers.clear(slow);
         if (round !== this.round) return undefined;
         this.again = retry;
-        const say = answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
+        const say = left() <= 0 ? PRACTICE.filtered : answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
         this.set({ busy: null, stop: { kind: 'failed', say } });
         this.say(say);
         return undefined;
@@ -1449,7 +1453,13 @@ export class Flow {
       for (;;) {
         const batchId = this.state.practice?.batchId;
         const start = this.timers.now();
-        const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since, hold: true });
+        const countUntil = (this.state.practice?.made ?? 0) >= 60 ? since + PRACTICE_COUNT_MS : Infinity;
+        if (start >= countUntil) {
+          this.again = again;
+          this.set({ stop: { kind: 'failed', say: PRACTICE.filtered } });
+          return this.say(PRACTICE.filtered);
+        }
+        const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since, countUntil, hold: true });
         if (!made) return;
         const { stop, pending, retryMs } = made as More['makePractice'];
         const progress = made.made > (this.state.practice?.made ?? 0);
@@ -1469,7 +1479,7 @@ export class Flow {
         }
         if (made.ready) break;
         // Allow the full two-minute search window, then stop if even fresh steps keep running out of time.
-        if (this.timers.now() - since >= 150_000) {
+        if (made.made < 60 && this.timers.now() - since >= 150_000) {
           this.again = again;
           this.set({ stop: { kind: 'failed', say: PRACTICE.stalled } });
           return this.say(PRACTICE.stalled);
@@ -1479,7 +1489,8 @@ export class Flow {
         const pause = retryMs ?? (progress && made.made < 60 && this.timers.now() - start >= 8_000 ? 2_500 : 0);
         if (pause) {
           this.set({ busy: { what: 'practice', slow: true } });
-          await new Promise<void>(done => this.timers.set(done, pause));
+          const delay = made.made >= 60 ? Math.min(pause, since + PRACTICE_COUNT_MS - this.timers.now()) : pause;
+          await new Promise<void>(done => this.timers.set(done, delay));
           if (this.round !== round) return;
         }
       }

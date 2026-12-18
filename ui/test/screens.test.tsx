@@ -894,6 +894,32 @@ describe('while Jira catches up with new practice items', () => {
     expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 72 true', 'New call: 72 true', 'Jira&#x27;s count: 63 true', 'Counted one by one: - false']);
   });
 
+  it('ends the count at two minutes even during a read and keeps removal available', async () => {
+    let calls = 0;
+    const run = await reach('one-page', 'practice', {
+      pass: 0,
+      calls: inner => ({
+        ...inner,
+        makePractice: async input => {
+          if (++calls === 3) return new Promise<never>(() => {});
+          const step = await inner.makePractice(input);
+          return step.made < 60 ? step : { ...step, ready: false, pending: true, retryMs: 119_999 };
+        },
+      }),
+    });
+    await run.pass(119_999);
+    expect(calls).toBe(3);
+    expect(html(run)).toContain('Waiting until Jira counts them all.');
+    await run.pass(1);
+    expect(run.flow.state.busy).toBeNull();
+    expect(ourText(html(run))).toContain("None of this space's boards shows new items. Its boards filter by team or label.");
+    expect(html(run)).toContain('>Remove the practice items</button>');
+    await run.flow.removePractice();
+    expect(run.flow.state.practice?.removed?.removed).toBe(58);
+    await run.pass(40_000);
+    expect(calls).toBe(3);
+  });
+
   it('draws nothing when the backend sent neither', async () => {
     const run = await reach('practice-adding', 'practice', { pass: 0 });
     const { batchId, made, ready } = run.flow.state.practice!;

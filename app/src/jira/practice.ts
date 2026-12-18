@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { makeDescriber } from '../proof/describe.ts';
 import { countOn, startCounting, walkOf } from '../proof/walk.ts';
+import { PRACTICE } from '../../../ui/src/words.ts';
 import { wantsAccess } from './ask.ts';
+import { projectBoardIds } from './boards.ts';
 import { askPatiently, retryAfterMs } from './door.ts';
 import { RESTRICTED, isRestricted } from './restricted.ts';
 import { TITLES } from './practice-titles.ts';
@@ -77,7 +79,7 @@ function within(tools: Tools, endsAt: number, expired = () => false): Tools {
   } };
 }
 
-const BACKLOG = 'GET /rest/agile/1.0/board/{boardId}/backlog';
+const BACKLOG = '/rest/agile/1.0/board/{boardId}/backlog';
 
 export interface Space {
   projectId: string;
@@ -403,7 +405,7 @@ async function recover(tools: Tools, person: Person, owner: string, batch: Batch
     }
     if (!parts.some(unresolved)) return {};
     if (missing.every(part => !part.items && !part.matches) && found.every(item => ids.has(item.id))) {
-      const count = await countAll(tools, batch, saved, endsAt);
+      const count = await countAll(tools, batch.boardId, saved, endsAt);
       if (count.agreed && count.seen.walk === batch.items + saved.length) {
         if (expired) {
           for (const part of missing) await store.dropOwn(owner, partName(batch.id, part.n));
@@ -511,9 +513,27 @@ interface Counted {
   agreed: boolean;
 }
 
+/** A board can belong to the project and still filter out every item we made. Check the offered board first. */
+async function boardForBatch(tools: Tools, batch: Batch, endsAt: number): Promise<string | undefined> {
+  const jql = encodeURIComponent(`labels = "${batch.label}"`);
+  const showsBatch = async (id: string) => {
+    const path = BACKLOG.replace('{boardId}', encodeURIComponent(id));
+    const { status, body } = await ask(tools, 'GET', `${path}?jql=${jql}&maxResults=0`, endsAt);
+    return status === 200 && whole(body.total) === TITLES.length;
+  };
+  if (await showsBatch(batch.boardId)) return batch.boardId;
+  const others = (await projectBoardIds(tools, batch.projectId, endsAt)).filter(id => id !== batch.boardId);
+  for (let at = 0; at < others.length && tools.clock() < endsAt; at += AT_ONCE) {
+    const group = others.slice(at, at + AT_ONCE);
+    const visible = await Promise.all(group.map(showsBatch));
+    const match = group.find((_, i) => visible[i]);
+    if (match) return match;
+  }
+}
+
 /** Asks for the same list in four ways. The last two read all of it, so they wait until the quick ones agree. */
-async function countAll(tools: Tools, { boardId }: Batch, items: readonly Item[], endsAt: number): Promise<Counted> {
-  const known = tools.catalogue.entries.find(({ id }) => id === BACKLOG);
+async function countAll(tools: Tools, boardId: string, items: readonly Item[], endsAt: number): Promise<Counted> {
+  const known = tools.catalogue.entries.find(({ id }) => id === `GET ${BACKLOG}`);
   if (!known?.replacement || !known.countCall) throw new Error('The catalogue has lost the backlog call.');
   const get = (path: string) => ask(tools, 'GET', path.replace('{boardId}', encodeURIComponent(boardId)), endsAt);
   const [old, count] = await Promise.all([get(`${known.path}?maxResults=1&fields=id`), get(known.countCall.replace(/^GET /, ''))]);
@@ -584,8 +604,11 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
   const since = waiting?.since ?? clock();
   if (waiting) await tools.wait(PAUSE_MS);
   else await store.saveOwn(owner, waitName(batchId), { since });
-  const { seen, agreed } = await countAll(tools, batch, items, endsAt);
-  const step = { batchId, made: items.length, ready: agreed, before, seen };
+  const boardId = await boardForBatch(tools, batch, endsAt);
+  // Keep the offered board's counts while indexing catches up, or if the old call has gone away.
+  const { seen, agreed } = await countAll(tools, boardId ?? batch.boardId, items, endsAt);
+  const prior = boardId && boardId !== batch.boardId ? Math.max(0, (seen.old ?? seen.count ?? 0) - items.length) : before;
+  const step = { batchId, made: items.length, ready: agreed, before: prior, seen };
   tools.log({ step: 'practice-wait', made: items.length, ready: agreed, old: seen.old ?? -1, new: seen.new ?? -1, count: seen.count ?? -1, walk: seen.walk ?? -1 });
   if (agreed) {
     // Another window may have taken the items away while we counted.
@@ -594,10 +617,11 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
     await store.saveOwn(owner, readyName(batchId), { at: clock() });
     return step;
   }
-  if (clock() - since < COUNT_MS) return step;
+  const filtered = !boardId && seen.old !== null && seen.old === seen.count;
+  if (clock() - since < (filtered ? WAIT_MS : COUNT_MS)) return step;
   // The next press waits as long again.
   await store.dropOwn(owner, waitName(batchId));
-  return { ...step, stop: LATE };
+  return { ...step, stop: filtered ? PRACTICE.filtered : LATE };
 }
 
 // --- taking them away --------------------------------------------------------------------------------------------------

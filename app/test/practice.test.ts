@@ -282,6 +282,39 @@ describe('the practice items', () => {
     for (const { fields, space } of made) expect([fields.labels, fields.issuetype, fields.assignee, space]).toEqual([[LABEL, own], { id: '10007' }, null, SHOP.id]);
   });
 
+  it.each([true, false])('counts the batch on the first board that shows it (offered board filtered: %s)', async filtered => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 4, name: 'Team', items: 0, ...(filtered && { requiresLabel: 'team' }) },
+      { id: 2, name: 'All', items: 7 },
+    ] });
+    const total = filtered ? 67 : 60;
+    const step = last(await setUp(tools));
+    expect(step).toMatchObject({ made: 60, ready: true, before: total - 60, seen: { old: total, count: total, new: total, walk: total } });
+    const label = (Array.from(tools.spaces.made.values())[0]!.fields.labels as string[])[1];
+    const probes = tools.spaces.log.filter(({ path }) => path.includes('/backlog?') && path.includes('jql='));
+    expect(probes.map(({ path }) => path.split('?')[0])).toContain(`/rest/agile/1.0/board/${filtered ? 2 : 4}/backlog`);
+    for (const { path } of probes) {
+      const query = new URLSearchParams(path.split('?')[1]);
+      expect(query.get('jql')).toBe(`labels = "${label}"`);
+      expect(query.get('maxResults')).toBe('0');
+    }
+    expect(posts(tools)).toHaveLength(6);
+  });
+
+  it('explains when all boards filter the batch and still removes the items', async () => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 4, name: 'First team', items: 0, requiresLabel: 'first' },
+      { id: 3, name: 'Second team', items: 60, requiresLabel: 'second' },
+    ] }, TEAM);
+    const start = tools.clock();
+    const step = last(await setUp(tools));
+    expect(step).toMatchObject({ made: 60, ready: false, stop: "None of this space's boards shows new items. Its boards filter by team or label." });
+    expect(tools.clock() - start).toBeGreaterThanOrEqual(WAIT_MS);
+    expect(posts(tools)).toHaveLength(6);
+    expect(await removePractice(tools, ANNA, step)).toMatchObject({ removed: 60, again: false });
+    expect(tools.spaces.made.size).toBe(0);
+  });
+
   it('make a board that a whole check can use', async () => {
     const tools = world();
     await setUp(tools);

@@ -51,6 +51,11 @@ async function rowsOf(tools: Tools, path: string, endsAt: number, most: number):
 const idOf = ({ id }: Record<string, unknown>): string | null => (typeof id === 'number' || typeof id === 'string' ? String(id) : null);
 const nameOf = ({ name }: Record<string, unknown>): string => (typeof name === 'string' ? name.slice(0, 80) : '');
 
+export async function projectBoardIds(tools: Tools, projectId: string, endsAt: number): Promise<string[]> {
+  const { rows } = await rowsOf(tools, `/rest/agile/1.0/board?projectKeyOrId=${encodeURIComponent(projectId)}`, endsAt, MOST_BOARDS);
+  return rows.map(idOf).filter(id => id !== null);
+}
+
 async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: number): Promise<Choice[]> {
   if (kind === 'jql') return [{ id: 'created >= "2000-01-01"', label: 'Every item you can see' }];
   const { rows, status, error } = await rowsOf(tools, '/rest/agile/1.0/board', endsAt, MOST_BOARDS);
