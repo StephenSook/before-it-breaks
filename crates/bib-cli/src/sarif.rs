@@ -301,12 +301,8 @@ fn write(
     }
     let whole = notes.is_empty();
     for one in &report.unreadable {
-        let text = format!(
-            "Only the running code knows this address: {prefix}{}:{}",
-            one.file, one.line
-        );
-        notes.push(json!({ "level": "note", "message": { "text": text }, "locations": place(&one.file, Some(one.line)) }));
-        lines.push(text);
+        notes.push(json!({ "level": "note", "message": { "text": one.why }, "locations": place(&one.file, Some(one.line)) }));
+        lines.push(format!("{prefix}{}:{}  {}", one.file, one.line, one.why));
     }
     let sarif = json!({
         "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json",
