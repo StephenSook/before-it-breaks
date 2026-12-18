@@ -309,11 +309,44 @@ describe('the practice items', () => {
     const start = tools.clock();
     const step = last(await setUp(tools));
     expect(step).toMatchObject({ made: 60, ready: false, stop: "None of this space's boards shows new items. Its boards filter by team or label." });
-    expect(tools.clock() - start).toBeGreaterThanOrEqual(WAIT_MS);
+    expect(tools.clock() - start).toBeGreaterThanOrEqual(100_000);
+    expect(tools.clock() - start).toBeLessThan(WAIT_MS);
     expect(posts(tools)).toHaveLength(6);
     expect(await removePractice(tools, ANNA, step)).toMatchObject({ removed: 60, again: false });
     expect(tools.spaces.made.size).toBe(0);
   });
+
+  it('waits for the index when all the counts lag together for 140 seconds', async () => {
+    const tools = world();
+    Object.assign(tools.spaces.late, { old: 140_000, new: 140_000, count: 140_000, search: 140_000 });
+    const step = last(await setUp(tools));
+    expect(step).toMatchObject({ made: 60, ready: true });
+    expect(posts(tools)).toHaveLength(6);
+  });
+
+  it.each(['offered', 'other', 'list', 'partial list', 'invalid total', 'search'] as const)(
+    'keeps the reason neutral after a failed read of the %s', async failure => {
+      const tools = world({ ...SHOP, boards: [
+        { id: 1, name: 'First', items: 0, requiresLabel: 'first' },
+        { id: 2, name: 'Second', items: 0, requiresLabel: 'second' },
+      ] });
+      const failed = { status: 403, headers: {}, body: '{}' };
+      tools.spaces.before = ({ path }) => {
+        if (!tools.spaces.made.size) return;
+        if (path.includes('/board?')) {
+          if (failure === 'list') return failed;
+          if (failure === 'partial list') return path.includes('startAt=0')
+            ? { ...failed, status: 200, body: '{"values":[{"id":1}],"isLast":false}' } : failed;
+        }
+        if (path.includes('/search/jql') && failure === 'search') return failed;
+        if (!path.includes('jql=')) return;
+        if (failure === 'invalid total') return { ...failed, status: 200 };
+        if (path.includes('/board/1/') && failure === 'offered') return failed;
+        if (path.includes('/board/2/') && failure === 'other') return failed;
+      };
+      expect(last(await setUp(tools))).toMatchObject({ made: 60, ready: false, stop: LATE });
+    },
+  );
 
   it('make a board that a whole check can use', async () => {
     const tools = world();

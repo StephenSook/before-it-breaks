@@ -26,6 +26,8 @@ const MOST_THERE = 200;
 export const WAIT_MS = 120_000;
 /** How long we wait for Jira's own counts. On a free Jira where items had just been removed it took 2 minutes and 20 seconds. */
 export const COUNT_MS = 180_000;
+/** Leave a full step for the answer to reach the page before its two-minute deadline. */
+const FILTER_MS = 100_000;
 const PAUSE_MS = 2_000;
 /** Allow for an earlier invocation that lost its answer, including older 25 second steps. */
 export const DIED_MS = 30_000;
@@ -514,21 +516,27 @@ interface Counted {
 }
 
 /** A board can belong to the project and still filter out every item we made. Check the offered board first. */
-async function boardForBatch(tools: Tools, batch: Batch, endsAt: number): Promise<string | undefined> {
+async function boardForBatch(tools: Tools, batch: Batch, endsAt: number): Promise<{ boardId?: string; checkedAll: boolean }> {
   const jql = encodeURIComponent(`labels = "${batch.label}"`);
-  const showsBatch = async (id: string) => {
+  const batchCount = async (id: string) => {
     const path = BACKLOG.replace('{boardId}', encodeURIComponent(id));
     const { status, body } = await ask(tools, 'GET', `${path}?jql=${jql}&maxResults=0`, endsAt);
-    return status === 200 && whole(body.total) === TITLES.length;
+    return status === 200 ? whole(body.total) : null;
   };
-  if (await showsBatch(batch.boardId)) return batch.boardId;
-  const others = (await projectBoardIds(tools, batch.projectId, endsAt)).filter(id => id !== batch.boardId);
-  for (let at = 0; at < others.length && tools.clock() < endsAt; at += AT_ONCE) {
+  const offered = await batchCount(batch.boardId);
+  if (offered === TITLES.length) return { boardId: batch.boardId, checkedAll: false };
+  const { ids, complete } = await projectBoardIds(tools, batch.projectId, endsAt);
+  const others = ids.filter(id => id !== batch.boardId);
+  let checkedAll = complete && offered !== null && offered < TITLES.length;
+  for (let at = 0; at < others.length; at += AT_ONCE) {
+    if (tools.clock() >= endsAt) return { checkedAll: false };
     const group = others.slice(at, at + AT_ONCE);
-    const visible = await Promise.all(group.map(showsBatch));
-    const match = group.find((_, i) => visible[i]);
-    if (match) return match;
+    const counts = await Promise.all(group.map(batchCount));
+    const match = group.find((_, i) => counts[i] === TITLES.length);
+    if (match) return { boardId: match, checkedAll: false };
+    if (counts.some(count => count === null || count > TITLES.length)) checkedAll = false;
   }
+  return { checkedAll };
 }
 
 /** Asks for the same list in four ways. The last two read all of it, so they wait until the quick ones agree. */
@@ -561,9 +569,6 @@ async function countAll(tools: Tools, boardId: string, items: readonly Item[], e
   const ids = new Set(counting.ids);
   return { seen, asked, agreed: seen.new === seen.count && seen.walk === seen.count && items.every(({ id }) => ids.has(id)) };
 }
-
-/** The page shows the numbers themselves, so this only says what to do. Jira's own index is late after many changes. */
-const LATE = 'Jira is still counting. Wait again, or remove the practice items.';
 
 /**
  * One step of the setup. The page calls it until `ready` is true or `stop` says why it can't go on. Every step writes down
@@ -604,7 +609,7 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
   const since = waiting?.since ?? clock();
   if (waiting) await tools.wait(PAUSE_MS);
   else await store.saveOwn(owner, waitName(batchId), { since });
-  const boardId = await boardForBatch(tools, batch, endsAt);
+  const { boardId, checkedAll } = await boardForBatch(tools, batch, endsAt);
   // Keep the offered board's counts while indexing catches up, or if the old call has gone away.
   const { seen, agreed } = await countAll(tools, boardId ?? batch.boardId, items, endsAt);
   const prior = boardId && boardId !== batch.boardId ? Math.max(0, (seen.old ?? seen.count ?? 0) - items.length) : before;
@@ -617,11 +622,16 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
     await store.saveOwn(owner, readyName(batchId), { at: clock() });
     return step;
   }
-  const filtered = !boardId && seen.old !== null && seen.old === seen.count;
-  if (clock() - since < (filtered ? WAIT_MS : COUNT_MS)) return step;
+  // Equal board counts can both be stale. Check that Jira can find every saved id outside the boards first.
+  let filtered = false;
+  if (checkedAll && clock() - since >= FILTER_MS && seen.old !== null && seen.old === seen.count) {
+    const indexed = new Set((await withLabel(tools, batch, endsAt))?.map(item => item.id));
+    filtered = items.every(item => indexed.has(item.id));
+  }
+  if (!filtered && clock() - since < COUNT_MS) return step;
   // The next press waits as long again.
   await store.dropOwn(owner, waitName(batchId));
-  return { ...step, stop: filtered ? PRACTICE.filtered : LATE };
+  return { ...step, stop: filtered ? PRACTICE.filtered : PRACTICE.late };
 }
 
 // --- taking them away --------------------------------------------------------------------------------------------------

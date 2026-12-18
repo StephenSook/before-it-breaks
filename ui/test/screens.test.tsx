@@ -919,7 +919,7 @@ describe('while Jira catches up with new practice items', () => {
     expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 72 true', 'New call: 72 true', 'Jira&#x27;s count: 63 true', 'Counted one by one: - false']);
   });
 
-  it('ends the count at two minutes even during a read and keeps removal available', async () => {
+  it.each([119_999, 120_000])('keeps the two-minute deadline neutral after a %i ms pause', async pause => {
     let calls = 0;
     const run = await reach('one-page', 'practice', {
       pass: 0,
@@ -928,21 +928,39 @@ describe('while Jira catches up with new practice items', () => {
         makePractice: async input => {
           if (++calls === 3) return new Promise<never>(() => {});
           const step = await inner.makePractice(input);
-          return step.made < 60 ? step : { ...step, ready: false, pending: true, retryMs: 119_999 };
+          return step.made < 60 ? step : { ...step, ready: false, pending: true, retryMs: pause };
         },
       }),
     });
     await run.pass(119_999);
-    expect(calls).toBe(3);
+    const expected = pause === 119_999 ? 3 : 2;
+    expect(calls).toBe(expected);
     expect(html(run)).toContain('Waiting until Jira counts them all.');
     await run.pass(1);
     expect(run.flow.state.busy).toBeNull();
-    expect(ourText(html(run))).toContain("None of this space's boards shows new items. Its boards filter by team or label.");
+    expect(ourText(html(run))).toContain('Jira is still counting. Wait again, or remove the practice items.');
+    expect(html(run)).toContain('>Wait again</button>');
     expect(html(run)).toContain('>Remove the practice items</button>');
     await run.flow.removePractice();
     expect(run.flow.state.practice?.removed?.removed).toBe(58);
     await run.pass(40_000);
-    expect(calls).toBe(3);
+    expect(calls).toBe(expected);
+  });
+
+  it('shows the filter message only when the backend reports it', async () => {
+    const stop = "None of this space's boards shows new items. Its boards filter by team or label.";
+    const run = await reach('one-page', 'practice', {
+      calls: inner => ({
+        ...inner,
+        makePractice: async input => {
+          const step = await inner.makePractice(input);
+          return step.made < 60 ? step : { ...step, ready: false, stop };
+        },
+      }),
+    });
+    expect(ourText(html(run))).toContain(stop);
+    expect(html(run)).toContain('>Wait again</button>');
+    expect(html(run)).toContain('>Remove the practice items</button>');
   });
 
   it('draws nothing when the backend sent neither', async () => {

@@ -590,7 +590,7 @@ export class Flow {
         this.timers.clear(slow);
         if (round !== this.round) return undefined;
         this.again = retry;
-        const say = left() <= 0 ? PRACTICE.filtered : answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
+        const say = left() <= 0 ? PRACTICE.late : answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
         this.set({ busy: null, stop: { kind: 'failed', say } });
         this.say(say);
         return undefined;
@@ -1466,8 +1466,8 @@ export class Flow {
         const countUntil = (this.state.practice?.made ?? 0) >= 60 ? since + PRACTICE_COUNT_MS : Infinity;
         if (start >= countUntil) {
           this.again = again;
-          this.set({ stop: { kind: 'failed', say: PRACTICE.filtered } });
-          return this.say(PRACTICE.filtered);
+          this.set({ stop: { kind: 'failed', say: PRACTICE.late } });
+          return this.say(PRACTICE.late);
         }
         const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since, countUntil, hold: true });
         if (!made) return;
