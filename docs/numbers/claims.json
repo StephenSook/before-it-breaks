@@ -4,7 +4,7 @@
   "claims": [
     {
       "file": "README.md",
-      "from": "docs/try-it.md",
+      "from": "docs/runs/2026-12-16-mcp.md",
       "text": "We checked the tools on {day} with a Streamable HTTP client sending `MCP-Protocol-Version: {version}`",
       "numbers": {
         "day": { "find": "We checked the tools on (\\d+ [A-Za-z]+ \\d{4}) with a Streamable HTTP client", "as": "text" },
