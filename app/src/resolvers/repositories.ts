@@ -71,6 +71,6 @@ export async function scanRepository(tools: Tools, person: Person, input: Record
       return { error: 'network' };
     }
     const { code } = error;
-    return { error: code === 'empty-repo' || code === 'too-big' || code === 'no-code' || code === 'not-found' ? code : 'network' };
+    return { error: code === 'empty-repo' || code === 'too-big' || code === 'no-code' || code === 'not-found' || code === 'timeout' ? code : 'network' };
   }
 }

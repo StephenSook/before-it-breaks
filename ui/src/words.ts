@@ -341,6 +341,8 @@ export const PRACTICE = {
   deletion: 'Ask your Jira admin for permission to remove work items.',
   slow: 'Waiting for Jira to confirm the next items.',
   stalled: 'Jira has not confirmed any more items. Try again or remove the practice items.',
+  late: 'Jira is still counting. Wait again, or remove the practice items.',
+  filtered: "None of this space's boards shows new items. Its boards filter by team or label.",
   counting: 'Jira can need two minutes after many changes.',
   removing: 'Removing unchanged practice items.',
   cleanup: 'Practice items',

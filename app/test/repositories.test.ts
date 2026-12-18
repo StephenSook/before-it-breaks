@@ -125,7 +125,7 @@ it('distinguishes an unreadable repository from a scan with no matches', async (
   const { calls, load } = setup();
   for (const error of ['too-big', 'no-code', 'not-found', 'timeout'] as const) {
     load.mockRejectedValueOnce(new InputError(error));
-    expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ error: error === 'timeout' ? 'network' : error });
+    expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ error });
   }
 });
 

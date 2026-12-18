@@ -27,29 +27,36 @@ interface Choice {
   label: string;
 }
 
-const readList = (body: string): { values: Record<string, unknown>[]; isLast: boolean } => {
+const readList = (body: string): { values: Record<string, unknown>[]; isLast: boolean; complete: boolean } => {
   try {
     const { values, isLast } = JSON.parse(body) as { values?: unknown; isLast?: unknown };
-    return { values: Array.isArray(values) ? (values as Record<string, unknown>[]) : [], isLast: isLast !== false };
-  } catch {
-    return { values: [], isLast: true };
-  }
+    if (Array.isArray(values) && values.every(row => row && typeof row === 'object')) {
+      return { values, isLast: isLast !== false, complete: isLast === true };
+    }
+  } catch { /* An unreadable page leaves the list incomplete. */ }
+  return { values: [], isLast: true, complete: false };
 };
 
 /** Every row of a list that Jira gives in pages by `startAt`. A list that fails gives what came before. */
-async function rowsOf(tools: Tools, path: string, endsAt: number, most: number): Promise<{ rows: Record<string, unknown>[]; status: number; error?: string }> {
+async function rowsOf(tools: Tools, path: string, endsAt: number, most: number): Promise<{ rows: Record<string, unknown>[]; status: number; error?: string; complete: boolean }> {
   const rows: Record<string, unknown>[] = [];
   for (;;) {
     const { answer } = await askPatiently({ method: 'GET', path: `${path}${path.includes('?') ? '&' : '?'}startAt=${rows.length}&maxResults=50` }, { ...tools, endsAt });
-    if (answer.status !== 200) return { rows, status: answer.status, error: errorOf(answer.body) };
-    const { values, isLast } = readList(answer.body);
+    if (answer.status !== 200) return { rows, status: answer.status, error: errorOf(answer.body), complete: false };
+    const { values, isLast, complete } = readList(answer.body);
     rows.push(...values);
-    if (isLast || values.length === 0 || rows.length >= most || tools.clock() >= endsAt) return { rows, status: 200 };
+    if (isLast || values.length === 0 || rows.length >= most || tools.clock() >= endsAt) return { rows, status: 200, complete };
   }
 }
 
 const idOf = ({ id }: Record<string, unknown>): string | null => (typeof id === 'number' || typeof id === 'string' ? String(id) : null);
 const nameOf = ({ name }: Record<string, unknown>): string => (typeof name === 'string' ? name.slice(0, 80) : '');
+
+export async function projectBoardIds(tools: Tools, projectId: string, endsAt: number) {
+  const { rows, complete } = await rowsOf(tools, `/rest/agile/1.0/board?projectKeyOrId=${encodeURIComponent(projectId)}`, endsAt, MOST_BOARDS);
+  const ids = rows.map(idOf).filter(id => id !== null);
+  return { ids, complete: complete && ids.length === rows.length && ids.length > 0 };
+}
 
 async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: number): Promise<Choice[]> {
   if (kind === 'jql') return [{ id: 'created >= "2000-01-01"', label: 'Every item you can see' }];

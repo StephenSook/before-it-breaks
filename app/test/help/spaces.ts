@@ -9,7 +9,7 @@ export interface PretendSpace {
   type?: 'software' | 'service_desk' | 'business';
   archived?: boolean;
   /** `none` is a board without a backlog. A number is what the list holds before. */
-  boards?: { id: number; name: string; items: number | 'none' }[];
+  boards?: { id: number; name: string; items: number | 'none'; requiresLabel?: string }[];
   rights?: string[];
   /** The kinds of work item. `needs` are fields that only a person can fill in. */
   types?: { id: string; name: string; level?: number; subtask?: boolean; needs?: string[]; lacks?: string[] }[];
@@ -64,12 +64,13 @@ export function pretendSpaces(spaces: PretendSpace[], clock: () => number): Spac
   };
   const no = () => json(404, { errorMessages: ['No project could be found.'] });
 
-  const rowsOf = (board: number, way: Way): { id: string; key: string; fields: object }[] | null => {
+  const rowsOf = (board: number, way: Way): { id: string; key: string; fields: Made['fields'] }[] | null => {
     const space = spaces.find(({ boards }) => boards?.some(({ id }) => id === board));
-    const items = space?.boards?.find(({ id }) => id === board)?.items;
+    const { items, requiresLabel } = space?.boards?.find(({ id }) => id === board) ?? {};
     if (space === undefined || items === undefined || items === 'none') return null;
     const before = Array.from({ length: items }, (_, n) => ({ id: `9${board}${n}`, key: `OLD-${n + 1}`, fields: { summary: `Old item ${n + 1}` } }));
-    return [...before, ...[...made.values()].filter((one) => one.space === space.id && clock() - one.at >= late[way])];
+    return [...before, ...[...made.values()].filter((one) => one.space === space.id && clock() - one.at >= late[way]
+      && (!requiresLabel || (one.fields.labels as string[]).includes(requiresLabel)))];
   };
 
   const answer = (method: string, path: string, body?: string): Awaited<ReturnType<AskJira>> => {
@@ -101,8 +102,10 @@ export function pretendSpaces(spaces: PretendSpace[], clock: () => number): Spac
     }
     const list = /^\/rest\/(agile|software)\/1\.0\/board\/(\d+)\/backlog(\/approximate-count)?$/.exec(place);
     if (list) {
-      const rows = rowsOf(Number(list[2]), list[3] ? 'count' : list[1] === 'agile' ? 'old' : 'new');
+      let rows = rowsOf(Number(list[2]), list[3] ? 'count' : list[1] === 'agile' ? 'old' : 'new');
       if (!rows) return json(400, { errorMessages: ['Backlogs are not supported on this board'] });
+      const label = /^labels = "([^"]+)"$/.exec(asked.get('jql') ?? '')?.[1];
+      if (label) rows = rows.filter(row => Array.isArray(row.fields.labels) && row.fields.labels.includes(label));
       if (list[3]) return json(200, { count: rows.length });
       const size = Number(asked.get('maxResults') ?? 50);
       const from = Number(asked.get(list[1] === 'agile' ? 'startAt' : 'nextPageToken') ?? 0);

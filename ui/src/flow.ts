@@ -5,7 +5,7 @@ import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { daysLeft, entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -14,6 +14,8 @@ export type Stage = 'open' | 'repositories' | 'find' | 'pick' | 'prove' | 'chang
 
 /** No more filters than this can be counted, and so no more stand in the list on the screen. */
 export const MOST_COUNTED = 10;
+
+const PRACTICE_COUNT_MS = 120_000;
 
 /** Something that stops the journey until the person acts. */
 export type Stop =
@@ -332,6 +334,19 @@ const START: State = {
 
 export const callOf = (state: State): CallFacts | undefined => state.scan?.report.calls.find((call) => call.id === state.callId);
 
+function inputKind({ scan, callId }: State) {
+  const params = scan?.report.entries[callId ?? '']?.params;
+  return params?.length === 1 ? params[0]?.kind : undefined;
+}
+
+export const takesBoard = (state: State): boolean => inputKind(state) === 'board';
+
+/** Our JQL choice sees every item on the site. Adding items can only help when that list is short. */
+export function canPractice(state: State, stop = state.stop): boolean {
+  const kind = inputKind(state);
+  return kind === 'board' || (kind === 'jql' && stop?.kind === 'no-input' && (stop.none === 'one-page' || stop.none === 'empty-site'));
+}
+
 /** A missing match never asks for our repair instead. */
 export function versionOf({ scan, callId }: State) {
   if (!scan?.pullRequest || callId === null) return null;
@@ -566,22 +581,24 @@ export class Flow {
   /** One backend call. Marks the wait, notices a slow one, and turns a failure into a stop with one next step. */
   /** `hold` keeps the wait up after a good answer, for a caller that asks again at once. That caller ends the wait itself. */
   /** `own` takes a sentence of our backend that the caller answers itself. When it does, there is no stop and nothing to try again. */
-  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; lookup?: boolean; hold?: boolean; own?: (says: string) => Promise<void> | undefined } = {}): Promise<T | undefined> {
+  private async call<T>(what: Busy, start: () => Promise<T>, retry: () => Promise<void>, options: { since?: number; countUntil?: number; lookup?: boolean; hold?: boolean; own?: (says: string) => Promise<void> | undefined } = {}): Promise<T | undefined> {
     const round = this.round;
     const practice = what === 'practice' || options.lookup;
     const since = options.since ?? this.timers.now();
     const remaining = practice ? Math.max(0, since + 8_000 - this.timers.now()) : SLOW_MS;
     this.set({ busy: { what, slow: remaining === 0 }, stop: null });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what, slow: true } }), remaining);
-    let answer = await ask(start, this.timers, practice ? 19_000 : undefined);
+    const left = () => (options.countUntil ?? Infinity) - this.timers.now();
+    const once = () => ask(start, this.timers, practice ? Math.min(19_000, left()) : undefined);
+    let answer = await once();
     if (practice && round === this.round && !answer.ok && answer.why !== 'allow') {
       // A lookup only reads. Writes resume from saved ids. Retrying a proof start would use a second check.
-      answer = await ask(start, this.timers, 19_000);
+      if (left() > 0) answer = await once();
       if (!answer.ok && answer.why !== 'allow') {
         this.timers.clear(slow);
         if (round !== this.round) return undefined;
         this.again = retry;
-        const say = answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
+        const say = left() <= 0 ? PRACTICE.late : answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
         this.set({ busy: null, stop: { kind: 'failed', say } });
         this.say(say);
         return undefined;
@@ -1326,10 +1343,8 @@ export class Flow {
 
   /** The board that was just checked, by Jira's own number. Null when the check asked for something else. */
   private boardId(): string | null {
-    const { scan, callId, input } = this.state;
-    const params = scan?.report.entries[callId ?? '']?.params ?? [];
-    const [id] = input?.args ?? [];
-    return params.length === 1 && params[0]?.kind === 'board' && typeof id === 'string' && /^\d{1,19}$/.test(id) ? id : null;
+    const [id] = this.state.input?.args ?? [];
+    return takesBoard(this.state) && typeof id === 'string' && /^\d{1,19}$/.test(id) ? id : null;
   }
 
   /**
@@ -1426,6 +1441,13 @@ export class Flow {
    * of items there and that Jira may send notices, and only then presses.
    */
   findSpaces = async (stop = this.state.stop): Promise<void> => {
+    if (!canPractice(this.state, stop)) {
+      this.set({ spaces: null, stop });
+      if (stop?.kind === 'no-input') this.say(NO_INPUT[stop.none]);
+      if (stop?.kind === 'too-many-points') this.say(tooManyPoints(stop.pointsEstimate, stop.limit));
+      if (!this.state.practice) await this.findPractice();
+      return;
+    }
     const found = await this.call('board', () => this.calls.practiceSpaces?.({}) ?? Promise.resolve({ spaces: [] as Space[] }), () => this.findSpaces(stop), { lookup: true });
     if (!found) return;
     const { spaces, why = null, mine } = found as More['practiceSpaces'];
@@ -1434,13 +1456,13 @@ export class Flow {
   };
 
   /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
-  addPractice = async (projectId = this.state.spaces?.list[0]?.projectId): Promise<void> => {
-    if (this.state.busy || projectId === undefined) return;
+  addPractice = async (projectId = this.state.spaces?.list[0]?.projectId, offer = this.state.stop): Promise<void> => {
+    if (this.state.busy || projectId === undefined || !canPractice(this.state, offer)) return;
     const round = this.round;
     let since = this.timers.now();
     let limited = false;
-    const again = (): Promise<void> => this.addPractice(projectId);
-    const offer = this.state.stop;
+    // A failed step replaces the stop. Keep the reason that allowed this batch when the person retries.
+    const again = (): Promise<void> => this.addPractice(projectId, offer);
     this.set({ stage: 'pick', stop: null, proof: null, auto: false });
     // Items that were taken away belong to a setup that is over.
     if (this.state.practice?.removed) this.set({ practice: null });
@@ -1450,7 +1472,13 @@ export class Flow {
       for (;;) {
         const batchId = this.state.practice?.batchId;
         const start = this.timers.now();
-        const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since, hold: true });
+        const countUntil = (this.state.practice?.made ?? 0) >= 60 ? since + PRACTICE_COUNT_MS : Infinity;
+        if (start >= countUntil) {
+          this.again = again;
+          this.set({ stop: { kind: 'failed', say: PRACTICE.late } });
+          return this.say(PRACTICE.late);
+        }
+        const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since, countUntil, hold: true });
         if (!made) return;
         const { stop, pending, retryMs } = made as More['makePractice'];
         const progress = made.made > (this.state.practice?.made ?? 0);
@@ -1470,7 +1498,7 @@ export class Flow {
         }
         if (made.ready) break;
         // Allow the full two-minute search window, then stop if even fresh steps keep running out of time.
-        if (this.timers.now() - since >= 150_000) {
+        if (made.made < 60 && this.timers.now() - since >= 150_000) {
           this.again = again;
           this.set({ stop: { kind: 'failed', say: PRACTICE.stalled } });
           return this.say(PRACTICE.stalled);
@@ -1480,7 +1508,8 @@ export class Flow {
         const pause = retryMs ?? (progress && made.made < 60 && this.timers.now() - start >= 8_000 ? 2_500 : 0);
         if (pause) {
           this.set({ busy: { what: 'practice', slow: true } });
-          await new Promise<void>(done => this.timers.set(done, pause));
+          const delay = made.made >= 60 ? Math.min(pause, since + PRACTICE_COUNT_MS - this.timers.now()) : pause;
+          await new Promise<void>(done => this.timers.set(done, delay));
           if (this.round !== round) return;
         }
       }
