@@ -28,7 +28,7 @@ test('the old call line shows the UTC check time and stays empty for an unknown 
   const line = page.locator('#old-call');
   const checkedAt = '2027-01-29T13:05:31.000Z';
   for (const [state, status, words] of [
-    ['still-there', 401, "Jira's old call still answers. Atlassian's date for it to stop is 30 January 2027."],
+    ['still-there', 401, "Jira's old call still answers. Its stop date is 30 January 2027."],
     ['gone', 410, "Jira's old call is gone (410). Atlassian switched it off."],
     ['unknown', 401, ''],
   ] as const) {
