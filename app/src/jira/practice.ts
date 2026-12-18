@@ -521,7 +521,7 @@ async function boardForBatch(tools: Tools, batch: Batch, endsAt: number): Promis
   const jql = encodeURIComponent(`labels = "${batch.label}"`);
   const batchCount = async (id: string) => {
     const path = BACKLOG.replace('{boardId}', encodeURIComponent(id));
-    const { status, body } = await ask(tools, 'GET', `${path}?jql=${jql}&maxResults=0`, endsAt);
+    const { status, body } = await ask(tools, 'GET', `${path}?jql=${jql}&maxResults=1&fields=id`, endsAt);
     if (status === 410) {
       const count = await ask(tools, 'GET', `${countPath(id)}?jql=${jql}`, endsAt);
       return count.status === 200 ? whole(count.body.count) : null;

@@ -296,7 +296,8 @@ describe('the practice items', () => {
     for (const { path } of probes) {
       const query = new URLSearchParams(path.split('?')[1]);
       expect(query.get('jql')).toBe(`labels = "${label}"`);
-      expect(query.get('maxResults')).toBe('0');
+      expect(query.get('maxResults')).toBe('1');
+      expect(query.get('fields')).toBe('id');
     }
     expect(posts(tools)).toHaveLength(6);
   });
