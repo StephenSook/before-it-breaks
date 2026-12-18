@@ -66,7 +66,10 @@ export async function scanRepository(tools: Tools, person: Person, input: Record
     await place?.release().catch(() => tools.log({ step: 'repository-release-failed' }));
     if (error instanceof HourFull || wantsAccess(error)) throw error;
     if (error instanceof GitHubBusy && error.retry.limited) return limit(error);
-    if (!(error instanceof InputError)) return { error: 'network' };
+    if (!(error instanceof InputError)) {
+      tools.log({ step: 'repository-failed', kind: error instanceof Error ? error.name : typeof error });
+      return { error: 'network' };
+    }
     const { code } = error;
     return { error: code === 'empty-repo' || code === 'too-big' || code === 'no-code' || code === 'not-found' ? code : 'network' };
   }
