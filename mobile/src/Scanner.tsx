@@ -61,7 +61,8 @@ export function Scanner({ read }: { read: (text: string) => void }) {
         const uri = result.assets[0]?.uri;
         if (!uri || !/^(file|content):\/\//.test(uri)) throw Error();
         const codes = await scanFromURLAsync(uri, ['qr']);
-        text = codes[0]?.data ?? '';
+        if (codes.length) text = codes[0]?.data ?? '';
+        else setError('No QR code in this photo.');
       }
     } catch {
       setError('Could not read this photo.');
