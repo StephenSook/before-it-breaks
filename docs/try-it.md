@@ -48,6 +48,8 @@ The app gives six tools to any MCP client: **Check calls**, **Get repair**, **Ch
 3. Your client opens an Atlassian page. Choose your site and approve.
 4. Ask: **What breaks next in my app?**
 
+We checked the tools on 16 December 2026 with a Streamable HTTP client sending `MCP-Protocol-Version: 2025-03-26`, but Atlassian's gateway may refuse clients that send a newer version ("Protocol or method header mismatch").
+
 For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on the result or to `proofId` from `next-breaks`.
 
 ## Every Monday, by itself (Jira Automation)
