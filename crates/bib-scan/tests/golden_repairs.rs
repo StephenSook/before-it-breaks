@@ -52,7 +52,7 @@ fn capped_page_loop_explains_why_it_was_refused() {
     assert_eq!(reason.code, bib_core::types::RefusalId::X5);
     assert_eq!(
         reason.message,
-        "Line 4 reads pages in a loop. The loop may stop after a set number of pages, or we cannot tell how it selects the next page. We only repair loops that read to the last page."
+        "Line 4 reads pages in a loop. The loop may stop after a set number of pages, or we cannot tell how it selects the next page."
     );
 }
 
