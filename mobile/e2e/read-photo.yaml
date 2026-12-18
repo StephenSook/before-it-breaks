@@ -6,6 +6,7 @@ appId: com.stephensookra.beforeitbreaks.receipts
 - extendedWaitUntil:
     visible: "Read a photo"
     timeout: 60000
+- assertVisible: "Privacy policy, opens in your browser"
 - takeScreenshot: 1-scanner
 - tapOn: "Read a photo"
 - waitForAnimationToEnd:
@@ -18,6 +19,7 @@ appId: com.stephensookra.beforeitbreaks.receipts
 - extendedWaitUntil:
     visible: "SAME ANSWER"
     timeout: 60000
+- assertVisible: "Privacy policy, opens in your browser"
 - assertVisible: "App today, 4,641"
 - scrollUntilVisible:
     element: "Checked on this phone. Nothing was sent."

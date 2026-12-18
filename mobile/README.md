@@ -10,7 +10,8 @@ A set has up to five receipts separated by `~`. Each receipt can have up to 800 
 
 Metro bundles [the website verifier](../web/verify.ts) with the Rust checker and public keys in `checker/`.
 A hidden WebView runs this local page. The check sends nothing. It works offline with a printed square or a photo stored on the phone.
-Only **Open the full receipt** opens the website in your browser. The receipt stays after the `#` in the link.
+**Privacy** opens the privacy policy in your browser. **Open the full receipt** opens the checker in your browser.
+The receipt stays after the `#` in the link.
 
 ## Install and check
 

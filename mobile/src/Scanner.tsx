@@ -85,7 +85,7 @@ export function Scanner({ read }: { read: (text: string) => void }) {
   const off = unavailable || permission?.status === 'denied';
   return (
     <ScrollView contentContainerStyle={[styles.paper, scanner.layout]}>
-      <Mast />
+      <Mast onPrivacyError={() => setError('Could not open the browser.')} />
       <View style={styles.actions}>
         <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.body}>
           {error || (off ? 'The camera is off.' : 'Point at a receipt square.')}

@@ -105,7 +105,7 @@ export function Result({ sites, square, reset }: { sites: Site[]; square: Square
 
   return (
     <ScrollView contentContainerStyle={styles.paper}>
-      <Mast />
+      <Mast onPrivacyError={() => setFailed(true)} />
       {set && <Text accessibilityRole="header" style={styles.mark}>{title}</Text>}
       {sites.map((site, i) => (
         <View key={i} style={[styles.actions, set && sheet.site]}>

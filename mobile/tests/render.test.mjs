@@ -27,6 +27,9 @@ function render(text) {
 
 test('signed count labels, caution and actions appear in the checked receipt', () => {
   const html = render(RECORDED);
+  assert.match(html, /aria-label="Privacy policy, opens in your browser"/);
+  assert.match(html, /role="link"/);
+  assert.match(html, />Privacy</);
   for (const line of ['SAME ANSWER', 'App today', 'Repaired', 'Counted one by one', '4,641', 'Unnamed app',
     '16 December 2026', 'Atlassian calls the repaired count approximate.', 'Checked on this phone. Nothing was sent.',
     'aria-label="Scan another"', 'aria-label="Open the full receipt"']) assert.ok(html.includes(line), line);

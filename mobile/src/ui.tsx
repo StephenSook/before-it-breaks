@@ -1,4 +1,4 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 export const colors = {
   page: '#000000', ink: '#f5ece8', quiet: '#b3a39e', line: '#e6261a',
@@ -9,6 +9,7 @@ export const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page },
   paper: { width: '100%', maxWidth: 672, alignSelf: 'center', padding: 16, paddingBottom: 32, gap: 24 },
   mast: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  privacy: { marginLeft: 'auto', minHeight: 40, justifyContent: 'center' },
   stamp: { width: 40, height: 40, marginLeft: -8 },
   body: { fontFamily: 'GeistMono', fontSize: 16, color: colors.ink, letterSpacing: -0.25 },
   muted: { color: colors.quiet, fontSize: 14 },
@@ -24,11 +25,20 @@ export const styles = StyleSheet.create({
   pressed: { opacity: 0.72 },
 });
 
-export function Mast() {
+export function Mast({ onPrivacyError }: { onPrivacyError?: () => void }) {
   return (
     <View style={styles.mast}>
       <Image accessible={false} source={require('../assets/icon.png')} style={styles.stamp} />
       <Text style={[styles.body, { flexShrink: 1 }]}>before it breaks</Text>
+      {onPrivacyError && (
+        <Pressable
+          accessibilityRole="link" accessibilityLabel="Privacy policy, opens in your browser"
+          style={({ pressed }) => [styles.privacy, pressed && styles.pressed]}
+          onPress={() => Linking.openURL('https://beforeitbreaks.vercel.app/privacy').catch(onPrivacyError)}
+        >
+          <Text style={[styles.body, styles.muted, { textDecorationLine: 'underline' }]}>Privacy</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
