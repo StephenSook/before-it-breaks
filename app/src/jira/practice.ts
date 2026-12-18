@@ -26,8 +26,6 @@ const MOST_THERE = 200;
 export const WAIT_MS = 120_000;
 /** How long we wait for Jira's own counts. On a free Jira where items had just been removed it took 2 minutes and 20 seconds. */
 export const COUNT_MS = 180_000;
-/** Leave a full step for the answer to reach the page before its two-minute deadline. */
-const FILTER_MS = 100_000;
 const PAUSE_MS = 2_000;
 /** Allow for an earlier invocation that lost its answer, including older 25 second steps. */
 export const DIED_MS = 30_000;
@@ -650,13 +648,13 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
     await store.saveOwn(owner, readyName(batchId), { at: clock() });
     return step;
   }
-  // Equal board counts can both be stale. Check that Jira can find every saved id outside the boards first.
+  // Search can find all the items before any board counts them.
+  if (clock() - since < COUNT_MS) return step;
   let filtered = false;
-  if (checkedAll && clock() - since >= FILTER_MS && seen.count !== null && (!asked.includes('old') || seen.old === seen.count)) {
+  if (checkedAll && seen.count !== null && (!asked.includes('old') || seen.old === seen.count)) {
     const indexed = new Set((await withLabel(tools, batch, endsAt))?.map(item => item.id));
     filtered = items.every(item => indexed.has(item.id));
   }
-  if (!filtered && clock() - since < COUNT_MS) return step;
   // The next press waits as long again.
   await store.dropOwn(owner, waitName(batchId));
   return { ...step, stop: filtered ? PRACTICE.filtered : PRACTICE.late };

@@ -383,11 +383,21 @@ describe('the practice items', () => {
     const start = tools.clock();
     const step = last(await setUp(tools));
     expect(step).toMatchObject({ made: 60, ready: false, stop: "None of this space's boards shows new items. Its boards filter by team or label." });
-    expect(tools.clock() - start).toBeGreaterThanOrEqual(100_000);
-    expect(tools.clock() - start).toBeLessThan(WAIT_MS);
+    expect(tools.clock() - start).toBeGreaterThanOrEqual(COUNT_MS);
+    expect(tools.clock() - start).toBeLessThan(COUNT_MS + 20_000);
     expect(posts(tools)).toHaveLength(6);
     expect(await removePractice(tools, ANNA, step)).toMatchObject({ removed: 60, again: false });
     expect(tools.spaces.made.size).toBe(0);
+  });
+
+  it.each([false, true])('waits when search sees the batch 140 seconds before the board counts (old call gone: %s)', async gone => {
+    const tools = world();
+    if (gone) tools.spaces.before = ({ path }) => path.startsWith('/rest/agile/1.0/board/1/backlog?')
+      ? { status: 410, headers: {}, body: '{}' } : undefined;
+    Object.assign(tools.spaces.late, { old: 140_000, count: 140_000 });
+    const step = last(await setUp(tools));
+    expect(step).toMatchObject({ made: 60, ready: true, seen: { old: gone ? null : 60, count: 60, walk: 60 } });
+    expect(posts(tools)).toHaveLength(6);
   });
 
   it('waits for the index when all the counts lag together for 140 seconds', async () => {
