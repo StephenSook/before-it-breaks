@@ -656,6 +656,36 @@ req('GET', `/rest/agile/1.0/sprint/${id}/issue${query({limit: 5})}`);"#,
 }
 
 #[test]
+fn an_untraced_function_is_distinct_from_an_unreadable_request() {
+    let (files, cat) = input(
+        r#"isSearchRequest('/rest/api/3/search');
+logRequest('GET', '/rest/api/3/search');
+mockRequest('/rest/api/3/search');
+testFetch('/rest/api/3/search');
+get('/rest/api/3/search');
+post('/rest/api/3/search');
+api('/rest/api/3/search');
+req('/rest/api/3/search');
+requestJira(unknown);"#,
+    );
+    let r = scan(&files, &cat);
+    assert!(r.skipped.is_empty() && r.calls.is_empty() && r.report_only.is_empty());
+    assert_eq!(r.unreadable.len(), 9);
+    for (i, warning) in r.unreadable[..8].iter().enumerate() {
+        assert_eq!(warning.line, i as u64 + 1);
+        assert_eq!(
+            warning.why,
+            "This function may receive a retiring Jira address. We could not follow the call."
+        );
+    }
+    assert!(
+        r.unreadable[8]
+            .why
+            .starts_with("We could not read the address")
+    );
+}
+
+#[test]
 fn untraced_request_helpers_warn_only_for_jira_paths() {
     let (files, cat) = input(
         r#"function jiraFetch(path) { return sendThroughProxy(makePath(path)); }

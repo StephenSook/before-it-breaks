@@ -439,14 +439,17 @@ pub(crate) fn collect(
             Some((product, who, path, verb, json)) => (product, who, path, Some(verb), json),
             None => (direct, identity, 0, None, false),
         };
-        let unreadable = || ScanReportUnreadable {
+        let warning = |why| ScanReportUnreadable {
             file: p.file.path.clone(),
             line: p.line(c.span.start) as u64,
-            why: format!(
+            why,
+        };
+        let unreadable = || {
+            warning(format!(
                 "We could not read the address of this call ({}:{}). We did not check it and did not change it.",
                 p.file.path,
                 p.line(c.span.start)
-            ),
+            ))
         };
         if receiver.is_some_and(|r| name(r) == "storage") {
             report.other_uses.push(OtherUse::Storage);
@@ -464,9 +467,17 @@ pub(crate) fn collect(
                 http::external(p, c, direct, receiver, &bindings, cat).map(|found| (found, false))
             })
         {
-            let http::Finding::Call(found) = found else {
-                links.unknown.push((c.span.start, unreadable()));
-                continue;
+            let found = match found {
+                http::Finding::Call(found) => found,
+                http::Finding::Choice => {
+                    links.unknown.push((c.span.start, unreadable()));
+                    continue;
+                }
+                http::Finding::UntracedHelper => {
+                    let why = "This function may receive a retiring Jira address. We could not follow the call.";
+                    links.unknown.push((c.span.start, warning(why.into())));
+                    continue;
+                }
             };
             if found.method != "GET" && !(found.method == "POST" && found.path.ends_with("/search"))
             {

@@ -511,6 +511,7 @@ fn request_parts<'a>(
 pub(super) enum Finding {
     Call(ReportedCall),
     Choice,
+    UntracedHelper,
 }
 
 // A path in a branch or a helper argument is evidence for a warning only.
@@ -675,8 +676,9 @@ pub(super) fn external<'a>(
     ) {
         return None;
     }
-    let warning =
-        || uncertain_helper(p, c, direct, receiver, bindings, cat).then_some(Finding::Choice);
+    let warning = || {
+        uncertain_helper(p, c, direct, receiver, bindings, cat).then_some(Finding::UntracedHelper)
+    };
     let Some(Request { target, verb, base }) = request_parts(p, c, direct, receiver, bindings)
     else {
         return warning();
