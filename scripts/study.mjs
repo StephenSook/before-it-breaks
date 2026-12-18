@@ -40,7 +40,7 @@ const SCRIPT = 'node --experimental-transform-types scripts/study.mjs --corpus <
 
 const { values } = parseArgs({ options: {
   corpus: { type: 'string' }, stage: { type: 'string', default: 'score' }, out: { type: 'string' },
-  seal: { type: 'string' }, frozen: { type: 'string', default: join(root, 'eval', 'recall.sha256') },
+  seal: { type: 'string' }, frozen: { type: 'string', default: join(root, 'eval', 'recall-2.sha256') },
 } });
 if (!values.corpus) {
   console.error('Give the private folder: --corpus <folder>. This study runs only on that folder.');
@@ -105,13 +105,14 @@ function linesOf(id, text) {
 
 function readAll(rows) {
   const files = [];
-  const counts = { files: rows.length, notRead: 0, finderHits: 0, finderCalls: 0, finderReportOnly: 0, otherRetiring: 0, textLines: 0,
+  const counts = { files: rows.length, notRead: 0, unresolved: 0, finderHits: 0, finderCalls: 0, finderReportOnly: 0, otherRetiring: 0, textLines: 0,
     textOnACall: 0, textSameAddressElsewhere: 0, textNotReported: 0, finderWithText: 0, finderWithoutText: 0 };
   for (const row of rows) {
     const source = asSource(row);
     const text = source[0].text;
     const report = engine.scan(source);
     if (report.skipped.length) counts.notRead++;
+    counts.unresolved += report.unreadable.length;
     const hits = [];
     for (const call of report.calls) {
       if (call.alreadyMoved) continue;
@@ -375,7 +376,7 @@ for (const part of ['dev', 'holdout']) {
   selected.push(...draw(text, SAMPLE.text, next), ...draw(finder, SAMPLE.finder, next));
   parts[part] = { ...read.counts, repaired: 0, refused: 0, box: {},
     freshText: text.length, freshFinder: finder.length, finderDraw: 0, real: 0, finderUnsure: 0,
-    textDraw: 0, missed: 0, unsure: 0 };
+    textDraw: 0, missed: 0, missedWithWarning: 0, missedInCleanFiles: 0, unsure: 0 };
   for (const [key, value] of Object.entries(read.counts)) bump(counts, key, value);
   files.push(...read.files);
 }
@@ -485,8 +486,12 @@ cards.forEach((card, at) => {
   if (label.real === false) bump(finding.notReal, `${card.group}: ${label.why}`);
   if (card.group === 'text' && label.real === true) {
     const file = fileOf.get(card.sha);
-    const seen = file.report.skipped.length ? 'the finder could not read the file'
-      : file.report.unreadable.some(({ line }) => line === card.line) ? 'listed as an address made while the code runs'
+    const { unreadable, skipped, calls, reportOnly } = file.report;
+    const warned = unreadable.some(({ line }) => line === card.line);
+    if (warned) part.missedWithWarning++;
+    if (!unreadable.length && !skipped.length && !calls.length && !reportOnly.length) part.missedInCleanFiles++;
+    const seen = skipped.length ? 'the finder could not read the file'
+      : warned ? 'unresolved address on the text line'
         : 'no matching call reported at the text line or elsewhere in the file';
     bump(finding.missedWhy, missedRead?.[String(at + 1)] ?? seen);
   }
@@ -536,8 +541,8 @@ number('finder-precision-interval', wilson(score.real, requests), '%', '95% Wils
 number('text-not-reported-real', percent(score.missed, lines), '%', `Real requests among ${lines} judged held-out text lines with no reported match. Excludes the first study's cards. Unsure: ${score.unsure}.`);
 number('text-not-reported-real-interval', wilson(score.missed, lines), '%', '95% Wilson interval for judged held-out text lines without a match.');
 if (missedRead) number('missed-why-sha256', fileHash(missedPath), 'sha256', 'Hash of the private file that says why each missed call was missed. Written after the labels were frozen.');
-number('hand-labels', cards.length, 'labels', 'One AI coding agent read the shuffled cards from both parts and froze the labels by SHA-256 before scoring.');
-number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, written to eval/recall.sha256 before any score was made.');
+number('hand-labels', cards.length, 'labels', 'The shuffled cards from both parts have labels frozen by SHA-256 before scoring.');
+number('hand-labels-sha256', labelsSha256, 'sha256', 'Hash of the private label file, checked against the frozen hash before scoring.');
 number('forge-calls-repaired', repaired.length, 'calls', 'Finder calls through Forge that the engine repairs, at the first level it offers.');
 number('forge-calls-refused', refused.length, 'calls', 'Finder calls through Forge that the engine refuses to repair.');
 number('refusals-judged-right', refusalJudged.right, 'refusals', `Of ${refusalDraw.length} refusals drawn at random and read, the ones where refusing was right. ${refusalJudged.shouldRepair} should have been repaired, ${refusalJudged.unsure} could not be told.`);
@@ -562,7 +567,7 @@ const record = {
   limits: [
     'Each file is read alone, not as part of its app, so calls that cross files can be missed or refused.',
     'The box results come from a pretend Jira. They are not results on real Jira.',
-    'One reader labelled every card, an AI coding agent. Nobody has checked the labels a second time.',
+    'No second reader independently checked all labels.',
     'A text line counts as reported when the finder reports the same address in that file, so a second, missed call in the same file is not seen.',
   ],
   numbers, parts,

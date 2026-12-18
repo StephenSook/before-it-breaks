@@ -1,16 +1,18 @@
 # What the finder missed
 
-On the held-out files, **11 of 40** unreported lines led to real requests. All **40 of 40** sampled finder calls were real. Helpers and branches can still hide calls.
+On the held-out files, **13 of 40** unreported lines led to real requests. All **40 of 40** sampled finder calls were real. Helpers and branches can still hide calls, even in files where the finder reported nothing.
 
-We ran [the study](../docs/numbers/study.json) on 1,393 public JavaScript and TypeScript files asking Jira. The results come from `scripts/study.mjs`, 16 December 2026. The files and labels stay private.
+We ran [the study](../docs/numbers/study.json) on 1,393 public JavaScript and TypeScript files asking Jira. The results come from `scripts/study.mjs`, 18 December 2026. The files and labels stay private.
 
 ## How we counted
 
-We left out one file after checking for the 12 known cases and their copies. We sorted the remaining files by the hash of their contents. We [sealed the first fifth](holdout.sha256) before changing the engine. Only the development files informed the changes. Only the held-out files count toward the score.
+We left out one file after checking for the 12 known cases and their copies. We sorted the remaining files by the hash of their contents. We kept the [same held-out fifth](holdout.sha256) as the previous study. Only the held-out files count toward the score.
 
 The finder read one file at a time. A text search looked for the same nine addresses. A line inside a reported call counts as covered. So does a line with the same address as another reported call in that file. This can hide a second miss. An unresolved address alone does not count as a found call.
 
-We excluded the [original finding cards](labels.sha256) before drawing a random sample from each part. One AI coding agent read the 160 shuffled cards and [froze the labels](recall.sha256) before scoring. A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
+We excluded the [original finding cards](labels.sha256) and drew again with the same seed. The eligible lines changed, so the samples differ. We labelled the 160 shuffled cards and [froze the labels](recall-2.sha256) before scoring. We reused a [previous label](recall.sha256) only when the file hash, line and address matched. A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
+
+We count each unresolved address separately. A warning can be on the request line when the text search matched an argument on another line. A file with no findings has no reported calls, warnings or skipped reads.
 
 ## Results
 
@@ -18,11 +20,14 @@ We excluded the [original finding cards](labels.sha256) before drawing a random 
 | --- | ---: | ---: |
 | Files | 1,114 | 279 |
 | Files the finder could not read | 6 | 0 |
-| Calls reported | 492 | 136 |
-| Real calls in the finder sample | 39/40 | 40/40 |
+| Calls reported | 505 | 138 |
+| Unresolved addresses in all files | 1,339 | 362 |
+| Real calls in the finder sample | 40/40 | 40/40 |
 | Text lines | 783 | 275 |
-| Unreported lines | 333 | 136 |
-| Real requests in the unreported sample | 18/40 | 11/40 |
+| Unreported lines | 320 | 134 |
+| Real requests in the unreported sample | 16/40 | 13/40 |
+| Sampled misses with a warning on the text line | 3 | 2 |
+| Sampled misses in files with no findings | 5 | 4 |
 | Forge calls repaired | 128 | 27 |
 | Forge calls refused | 51 | 12 |
 | SAME | 6 | 2 |
@@ -31,9 +36,9 @@ We excluded the [original finding cards](labels.sha256) before drawing a random 
 | Box refused | 9 | 3 |
 | Box did not run | 86 | 20 |
 
-The finder reported 628 calls across both parts. Text search found 1,058 lines, including 469 without a match. Of the 136 unmatched held-out lines, 124 were eligible for the fresh draw.
+The finder reported 643 calls across both parts. Text search found 1,058 lines, including 454 without a match. Of the 134 unmatched held-out lines, 122 were eligible for the fresh draw.
 
-On the held-out draw, 27.5% of unmatched lines led to real requests (95% Wilson interval 16.1% to 42.8%). The share of real requests among reported calls was 100% (91.2% to 100%). Neither measure tells us how many calls the text search also missed. In development, one reported call used a different search address.
+On the held-out draw, 32.5% of unmatched lines led to real requests (95% Wilson interval 20.1% to 48%). The share of real requests among reported calls was 100% (91.2% to 100%). Neither measure tells us how many calls the text search also missed.
 
 ## Repairs and checks
 

@@ -88,7 +88,12 @@ impl Links {
         }
     }
 
-    pub(super) fn bindings(&mut self, p: &Parsed<'_>, files: &[SourceFile]) -> Bindings {
+    pub(super) fn bindings(
+        &mut self,
+        p: &Parsed<'_>,
+        files: &[SourceFile],
+        cat: &Catalogue,
+    ) -> Bindings {
         let mut values = Bindings::default();
         for node in p.sem.nodes().iter() {
             if let AstKind::ImportDeclaration(d) = node.kind()
@@ -113,15 +118,50 @@ impl Links {
         // Resolve local builders against imports, never against other builders.
         let mut locals = HashMap::new();
         for node in p.sem.nodes().iter() {
+            // A helper can return different paths without assigning a variable.
+            // Keep the enclosing binding, never the name of an unrelated caller.
+            let nodes = p.sem.nodes();
+            let returned = match node.kind() {
+                AstKind::ReturnStatement(r) => {
+                    r.argument
+                        .as_ref()
+                        .zip(nodes.ancestor_ids(node.id()).find(|&id| {
+                            matches!(
+                                nodes.kind(id),
+                                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+                            )
+                        }))
+                }
+                AstKind::ArrowFunctionExpression(a) => {
+                    a.body.as_expression().map(|e| (e, node.id()))
+                }
+                _ => None,
+            };
+            if let Some((value, owner)) = returned
+                && http::candidate(p, value, &values, cat, 2)
+                && let Some(symbol) = match (nodes.kind(owner), nodes.parent_kind(owner)) {
+                    (_, AstKind::VariableDeclarator(d))
+                        if let BindingPattern::BindingIdentifier(b) = &d.id =>
+                    {
+                        b.symbol_id.get()
+                    }
+                    (AstKind::Function(f), _) => f.id.as_ref().and_then(|id| id.symbol_id.get()),
+                    _ => None,
+                }
+            {
+                values.2.insert(symbol);
+            }
             if let AstKind::AssignmentExpression(a) = node.kind()
                 && let AssignmentTarget::AssignmentTargetIdentifier(i) = &a.left
                 && let Some(symbol) = p.symbol(i)
-                && http::address(p, &a.right, &values, 6)
-                    .is_some_and(|url| url.starts_with("rest/") || url.contains("/rest/"))
                 && p.sem
                     .nodes()
                     .ancestor_kinds(node.id())
                     .any(|k| matches!(k, AstKind::IfStatement(_) | AstKind::SwitchStatement(_)))
+                && (http::address(p, &a.right, &values, 6)
+                    .is_some_and(|url| url.starts_with("rest/") || url.contains("/rest/"))
+                    || matches!(p.decl(i), Some(AstKind::VariableDeclarator(d))
+                        if d.init.as_ref().is_some_and(|init| http::candidate(p, init, &values, cat, 2))))
             {
                 values.2.insert(symbol);
             }

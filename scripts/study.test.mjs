@@ -44,14 +44,14 @@ export async function knownCaseOne() {
 `;
 
 /** A private folder in the shape the study reads, with fake names planted in every place a name could be. */
-function fakeCorpus(owner = OWNER) {
+function fakeCorpus(owner = OWNER, secondFile = onlyText) {
   const folder = mkdtempSync(join(tmpdir(), 'study-test-'));
   made.push(folder);
   mkdirSync(join(folder, 'files'));
   mkdirSync(join(folder, 'known'));
   const rows = [
     { repo: `${owner}/zzplantedrepo`, path: PATH, sha: 'a1', text: repaired },
-    { repo: `${owner}/zzplantedtext`, path: 'lib/zzplanted-notes.ts', sha: 'b2', text: onlyText },
+    { repo: `${owner}/zzplantedtext`, path: 'lib/zzplanted-notes.ts', sha: 'b2', text: secondFile },
     { repo: 'zzknownowner/zzknowncase', path: 'src/zzknown-one.js', sha: 'c3', text: known },
     { repo: 'zzcopyowner/zzcopiedcase', path: 'src/zzcopy-one.js', sha: 'd4', text: known.replace('knownCaseOne', 'copiedCase') },
   ];
@@ -136,6 +136,9 @@ describe('the quality study', () => {
     expect(parts.dev.files).toBe(1);
     expect(parts.holdout.files).toBe(1);
     expect(parts.dev.textDraw + parts.holdout.textDraw).toBe(1);
+    expect(parts.dev.missedInCleanFiles + parts.holdout.missedInCleanFiles).toBe(1);
+    expect(parts.dev.missedWithWarning + parts.holdout.missedWithWarning).toBe(0);
+    expect(parts.dev.unresolved + parts.holdout.unresolved).toBe(0);
     expect(parts.dev.finderDraw + parts.holdout.finderDraw).toBe(1);
     expect(numbers['forge-calls-repaired']).toBe(1);
     expect(numbers['box-same'] + numbers['box-different'] + numbers['box-not-proven']).toBe(1);
@@ -145,6 +148,18 @@ describe('the quality study', () => {
         expect(text).not.toContain(secret);
       }
     }
+  }, 180_000);
+
+  it('keeps a warning in the missed sample and excludes it from clean files', () => {
+    const folder = fakeCorpus(OWNER, "requestJson(ctx, key, '/rest/api/3/search');");
+    const sample = study(['--corpus', folder, '--stage', 'sample']);
+    expect(sample.status, sample.stderr).toBe(0);
+    const out = join(folder, 'study.json');
+    const score = study(['--corpus', folder, '--frozen', label(folder), '--out', out]);
+    expect(score.status, score.stderr).toBe(0);
+    const { parts } = JSON.parse(readFileSync(out, 'utf8'));
+    const part = Object.values(parts).find(({ textDraw }) => textDraw === 1);
+    expect(part).toMatchObject({ missed: 1, unresolved: 1, missedWithWarning: 1, missedInCleanFiles: 0 });
   }, 180_000);
 
   it('refuses to write when a name of the private folder would be in the output', () => {

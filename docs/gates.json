@@ -48,14 +48,14 @@
       ],
       "status": "FAIL",
       "evidence": [
-        "crates/bib-scan/tests/finder.rs:9 count_files_and_only_real_calls and :113 list_each_unresolved_call_once_at_its_own_line (rust-tests, run 49739509524)",
+        "crates/bib-scan/tests/finder.rs:9, 42 and 146 check a sprint property write, the file count and the line of each unreadable call.",
         "crates/bib-scan/tests/reading.rs:65 skips_explain_which_limit_or_line_stopped_the_read",
-        "crates/bib-scan/tests/clients.rs:400 recall_one_local_helper_with_a_url_or_a_query; :427 recall_if_and_switch_at_the_request_line; :454 recall_ternary_never_silently_picks_one_of_two_retirements (added 16 December: the finder follows one helper and flags a branch choice at the call)",
-        "eval/README.md and docs/numbers/study.json (16 December): on the held-out files, 11 of 40 sampled lines that a plain text search found and the finder did not report led to real requests.",
-        "README.md:67 says the finder can miss a Jira call when a helper passes the address to another function."
+        "crates/bib-scan/tests/clients.rs:454-579 covers a path captured by a Promise, a later argument and a branch inside a helper.",
+        "eval/README.md and docs/numbers/study.json (18 December UTC). Held-out calls rose from 136 to 138. All 40 sampled calls were real. Unmatched lines fell from 136 to 134. The new sample contained 13 real requests in 40 unmatched lines. Two had warnings on the text line. Four were in files with no findings.",
+        "On the previous sample, all 11 missed requests still lacked a confirmed match. Files with no findings accounted for 4 of those lines, down from 6. Only one had a warning on the text line."
       ],
       "missing": [
-        "Report or resolve the calls that still reach the address through a helper or a branch (11 of 40 in the held-out sample); until then a scan can miss a call.",
+        "Report each unresolved request at its call site. Some helpers take the address after other arguments. Some branches set the address before the request. A warning elsewhere in the file does not prove coverage.",
         "An independent walk of the repository reconciled against read, parsed, failed and capped files, as one assertion."
       ]
     },
@@ -171,12 +171,12 @@
       ],
       "status": "NOT YET",
       "evidence": [
-        "eval/README.md (16 December): 1,393 public files, 1,114 for development and 279 held out; held out: 40 of 40 sampled finder calls real, 11 of 40 sampled unreported lines led to real requests; 155 of 218 calls repaired, 63 refused; box 8 SAME, 1 DIFFERENT, 28 NOT PROVEN",
+        "eval/README.md (18 December UTC) covers 1,393 public files, with 1,114 for development and 279 held out. All 40 sampled held-out calls were real. Of 40 unmatched lines, 13 led to real requests. The engine repaired 155 of 218 Forge calls and refused 63. The box gave 8 SAME, 1 DIFFERENT and 28 NOT PROVEN results.",
         "eval/holdout.sha256 sealed the held-out fifth of the files by content hash in commit 3a493da, before the first engine change of that round (1999352); only the held-out files count toward the score",
-        "eval/labels.sha256 and eval/recall.sha256 freeze the labels; scripts/study.test.mjs passed in run 49739509524"
+        "eval/recall-2.sha256 freezes the current labels. The earlier hashes remain in eval/labels.sha256 and eval/recall.sha256."
       ],
       "missing": [
-        "Labels by a second, independent reader: one AI coding agent read all 160 cards.",
+        "No second reader independently checked the 160 labels.",
         "Repairs compared on a real Jira (the study used a pretend Jira)."
       ]
     },

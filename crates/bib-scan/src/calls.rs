@@ -393,7 +393,7 @@ pub(crate) fn collect(
     links: &mut Links,
     report: &mut ScanReport,
 ) {
-    let bindings = links.bindings(p, files);
+    let bindings = links.bindings(p, files, cat);
     let mut writes = std::collections::HashSet::new();
     let nodes = p.sem.nodes();
     let server=nodes.iter().any(|n|matches!(n.kind(),AstKind::StringLiteral(lit) if matches!(lit.value.as_str(),Some("Server"|"Data Center"|"DataCenter")) && matches!(nodes.parent_kind(n.id()),AstKind::BinaryExpression(_))));

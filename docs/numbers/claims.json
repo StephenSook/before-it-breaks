@@ -134,7 +134,7 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
-      "text": "read the {cards} shuffled cards",
+      "text": "labelled the {cards} shuffled cards",
       "numbers": {
         "cards": { "key": "numbers[id=hand-labels].value", "as": "count" }
       }
@@ -204,6 +204,33 @@
         "devDraw": { "key": "parts.dev.textDraw", "as": "count" },
         "held": { "key": "parts.holdout.missed", "as": "count" },
         "heldDraw": { "key": "parts.holdout.textDraw", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Unresolved addresses in all files | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.unresolved", "as": "count" },
+        "held": { "key": "parts.holdout.unresolved", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Sampled misses with a warning on the text line | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.missedWithWarning", "as": "count" },
+        "held": { "key": "parts.holdout.missedWithWarning", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "| Sampled misses in files with no findings | {dev} | {held} |",
+      "numbers": {
+        "dev": { "key": "parts.dev.missedInCleanFiles", "as": "count" },
+        "held": { "key": "parts.holdout.missedInCleanFiles", "as": "count" }
       }
     },
     {

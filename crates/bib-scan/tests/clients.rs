@@ -451,6 +451,132 @@ axios.get(`/status?next=${path}`);"#,
 }
 
 #[test]
+fn follow_the_address_captured_by_a_promise_executor() {
+    let (files, cat) = input(
+        r#"function read(context, path) {
+  return new Promise(resolve => {
+    https.request({hostname: context.site, path, method: 'GET'}, resolve);
+  });
+}
+read(site, '/rest/api/3/search');
+function other(path) {
+  return new Promise(path => https.request({path}, done));
+}
+other('/rest/api/3/search');
+read(site, '/metrics');"#,
+    );
+    let r = scan(&files, &cat);
+    assert!(r.calls.is_empty() && r.unreadable.is_empty() && r.skipped.is_empty());
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [6]
+    );
+}
+
+#[test]
+fn jira_helper_with_context_then_method_uses_the_third_argument() {
+    let (files, cat) = input(
+        r#"import { jiraFetch } from './network';
+const path = '/rest/agile/1.0/sprint/8/issue';
+jiraFetch(ctx, 'GET', path);
+jiraFetch(ctx, 'POST', path);
+jiraFetch(ctx, 'POST', '/rest/api/3/search', {body});
+jiraFetch(ctx, 'GET', useBoard ? path : '/rest/api/3/search');
+makeRequest(ctx, 'GET', 'https://other.example/rest/api/3/search');"#,
+    );
+    let r = scan(&files, &cat);
+    assert!(r.skipped.is_empty() && r.calls.is_empty());
+    assert_eq!(
+        r.report_only
+            .iter()
+            .map(|c| (c.line, c.method.as_str()))
+            .collect::<Vec<_>>(),
+        [(3, "GET"), (5, "POST")]
+    );
+    assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [6]);
+}
+
+#[test]
+fn warn_at_the_request_for_a_hidden_jira_address() {
+    let (files, cat) = input(
+        r#"const old = '/rest/api/3/search';
+const chosen = supplied || old;
+axios.get(chosen);
+requestJson(ctx, token, old);
+jiraFetch(ctx, token, old);
+axios.get(buildUrl(old));
+let path;
+if (useSearch) path = old;
+axios.get(new URL(path, site).toString());
+log(ctx, token, old);
+cache.get(old);
+requestJson('/other', {body: old});
+axios.get('/redirect?target=' + chosen);
+jiraFetch(ctx, token, '/metrics');
+requestJson(ctx, token, '/rest/api/3/search/jql');
+let destination = old;
+if (current) destination = '/status';
+axios.get(destination);
+sendRequest(ctx, token, old);
+callJira(ctx, token, old);
+req('GET', `/rest/agile/1.0/sprint/${id}/issue${query({limit: 5})}`);"#,
+    );
+    let r = scan(&files, &cat);
+    assert!(r.skipped.is_empty() && r.calls.is_empty() && r.report_only.is_empty());
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [3, 4, 5, 6, 9, 18, 19, 20, 21]
+    );
+}
+
+#[test]
+fn untraced_request_helpers_warn_only_for_jira_paths() {
+    let (files, cat) = input(
+        r#"function jiraFetch(path) { return sendThroughProxy(makePath(path)); }
+jiraFetch('/rest/api/3/search');
+get(connection, '/rest/agile/1.0/board/8/backlog');
+requestJson(ctx, token, enabled ? '/rest/api/3/search' : '/other');
+requestJson(ctx, token, '/other?url=/rest/api/3/search');
+get(connection, '/metrics');
+function request(path) { return path.length; }
+request('/rest/api/3/search');
+const data = new Map();
+data.get('/rest/api/3/search');"#,
+    );
+    let r = scan(&files, &cat);
+    assert!(r.skipped.is_empty() && r.calls.is_empty() && r.report_only.is_empty());
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
+}
+
+#[test]
+fn a_branch_in_a_path_builder_warns_at_the_request_only() {
+    let (files, cat) = input(
+        r#"function path(legacy) {
+  if (legacy) return '/rest/api/3/search';
+  return '/rest/api/3/search/jql';
+}
+axios.get(path(flag));
+logJira(path(flag));
+formatJira('/rest/api/3/search');
+const current = () => '/rest/api/3/search/jql';
+axios.get(current());
+requestJson('/other', '/rest/api/3/search');
+const choose = flag => flag ? '/rest/api/3/search' : '/other';
+axios.get(choose(flag));
+this.json(connection, flag ? '/rest/api/3/search' : '/other');"#,
+    );
+    let r = scan(&files, &cat);
+    assert!(r.skipped.is_empty() && r.calls.is_empty() && r.report_only.is_empty());
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [5, 12, 13]
+    );
+}
+
+#[test]
 fn recall_ternary_never_silently_picks_one_of_two_retirements() {
     let (files, cat) = input(
         r#"const path = old ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/9/issue';
