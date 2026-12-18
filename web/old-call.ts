@@ -7,6 +7,8 @@ export default {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
+    // A query string could make a new cache entry each time and so a new call to Atlassian.
+    if (new URL(request.url).search) return new Response(null, { status: 404 });
     let status: number | null = null;
     let state: 'still-there' | 'gone' | 'unknown' = 'unknown';
     try {
@@ -19,7 +21,8 @@ export default {
     }
     const checkedAt = new Date(Date.now()).toISOString();
     const headers = {
-      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=300',
+      // A failed read is kept for a minute only, so one timeout does not hide the line for an hour.
+      'Cache-Control': state === 'unknown' ? 'public, s-maxage=60' : 'public, s-maxage=3600, stale-while-revalidate=300',
       'Content-Type': 'application/json; charset=utf-8',
     };
     return new Response(request.method === 'HEAD' ? null : JSON.stringify({ state, status, checkedAt }), { headers });
