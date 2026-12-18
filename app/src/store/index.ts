@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { CallFacts, EntryPoint, Level, Need, Pins, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
+import type { CallFacts, EntryPoint, Level, Need, Pins, PullRequest, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
+import type { PullScan } from '../proof/pull-request.ts';
 import { Plain } from '../plain.ts';
 import type { Origin } from '../proof/retired.ts';
 import type { MovedResult } from '../proof/moved.ts';
@@ -7,7 +8,7 @@ import type { Cost } from '../proof/budget.ts';
 import type { PlantId } from '../proof/planted.ts';
 import type { Counting } from '../proof/walk.ts';
 import type { Sent } from '../proof/sent.ts';
-import { book, settle, start, type Booking, type Full } from './hour.ts';
+import { book, settle, start, type Booking, type Full, type StartKind } from './hour.ts';
 import type { Kv } from './kv.ts';
 import { hasPaths, withoutPaths } from './hide.ts';
 import { drop, lock, put, putNew, putSqueezed, squeeze, take } from './pack.ts';
@@ -42,12 +43,14 @@ export const MAX_REPO_BYTES = 1_000_000;
 const MAX_ANSWER_CHARACTERS = 200_000;
 
 export interface Scan {
+  pull?: PullScan;
   owner: string;
   files: SourceFile[];
   report: ScanReport;
 }
 
 export interface Proof {
+  pullRequest?: PullRequest;
   id: string;
   owner: string;
   /** Where its answers come from. Everything that uses a result asks this first. */
@@ -185,6 +188,8 @@ export function makeStore(kv: Kv, now: () => number) {
 
     async saveScan(scan: Scan, from: 'page' | 'repo'): Promise<string> {
       checkSize(scan.files, from);
+      // An empty head means every source file was removed. Keep the per-call refusal.
+      if (scan.pull?.files.length) checkSize(scan.pull.files, from);
       const id = randomUUID();
       await put(kv, keys.scan(id), scan, keep(SCAN_MS));
       return id;
@@ -224,7 +229,7 @@ export function makeStore(kv: Kv, now: () => number) {
       return (await take(kv, keys.claim(id, step, 1), now())) !== undefined;
     },
 
-    start: (who: string, kind: 'scans' | 'checks') => start(kv, now(), who, kind),
+    start: (who: string, kind: StartKind) => start(kv, now(), who, kind),
 
     /** Books points of this hour. Gives null, or the sum that has no room left. */
     book: (booking: Booking, most: Record<Full, number>): Promise<Full | null> => book(kv, now(), booking, most),

@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import type { Catalogue, Entry, Level, Limits, Pins, RecipeId, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
+import type { Catalogue, Entry, Level, Limits, Pins, PullRequest, RecipeId, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
 import { askPatiently, pointsOf, type Booked } from '../jira/door.ts';
 import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
@@ -14,6 +14,7 @@ import type { ProofEngine } from './engine.ts';
 import { argsSha256, filesSha256, hashParts, newestName, sha256 } from './hash.ts';
 import { applyPatch } from './patch.ts';
 import { plant, PLANTED, type PlantId } from './planted.ts';
+import { noPatch, pullControls, pullRepair, pullVerdict } from './pull-request.ts';
 import { oldCallIn, playedArgs, playedJira, sayOldCall, SIMULATED, type OldCall, type Origin } from './retired.ts';
 import { hideAndRead, hidePicked, readOnce, type ReadInput } from './run.ts';
 import { sentOf, type Sent } from './sent.ts';
@@ -52,8 +53,9 @@ export interface Tools {
   limits?: Partial<Limits>;
 }
 
-/** Everything that a receipt is made from. No answer and no name is in it. */
+/** Everything that a receipt is made from. No Jira answer is in it. */
 export interface ForReceipt {
+  pullRequest?: PullRequest;
   /** What was written down first, with the target that the old code asked about. */
   pins: Pins;
   verdict: Verdict;
@@ -95,16 +97,24 @@ const whoOf = (salt: string, { account, site, scopes }: Person): string => hashP
  */
 type Versions = CallVersions;
 
-function versionsOf({ engine, sample }: Pick<Tools, 'engine' | 'sample'>, files: SourceFile[], callId: string, level: Level, planted?: PlantId): Versions | { refused: string } {
+function versionsOf({ engine, sample }: Pick<Tools, 'engine' | 'sample'>, { files, pull, report }: Scan, callId: string, level: Level, planted?: PlantId): Versions | { refused: string } {
+  const compare = (head: SourceFile[], repair: Versions['repair']): Versions => {
+    const swapped = engine.swapOnly(files, callId);
+    return { old: engine.toJs(files), swap: engine.toJs(swapped), new: engine.toJs(head), repair, swapPatchSha256: hashParts(['address only', filesSha256(swapped)]), source: files };
+  };
+  if (pull) {
+    const facts = report.calls.find(call => call.id === callId);
+    if (!facts) throw new Plain(CHANGED);
+    return compare(pull.files, pullRepair(pull, facts));
+  }
   const repair = engine.repair(files, callId, level);
   if (repair.kind === 'refused') return { refused: repair.message };
   if (sha256(repair.diff) !== repair.patchSha256) throw new Error('The patch does not have the hash that the engine gave it.');
   const patched = applyPatch(files, repair.diff);
   if (filesSha256(patched) !== filesSha256(repair.files)) throw new Error('The patch does not give the files that the engine showed.');
-  const swapped = engine.swapOnly(files, callId);
   const broken = planted === undefined ? null : plant(planted, { files, repaired: patched, sample: sample?.() ?? [] });
   const tested = broken ? { ...repair, files: broken.files, patchSha256: broken.patchSha256 } : repair;
-  return { old: engine.toJs(files), swap: engine.toJs(swapped), new: engine.toJs(tested.files), repair: tested, swapPatchSha256: hashParts(['address only', filesSha256(swapped)]), source: files };
+  return compare(tested.files, tested);
 }
 
 const entryOf = (catalogue: Catalogue, report: ScanReport, callId: string) => {
@@ -198,7 +208,7 @@ export interface StartInput {
   planted?: PlantId;
 }
 
-export type Started = { proofId: string; pointsEstimate: number; origin: Origin } | { refused: 'too-many-points'; pointsEstimate: number; limit: number };
+export type Started = { proofId: string; pointsEstimate: number; origin: Origin } | { refused: 'too-many-points' | 'too-slow'; pointsEstimate: number; limit: number };
 
 /** The only place that decides who answers the questions of a check. */
 const askerOf = (tools: Tools, { origin, facts }: Pick<Proof, 'origin' | 'facts'>): AskJira => (origin === 'live' ? tools.ask : playedJira(describerOf(tools, { facts }).about));
@@ -207,7 +217,9 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   const { store, catalogue, clock } = live;
   const salt = await store.salt();
   const owner = ownerOf(salt, person);
-  const { files, report } = await openScan(live, salt, person, input.scanId);
+  const scan = await openScan(live, salt, person, input.scanId);
+  const { files, report, pull } = scan;
+  if (pull && (input.scope === 'call' || input.play410 || input.planted !== undefined)) throw noPatch();
   const found = entryOf(catalogue, report, input.callId);
   const { known } = found;
   if (found.facts.alreadyMoved && (input.scope === 'call' || input.play410 || input.planted !== undefined)) {
@@ -220,7 +232,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   const origin: Origin = input.play410 ? 'simulated' : 'live';
   const tools: Tools = { ...live, ask: askerOf(live, { origin, facts }) };
   const args = origin === 'simulated' && input.args.length === 0 ? playedArgs(entry) : input.args;
-  const versions = one ? callVersions(one, known, args, input.level) : versionsOf(live, files, input.callId, input.level, planted);
+  const versions = one ? callVersions(one, known, args, input.level) : versionsOf(live, scan, input.callId, input.level, planted);
   if ('refused' in versions) throw new Plain(versions.refused);
   const { repair } = versions;
 
@@ -241,12 +253,18 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
     // A 410 must still reach the check so it can explain why the old answer is gone.
     if (counted?.field === 'total' && items === null && size?.status !== 410) throw new Plain('We could not get the size of this list. Try again.');
     const cost = costOf(facts, repair, items ?? 0);
-    if (cost.points > START_LIMIT || cost.tooSlow) return { refused: 'too-many-points', pointsEstimate: cost.points, limit: START_LIMIT };
+    if (cost.points > START_LIMIT) return { refused: 'too-many-points', pointsEstimate: cost.points, limit: START_LIMIT };
+    if (cost.tooSlow) return { refused: 'too-slow', pointsEstimate: cost.points, limit: START_LIMIT };
 
     const id = randomUUID();
     const now = clock();
     // Our own function has no part that we could not read. The maker's code is not in this check, and the result says so.
     const unread = one ? { always: 0, untilRun: 0 } : unreadFor(entry, facts, report, files, 'recipe' in repair ? (repair.recipe as RecipeId) : undefined);
+    if (pull) {
+      const head = unreadFor(entry, { unread: [] }, pull, pull.files);
+      unread.always += head.always;
+      unread.untilRun += head.untilRun;
+    }
     const pins: Proof['pins'] = {
       attemptId: id,
       who: whoOf(salt, person),
@@ -267,7 +285,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
     const { read, newRead, walk } = cost;
     const list = counted && items !== null ? { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items } : null;
     if (origin === 'live') await bookHour(tools, owner, id, cost.points, cost.points);
-    await store.saveProof({ id, origin, ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, untilRun: unread.untilRun, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
+    await store.saveProof({ id, origin, ...(pull && { pullRequest: pull.source }), ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, untilRun: unread.untilRun, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
     saved = true;
     await place.keep();
     tools.log({ step: 'start', proof: id.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), points: cost.points, items: items ?? -1 });
@@ -422,7 +440,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which, po
 
   // The live demonstration needs a new read, so before that one there is nothing to add up. It counts itself further down.
   const [scan, shown] = await Promise.all([openScan(tools, salt, person, proof.scanId), kept.new && which !== 'control' ? store.openShows(proofId) : 0]);
-  const versions = proof.pins.scope === 'call' ? callVersions(proof, knownOf(tools, proof), proof.args, proof.level) : versionsOf(tools, scan.files, proof.callId, proof.level, proof.planted);
+  const versions = proof.pins.scope === 'call' ? callVersions(proof, knownOf(tools, proof), proof.args, proof.level) : versionsOf(tools, scan, proof.callId, proof.level, proof.planted);
   if ('refused' in versions) throw new Plain(CHANGED);
   const now = { files: versions.source, patchSha256: versions.repair.patchSha256, args: proof.args, who: whoOf(salt, person) };
   if (outOfDate(proof, now) !== null) throw new Plain(CHANGED);
@@ -446,7 +464,8 @@ export async function runStep(tools: Tools, person: Person, { proofId, which, po
   const input: ReadInput = {
     ...filesFor(proof, versions, which),
     which: which === 'control' ? 'new' : which,
-    entry: proof.entry,
+    // Call the same local binding even if the pull request changed its exports.
+    entry: proof.pullRequest && VERSION[which] === 'new' ? { ...proof.entry, exported: false } : proof.entry,
     args: proof.args,
     facts: proof.facts,
     pins: proof.pins,
@@ -465,6 +484,9 @@ export async function runStep(tools: Tools, person: Person, { proofId, which, po
     // The check was booked in the hour in which it began. These are not in that booking.
     if (live && (onTop || n > 1 || hourOf(started) !== hourOf(proof.madeAt))) await bookHour(tools, proof.owner, payer, booked.points);
     const read = await readOnce(input);
+    if (proof.pullRequest && (which === 'new' || which === 'control')) {
+      input.pins = { ...input.pins, mustCatch: pullControls(read.run, proof.pins.mustCatch) };
+    }
     const hidden = pick !== undefined ? await hidePicked(input, read, pick) : which === 'new' || which === 'control' ? { runs: await hideAndRead(input, read) } : undefined;
     const controls = hidden?.runs;
     const sunset = which === 'old' ? sunsetOf(read.recorded, describer) : undefined;
@@ -605,11 +627,12 @@ const asNew = (run: RunRecord | undefined, which: 'new' | 'new2'): RunRecord[] =
  * of the old and the repaired code showed all of its addresses, and none is another call that stops, nothing of what ran
  * is unread. Another board or another day can run another part of the code. A result is never about those.
  */
-export function pinsAfter({ pins, untilRun = 0 }: Pick<Proof, 'pins' | 'untilRun'>, kept: Partial<Record<ReadName, Kept>>, must: readonly ReadName[] = ['old', 'new', 'old2', 'old3']): Proof['pins'] {
+export function pinsAfter({ pins, untilRun = 0, pullRequest }: Pick<Proof, 'pins' | 'untilRun' | 'pullRequest'>, kept: Partial<Record<ReadName, Kept>>, must: readonly ReadName[] = ['old', 'new', 'old2', 'old3']): Proof['pins'] {
   // The copy with only the address changed may run for ever, and no verdict on the repair reads it.
   const reads = [...must.map((name) => kept[name]), ...(kept.new2 ? [kept.new2] : [])];
   const clear = reads.every((read) => read?.clear === true);
-  return clear ? { ...pins, unread: pins.unread - untilRun } : pins;
+  const checked = pullRequest && kept.new ? { ...pins, mustCatch: pullControls(kept.new.run, pins.mustCatch) } : pins;
+  return clear ? { ...checked, unread: checked.unread - untilRun } : checked;
 }
 
 export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' | 'swapPatchSha256'>, targetSha256: string, reads: Reads, controls: RunRecord[], walk: Parameters<ProofEngine['verdict']>[3]) {
@@ -697,7 +720,10 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
       tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, moved: result.moved?.result ?? '' });
       return result;
     }
-    const judgeThese = (reads: Reads) => judge(engine, { ...proof, pins: settled }, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
+    const judgeThese = (reads: Reads) => {
+      const result = judge(engine, { ...proof, pins: settled }, asked?.targetSha256 ?? NO_TARGET, reads, (kept.new?.controls ?? []).map(({ run }) => run), walk);
+      return proof.pullRequest ? { ...result, verdict: pullVerdict(result.verdict, reads.new) } : result;
+    };
     const judged = judgeThese(runsOf(kept));
     // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.
     if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');
@@ -710,6 +736,7 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
     const receipt = origin !== 'live' || planted !== undefined ? undefined : await receiptFor(tools, {
       ...sealed(salt, pins, Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run]))),
       verdict: found.verdict,
+      ...(proof.pullRequest && { pullRequest: proof.pullRequest }),
       app: proof.app,
       callEnds: known?.planFor ?? null,
       siteHash: hashParts(['site', salt, person.site]),

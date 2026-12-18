@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CHECKER_URL } from '@bib/contracts';
 import publicKeys from '../../../web/keys.json' with { type: 'json' };
-import { appName, checker, type Report } from '../../../web/verify.ts';
+import { appName, checker, pullLabel, type Report } from '../../../web/verify.ts';
 
 const base = CHECKER_URL.slice(0, -1);
 const open = { displayName: 'Open the receipt to check it', description: 'The link needs the full receipt.' };
@@ -16,7 +16,7 @@ function label(receipt: string) {
   return 'App name: "' + name + '".';
 }
 
-function describe(receipt: string, { word, message, madeAt, shown, scope, cautions }: Report) {
+function describe(receipt: string, { word, message, madeAt, shown, scope, cautions, pullRequest }: Report) {
   if (madeAt === undefined || !shown) {
     const description = word === 'CHANGED AFTER SIGNING' ? 'The signature does not match this receipt.' :
       word === 'NOT SIGNED BY US' ? 'We do not know the signing key.' : message ?? 'We could not check this receipt.';
@@ -28,9 +28,11 @@ function describe(receipt: string, { word, message, madeAt, shown, scope, cautio
   const counts = before === undefined || after === undefined ? ''
     : before === after && word === 'SAME ANSWER' ? before + ' = ' + after : before + ' before, ' + after + ' after.';
   const title = counts ? word + ': ' + counts : word + '. ' + date;
-  const displayName = title.length < 50 ? title : word;
+  const compact = pullRequest ? word + ', PR ' + pullLabel(pullRequest) : title;
+  const displayName = compact.length < 50 ? compact : word;
   const description = [
-    counts && date, title !== displayName && counts,
+    pullRequest && 'Pull request ' + pullLabel(pullRequest) + '.',
+    (counts || pullRequest) && date, title !== displayName && counts,
     cautions.includes('asked-as-you-not-as-the-app') && 'Asked as you: ' + word + '. Asked as the app: NOT PROVEN.',
     scope === 'call' && 'Call only.', cautions.includes('count-is-approximate') && 'The count is approximate.',
     label(receipt),
@@ -59,7 +61,7 @@ export function makeResolver(bytes: Uint8Array, keys: Record<string, string>) {
       const receipt = url.slice(CHECKER_URL.length);
       const now = Date.now();
       try {
-        const report = receipt ? check(receipt.length > 534 ? '' : receipt, false) : undefined;
+        const report = receipt ? check(receipt, false) : undefined;
         const text = report ? describe(receipt, report) : open;
         console.log(JSON.stringify({ length: receipt.length, word: report?.word ?? null }));
         return {

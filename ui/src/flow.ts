@@ -1,16 +1,16 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
-import { OTHER_SPACE, type BestInput, type CallFacts, type Level, type RepairOutcome, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
+import { OTHER_SPACE, REPOSITORY_PAGES, type BestInput, type CallFacts, type Level, type RepairOutcome, type RepositoryResult, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { daysLeft, entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
 
-export type Stage = 'open' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch' | 'filters';
+export type Stage = 'open' | 'repositories' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch' | 'filters';
 
 /** No more filters than this can be counted, and so no more stand in the list on the screen. */
 export const MOST_COUNTED = 10;
@@ -23,7 +23,7 @@ export type Stop =
   /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
   | { kind: 'failed'; say?: string }
   | { kind: 'no-repo'; says?: string }
-  | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' }
+  | { kind: 'no-input'; none: 'empty-site' | 'one-page' | 'too-big' | 'too-slow' }
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
 export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull' | 'filters';
@@ -181,8 +181,20 @@ export interface Practice {
   removed?: { removed: number; left: number | null };
 }
 
+export interface Sweep {
+  owner: string;
+  skipped: number;
+  projects: string[];
+  results: Map<string, RepositoryResult>;
+  problem: string | null;
+  listing: boolean;
+  listingCapped: boolean;
+  capped: boolean;
+}
+
 export interface State {
   stage: Stage;
+  sweep: Sweep | null;
   busy: { what: Busy; slow: boolean } | null;
   stop: Stop | null;
   /** The sample goes straight to its answers, both on the first press and on the next call. */
@@ -192,7 +204,7 @@ export interface State {
   sample: boolean;
   /** How many files went to be read, when the page knows: the files of a folder. Null for an address and for our sample. */
   sending: number | null;
-  scan: { scanId: string; report: ScanReport } | null;
+  scan: Awaited<ReturnType<Backend['startScan']>> | null;
   /** Files the browser kept on this computer, for example keys and tool folders. */
   left: { path: string; why: string }[];
   /** Paths among them that the person can still send after reading the reason. */
@@ -283,6 +295,7 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
 
 const START: State = {
   stage: 'open',
+  sweep: null,
   busy: null,
   stop: null,
   auto: false,
@@ -319,6 +332,14 @@ const START: State = {
 
 export const callOf = (state: State): CallFacts | undefined => state.scan?.report.calls.find((call) => call.id === state.callId);
 
+/** A missing match never asks for our repair instead. */
+export function versionOf({ scan, callId }: State) {
+  if (!scan?.pullRequest || callId === null) return null;
+  return scan.pullRequest.versions[callId] ?? { refused: FIND.noVersion };
+}
+
+export const versionLabels = ({ scan }: State) => scan?.pullRequest ? PROVE.pull : PROVE;
+
 /**
  * What has to stand on every screen while this result is open, and not only beside the verdict. The page draws it above
  * each step, so no screen can leave it out.
@@ -347,6 +368,7 @@ export function typedInputs(call: CallFacts, entries: PageEntry[]): ('id' | 'que
  * say everything about the call. Never for an app that signs in the Connect way. The backend checks all of it again.
  */
 export function offersCalls(state: State): boolean {
+  if (state.scan?.pullRequest) return false;
   const call = callOf(state);
   if (!call || call.alreadyMoved || call.refusalFacts.connectSignIn || call.call.method !== 'GET' || call.call.family === 'workflow-search') return false;
   const { startAt, maxResults, fields, jql } = call.params;
@@ -420,10 +442,10 @@ const shownAs = (one: StepResult | 'failed' | undefined): string =>
   one === undefined || one === 'failed' || one.run.state !== 'ok' ? PROVE.failed : one.shown !== null ? number(one.shown) : `${PROVE.noTotal.toLowerCase()}, ${PROVE.rows(one.run.items)}`;
 
 /** The answers of a finished check in the order a person sees them, each with the line that is read out for it. */
-export function answersOf(proof: Proof): { frame: Which | 'walk'; say: string }[] {
+export function answersOf(proof: Proof, labels: ReturnType<typeof versionLabels> = PROVE): { frame: Which | 'walk'; say: string }[] {
   const read = (which: 'old' | 'swap' | 'new', label: string): { frame: Which; say: string }[] => (proof.reads[which] ? [{ frame: which, say: `${label}: ${shownAs(proof.reads[which])}.` }] : []);
   const ours = proof.countDone && proof.counted !== null ? [{ frame: 'walk' as const, say: `${PROVE.ours}: ${number(proof.counted)}.` }] : [];
-  return [...read('old', PROVE.old), ...read('swap', PROVE.swap), ...read('new', PROVE.fixed), ...ours];
+  return [...read('old', labels.old), ...read('swap', labels.swap), ...read('new', labels.fixed), ...ours];
 }
 
 /**
@@ -480,6 +502,7 @@ export const testOf = (proof: Proof): Test | null => (proof.hidden === null || p
 
 const appNameOf = (source: ScanSource): string => {
   if (source.kind === 'sample') return 'sample app';
+  if (source.kind === 'pull-request') return source.url.split('/')[4] ?? 'app';
   if (source.kind === 'repo') return source.url.replace(/\/+$/, '').split('/').at(-1) ?? 'app';
   return source.files[0]?.path.split('/')[0] ?? 'app';
 };
@@ -590,12 +613,75 @@ export class Flow {
   };
 
   /** Back to the first screen. Nothing of the last app stays on the page. */
-  startAgain = (): void => {
+  startAgain = (): void => this.reset(null);
+
+  backToRepositories = (): void => this.reset(this.state.sweep);
+
+  private reset(sweep: Sweep | null): void {
     this.round += 1;
     this.again = null;
     this.sent = null;
     this.heldFiles = [];
-    this.set({ ...START, gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, saved: { ...this.state.saved, counting: null }, said: this.state.said });
+    this.set({ ...START, sweep, stage: sweep ? 'repositories' : 'open', gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, saved: { ...this.state.saved, counting: null }, said: sweep ? START.said : this.state.said });
+  }
+
+  /** One page of names or one download per request. Leaving the screen cancels the rest of the queue. */
+  sweep = async (name: string): Promise<void> => {
+    const owner = name.trim();
+    const round = ++this.round;
+    const results = new Map<string, RepositoryResult>();
+    const projects = new Set<string>();
+    let skipped = 0;
+    let listingCapped = false;
+    let capped = false;
+    const show = (listing: boolean, problem: string | null = null) =>
+      this.set({ stage: 'repositories', sweep: { owner, projects: [...projects], results: new Map(results), skipped, listing, listingCapped, capped, problem } });
+    const stopReason = (answer: Extract<Asked<unknown>, { ok: false }>) => {
+      if (answer.why === 'allow') return STOP.allow;
+      return answer.says?.startsWith('You have used your 60 repository reads') ? answer.says : null;
+    };
+    if (!/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner)) return show(false, REPOSITORIES.invalid);
+    show(true);
+    for (let page = 1; page <= REPOSITORY_PAGES && projects.size < 30; page++) {
+      const answer = await ask(() => this.calls.listRepositories({ owner, page }), this.timers);
+      if (round !== this.round) return;
+      if (!answer.ok) return show(false, stopReason(answer) ?? REPOSITORIES.failed);
+      const list = answer.value;
+      if ('error' in list) return show(false, list.error === 'limited' ? REPOSITORIES.limit(list.retryAt) : REPOSITORIES[list.error]);
+      skipped += list.skipped;
+      for (const project of list.projects) {
+        if (projects.has(project)) continue;
+        if (projects.size === 30) {
+          capped = true;
+          break;
+        }
+        projects.add(project);
+      }
+      if (!list.more) break;
+      capped = projects.size === 30;
+      listingCapped = page === REPOSITORY_PAGES;
+    }
+    show(false);
+    let failures = 0;
+    for (const project of projects) {
+      const answer = await ask(() => this.calls.scanRepository({ project }), this.timers);
+      if (round !== this.round) return;
+      const stop = answer.ok ? null : stopReason(answer);
+      if (stop) return show(false, stop);
+      const result: RepositoryResult = answer.ok ? answer.value : { error: 'network' };
+      if ('error' in result && result.error === 'limited') return show(false, REPOSITORIES.limit(result.retryAt));
+      results.set(project, result);
+      failures = 'error' in result && result.error === 'network' ? failures + 1 : 0;
+      if (failures === 2) return show(false, REPOSITORIES.failed);
+      show(false);
+    }
+  };
+
+  checkRepository = async (project: string): Promise<void> => {
+    const row = this.state.sweep?.results.get(project);
+    if (row && 'commit' in row && row.count > 0) {
+      await this.scan({ kind: 'repo', url: 'https://github.com/' + project, ref: row.commit });
+    }
   };
 
   /** The sample app in one press: reads it, takes the board we would offer, and starts the check. A stop still stops it. */
@@ -609,7 +695,8 @@ export class Flow {
   };
 
   scan = async (source: ScanSource, left: { path: string; why: string }[] = [], held: Held[] = [], auto = false): Promise<void> => {
-    this.startAgain();
+    // Only a repository opened from a row (or its retry) has a table to go back to.
+    this.reset(source.kind === 'repo' ? this.state.sweep : null);
     this.sent = source;
     this.heldFiles = held;
     this.set({ stage: 'find', auto, appName: appNameOf(source), sample: source.kind === 'sample', sending: source.kind === 'files' ? source.files.length : null, left, held: held.map(({ path }) => path) });
@@ -623,15 +710,21 @@ export class Flow {
     if (!answer.ok) {
       // A repository we can't read has its own sentence: the one our backend sent, or ours when none came.
       // Asking for access never does.
-      if (source.kind === 'repo' && answer.why === 'failed') {
+      if ((source.kind === 'repo' || source.kind === 'pull-request') && answer.why === 'failed') {
         this.again = null;
-        this.set({ stop: answer.says === undefined ? { kind: 'no-repo' } : { kind: 'no-repo', says: answer.says } });
-        this.say(answer.says ?? FIND.noRepo);
+        const says = answer.says ?? (source.kind === 'pull-request' ? FIND.noVersion : undefined);
+        this.set({ stop: says === undefined ? { kind: 'no-repo' } : { kind: 'no-repo', says } });
+        this.say(says ?? FIND.noRepo);
       } else this.stopWith(answer, () => this.scan(source, left, held, auto));
       return;
     }
-    const { report } = answer.value;
-    this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null });
+    const { report, pullRequest } = answer.value;
+    if (source.kind === 'pull-request' && !pullRequest) {
+      this.set({ stop: { kind: 'no-repo', says: FIND.noVersion } });
+      return this.say(FIND.noVersion);
+    }
+    const appName = pullRequest ? `${this.state.appName} PR #${pullRequest.url.split('/')[6]} at ${pullRequest.headSha.slice(0, 8)}` : this.state.appName;
+    this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null, appName });
     const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
     this.say(`${line} ${counted(report.filesRead, missed(report.skipped) + missed(left), report.unreadable.length)}`);
     if (!auto) return;
@@ -697,6 +790,12 @@ export class Flow {
     if (!scan || callId === null) return;
     if (callOf(this.state)?.alreadyMoved) this.setLevel('cheap');
     this.set({ stage: 'pick', repair: null, options: null, input: null, proof: null, patchSaved: false, work: null, pull: null });
+    const version = versionOf(this.state);
+    if (version) {
+      if (!('refused' in version)) return this.findBoard();
+      this.set({ auto: false, results: new Map(this.state.results).set(callId, 'NOT PROVEN') });
+      return this.say(`${VERDICT['NOT PROVEN']}. ${version.refused}`);
+    }
     const repair = await this.writeRepair(scan.scanId, callId, this.toPick);
     if (!repair) return;
     if (repair.kind === 'refused') {
@@ -736,7 +835,7 @@ export class Flow {
   /** Compares the calls alone, for code that we can't run. `typed` holds what `typedInputs` asks for, in that order. */
   callsOnly = async (typed: string[] = []): Promise<void> => {
     const { scan, callId } = this.state;
-    if (!scan || callId === null) return;
+    if (!scan || scan.pullRequest || callId === null) return;
     const again = (): Promise<void> => this.callsOnly(typed);
     if (typed.length > 0) this.set({ input: { args: typed, label: typed.join(', '), items: 0, pointsEstimate: 0 } });
     else {
@@ -759,22 +858,26 @@ export class Flow {
     const { scope, play410, planted } = mode;
     // A played check makes up its own input, because no board is asked.
     if (!scan || callId === null || (!input && !play410)) return;
+    const version = versionOf(this.state);
+    if (version && ('refused' in version || play410 || scope === 'call' || planted)) return;
     this.mode = mode;
     const again = (): Promise<void> => this.check(mode);
     let repair = this.state.repair;
-    if (scope === 'code' && repair?.kind !== 'patched') {
+    if (!version && scope === 'code' && repair?.kind !== 'patched') {
       repair = await this.writeRepair(scan.scanId, callId, again);
       if (!repair) return;
       if (repair.kind === 'refused') return this.say(repair.message);
     }
     // Our own function always gives back the total, so that check always holds our own count too.
-    const counts = scope === 'call' || (repair?.kind === 'patched' && repair.holdsTotal);
-    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level: this.state.level, app: receiptName(this.state.appName), ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}), ...(planted === undefined ? {} : { planted }) };
+    const counts = scope === 'call' || version?.holdsTotal || (repair?.kind === 'patched' && repair.holdsTotal);
+    const app = receiptName(this.sent?.kind === 'pull-request' ? appNameOf(this.sent) : this.state.appName);
+    const asked = { scanId: scan.scanId, callId, args: input?.args ?? [], level: this.state.level, app, ...(scope === 'call' ? { scope } : {}), ...(play410 ? { play410 } : {}), ...(planted === undefined ? {} : { planted }) };
     const started = await this.call('board', () => this.calls.startProof(asked), again);
     if (!started) return;
     if ('refused' in started) {
       this.again = null;
       this.set({ auto: false });
+      if (started.refused === 'too-slow') return this.findSpaces({ kind: 'no-input', none: 'too-slow' });
       return this.findSpaces({ kind: 'too-many-points', pointsEstimate: started.pointsEstimate, limit: started.limit });
     }
     // The label comes from the backend and not from the button, so it can never stand over answers of the other kind.
@@ -845,17 +948,18 @@ export class Flow {
       this.guessed = true;
       this.setProof({ guess: { picked: null } });
     }
-    this.say(`${PROVE.old}: ${shownAs(old)}.${asks ? ` ${GUESS.ask}` : ''}`);
+    const labels = versionLabels(this.state);
+    this.say(`${labels.old}: ${shownAs(old)}.${asks ? ` ${GUESS.ask}` : ''}`);
     if (!moved) {
       const swap = await read('swap');
       if (swap === 'stop') return;
       // While the question is open its answer is not read out either. It is said with the pick, or with the result.
       const was = this.state.proof ? guessWas(this.state.proof) : null;
-      if (this.state.proof?.guess?.picked !== null) this.say(`${was === null ? '' : `${was ? GUESS.right : GUESS.wrong} `}${PROVE.swap}: ${shownAs(swap)}.`);
+      if (this.state.proof?.guess?.picked !== null) this.say(`${was === null ? '' : `${was ? GUESS.right : GUESS.wrong} `}${labels.swap}: ${shownAs(swap)}.`);
     }
     const fresh = await read('new');
     if (fresh === 'stop') return;
-    this.say(`${planted === 'parent-null' ? PLANT.filter : PROVE.fixed}: ${shownAs(fresh)}.`);
+    this.say(`${planted === 'parent-null' ? PLANT.filter : labels.fixed}: ${shownAs(fresh)}.`);
     if (!moved && (await read('old2')) === 'stop') return;
 
     if (counts) {
@@ -912,7 +1016,7 @@ export class Flow {
   }
 
   private sayTest(test: Test | undefined, picked?: number): void {
-    this.say(test ? tested(test, picked).join(' ') : TEST.unavailable);
+    this.say(test ? tested(test, picked, !!this.state.scan?.pullRequest).join(' ') : TEST.unavailable);
   }
 
   /**
@@ -987,7 +1091,7 @@ export class Flow {
     const turn = (this.plays += 1);
     const on = (): boolean => round === this.round && turn === this.plays && this.state.tour !== null && this.state.proof?.proofId === proof.proofId;
     const hold = (ms: number): Promise<void> => new Promise((done) => this.timers.set(done, ms));
-    for (const { frame, say } of answersOf(proof)) {
+    for (const { frame, say } of answersOf(proof, versionLabels(this.state))) {
       this.set({ tour: { at: 'answers', frame } });
       this.say(say);
       await hold(PLAY_MS.answer);
@@ -1010,7 +1114,7 @@ export class Flow {
     }
     this.set({ tour: null });
     this.putBack();
-    if (!this.state.proof?.receipt || this.state.repair?.kind !== 'patched') return;
+    if (!this.state.proof?.receipt || (!this.state.scan?.pullRequest && this.state.repair?.kind !== 'patched')) return;
     this.go('receipt');
     this.say(`${RECEIPT.ask} ${RECEIPT.answer}`);
   };
@@ -1154,7 +1258,7 @@ export class Flow {
   findPull = async (): Promise<void> => {
     const { scan, callId, proof, level } = this.state;
     const { pullState, previewPull } = this.calls;
-    if (pullState === undefined || previewPull === undefined || this.state.pull !== null || !scan || callId === null) return;
+    if (pullState === undefined || previewPull === undefined || this.state.pull !== null || !scan || scan.pullRequest || callId === null) return;
     if (!proof?.receipt || proof.verdict?.result !== 'SAME' || proof.origin !== 'live' || proof.planted !== null || proof.scope !== 'code' || this.sent?.kind === 'files') return;
     const round = this.round;
     const { proofId } = proof;

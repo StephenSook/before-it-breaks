@@ -52,11 +52,16 @@ export interface Cost {
   tooSlow: boolean;
 }
 
+export type ReadPlan = Pick<Patched, 'usesApproximate' | 'holdsTotal'> & { countPage?: number };
+
 /** The reads that every check makes: old three times, the address-only code twice, the new code once, and our own count. */
-export function costOf(facts: Pick<CallFacts, 'params' | 'loop'>, repair: Pick<Patched, 'usesApproximate' | 'holdsTotal'>, items: number): Cost {
+export function costOf(facts: Pick<CallFacts, 'params' | 'loop'>, repair: ReadPlan, items: number): Cost {
   const { points: one, pages } = readCost(facts, items);
   const countsPages = repair.holdsTotal && !repair.usesApproximate;
   const newRead = one + (repair.usesApproximate ? 2 : 0) + (countsPages ? walkCost(items) : 0);
   const walk = repair.holdsTotal ? walkCost(items) : 0;
-  return { points: 3 * one + 2 * one + newRead + walk, read: one, newRead, walk, tooSlow: pages * PAGE_SECONDS > READ_SECONDS };
+  // Only pull requests budget a separate page walk at the original page size.
+  const countPages = countsPages && repair.countPage !== undefined ? pagesFor(items, repair.countPage) : 0;
+  const tooSlow = Math.max(pages, countPages) * PAGE_SECONDS > READ_SECONDS;
+  return { points: 3 * one + 2 * one + newRead + walk, read: one, newRead, walk, tooSlow };
 }

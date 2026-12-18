@@ -97,6 +97,7 @@ export function engineFor(made: Made, more: Partial<ProofEngine> = {}): ProofEng
     if (filesSha256(files) !== known) throw new Error('This engine knows another app.');
   };
   return {
+    functionNames: rust.functionNames,
     scan(files) {
       check(files);
       return {

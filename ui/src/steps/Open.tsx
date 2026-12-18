@@ -8,7 +8,8 @@ import { FiltersLine } from './Filters.tsx';
 
 /** The first screen. One question, one button for the sample app, and a quiet way in for the person's own app. */
 export function Open({ state, flow, site }: StepProps) {
-  const [mode, setMode] = useState<'address' | 'folder'>('address');
+  const [mode, setMode] = useState<'address' | 'folder' | 'pull-request'>('address');
+  const pull = mode === 'pull-request';
   const [problem, setProblem] = useState('');
   const address = useRef<HTMLInputElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
@@ -26,7 +27,9 @@ export function Open({ state, flow, site }: StepProps) {
 
   const check = (event: FormEvent): void => {
     event.preventDefault();
-    const repo = repoOf(address.current?.value ?? '');
+    const url = address.current?.value.trim() ?? '';
+    if (pull || /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\//.test(url)) return void flow.scan({ kind: 'pull-request', url });
+    const repo = repoOf(url);
     if (repo === null) {
       setProblem(OPEN.badAddress);
       address.current?.focus();
@@ -46,8 +49,8 @@ export function Open({ state, flow, site }: StepProps) {
   return (
     <Screen
       place="open"
-      status="Before It Breaks"
-      ask={OPEN.ask}
+      status={mode === 'address' && state.watch && state.saved.list?.hits.length ? undefined : 'Before It Breaks'}
+      ask={pull ? OPEN.pullAsk : OPEN.ask}
       actions={mode === 'address' && (
         <>
           <Act main onPress={() => void flow.sample()}>
@@ -58,20 +61,20 @@ export function Open({ state, flow, site }: StepProps) {
         </>
       )}
       after={
-        mode === 'address' ? (
-          <form className="own" onSubmit={check} noValidate>
-            <label htmlFor="repo">{OPEN.own}</label>
+        mode !== 'folder' ? (
+          <form key={mode} className={pull ? 'own folder' : 'own'} onSubmit={check} noValidate>
+            {pull ? <p>{OPEN.pullSays}</p> : null}
+            <label htmlFor="repo">{pull ? OPEN.pullLabel : OPEN.own}</label>
             <div className="own-row">
-              <input id="repo" ref={address} type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder="github.com/you/your-app" aria-describedby="own-problem" aria-invalid={problem !== ''} />
-              <Act submit>{OPEN.check}</Act>
-              <Act
-                onPress={() => {
-                  setProblem('');
-                  setMode('folder');
-                }}
-              >
-                {OPEN.folder}
-              </Act>
+              <input id="repo" ref={address} type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder={pull ? 'https://github.com/me/app/pull/1' : 'github.com/you/your-app'} aria-describedby="own-problem" aria-invalid={problem !== ''} />
+              <Act main={pull} submit>{OPEN.check}</Act>
+              {pull ? <Act onPress={() => setMode('address')}>{OPEN.back}</Act> : (
+                <>
+                  <Act onPress={() => { setProblem(''); setMode('folder'); }}>{OPEN.folder}</Act>
+                  <Act onPress={() => { setProblem(''); setMode('pull-request'); }}>{OPEN.pull}</Act>
+                  <Act onPress={() => flow.go('repositories')}>{OPEN.repositories}</Act>
+                </>
+              )}
             </div>
             <p id="own-problem" className="problem" role="alert">
               {problem}
@@ -119,7 +122,7 @@ export function Open({ state, flow, site }: StepProps) {
           </g>
         </svg>
       </div>
-      {mode === 'address' ? (
+      {mode === 'address' && !problem ? (
         <p className="lead">
           {state.gone ? STOP.gone : schedule(facts)}
           {/* One small line about the person's own saved filters, only when a change at Atlassian reaches one. */}

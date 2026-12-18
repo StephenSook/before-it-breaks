@@ -5,6 +5,8 @@ import { DETAILS, NEVER, WHY, clock, countWords, counted, day, found, schedule }
 /** Every sentence under this value. A sentence that takes a number is made with one. */
 function everyLine(value: unknown): string[] {
   if (typeof value === 'string') return [value];
+  if (value === words.REPOSITORIES.date) return [words.REPOSITORIES.date('2025-05-01', true), words.REPOSITORIES.date('2027-01-30', false)];
+  if (value === words.REPOSITORIES.limit) return [words.REPOSITORIES.limit(), words.REPOSITORIES.limit('2026-12-14T15:00:15.000Z')];
   if (typeof value === 'function') return everyLine((value as (...args: number[]) => unknown)(2, 3, 4));
   if (value instanceof RegExp || typeof value !== 'object' || value === null) return [];
   return Object.values(value).flatMap(everyLine);

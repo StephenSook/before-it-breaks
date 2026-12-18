@@ -111,6 +111,18 @@ describe('what a stranger can learn from a receipt', () => {
 });
 
 describe('the receipt of a check', () => {
+  it('signs the pull request and head, and still checks a receipt without them', async () => {
+    const { receipt, ended } = await checked();
+    expect(check(receipt)).toMatchObject({ word: 'SAME ANSWER' });
+    expect(check(receipt).pullRequest).toBeUndefined();
+    const pullRequest = { url: 'https://github.com/org/app/pull/42', headSha: 'a'.repeat(40) };
+    const signed = await receiptWriter(rust, secret)!({ ...ended, pullRequest });
+    expect(check(signed)).toMatchObject({ word: 'SAME ANSWER', pullRequest });
+    const changed = Buffer.from(signed, 'base64url');
+    changed[changed.length - 65] = 0;
+    expect(check(changed.toString('base64url')).word).toBe('CHANGED AFTER SIGNING');
+  });
+
   it('says SAME ANSWER with the numbers that were on the screen, and is saved with the result', async () => {
     const { receipt, verdict, tools } = await checked();
     expect(verdict.result).toBe('SAME');

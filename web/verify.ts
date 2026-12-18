@@ -1,4 +1,4 @@
-import type { Check } from '../packages/contracts/src/index.ts';
+import { MAX_RECEIPT_LENGTH, type Check, type PullRequest } from '../packages/contracts/src/index.ts';
 
 export type Report = Check & { message?: string };
 interface Checker {
@@ -12,7 +12,7 @@ export function checker(instance: WebAssembly.Instance, keys: Record<string, str
   const rust = instance.exports as unknown as Checker;
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const check = (receipt: string, changeNumber: boolean): Report => {
-    const input = new TextEncoder().encode(JSON.stringify({ receipt, keys, now: Date.now(), changeNumber }));
+    const input = new TextEncoder().encode(JSON.stringify({ receipt: receipt.length > MAX_RECEIPT_LENGTH ? '' : receipt, keys, now: Date.now(), changeNumber }));
     const ptr = rust.bib_alloc(input.byteLength);
     try {
       new Uint8Array(rust.memory.buffer, ptr, input.byteLength).set(input);
@@ -34,6 +34,8 @@ export function checker(instance: WebAssembly.Instance, keys: Record<string, str
 /** The three counts that a receipt signs. */
 export type Field = 'old' | 'new' | 'counted';
 
+export const pullLabel = ({ url, headSha }: PullRequest) => '#' + url.split('/').at(-1) + ' at ' + headSha.slice(0, 8);
+
 /**
  * A copy of a checked receipt with one number changed, for "Change one number". Rust edits the copy and checks it
  * again, and it gives back no data for a bad signature. So the changed number is laid over the checked original,
@@ -53,7 +55,10 @@ export function changeOne(check: ReturnType<typeof checker>, receipt: string, or
  * The line for the repaired count of a checked receipt that carries the caution "count-is-approximate", or nothing.
  * The receipt page and the home page say it in these words, and only for a receipt whose signature was checked.
  */
-export const approximate = (record: Report) => (record.cautions.includes('count-is-approximate') ? 'Atlassian calls the repaired count approximate.' : '');
+export function approximate(record: Report) {
+  if (!record.cautions.includes('count-is-approximate')) return '';
+  return record.pullRequest ? 'Atlassian calls the count in the pull request approximate.' : 'Atlassian calls the repaired count approximate.';
+}
 
 /** How much of its picture a count fills, on one scale for all the counts. Any count above nothing keeps one square. */
 export const filled = (value: number | null, top: number) => (value ? 'max(2px, ' + (value / top) * 100 + '%)' : '0%');
@@ -74,7 +79,7 @@ export function appName(receipt: string) {
 
 /** Rust returns counts and a date only after it accepts the signature and the record. */
 export function readReceipt(check: ReturnType<typeof checker>, receipt: string) {
-  const record = check(receipt.length > 534 ? '' : receipt, false);
+  const record = check(receipt, false);
   if (!record?.word) throw Error();
   if (!record.shown || record.madeAt === undefined) return { record };
 
@@ -94,7 +99,8 @@ export type CheckedReceipt = ReturnType<typeof readReceipt>;
 
 /** Compare with the first verified receipt. A rejected receipt supplies no fields to compare. */
 export function setProblems(rows: CheckedReceipt[]) {
-  const first = rows.find(row => row.fields)?.fields;
+  const first = rows.find(row => row.fields);
+  const pull = first?.record.pullRequest;
   const sites = new Map<string, number>();
   return rows.map(({ record, fields }, index) => {
     const label = 'Receipt ' + (index + 1);
@@ -105,8 +111,11 @@ export function setProblems(rows: CheckedReceipt[]) {
     }
     const problems: string[] = [];
     if (record.word !== 'SAME ANSWER') problems.push(label + ' did not confirm a match.');
-    if (fields.source !== first?.source) problems.push(label + ' has a different source.');
-    if (fields.patch !== first?.patch) problems.push(label + ' has a different patch.');
+    if (fields.source !== first?.fields?.source) problems.push(label + ' has a different source.');
+    if (fields.patch !== first?.fields?.patch) problems.push(label + ' has a different patch.');
+    if (record.pullRequest?.url !== pull?.url || record.pullRequest?.headSha !== pull?.headSha) {
+      problems.push(label + ' has a different pull request.');
+    }
     const previous = sites.get(fields.site);
     if (previous) problems.push(label + ' repeats the site in receipt ' + previous + '.');
     else sites.set(fields.site, index + 1);

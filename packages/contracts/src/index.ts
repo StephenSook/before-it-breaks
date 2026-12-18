@@ -67,6 +67,8 @@ export interface EntryPoint {
   file: string;
   fn: string;
   exported: boolean;
+  /** A method or local function can share a name with a callable module binding. */
+  nonModule?: boolean;
   params: { name: string; kind: 'board' | 'sprint' | 'epic' | 'jql' | 'text' | 'number' | 'unknown' }[];
 }
 
@@ -404,9 +406,16 @@ export interface Verdict {
 
 /** The public page that checks a receipt. The receipt goes after the `#`, so it is never sent to the page's server. */
 export const CHECKER_URL = 'https://beforeitbreaks.vercel.app/r#';
+export const MAX_RECEIPT_LENGTH = 800;
+
+export interface PullRequest {
+  url: string;
+  headSha: string;
+}
 
 export interface Receipt {
   v: 1;
+  pullRequest?: PullRequest;
   keyName: string;
   scope: 'code' | 'call';
   control: ControlState;
@@ -439,6 +448,7 @@ export type CheckWord = 'SAME ANSWER' | 'DIFFERENT ANSWER' | 'NOT PROVEN' | 'CHA
 
 export interface Check {
   word: CheckWord;
+  pullRequest?: PullRequest;
   madeAt?: number;
   agedDays?: number;
   shown?: Receipt['shown'];
@@ -476,6 +486,7 @@ export interface Catalogue {
 
 export type ScanSource =
   | { kind: 'sample' }
+  | { kind: 'pull-request'; url: string }
   | { kind: 'repo'; url: string; ref: string }
   | { kind: 'files'; files: SourceFile[] };
 
@@ -487,7 +498,7 @@ export interface StepResult {
 
 export type BestInput =
   | { args: unknown[]; label: string; items: number; pointsEstimate: number }
-  | { none: 'empty-site' | 'one-page' | 'too-big' };
+  | { none: 'empty-site' | 'one-page' | 'too-big' | 'too-slow' };
 
 /**
  * How the backend ends every sentence about a space that takes no work item of ours. The page knows such a sentence
@@ -495,8 +506,27 @@ export type BestInput =
  */
 export const OTHER_SPACE = 'Pick another space.';
 
+/** The list stops after three pages of up to 100 names, including forks and archives. */
+export const REPOSITORY_PAGES = 3;
+
+type RepositoryLimit = { error: 'limited'; retryAt?: string };
+
+/** A finder result has no saved scan id. The ordinary scan opens the exact commit on request. */
+export type RepositoryResult =
+  | { commit: string; count: number; earliest: string | null; partial: boolean }
+  | RepositoryLimit
+  | { error: 'empty-repo' | 'network' | 'not-found' | 'too-big' | 'no-code' };
+
 export interface PageCalls {
-  startScan(input: { source: ScanSource }): Promise<{ scanId: string; report: ScanReport }>;
+  listRepositories(input: { owner: string; page: number }): Promise<
+    { projects: string[]; skipped: number; more: boolean } | RepositoryLimit | { error: 'missing' | 'network' }
+  >;
+  scanRepository(input: { project: string }): Promise<RepositoryResult>;
+  startScan(input: { source: ScanSource }): Promise<{
+    scanId: string;
+    report: ScanReport;
+    pullRequest?: PullRequest & { versions: Record<string, { holdsTotal: boolean; usesApproximate: boolean } | { refused: string }> };
+  }>;
   getRepair(input: { scanId: string; callId: string; level: Level }): Promise<RepairOutcome>;
   bestInput(input: { scanId: string; callId: string }): Promise<BestInput>;
   startProof(input: {
@@ -506,7 +536,7 @@ export interface PageCalls {
     level: Level;
     /** The name that goes on the receipt, at most 24 characters. */
     app: string;
-  }): Promise<{ proofId: string; pointsEstimate: number } | { refused: 'too-many-points'; pointsEstimate: number; limit: number }>;
+  }): Promise<{ proofId: string; pointsEstimate: number } | { refused: 'too-many-points' | 'too-slow'; pointsEstimate: number; limit: number }>;
   /**
    * `new` also gives the `control` reads that were saved with it. Asking for `control` later is a live demonstration: it
    * reads the repaired code once more, hides something again, and saves nothing. With `position`, the place of an item

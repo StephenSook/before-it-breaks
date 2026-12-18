@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { DotField } from '../DotField.tsx';
-import { callOf, countsTotal, offersCalls } from '../flow.ts';
+import { callOf, countsTotal, nextCallOf, offersCalls, versionOf } from '../flow.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
 import { entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { CallsOnly, callsNeed } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
-import { DETAILS, MOVED, NEXT, PICK, PRACTICE, PROVE, REFUSED_NEXT, STOP, USES, board } from '../words.ts';
+import { DETAILS, FIND, MOVED, NEXT, PICK, PRACTICE, PROVE, REFUSED_NEXT, STOP, USES, VERDICT, board } from '../words.ts';
 
 /** Before anything is asked: which repair, which board, and what it will cost. Or why we did not change the call. */
 export function Pick({ state, flow, site }: StepProps) {
@@ -21,6 +21,22 @@ export function Pick({ state, flow, site }: StepProps) {
       </Yours>
     </>
   ) : null;
+
+  const version = versionOf(state);
+  if (version && 'refused' in version) {
+    return (
+      <Screen
+        place="pick:refused:pull"
+        status={where}
+        ask={VERDICT['NOT PROVEN']}
+        actions={nextCallOf(state)
+          ? <Act main onPress={() => void flow.nextCall()}>{FIND.next}</Act>
+          : <Act main onPress={flow.startAgain}>{NEXT['other-app']}</Act>}
+      >
+        <p className="frame say"><Yours>{version.refused}</Yours></p>
+      </Screen>
+    );
+  }
 
   if (state.repair?.kind === 'refused') {
     const next = REFUSED_NEXT[state.repair.code];
@@ -53,7 +69,7 @@ export function Pick({ state, flow, site }: StepProps) {
     const making = state.busy?.what === 'practice';
     // All 60 are made, and Jira's ways to count them do not all agree yet.
     const lags = making && (state.practice?.made ?? 0) >= 60;
-    const ask = lags ? PRACTICE.waiting : making ? PRACTICE.making(state.practice?.made ?? 0) : state.busy?.what === 'board' ? PICK.looking : PICK.writing;
+    const ask = lags ? PRACTICE.waiting : making ? PRACTICE.making(state.practice?.made ?? 0) : version || state.busy?.what === 'board' ? PICK.looking : PICK.writing;
     return (
       <Screen place="pick:waiting" status={where} ask={ask}>
         {making ? (

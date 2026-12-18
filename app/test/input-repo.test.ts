@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadRepo, manifestFolders, selectApp } from '../src/input/index.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadPullRequest, loadRepo, manifestFolders, selectApp } from '../src/input/index.ts';
+import { githubApp } from './help/github.ts';
 
 const read = vi.hoisted(() => vi.fn<typeof fetch>());
 vi.mock('@forge/api', () => ({ fetch: read }));
@@ -49,6 +50,162 @@ const answer = (status: number, headers = {}) => new Response('', { status, head
 afterEach(() => {
   read.mockReset();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+describe('a public pull request', () => {
+  beforeEach(() => { vi.stubEnv('GITHUB_APP', undefined); });
+  const url = git + '/pull/23';
+  const base = { sha: head, ref: 'main', repo: { full_name: 'org/dist', private: false } };
+  const fork = { sha: branch, ref: 'work', repo: { full_name: 'other/fork', private: false } };
+
+  it('uses only the two exact commits, including a fork', async () => {
+    read.mockResolvedValueOnce(Response.json({ number: 23, base, head: fork }))
+      .mockResolvedValueOnce(archive()).mockResolvedValueOnce(archive({ 'a.js': 'export default 2;' }));
+    const loaded = await loadPullRequest(url);
+    expect(loaded).toMatchObject({ url, base: { commit: head }, head: { commit: branch, files: [{ text: 'export default 2;' }] } });
+    expect(addresses()).toEqual(['https://api.github.com/repos/org/dist/pulls/23', download(head),
+      'https://codeload.github.com/other/fork/tar.gz/' + branch]);
+    expect(new Headers(read.mock.calls[0]![1]?.headers).get('Accept')).toBe('application/vnd.github+json');
+    for (const [, options] of read.mock.calls) expect(new Headers(options?.headers).has('authorization')).toBe(false);
+  });
+
+  const refused = {
+    code: 'not-found', message: 'We could not read this pull request. Check the link and make sure both repositories are public.',
+  };
+  const limited = (time: string) => ({
+    code: 'github-busy', message: 'GitHub is limiting requests right now. Try again after ' + time + ' UTC.',
+  });
+  const reset = String(Date.parse('2026-12-17T14:08:00Z') / 1000);
+
+  it.each([{}, { 'x-ratelimit-remaining': '1', 'x-ratelimit-reset': reset }])('refuses a 403 without a rate limit (%j)', async headers => {
+    read.mockResolvedValueOnce(answer(403, headers));
+    await expect(loadPullRequest(url)).rejects.toMatchObject(refused);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }, '14:08'],
+    [403, { 'retry-after': '90' }, '14:04'],
+    [429, { 'retry-after': 'Thu, 17 Dec 2026 14:06:00 GMT', 'x-ratelimit-reset': reset }, '14:06'],
+    [429, { 'retry-after': 'unknown', 'x-ratelimit-reset': reset }, '14:08'],
+    [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Date.parse('2026-12-17T14:05:59Z') / 1000) }, '14:06'],
+  ] as const)('shows the UTC retry time on %i with %j', async (status, headers, time) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T14:02:30Z'));
+    read.mockResolvedValueOnce(answer(status, headers));
+    await expect(loadPullRequest(url)).rejects.toMatchObject(limited(time));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, { 'x-ratelimit-remaining': '0' }],
+    [429, {}],
+    [429, { 'x-ratelimit-reset': 'bad' }],
+    [429, { 'retry-after': '-1' }],
+  ] as const)('gives a pull request retry message on %i with %j', async (status, headers) => {
+    read.mockResolvedValueOnce(answer(status, headers));
+    await expect(loadPullRequest(url)).rejects.toMatchObject({
+      code: 'github-busy', message: 'GitHub is limiting requests right now. Try this pull request again in a few minutes.',
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the retry advice specific to a pull request during a server outage', async () => {
+    read.mockResolvedValueOnce(answer(503));
+    await expect(loadPullRequest(url)).rejects.toThrow(/GitHub is busy.*pull request/);
+  });
+
+  it('uses the retry time during an outage without calling it a rate limit', async () => {
+    read.mockResolvedValueOnce(answer(503, { 'retry-after': 'Thu, 17 Dec 2026 14:06:00 GMT' }));
+    await expect(loadPullRequest(url)).rejects.toMatchObject({
+      code: 'github-busy', message: 'GitHub is busy right now. Try again after 14:06 UTC.',
+    });
+  });
+
+  it('respects a rate limit during installation lookup', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T23:59:00Z'));
+    githubApp('org/dist');
+    read.mockResolvedValueOnce(answer(403, { 'retry-after': '60' }));
+    await expect(loadPullRequest(url)).rejects.toMatchObject(limited('00:00'));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the installation read at the shared deadline', async () => {
+    vi.useFakeTimers();
+    const app = githubApp('org/dist');
+    read.mockImplementationOnce((address, options) => app.fetch(String(address), options!))
+      .mockImplementationOnce((address, options) => app.fetch(String(address), options!))
+      .mockImplementation(() => new Promise(() => {}));
+    const done = expect(loadPullRequest(url)).rejects.toMatchObject({ code: 'timeout' });
+    await vi.advanceTimersByTimeAsync(12_000);
+    await done;
+    expect(read.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true);
+  });
+
+  it('uses the installation read grant for the pull request and keeps it off both archives', async () => {
+    const app = githubApp('org/dist');
+    app.respond = () => Response.json({ number: 23, base, head: fork });
+    read.mockImplementation(async (address, options) => String(address).startsWith('https://codeload.github.com/')
+      ? archive() : app.fetch(String(address), options!));
+    const loaded = await loadPullRequest(url);
+    expect(app.events).toEqual(['GET /repos/org/dist/installation', 'POST /app/installations/17/access_tokens', 'GET /repos/org/dist/pulls/23']);
+    expect(app.bad).toBe(0);
+    expect(new Headers(read.mock.calls[2]![1]?.headers).has('authorization')).toBe(true);
+    expect(addresses().slice(3)).toEqual([download(head), 'https://codeload.github.com/other/fork/tar.gz/' + branch]);
+    for (const [, options] of read.mock.calls.slice(3)) expect(new Headers(options?.headers).has('authorization')).toBe(false);
+    expect(JSON.stringify(loaded)).not.toMatch(/test-installation-only|PRIVATE KEY/);
+  });
+
+  it('reads public metadata without a token when the app is not installed on that repository', async () => {
+    const app = githubApp('org/dist');
+    app.removed = true;
+    read.mockImplementationOnce((address, options) => app.fetch(String(address), options!))
+      .mockResolvedValueOnce(Response.json({ number: 23, base, head: fork }))
+      .mockResolvedValueOnce(archive()).mockResolvedValueOnce(archive());
+    await expect(loadPullRequest(url)).resolves.toMatchObject({ url });
+    expect(addresses()[1]).toBe('https://api.github.com/repos/org/dist/pulls/23');
+    expect(new Headers(read.mock.calls[1]![1]?.headers).has('authorization')).toBe(false);
+  });
+
+  it.each([
+    [403, {}, refused],
+    [429, {}, { code: 'github-busy', message: expect.stringMatching(/limiting requests.*pull request/) }],
+    [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }, limited('14:08')],
+    [429, { 'retry-after': '120' }, limited('14:05')],
+  ] as const)('stops on an authenticated %i with %j without retrying anonymously', async (status, headers, expected) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T14:03:00Z'));
+    const app = githubApp('org/dist');
+    app.respond = () => answer(status, headers);
+    read.mockImplementation((address, options) => app.fetch(String(address), options!));
+    await expect(loadPullRequest(url)).rejects.toMatchObject(expected);
+    expect(app.events).toHaveLength(3);
+  });
+
+  it('still refuses a private base when the installation can read it', async () => {
+    const app = githubApp('org/dist');
+    app.respond = () => Response.json({ number: 23, base: { ...base, repo: { ...base.repo, private: true } }, head: fork });
+    read.mockImplementation((address, options) => app.fetch(String(address), options!));
+    await expect(loadPullRequest(url)).rejects.toThrow(/both repositories are public/);
+    expect(app.events).toHaveLength(3);
+  });
+
+  it.each([git, git + '/issues/1', git + '/pull/0', url + '?token=abc', bit + '/pull/1', 'https://github.com/../a/pull/1'])('refuses %s before a download', async bad => {
+    await expect(loadPullRequest(bad)).rejects.toThrow(/public GitHub pull request/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('refuses missing, private or unpinned copies without reading a branch', async () => {
+    for (const response of [answer(404), ...[null, { ...fork.repo, private: true }, { full_name: '../app', private: false }]
+      .map(repo => Response.json({ number: 23, base, head: { ...fork, repo } })),
+      Response.json({ number: 23, base, head: { ...fork, sha: 'main' } }), new Response('bad json')]) {
+      read.mockResolvedValueOnce(response);
+      await expect(loadPullRequest(url)).rejects.toThrow(/pull request|private/);
+    }
+    expect(addresses().every(address => address === 'https://api.github.com/repos/org/dist/pulls/23')).toBe(true);
+  });
 });
 
 describe('public repository input', () => {
@@ -193,6 +350,18 @@ describe('public repository input', () => {
     await expect(loadRepo(git, 'same')).rejects.toMatchObject({ code: 'ambiguous' });
     expect((await loadRepo(git, 'refs/tags/same')).commit).toBe(tag);
     expect(addresses().at(-1)).toBe(download(tag));
+  });
+
+  it('recognizes an empty advertisement without mislabelling a missing branch or HEAD', async () => {
+    for (const line of ['', packet('0'.repeat(40) + ' capabilities^{}\0multi_ack\n')]) {
+      read.mockResolvedValueOnce(new Response(packet('# service=git-upload-pack\n') + '0000' + line + '0000'));
+      await expect(loadRepo(git)).rejects.toMatchObject({ code: 'empty-repo', message: 'Empty repository.' });
+    }
+    read.mockResolvedValueOnce(new Response(packet(head + ' refs/heads/main\n') + '0000'));
+    await expect(loadRepo(git)).rejects.toMatchObject({ code: 'not-found' });
+    read.mockResolvedValueOnce(refs());
+    await expect(loadRepo(git, 'missing')).rejects.toMatchObject({ code: 'not-found' });
+    expect(read).toHaveBeenCalledTimes(4);
   });
 
   it('distinguishes a blocked address, a busy host and a missing or private repo', async () => {

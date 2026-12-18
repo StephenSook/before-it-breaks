@@ -1,7 +1,7 @@
 import type { PageCalls } from '@bib/contracts';
 import { makeResolver, type Request } from '@forge/resolver';
 import { COMMIT } from '../engine.ts';
-import { loadRepo } from '../input/index.ts';
+import { loadPullRequest, loadRepo } from '../input/index.ts';
 import { repository } from '../input/refs.ts';
 import { wantsAccess } from '../jira/ask.ts';
 import { rememberCheck, rememberScan } from '../mcp/last.ts';
@@ -9,6 +9,7 @@ import { waiting } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
 import { openScan } from '../proof/check.ts';
 import { filesSha256 } from '../proof/hash.ts';
+import { noPatch } from '../proof/pull-request.ts';
 import { makeCalls, type Calls } from '../resolvers/calls.ts';
 import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn } from '../resolvers/edge.ts';
 import { page as other } from '../resolvers/index.ts';
@@ -27,13 +28,14 @@ import { approveWork, just, proposeWork, rejectWork, reviewWork, revisionOf, sav
 /** Keep the resolved commit alongside the scan. Never resolve a moving branch twice. */
 export async function startScan(env: Delivery, input: unknown) {
   const source = asInput(just(input, ['source']).source);
-  just(source, source.kind === 'repo' ? ['kind', 'ref', 'url'] : source.kind === 'files' ? ['kind', 'files'] : ['kind']);
+  just(source, source.kind === 'repo' ? ['kind', 'ref', 'url'] : source.kind === 'files' ? ['kind', 'files'] : source.kind === 'pull-request' ? ['kind', 'url'] : ['kind']);
   if (source.kind === 'files' && Array.isArray(source.files)) {
     for (const file of source.files) just(file, ['path', 'text']);
   }
   let revision: Source | undefined = source.kind === 'sample' ? { kind: 'snapshot', name: 'sample', sample: true } : undefined;
   const calls = makeCalls({
     tools: () => env.tools, sample: env.tools.sample ?? sample,
+    pull: url => loadPullRequest(url, env.repo),
     async repo(url, ref) {
       const { host, project, ref: requested } = repository(url, ref);
       const loaded = await (env.repo ?? loadRepo)(url, ref);
@@ -62,7 +64,8 @@ async function finishProof(env: Delivery, input: unknown) {
 export async function getPatch(env: Delivery, raw: unknown) {
   const input = just(raw, ['scanId', 'callId', 'level']);
   const scanId = scanIdIn(input);
-  const { files } = await openScan(env.tools, await env.tools.store.salt(), env.person, scanId);
+  const { files, pull } = await openScan(env.tools, await env.tools.store.salt(), env.person, scanId);
+  if (pull) throw noPatch();
   const repair = env.tools.engine.repair(files, callIdIn(input), levelIn(input));
   if (repair.kind === 'refused') throw new Plain(repair.message);
   return patchFile(files, repair, await revisionOf(env, scanId, filesSha256(files)));
@@ -116,6 +119,7 @@ const deliver = makeResolver(calls);
 
 // Check the remaining page calls before forwarding them to their own handlers.
 const fields = {
+  listRepositories: ['owner', 'page'], scanRepository: ['project'],
   getRepair: ['scanId', 'callId', 'level'], bestInput: ['scanId', 'callId', 'scope'],
   startProof: ['scanId', 'callId', 'args', 'level', 'app', 'scope', 'play410', 'planted'], runStep: ['proofId', 'which', 'position'],
   walkStep: ['proofId'], finishProof: ['proofId'], makePractice: ['projectId', 'batchId'], removePractice: ['batchId'],

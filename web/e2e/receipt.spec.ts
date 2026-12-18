@@ -2,6 +2,33 @@ import { test, expect, picture, fit, ready, capture, stacks } from '../tests/sit
 import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
 import { RECORDED, RECORDED_SET } from '../recorded.ts';
 
+test('shows the checked pull request and its commit on one site and across sites', async ({ page, site }) => {
+  const pullRequest = { url: 'https://github.com/acme/board/pull/17', headSha: 'abcdef12'.repeat(5) };
+  const first = site.signed({ pullRequest });
+  await page.goto(site.prefix + first);
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await expect(page.locator('figcaption').nth(1)).toHaveText("The pull request's version");
+  await page.getByText('Pull request #17 at abcdef12').click();
+  await expect(page.getByText(pullRequest.url)).toBeVisible();
+  await expect(page.getByText(pullRequest.headSha)).toBeVisible();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+    await picture(page, 'pull-request');
+  }
+  const second = site.signed({ pullRequest, siteHash: '12'.repeat(32) });
+  await page.goto(site.prefix + first + '~' + second);
+  await expect(page.locator('h1')).toHaveText('One pull request, 2 sites');
+  await expect(page.getByText('Pull request #17 at abcdef12')).toBeVisible();
+  await page.goto(site.prefix + first + '~' + site.signed({ siteHash: '12'.repeat(32) }));
+  await expect(page.locator('h1')).toHaveText('Set not proven');
+  await expect(page.locator('body')).toContainText('Receipt 2 has a different pull request.');
+  await page.goto(site.prefix + RECORDED);
+  await expect(page.locator('#word')).toHaveText('SAME ANSWER');
+  await expect(page.locator('figcaption').nth(1)).toHaveText('Repaired');
+  await expect(page.getByText('Pull request #17 at abcdef12')).toHaveCount(0);
+});
+
 test('privacy and terms open from the checker, including offline', async ({ page, site, context }) => {
   const footer = page.locator('footer');
   const heading = page.getByRole('heading', { level: 1 });

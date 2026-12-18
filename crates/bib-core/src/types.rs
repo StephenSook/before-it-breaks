@@ -350,6 +350,8 @@ pub struct EntryPoint {
     #[serde(rename = "fn")]
     pub r#fn: String,
     pub exported: bool,
+    #[serde(rename = "nonModule", skip_serializing_if = "Option::is_none")]
+    pub non_module: Option<bool>,
     pub params: Vec<EntryPointParams>,
 }
 
@@ -1034,6 +1036,13 @@ pub struct Verdict {
     pub first_difference: Option<FirstDifference>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PullRequest {
+    pub url: String,
+    #[serde(rename = "headSha")]
+    pub head_sha: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "u8", into = "u8")]
 pub enum ReceiptV {
@@ -1074,6 +1083,8 @@ pub struct ReceiptExecuted {
 #[serde(deny_unknown_fields)]
 pub struct Receipt {
     pub v: ReceiptV,
+    #[serde(rename = "pullRequest", skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullRequest>,
     #[serde(rename = "keyName")]
     pub key_name: String,
     pub scope: Scope,
@@ -1121,6 +1132,8 @@ pub enum CheckWord {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Check {
     pub word: CheckWord,
+    #[serde(rename = "pullRequest", skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullRequest>,
     #[serde(rename = "madeAt", skip_serializing_if = "Option::is_none")]
     pub made_at: Option<u64>,
     #[serde(rename = "agedDays", skip_serializing_if = "Option::is_none")]
@@ -1224,6 +1237,19 @@ pub struct ScanSourceSample {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScanSourcePullRequestKind {
+    #[serde(rename = "pull-request")]
+    PullRequest,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScanSourcePullRequest {
+    pub kind: ScanSourcePullRequestKind,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanSourceRepoKind {
     #[serde(rename = "repo")]
     Repo,
@@ -1255,6 +1281,7 @@ pub struct ScanSourceFiles {
 #[serde(untagged)]
 pub enum ScanSource {
     Sample(ScanSourceSample),
+    PullRequest(ScanSourcePullRequest),
     Repo(ScanSourceRepo),
     Files(ScanSourceFiles),
 }
@@ -1338,6 +1365,8 @@ pub enum BestInputNoneNone {
     OnePage,
     #[serde(rename = "too-big")]
     TooBig,
+    #[serde(rename = "too-slow")]
+    TooSlow,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1351,4 +1380,55 @@ pub struct BestInputNone {
 pub enum BestInput {
     Args(BestInputArgs),
     None(BestInputNone),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepositoryLimitError {
+    #[serde(rename = "limited")]
+    Limited,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepositoryLimit {
+    pub error: RepositoryLimitError,
+    #[serde(rename = "retryAt", skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryResultCommit {
+    pub commit: String,
+    pub count: u64,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub earliest: Option<String>,
+    pub partial: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepositoryResultErrorError {
+    #[serde(rename = "empty-repo")]
+    EmptyRepo,
+    #[serde(rename = "network")]
+    Network,
+    #[serde(rename = "not-found")]
+    NotFound,
+    #[serde(rename = "too-big")]
+    TooBig,
+    #[serde(rename = "no-code")]
+    NoCode,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryResultError {
+    pub error: RepositoryResultErrorError,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RepositoryResult {
+    Commit(RepositoryResultCommit),
+    RepositoryLimit(RepositoryLimit),
+    Error(RepositoryResultError),
 }

@@ -1,4 +1,4 @@
-import { CHECKER_URL, type Entry, type Result } from '@bib/contracts';
+import { CHECKER_URL, MAX_RECEIPT_LENGTH, type Entry, type PullRequest, type Result } from '@bib/contracts';
 import { Plain } from '../plain.ts';
 import { SCAN_MS } from '../store/index.ts';
 import { oneLine } from './jira.ts';
@@ -21,6 +21,7 @@ interface Finding {
   refusal?: string;
   approximate?: boolean;
   pull?: string;
+  pullRequest?: PullRequest;
   repository?: string;
   panel: boolean;
 }
@@ -35,23 +36,24 @@ const link = (label: string, href: string): Inline =>
 const paragraph = (...parts: (string | Inline)[]): Paragraph =>
   ({ type: 'paragraph', content: parts.map(part => typeof part === 'string' ? text(part) : part) });
 
-export function receiptLink(url: string): Inline {
+export function receiptLink(url: string, pullRequest?: PullRequest): Inline {
   if (!url.startsWith(CHECKER_URL)) return text(url);
   const token = url.slice(CHECKER_URL.length);
-  if (/^[\w-]{390,534}$/.test(token)) return { type: 'inlineCard', attrs: { url } };
+  if (token.length <= (pullRequest ? MAX_RECEIPT_LENGTH : 534) && /^[\w-]{390,}$/.test(token)) return { type: 'inlineCard', attrs: { url } };
   return /^[\w-]{535,540}$/.test(token) ? link('Open the receipt', url) : text(url);
 }
 
-function outcome(check?: Check) {
+const pullLabel = "The pull request's version";
+function outcome({ check, pullRequest }: Finding) {
   if (!check) return 'Nothing was checked.';
   const { result, scope } = check.summary;
   if (result === 'NOT PROVEN') return 'We could not confirm that the answers match on this Jira.';
-  const subject = scope === 'call' ? 'The new call' : 'The repaired code';
+  const subject = pullRequest ? pullLabel : scope === 'call' ? 'The new call' : 'The repaired code';
   return subject + (result === 'SAME' ? ' gives the same answer' : ' gives a different answer') + ' on this Jira.';
 }
 
-function table(row: string[]): Block {
-  const labels = ['App today', 'New address without a repair', 'Repaired', 'Counted one by one'];
+function table(row: string[], pullRequest?: PullRequest): Block {
+  const labels = ['App today', 'New address without a repair', pullRequest ? pullLabel : 'Repaired', 'Counted one by one'];
   return {
     type: 'table', attrs: { isNumberColumnEnabled: false, layout: 'default' },
     content: [labels, row].map((values, index) => ({
@@ -62,10 +64,14 @@ function table(row: string[]): Block {
   };
 }
 
-function actions({ check, panel, refusal, pull, binding }: Finding): Block {
+function actions({ check, panel, refusal, pull, pullRequest, binding }: Finding): Block {
   const steps: Paragraph[] = [];
   const close = panel ? 'close this item from the panel.' : 'close this item in Jira.';
-  if (!check) {
+  if (pullRequest) {
+    steps.push(paragraph('Review the checked commit in the pull request.'),
+      paragraph(check?.summary.result === 'SAME' ? 'Check again if the pull request changes.' : 'Check the pull request on Jira until the answers match.'),
+      paragraph('After you ship this version, ' + close));
+  } else if (!check) {
     steps.push(paragraph(binding.agent ? 'Find the reported call in your code.' : 'Review the call in your code.'),
       paragraph(refusal ? 'Choose another repair and check it on this Jira.' : 'Run a check on this Jira before you ship a repair.'),
       paragraph('After you ship the repair, ' + close));
@@ -95,7 +101,7 @@ function sources({ entry, addsPermission }: Finding): Block {
 }
 
 function limits(data: Finding, fullPath?: string): Block {
-  const { binding: { agent, revision }, check, repository, refusal } = data;
+  const { binding: { agent, revision }, check, repository, refusal, pullRequest } = data;
   const content: Paragraph[] = [];
   if (fullPath) content.push(paragraph(fullPath));
   if (agent) {
@@ -106,7 +112,10 @@ function limits(data: Finding, fullPath?: string): Block {
   } else {
     const summary = check?.summary;
     const status = summary ? summary.word + ' on ' + day(summary.at) + ' UTC for ' : 'NOT PROVEN. No finished check for ';
-    content.push(paragraph(status + describeRevision(revision) + '.'));
+    const checked = pullRequest
+      ? `pull request #${pullRequest.url.split('/').pop()} at ${pullRequest.headSha.slice(0, 8)}, against base ${revision.name.slice(0, 8)}`
+      : describeRevision(revision);
+    content.push(paragraph(status + checked + '.'));
     if (summary?.scope === 'call') content.push(paragraph('Only the call was checked. Your code was not run.'));
     if (check?.approximate || data.approximate) content.push(paragraph('The Jira count is approximate.'));
     content.push(paragraph('We did not run a type check.'));
@@ -137,11 +146,15 @@ export function itemDocument(data: Finding, now: number) {
   const title = prefix + short + ')';
   const method: Inline = { type: 'text', text: oneLine(entry.method + ' ' + entry.path), marks: [{ type: 'code' }] };
   const content: Block[] = [paragraph(dated ? 'Atlassian stops ' : 'Atlassian is retiring ', method,
-    (dated ? ' on ' + day(time, 'long') : '') + '. ' + outcome(check))];
+    (dated ? ' on ' + day(time, 'long') : '') + '. ' + outcome(data))];
+  if (data.pullRequest) {
+    const { url, headSha } = data.pullRequest;
+    content.push(paragraph(link('Pull request #' + url.split('/').pop(), url), ' at ' + headSha));
+  }
   if (check) {
-    content.push(table(check.row));
+    content.push(table(check.row, data.pullRequest));
     const url = check.summary.receipt;
-    content.push(url ? paragraph('Receipt ', receiptLink(url)) : paragraph('No receipt available.'));
+    content.push(url ? paragraph('Receipt ', receiptLink(url, data.pullRequest)) : paragraph('No receipt available.'));
   }
   content.push({ type: 'heading', attrs: { level: 3 }, content: [text('Do this')] }, actions(data), sources(data), limits(data, long ? path : undefined));
   const description: WorkForm['description'] = { type: 'doc', version: 1, content };

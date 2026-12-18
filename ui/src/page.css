@@ -488,6 +488,10 @@ pre {
   color: var(--stop);
 }
 
+[data-place='open']:has(.filters-line) .own {
+  padding-top: var(--space-2);
+}
+
 .own input::placeholder {
   color: var(--ink-quiet);
 }
@@ -544,6 +548,63 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* Each repository stays beside the exact version we read. */
+[data-place^='repositories'] .ask {
+  font-size: var(--size-dispute);
+}
+
+[data-place='repositories:results'] .act-quiet {
+  margin-inline: 0 auto;
+}
+
+.repositories {
+  padding-block: 0;
+}
+
+.repositories table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.repositories :is(td, th) {
+  padding: var(--space-3) var(--space-2);
+  text-align: start;
+}
+
+.repositories tbody tr {
+  border-top: var(--edge) solid var(--line-quiet);
+}
+
+.repositories td:last-child:not([colspan]) {
+  text-align: end;
+}
+
+.repositories code {
+  display: block;
+}
+
+@container (max-width: 46rem) {
+  .repositories tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    padding-block: var(--space-2);
+  }
+
+  .repositories :is(td, th) {
+    padding: var(--space-1);
+  }
+
+  .repositories :is(th:first-child, [colspan], td:last-child) {
+    grid-column: 1 / -1;
+  }
+
+  .repositories .act {
+    width: 100%;
+  }
 }
 
 /* What a person types before the calls alone are compared: the query, or the number of a board. */
@@ -1440,6 +1501,11 @@ label.call {
   .answer-box:nth-child(n+3) figcaption {
     min-height: var(--space-5);
   }
+}
+
+/* The pull request's name can wrap. Keep every number and picture in its row. */
+.answers[data-pull] .answer-box figcaption {
+  min-height: calc(2 * var(--size-caption) * var(--line-text));
 }
 
 /* The verdict: a word and a shape, never colour alone. It stands at the foot of its room, where the line comes down to it. */

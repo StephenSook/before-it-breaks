@@ -3,8 +3,8 @@ use bib_core::receipt::{
     Keys, build_body, check, inspect, short_decode, short_encode, sign, sign_text,
 };
 use bib_core::types::{
-    CautionId, CheckWord, ControlState, ReasonId, Receipt, ReceiptExecuted, ReceiptShown, ReceiptV,
-    Result as Outcome, Scope,
+    CautionId, CheckWord, ControlState, PullRequest, ReasonId, Receipt, ReceiptExecuted,
+    ReceiptShown, ReceiptV, Result as Outcome, Scope,
 };
 use ed25519_dalek::{Signer, SigningKey};
 use proptest::{prelude::*, strategy::ValueTree, test_runner::TestRunner};
@@ -53,6 +53,7 @@ fn facts() -> Receipt {
         },
         made_at: NOW,
         call_ends: Some("2028-02-29".into()),
+        pull_request: None,
         signature: String::new(),
     }
 }
@@ -66,7 +67,7 @@ fn trusted(sk: &SigningKey) -> Keys {
 }
 
 #[test]
-fn longest_receipt_has_one_encoding_including_its_signature() {
+fn longest_original_receipt_has_one_encoding_including_its_signature() {
     let sk = key();
     let mut r = facts();
     for reason in [ReasonId::Same, ReasonId::DifferenceNotRepeated] {
@@ -85,6 +86,74 @@ fn longest_receipt_has_one_encoding_including_its_signature() {
         assert_eq!(signed, expected);
         assert_eq!(short_encode(&signed), bytes);
     }
+}
+
+#[test]
+fn only_a_verified_receipt_names_the_pull_request_and_commit() {
+    let sk = key();
+    let keys = trusted(&sk);
+    let mut r = facts();
+    r.scope = Scope::Code;
+    r.cautions.clear();
+    let original = seal(&r, &sk);
+    assert!(check(&original, &keys, NOW).pull_request.is_none());
+    r.pull_request = Some(PullRequest {
+        url: "https://github.com/a-team/my.app/pull/123".into(),
+        head_sha: "01fa".repeat(10),
+    });
+    let bytes = seal(&r, &sk);
+    let result = check(&bytes, &keys, NOW);
+    assert_eq!(result.word, CheckWord::SameAnswer);
+    assert_eq!(result.pull_request, r.pull_request);
+    assert_eq!(short_decode(&bytes).unwrap().pull_request, r.pull_request);
+    for end in 0..bytes.len() {
+        assert!(short_decode(&bytes[..end]).is_err());
+    }
+    for pos in [bytes.len() - 64 - 20 - 1, bytes.len() - 64 - 1] {
+        let mut changed = bytes.clone();
+        changed[pos] ^= 1;
+        let result = check(&changed, &keys, NOW);
+        assert_eq!(result.word, CheckWord::ChangedAfterSigning);
+        assert!(result.pull_request.is_none());
+    }
+    r.pull_request = None;
+    assert_eq!(seal(&r, &sk), original);
+}
+
+#[test]
+fn a_pull_request_needs_a_public_address_and_a_whole_commit() {
+    let mut r = facts();
+    let mut pull = PullRequest {
+        url: "https://github.com/org/repo/pull/3".into(),
+        head_sha: "0a".repeat(20),
+    };
+    r.pull_request = Some(pull.clone());
+    assert!(build_body(&r).is_err()); // A call-only comparison never ran the code.
+    r.scope = Scope::Code;
+    r.cautions.clear();
+    pull.head_sha.pop();
+    r.pull_request = Some(pull.clone());
+    assert!(build_body(&r).is_err());
+    pull.head_sha.push('a');
+    for url in [
+        "https://example.org/org/repo/pull/3",
+        "https://github.com/org/repo/issues/3",
+        "https://github.com/org/../pull/3",
+        "https://github.com/org/repo/pull/3#x",
+    ] {
+        pull.url = url.into();
+        r.pull_request = Some(pull.clone());
+        assert!(build_body(&r).is_err());
+    }
+    pull.url = format!("https://github.com/org/{}/pull/1", "x".repeat(168));
+    r.pull_request = Some(pull.clone());
+    let bytes = seal(&r, &key());
+    assert_eq!(bytes.len(), 600);
+    assert_eq!(B64.encode(&bytes).len(), 800);
+    assert_eq!(short_decode(&bytes).unwrap().pull_request, r.pull_request);
+    pull.url.push('2');
+    r.pull_request = Some(pull);
+    assert!(build_body(&r).is_err());
 }
 
 #[test]

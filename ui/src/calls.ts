@@ -68,6 +68,8 @@ export function ask<T>(start: () => Promise<T>, timers: Timers, limitMs = NO_REP
 }
 
 const NAMES = {
+  listRepositories: true,
+  scanRepository: true,
   startScan: true,
   getRepair: true,
   bestInput: true,

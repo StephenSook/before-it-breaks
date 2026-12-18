@@ -98,7 +98,11 @@ function split(repo: Repo, data: Buffer): Revision {
   let tagged: string | undefined;
   let peeled: string | undefined;
   let missingPath = false;
+  let hasRefs = false;
   for (const { name, sha } of advertised(data)) {
+    // An empty repository can advertise capabilities with an all-zero object id.
+    if (/^0{40}$/.test(sha)) continue;
+    hasRefs = true;
     const tag = name.startsWith('refs/tags/');
     if (!tag && !name.startsWith('refs/heads/') && name !== 'HEAD') continue;
     const peel = tag && name.endsWith('^{}');
@@ -117,6 +121,7 @@ function split(repo: Repo, data: Buffer): Revision {
     else if (tag) tagged = sha;
     else tip = sha;
   }
+  if (!hasRefs && text === 'HEAD' && !repo.link) throw new InputError('empty-repo');
   const tagCommit = peeled ?? tagged;
   const commit = tip ?? tagCommit;
   if (!match || !commit) throw new InputError(missingPath ? 'bad-address' : 'not-found');

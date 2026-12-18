@@ -161,7 +161,12 @@ export const before = ({ result, madeAt }: { result: 'SAME' | 'DIFFERENT'; madeA
 export const OPEN = {
   ask: 'Will your Jira app still give the right answer?',
   sample: 'Show me on a sample app',
-  own: 'Or check your own app',
+  own: 'Public repository',
+  pull: 'Check a fix',
+  repositories: 'Check all repositories',
+  pullAsk: 'Check a fix you already have',
+  pullLabel: 'Public GitHub pull request',
+  pullSays: 'We compare the fix with your old code and a one-by-one count on your Jira.',
   badAddress: 'Type the address of a public repository.',
   check: 'Check',
   folder: 'Pick a folder',
@@ -170,6 +175,47 @@ export const OPEN = {
   back: 'Back',
   tooBig: 'That folder is over 500 KB of code. Pick a smaller one.',
   noCode: 'We found no JavaScript or TypeScript in that folder.',
+} as const;
+
+export const REPOSITORIES = {
+  title: 'Check all my repositories',
+  owner: 'GitHub user or organization',
+  results: 'Retiring Jira calls',
+  find: 'Find calls',
+  scope: 'Up to 30 public repositories, latest pushes first. We skip forks and archived repositories.',
+  privacy: 'JavaScript and TypeScript only. No Jira reads. No saved results.',
+  listing: 'Looking up repositories...',
+  empty: 'No public repositories to check.',
+  capped: 'First 30 by latest push.',
+  listingCapped: 'Only the first 300 repositories were listed.',
+  skipped: (n: number) => `Skipped ${number(n)} ${plural(n, 'fork or archive', 'forks or archives')}.`,
+  progress: (done: number, total: number) => `${done} of ${total}`,
+  none: (n: number) => `${n} ${plural(n, 'repository', 'repositories')} had none in the JavaScript and TypeScript we read.`,
+  repo: 'Repository',
+  calls: 'Calls',
+  stops: 'Earliest date',
+  date: (iso: string, passed: boolean) => passed ? stopsOn(iso, true).replace(/^p/, 'P') : day(iso),
+  check: 'Check this one',
+  undated: 'No date yet',
+  partial: 'Some code could not be read.',
+  reading: 'Reading...',
+  waiting: 'Waiting',
+  stopped: 'Not checked',
+  invalid: 'Type a GitHub user or organization name.',
+  missing: 'We could not find that GitHub name. Check the spelling.',
+  limited: 'GitHub is limiting requests. Try again later.',
+  limit: (retryAt?: string): string => {
+    if (!retryAt) return REPOSITORIES.limited;
+    const time = retryAt.slice(11, 19).replace(/:00$/, '');
+    return `GitHub is limiting requests. Try again after ${time} UTC.`;
+  },
+  network: 'We could not reach GitHub. Try again.',
+  unreadable: 'Could not read this one.',
+  failed: 'We could not finish the search. Try again.',
+  'too-big': 'Too big.',
+  'no-code': 'No readable JavaScript or TypeScript.',
+  'empty-repo': 'Empty repository.',
+  'not-found': 'Repository unavailable. Check that it is public.',
 } as const;
 
 /** The first fact on the page. It follows the calendar and the catalogue, and never promises a date that has passed. */
@@ -195,6 +241,8 @@ export const FIND = {
   /** Under the picture of the files while they are read. Only a number that the page really holds. */
   sent: (n: number): string => `${number(n)} ${plural(n, 'file', 'files')} sent.`,
   choose: 'Choose the repair',
+  check: 'Check this fix',
+  noVersion: "We could not read the pull request's version.",
   other: NEXT['other-app'],
   noRepo: 'We could not read that repository. Check the address, or upload the folder.',
   nothing: 'Nothing in this app stops working.',
@@ -265,17 +313,20 @@ export const board = (label: string, items: number, points: number): [string, st
 export const NO_INPUT = {
   'empty-site': 'This Jira has no backlog with work in it.',
   'one-page': "Every backlog here fits on one page. That can't test the repair.",
+  pull: 'This fix needs a backlog with more than one page.',
   'too-big': 'Every backlog here would use too many Jira points.',
+  'too-slow': 'This list is too long to read in time. Try a smaller list.',
 } as const;
 
 /**
- * The same three for whoever pressed the sample, when a space can take practice items. It is their first screen on a
+ * The same reasons for whoever pressed the sample, when a space can take practice items. It is their first screen on a
  * new Jira, so it asks for the one thing to do, and it stays true to what is there.
  */
 export const TRY_IT = {
   'empty-site': 'This Jira has no backlog with work yet. Add 60 items to try it?',
   'one-page': 'Every backlog here fits on one page. Add 60 items to try it?',
   'too-big': 'Every backlog here is too big for one check. Add 60 items to try it?',
+  'too-slow': NO_INPUT['too-slow'],
 } as const;
 
 export const tooManyPoints = (estimate: number, limit: number): string =>
@@ -329,6 +380,7 @@ export const PROVE = {
   old: 'App today',
   swap: 'New address, no repair',
   fixed: 'Repaired',
+  pull: { old: 'Old', swap: 'Address only', fixed: "The pull request's version" },
   noTotal: 'No total',
   outOfSight: (n: number): string => `${number(n)} out of sight`,
   rows: (n: number): string => `${number(n)} ${plural(n, 'row', 'rows')}`,
@@ -378,6 +430,7 @@ export const GUESS = {
 /** Both tests replay one fresh read of Jira. The changes stay in the replay. */
 export const TEST = {
   item: 'We hid one item from the repaired code.',
+  pull: "We hid one item from the pull request's version.",
   /** The row is gone and the total did not move, so a look at the number alone would have passed. */
   itemSameTotal: 'Both totals still match. One item is gone.',
   count: 'We played the count back one lower.',
@@ -388,18 +441,19 @@ export const TEST = {
 } as const;
 
 /** The sentence for one test with its last word, the way it is read out. */
-export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }, picked?: number): [string, string] => {
+export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }, picked?: number, pull = false): [string, string] => {
   const { what, sameTotal, caught } = test;
-  const around = aroundKey(test);
-  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? (picked === undefined ? TEST.count : TEST.counted) : sameTotal ? TEST.itemSameTotal : TEST.item, caught ? TEST.caught : TEST.notCaught];
+  const around = aroundKey(test, pull);
+  const item = sameTotal ? TEST.itemSameTotal : pull ? TEST.pull : TEST.item;
+  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? (picked === undefined ? TEST.count : TEST.counted) : item, caught ? TEST.caught : TEST.notCaught];
 };
 
 /**
  * The same sentence about one item that a person picked, as the words before and after its key. The key is the
  * person's own data, so a screen sets it apart. Null for a test that has no key to name.
  */
-export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }): [string, string] | null =>
-  what !== 'item' || key == null ? null : sameTotal ? ['Both totals still match.', 'is gone.'] : ['We hid', 'from the repaired code.'];
+export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }, pull = false): [string, string] | null =>
+  what !== 'item' || key == null ? null : sameTotal ? ['Both totals still match.', 'is gone.'] : ['We hid', pull ? "from the pull request's version." : 'from the repaired code.'];
 
 /**
  * A repair that gives the same answer before the day its call stops. The days are counted from today and that day.

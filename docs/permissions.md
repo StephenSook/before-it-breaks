@@ -65,7 +65,7 @@ We keep no search text and no filter name.
 
 | Address | What uses it |
 |---|---|
-| `api.github.com` | Reads a public repository when you give its address, and opens a pull request when you ask for one. At the sample's limit of 20, it can comment on and close its own requests over 24 hours old. |
+| `api.github.com` | Lists a GitHub user's or organization's public repositories without reading Jira data. Reads a public repository when you give its address, and opens a pull request when you ask for one. At the sample's limit of 20, it can comment on and close its own requests over 24 hours old. |
 | `codeload.github.com` | GitHub sends the files of that public repository from here |
 | `github.com` | Reads the list of branches and tags of that public repository |
 | `bitbucket.org` | Reads a public Bitbucket repository when you give its address. We only download it |

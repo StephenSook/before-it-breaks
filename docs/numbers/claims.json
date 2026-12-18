@@ -4,6 +4,14 @@
   "claims": [
     {
       "file": "README.md",
+      "from": "ui/src/flow.ts",
+      "text": "across up to {limit} public GitHub repositories.",
+      "numbers": {
+        "limit": { "find": "projects\\.size === (\\d+)", "as": "count" }
+      }
+    },
+    {
+      "file": "README.md",
       "from": "docs/live-facts.md",
       "text": "the old call says {old} items are waiting. The new one sends {rows} rows and no total",
       "numbers": {

@@ -1,4 +1,4 @@
-import { CHECKER_URL, type CautionId, type ReasonId, type Result } from '@bib/contracts';
+import { CHECKER_URL, MAX_RECEIPT_LENGTH, type CautionId, type ReasonId, type Result } from '@bib/contracts';
 import { Plain } from '../plain.ts';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { nextStep } from '../proof/choose.ts';
@@ -39,7 +39,8 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
       !['not-run', 'not-caught', 'caught'].includes(control) || !flags.every(c => cautions.includes(c)) ||
       (result === 'SAME' && (control !== 'caught' || !asked || !kept.new || !kept.old))) throw changed();
   const receipt = end.receipt;
-  if (receipt !== undefined && (typeof receipt !== 'string' || !/^[A-Za-z0-9_-]{390,540}$/.test(receipt) || Buffer.from(receipt, 'base64url')[0] !== 1)) throw changed();
+  if (receipt !== undefined && (typeof receipt !== 'string' || receipt.length > (proof.pullRequest ? MAX_RECEIPT_LENGTH : 540) ||
+      !/^[A-Za-z0-9_-]{390,}$/.test(receipt) || Buffer.from(receipt, 'base64url')[0] !== 1)) throw changed();
   const approximate = flags.includes('count-is-approximate') || kept.new?.run.usedCount === true;
   const word = result === 'NOT PROVEN' ? result : result + ' ANSWER';
   const counts = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: kept.old?.shown == null ? null : walk?.uniqueIds ?? null };

@@ -10,6 +10,7 @@ import { Open } from './steps/Open.tsx';
 import { Pick } from './steps/Pick.tsx';
 import { Prove } from './steps/Prove.tsx';
 import { Receipt } from './steps/Receipt.tsx';
+import { Repositories } from './steps/Repositories.tsx';
 import { Stopped } from './steps/Stopped.tsx';
 import { Watch } from './steps/Watch.tsx';
 import { CHANGE, HAND } from './words.ts';
@@ -36,6 +37,7 @@ function Unavailable({ state, flow }: StepProps) {
 const loadHand = () => import('./steps/Hand.tsx');
 const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
   open: Open,
+  repositories: Repositories,
   find: Find,
   pick: Pick,
   prove: Prove,

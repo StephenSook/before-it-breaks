@@ -27,6 +27,53 @@ fn input(p: &Parsed<'_>, param: &FormalParameter<'_>) -> Input {
     Input { name, kind }
 }
 
+#[derive(serde::Serialize)]
+pub(crate) struct Binding {
+    name: String,
+    default: bool,
+}
+
+/// A corrected function need not contain a retiring call. Match only callable
+/// module bindings, never a comment, a nested helper or an imported alias.
+pub(crate) fn function_names(p: &Parsed<'_>) -> Vec<Binding> {
+    p.sem
+        .nodes()
+        .iter()
+        .filter_map(|node| module_binding(p, node.id()))
+        .collect()
+}
+
+fn module_binding(p: &Parsed<'_>, id: NodeId) -> Option<Binding> {
+    let nodes = p.sem.nodes();
+    let name = match nodes.kind(id) {
+        AstKind::Function(f) if f.body.is_some() => f.id.as_ref().map(|id| id.name.to_string()),
+        AstKind::ArrowFunctionExpression(_) => None,
+        _ => return None,
+    };
+    let mut parents = nodes.ancestor_kinds(id);
+    let mut parent = parents.next()?;
+    let binding = if let AstKind::VariableDeclarator(var) = parent {
+        if !matches!(parents.next(), Some(AstKind::VariableDeclaration(_))) {
+            return None;
+        }
+        parent = parents.next()?;
+        var.id.get_identifier_name()?.to_string()
+    } else {
+        name?
+    };
+    matches!(
+        parent,
+        AstKind::Program(_)
+            | AstKind::ExportNamedDeclaration(_)
+            | AstKind::ExportDeclaration(_)
+            | AstKind::ExportDefaultDeclaration(_)
+    )
+    .then_some(Binding {
+        name: binding,
+        default: matches!(parent, AstKind::ExportDefaultDeclaration(_)),
+    })
+}
+
 pub(crate) fn find(p: &Parsed<'_>, call: NodeId, recursive: bool) -> EntryPoint {
     let nodes = p.sem.nodes();
     let mut functions = nodes
@@ -49,11 +96,13 @@ pub(crate) fn find(p: &Parsed<'_>, call: NodeId, recursive: bool) -> EntryPoint 
         file: p.file.path.clone(),
         r#fn: "(top level)".into(),
         exported: false,
+        non_module: None,
         params: vec![],
     };
     let Some((id, name, params)) = target else {
         return entry;
     };
+    entry.non_module = module_binding(p, id).is_none().then_some(true);
     let binding = match nodes.parent_kind(id) {
         AstKind::VariableDeclarator(v) => v.id.get_identifier_name().map(|s| s.to_string()),
         AstKind::MethodDefinition(m) => Some(p.src(m.key.span()).into()),

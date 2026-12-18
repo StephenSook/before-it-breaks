@@ -14,6 +14,7 @@ Each patch applies to the original input. Only the Jira app can run the proof.
 The phone camera opens the full link. The browser checks the signature and compares the signed facts on the device.
 This records one comparison at one time. It cannot replay the original Jira reads or prove the app got them right.
 Anyone with the link can read the receipt, including the app name and counts.
+For a pull request, expand its number to see the public GitHub URL and the full commit ID the app checked.
 The receipt page has no way in. A person points a phone at a code to see one check, so nothing stands before the answer.
 Every page waits for our two typefaces before it is drawn, for 1.2 seconds at most, so no line moves when they arrive.
 
@@ -71,7 +72,10 @@ Each export returns JSON. Stop on an object with an `error` field.
   Use the first 12 bytes for answers and the first 8 for executed code. Zero hashes cannot establish a match or difference.
 - Keep cautions in verdict order, once each. Counts are whole numbers from 0 to 16,777,214 or null.
 - Use Unix milliseconds for `madeAt` and `now`. Use `YYYY-MM-DD` in 2000 to 2127 for `callEnds`, or null.
-- Use unpadded base64url for the 64 signature bytes and for the whole receipt. The maximum is 400 bytes or 534 characters.
+- For a pull request, set `pullRequest.url` to the public GitHub pull request URL and `pullRequest.headSha` to the full commit ID.
+  Both fields are signed. Leave out `pullRequest` for other checks.
+- Use unpadded base64url for the 64 signature bytes and for the whole receipt. Allow up to 600 bytes or 800 characters with a pull request.
+  Receipts without one still use at most 400 bytes or 534 characters.
 
 ## Offline check
 

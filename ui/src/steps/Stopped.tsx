@@ -6,7 +6,7 @@ import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
-import { FIND, NEXT, NO_INPUT, PRACTICE, STOP, TRY_IT, WATCH, tooManyPoints } from '../words.ts';
+import { FIND, NEXT, NO_INPUT, OPEN, PRACTICE, STOP, TRY_IT, WATCH, tooManyPoints } from '../words.ts';
 
 // The signed receipt from the public sample pull request, never a result for this site.
 const receipt = CHECKER_URL + 'AQRkZXYxAE0AIsCPlWoXfYrYxRpBoApr_OlCgD166N0zuDmMkPjxbguCG4x-aQZ5PolrSOZIDj4RKM4jZ88p2J95McflYfoZkr6nZ0YhaQAuRtWkYnNF2sS3sXODA4P-FXjyEDcn4MSU2LxxEItG8QcZJU5ITnzMRiw1EWiK5LjQUac4FLx2kzalS3RtyvoXfdg2SMA9aSUAsJMfdC1d-slSGqt4ecFpgh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFgASIQASIQASIZmxbJHuZbh7EM8f7YBjINwBonXdiW42PgC3Fpwm8pVcTj-UW2uuV14pGlFK3L0XuMDLR3S4eY0AeayGzxEWNUmHM-mGWx6mhGy80tUN7Gys2kab3buBSQg';
@@ -52,6 +52,7 @@ export function Stopped({ state, flow, site }: StepProps) {
               {practice === null || practice.closing ? STOP.retry : practice.made >= 60 ? PRACTICE.wait : PRACTICE.finish}
             </Act>
             {practice && !practice.closing ? <Remove state={state} flow={flow} /> : null}
+            {state.stage === 'find' && state.sweep && <Act onPress={flow.backToRepositories}>{OPEN.back}</Act>}
             {/* The saved filters are a side way. A person can leave it without them. */}
             {state.stage === 'filters' ? <Act onPress={flow.leaveFilters}>{WATCH.back}</Act> : null}
           </>
@@ -67,15 +68,15 @@ export function Stopped({ state, flow, site }: StepProps) {
         place={place}
         ask={stop.says ?? FIND.noRepo}
         actions={
-          <Act main onPress={flow.startAgain}>
-            {NEXT['other-app']}
+          <Act main onPress={state.sweep ? flow.backToRepositories : flow.startAgain}>
+            {state.sweep ? OPEN.back : NEXT['other-app']}
           </Act>
         }
       />
     );
   }
   // No board that can test the repair, or a check that would cost too much: practice items are the way on.
-  const ask = stop.kind === 'no-input' ? NO_INPUT[stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
+  const ask = stop.kind === 'no-input' ? NO_INPUT[state.scan?.pullRequest && stop.none === 'one-page' ? 'pull' : stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
   const spaces = state.spaces;
   const mine = state.practice;
   if (mine && !mine.removed) {
