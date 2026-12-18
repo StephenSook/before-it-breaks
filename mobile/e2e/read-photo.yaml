@@ -6,6 +6,7 @@ appId: com.stephensookra.beforeitbreaks.receipts
 - extendedWaitUntil:
     visible: "Read a photo"
     timeout: 60000
+- runFlow: dismiss-banner.yaml
 - assertVisible: "Privacy policy, opens in your browser"
 - takeScreenshot: 1-scanner
 - tapOn: "Read a photo"
@@ -16,12 +17,15 @@ appId: com.stephensookra.beforeitbreaks.receipts
 - tapOn:
     text: ".*(${TODAY_US}|${TODAY_GB}).*"
     index: 0
+# A system banner can cover the top of the screen, so wait on a row below it first.
 - extendedWaitUntil:
-    visible: "SAME ANSWER"
+    visible: "App today, 4,641"
     timeout: 60000
+- runFlow: dismiss-banner.yaml
+- assertVisible: "SAME ANSWER"
 - assertVisible: "Privacy policy, opens in your browser"
-- assertVisible: "App today, 4,641"
+- takeScreenshot: 3-result
 - scrollUntilVisible:
     element: "Checked on this phone. Nothing was sent."
     direction: DOWN
-- takeScreenshot: 3-result
+- takeScreenshot: 4-result-end

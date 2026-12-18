@@ -1,0 +1,12 @@
+# Swipes away a system notification banner, such as the simulator's first-run prompts, if one is showing.
+appId: com.stephensookra.beforeitbreaks.receipts
+---
+- runFlow:
+    when:
+      visible: "Ready for Apple Intelligence"
+    commands:
+      - swipe:
+          start: 50%, 9%
+          end: 50%, 1%
+      - waitForAnimationToEnd:
+          timeout: 3000
