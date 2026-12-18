@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { bridgeCalls } from '../../ui/src/calls.ts';
 import { Flow, labelsOf, offersCalls, readsOf, typedInputs } from '../../ui/src/flow.ts';
-import { PLAY, why } from '../../ui/src/words.ts';
+import { PLAY, PRACTICE, why } from '../../ui/src/words.ts';
+import { COUNT_MS } from '../src/jira/practice.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, rust, sample } from './help/app.ts';
 import { authenticationError, pretendJira } from './help/jira.ts';
@@ -262,6 +263,29 @@ it('shows the spaces first, adds only after the press, and takes the items away 
   expect(later.state.said.text).toBe('Removed 59. We left 1, and here is why.');
   expect(shops!.made.size).toBe(1);
   expect(tools.kv.keys().filter((key) => key.startsWith('own:') && key.includes('practice'))).toEqual([]);
+});
+
+it('gets the board filter answer on the first press after the server count window', async () => {
+  const { tools, shops, flow } = open({ spaces: [{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Team', items: 0, requiresLabel: 'team' }] }] });
+  await flow.sample();
+  // The page and the server must spend the same time waiting, including the last search.
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  try {
+    tools.wait = ms => new Promise<void>(done => setTimeout(done, ms));
+    tools.ask = async request => {
+      if (request.path.includes('/search/jql')) await tools.wait(15_000);
+      return shops!.ask(request);
+    };
+    const done = flow.addPractice();
+    await vi.advanceTimersByTimeAsync(COUNT_MS);
+    expect(flow.state.busy?.what).toBe('practice');
+    await vi.advanceTimersByTimeAsync(15_000);
+    await done;
+    expect(flow.state.stop).toEqual({ kind: 'failed', say: PRACTICE.filtered });
+    expect(shops!.made.size).toBe(60);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('stops with the exact sentence when Jira is late, and waits again after the press', async () => {

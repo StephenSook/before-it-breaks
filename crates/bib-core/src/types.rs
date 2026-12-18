@@ -1373,6 +1373,8 @@ pub enum BestInputNoneNone {
 #[serde(deny_unknown_fields)]
 pub struct BestInputNone {
     pub none: BestInputNoneNone,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub largest: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

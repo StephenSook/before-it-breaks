@@ -108,7 +108,7 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   }
 
   const rest = { passedOver, notAsked: all.length - asked };
-  const none = (why: 'empty-site' | 'one-page' | 'too-big' | 'too-slow'): Picked => ({ none: why, ...rest });
+  const none = (why: 'empty-site' | 'too-big' | 'too-slow'): Picked => ({ none: why, ...rest });
   // A small approximate count must not decide whether the moved code is correct.
   const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
   if (all.length > 0 && sized.length === 0) {
@@ -116,7 +116,7 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
     throw new Plain(moving ? RESTRICTED : 'We could not get the size of any of these lists. Try again.');
   }
   if (sized.length === 0 || (!facts.alreadyMoved && sized.every(({ items }) => items === 0))) return none('empty-site');
-  if (long.length === 0) return none('one-page');
+  if (long.length === 0) return { none: 'one-page', largest: Math.max(...sized.map(one => one.items)), ...rest };
   const affordable = long
     .map((one) => ({ ...one, cost: costOf(facts, repair, one.items) }))
     .filter(({ cost }) => cost.points <= START_LIMIT);

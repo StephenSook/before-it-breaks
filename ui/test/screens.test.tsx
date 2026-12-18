@@ -270,12 +270,17 @@ describe('a site with no board that can test the repair', () => {
     expect(flow.state).toMatchObject({ busy: null, stop: null, practice: null });
   });
 
-  it.each(['board', 'jql'] as const)('offers practice only when 60 items go past one %s page', async kind => {
-    for (const size of [undefined, 59, 60, 100]) {
+  it.each(['board', 'jql'] as const)('offers practice only when adding 60 goes past one %s page', async kind => {
+    for (const [size, items, offered] of [[undefined, 0, true], [59, 0, true], [60, 0, false], [100, 40, false], [100, 41, true], [60, 1, true]] as const) {
       let writes = 0;
       const run = await reach('pick-a-space', 'find', {
         calls: inner => ({
           ...inner,
+          bestInput: async () => items ? { none: 'one-page', largest: items } as const : { none: 'empty-site' } as const,
+          practiceSpaces: async () => ({ spaces: [
+            { projectId: '10000', name: 'Empty', board: 'Empty board', items: 0 },
+            { projectId: '10001', name: 'Shop', board: 'Shop board', items: kind === 'board' ? items : 0 },
+          ] }),
           makePractice: async input => { writes++; return inner.makePractice(input); },
         }),
       });
@@ -286,10 +291,17 @@ describe('a site with no board that can test the repair', () => {
       const call = report.calls.find(call => call.id === callId)!;
       call.params.maxResults = size === undefined ? { kind: 'none' } : { kind: 'fixed', value: size };
       await run.flow.toPick();
-      const offered = size === undefined || size === 59;
-      expect(html(run).includes('>Add 60 practice items</button>'), String(size)).toBe(offered);
+      expect(html(run).includes('>Add 60 practice items</button>'), `${items} items, page ${size}`).toBe(offered);
+      if (offered && size && size >= 60) {
+        expect(run.flow.state.spaces?.list.map(space => space.projectId)).toEqual(kind === 'board' ? ['10001'] : ['10000', '10001']);
+        if (kind === 'board') {
+          await run.flow.addPractice('10000');
+          expect(writes).toBe(0);
+        }
+      }
       if (!offered) {
         expect(html(run)).toContain('>Check another app</button>');
+        expect(run.flow.state.said.text).not.toContain('create a Scrum space');
         await run.flow.addPractice('10000');
         expect(writes).toBe(0);
       }
@@ -344,6 +356,23 @@ describe('a site with no board that can test the repair', () => {
     expect(html(run)).not.toContain('>Add 60 practice items</button>');
     await run.flow.addPractice('10000');
     expect(writes).toBe(0);
+  });
+
+  it('offers practice after NOT PROVEN only when the board can use it', async () => {
+    const run = await reach('need-not-tested', 'verdict');
+    const { scan, callId, proof } = run.flow.state;
+    expect(proof?.verdict?.result).toBe('NOT PROVEN');
+    const report = scan!.report;
+    report.calls = structuredClone(report.calls);
+    const call = report.calls.find(call => call.id === callId)!;
+    const entry = report.entries[callId!]!;
+    for (const [kind, size, offered] of [['board', 59, true], ['jql', 59, false], ['board', 60, false], ['board', 100, false]] as const) {
+      report.entries[callId!] = { ...entry, params: [{ name: kind, kind }] };
+      call.params.maxResults = { kind: 'fixed', value: size };
+      const markup = html(run);
+      expect(markup.includes('>Add 60 practice items</button>'), `${kind} page ${size}`).toBe(offered);
+      expect(markup.includes('>Check another app</button>')).toBe(!offered);
+    }
   });
 
   it.each(['jql', 'sprint'] as const)('offers another app instead of practice for a slow %s list', async kind => {
@@ -1042,7 +1071,7 @@ describe('while Jira catches up with new practice items', () => {
     expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 72 true', 'New call: 72 true', 'Jira&#x27;s count: 63 true', 'Counted one by one: - false']);
   });
 
-  it.each([119_999, 120_000])('keeps the two-minute deadline neutral after a %i ms pause', async pause => {
+  it.each([199_999, 200_000])('keeps the practice deadline neutral after a %i ms pause', async pause => {
     let calls = 0;
     const run = await reach('one-page', 'practice', {
       pass: 0,
@@ -1055,8 +1084,8 @@ describe('while Jira catches up with new practice items', () => {
         },
       }),
     });
-    await run.pass(119_999);
-    const expected = pause === 119_999 ? 3 : 2;
+    await run.pass(199_999);
+    const expected = pause === 199_999 ? 3 : 2;
     expect(calls).toBe(expected);
     expect(html(run)).toContain('Waiting until Jira counts them all.');
     await run.pass(1);
