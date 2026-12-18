@@ -223,6 +223,85 @@ describe('a sentence that our backend sends with a failure', () => {
 });
 
 describe('a site with no board that can test the repair', () => {
+  it.each(['jql', 'sprint'] as const)('keeps removal on a %s stop, including on a later visit', async kind => {
+    const mine = { batchId: 'prior', projectId: '10000', name: 'Demo', made: 60, ready: true, closing: false };
+    for (const returning of [true, false]) {
+      const lookups: unknown[] = [];
+      const removed: string[] = [];
+      const run = await reach('film', 'find', {
+        calls: inner => ({
+          ...inner,
+          bestInput: async () => ({ none: 'too-slow' as const }),
+          practiceSpaces: async input => { lookups.push(input); return { spaces: [], mine }; },
+          removePractice: async ({ batchId }) => { removed.push(batchId); return { batchId, removed: 60, left: [] }; },
+        }),
+      });
+      const { scan, callId } = run.flow.state;
+      const entry = scan!.report.entries[callId!]!;
+      scan!.report.entries[callId!] = { ...entry, params: [{ name: kind, kind }] };
+      if (!returning) run.flow.state.practice = { ...mine, note: 'Try removal again.' };
+      await run.flow.toPick();
+      expect(html(run)).toContain('>Remove the practice items</button>');
+      expect(html(run)).not.toContain('>Add 60 practice items</button>');
+      if (!returning) expect(html(run)).toContain('Try removal again.');
+      expect(lookups).toEqual(returning ? [{ mineOnly: true }] : []);
+      await run.flow.removePractice();
+      expect(removed).toEqual(['prior']);
+      expect(html(run)).toContain('Removed 60 practice items.');
+      expect(html(run)).not.toContain('>Remove the practice items</button>');
+    }
+  });
+
+  it.each(['one-page', 'empty-site'] as const)('lets JQL grow after %s and keeps the same batch on retry', async none => {
+    const batches: (string | undefined)[] = [];
+    const run = await reach(none === 'empty-site' ? 'pick-a-space' : 'one-page', 'find', {
+      calls: inner => ({
+        ...inner,
+        makePractice: async input => {
+          batches.push(input.batchId);
+          const step = await inner.makePractice(input);
+          return batches.length === 2 ? { ...step, ready: false, stop: 'Wait again.' } : step;
+        },
+      }),
+    });
+    const { scan, callId } = run.flow.state;
+    const entry = scan!.report.entries[callId!]!;
+    scan!.report.entries[callId!] = { ...entry, params: [{ name: 'query', kind: 'jql' }] };
+    await run.flow.toPick();
+    expect(run.flow.state.stop).toEqual({ kind: 'no-input', none });
+    expect(html(run)).toContain('>Add 60 practice items</button>');
+    await run.flow.addPractice();
+    expect(html(run)).toContain('>Wait again</button>');
+    await run.flow.retry();
+    expect(batches).toEqual([undefined, 'batch-1', 'batch-1']);
+    expect(run.flow.state).toMatchObject({ stop: null, practice: { ready: true }, input: { items: 60 } });
+  });
+
+  it.each([
+    ['sprint', 'one-page'], ['sprint', 'empty-site'], ['sprint', 'too-big'], ['sprint', 'too-many-points'],
+    ['jql', 'too-big'], ['jql', 'too-many-points'], ['jql', 'too-slow'],
+  ] as const)('never starts a batch for %s with %s', async (kind, why) => {
+    let writes = 0;
+    const run = await reach('film', 'find', {
+      calls: inner => ({
+        ...inner,
+        bestInput: why === 'too-many-points' ? inner.bestInput : async () => ({ none: why }),
+        startProof: async () => ({ refused: 'too-many-points' as const, pointsEstimate: 12000, limit: 10000 }),
+        makePractice: async input => { writes++; return inner.makePractice(input); },
+      }),
+    });
+    const { scan, callId } = run.flow.state;
+    const entry = scan!.report.entries[callId!]!;
+    scan!.report.entries[callId!] = { ...entry, params: [{ name: kind, kind }] };
+    await run.flow.toPick();
+    if (why === 'too-many-points') await run.flow.prove();
+    expect(run.flow.state.stop).toEqual(why === 'too-many-points'
+      ? { kind: why, pointsEstimate: 12000, limit: 10000 } : { kind: 'no-input', none: why });
+    expect(html(run)).not.toContain('>Add 60 practice items</button>');
+    await run.flow.addPractice('10000');
+    expect(writes).toBe(0);
+  });
+
   it.each(['jql', 'sprint'] as const)('offers another app instead of practice for a slow %s list', async kind => {
     for (const at of ['pick', 'start']) {
       let lookups = 0;
@@ -231,7 +310,7 @@ describe('a site with no board that can test the repair', () => {
           ...inner,
           bestInput: at === 'pick' ? async () => ({ none: 'too-slow' as const }) : inner.bestInput,
           startProof: async () => ({ refused: 'too-slow' as const, pointsEstimate: 9000, limit: 10000 }),
-          practiceSpaces: async input => { lookups++; return inner.practiceSpaces!(input); },
+          practiceSpaces: async input => { if (!input.mineOnly) lookups++; return inner.practiceSpaces!(input); },
         }),
       });
       const { scan, callId } = run.flow.state;
@@ -919,7 +998,7 @@ describe('while Jira catches up with new practice items', () => {
     expect(ways(markup)).toEqual(['Before: 12 true', 'Old call: 72 true', 'New call: 72 true', 'Jira&#x27;s count: 63 true', 'Counted one by one: - false']);
   });
 
-  it('ends the count at two minutes even during a read and keeps removal available', async () => {
+  it.each([119_999, 120_000])('keeps the two-minute deadline neutral after a %i ms pause', async pause => {
     let calls = 0;
     const run = await reach('one-page', 'practice', {
       pass: 0,
@@ -928,21 +1007,39 @@ describe('while Jira catches up with new practice items', () => {
         makePractice: async input => {
           if (++calls === 3) return new Promise<never>(() => {});
           const step = await inner.makePractice(input);
-          return step.made < 60 ? step : { ...step, ready: false, pending: true, retryMs: 119_999 };
+          return step.made < 60 ? step : { ...step, ready: false, pending: true, retryMs: pause };
         },
       }),
     });
     await run.pass(119_999);
-    expect(calls).toBe(3);
+    const expected = pause === 119_999 ? 3 : 2;
+    expect(calls).toBe(expected);
     expect(html(run)).toContain('Waiting until Jira counts them all.');
     await run.pass(1);
     expect(run.flow.state.busy).toBeNull();
-    expect(ourText(html(run))).toContain("None of this space's boards shows new items. Its boards filter by team or label.");
+    expect(ourText(html(run))).toContain('Jira is still counting. Wait again, or remove the practice items.');
+    expect(html(run)).toContain('>Wait again</button>');
     expect(html(run)).toContain('>Remove the practice items</button>');
     await run.flow.removePractice();
     expect(run.flow.state.practice?.removed?.removed).toBe(58);
     await run.pass(40_000);
-    expect(calls).toBe(3);
+    expect(calls).toBe(expected);
+  });
+
+  it('shows the filter message only when the backend reports it', async () => {
+    const stop = "None of this space's boards shows new items. Its boards filter by team or label.";
+    const run = await reach('one-page', 'practice', {
+      calls: inner => ({
+        ...inner,
+        makePractice: async input => {
+          const step = await inner.makePractice(input);
+          return step.made < 60 ? step : { ...step, ready: false, stop };
+        },
+      }),
+    });
+    expect(ourText(html(run))).toContain(stop);
+    expect(html(run)).toContain('>Wait again</button>');
+    expect(html(run)).toContain('>Remove the practice items</button>');
   });
 
   it('draws nothing when the backend sent neither', async () => {

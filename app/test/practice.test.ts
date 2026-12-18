@@ -296,9 +296,81 @@ describe('the practice items', () => {
     for (const { path } of probes) {
       const query = new URLSearchParams(path.split('?')[1]);
       expect(query.get('jql')).toBe(`labels = "${label}"`);
-      expect(query.get('maxResults')).toBe('0');
+      expect(query.get('maxResults')).toBe('1');
+      expect(query.get('fields')).toBe('id');
     }
     expect(posts(tools)).toHaveLength(6);
+  });
+
+  it.each(['visible', 'filtered', 'failed'])('probes by label after a 410 when the second board is %s', async result => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
+      { id: 2, name: 'Second', items: 7, ...(result === 'filtered' && { requiresLabel: 'another' }) },
+    ] });
+    tools.spaces.before = ({ path }) => {
+      if (path.includes('/rest/agile/') && path.includes('/backlog?')) return { status: 410, headers: {}, body: '{}' };
+      if (result === 'failed' && path.includes('/board/2/backlog/approximate-count?')) return { status: 503, headers: {}, body: '{}' };
+    };
+    const step = last(await setUp(tools));
+    const probes = tools.spaces.log.filter(({ path }) => path.includes('/board/2/backlog/approximate-count?'));
+    expect(probes.length).toBeGreaterThan(0);
+    const label = (Array.from(tools.spaces.made.values())[0]!.fields.labels as string[])[1];
+    expect(new URLSearchParams(probes[0]!.path.split('?')[1]).get('jql')).toBe(`labels = "${label}"`);
+    if (result === 'visible') {
+      expect(step).toMatchObject({ ready: true, before: 7, seen: { old: null, count: 67, new: 67, walk: 67 } });
+    } else {
+      expect(step.stop).toBe(result === 'filtered' ? "None of this space's boards shows new items. Its boards filter by team or label." : LATE);
+    }
+  });
+
+  it('skips a fallback above 200 items and accepts one at the limit', async () => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
+      { id: 2, name: 'Large', items: 201 },
+      { id: 3, name: 'Fits', items: 140 },
+    ] });
+    const step = last(await setUp(tools));
+    expect(step).toMatchObject({ ready: true, before: 140, seen: { walk: 200 } });
+    expect(tools.spaces.log.some(({ path }) => path === '/rest/software/1.0/board/2/backlog/approximate-count')).toBe(true);
+    expect(tools.spaces.log.some(({ path }) => path.startsWith('/rest/software/1.0/board/2/backlog?'))).toBe(false);
+  });
+
+  it('keeps the reason neutral when only an oversized board shows the batch', async () => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
+      { id: 2, name: 'Large', items: 201 },
+    ] });
+    expect(last(await setUp(tools))).toMatchObject({ ready: false, stop: LATE });
+  });
+
+  it('reuses the matched board while the new count catches up', async () => {
+    const tools = world({ ...SHOP, boards: [
+      { id: 1, name: 'Team', items: 0, requiresLabel: 'team' },
+      { id: 2, name: 'All', items: 7 },
+    ] });
+    tools.spaces.late.new = 10_000;
+    const first = last(await setUp(tools, SHOP.id, ANNA, 3));
+    expect(first).toMatchObject({ ready: false, before: 7, seen: { old: 67, new: 7 } });
+    const at = tools.spaces.log.length;
+    const steps = await setUp(tools);
+    expect(steps.length).toBeGreaterThan(1);
+    expect(last(steps)).toMatchObject({ ready: true, before: 7, seen: { walk: 67 } });
+    const later = tools.spaces.log.slice(at);
+    expect(later.some(({ path }) => path.includes('/board/2/backlog'))).toBe(true);
+    expect(later.filter(({ path }) => path.includes('/board?') || path.includes('jql=') || path.includes('/board/1/'))).toEqual([]);
+  });
+
+  it('probes at most 30 boards per step including the offer and continues past board 30', async () => {
+    const boards = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: 'Team', items: 0, requiresLabel: 'team' }));
+    const tools = world({ ...SHOP, boards: [...boards, { id: 31, name: 'All', items: 4 }] });
+    const first = last(await setUp(tools, SHOP.id, ANNA, 3));
+    const probes = () => tools.spaces.log.filter(({ path }) => path.includes('/backlog?jql='));
+    expect(probes()).toHaveLength(30);
+    expect(first.ready).toBe(false);
+    tools.later(101_000);
+    const next = await makePractice(tools, ANNA, { projectId: SHOP.id, batchId: first.batchId });
+    expect(next).toMatchObject({ ready: true, before: 4, seen: { walk: 64 } });
+    expect(probes().slice(30).length).toBeLessThanOrEqual(30);
   });
 
   it('explains when all boards filter the batch and still removes the items', async () => {
@@ -309,11 +381,44 @@ describe('the practice items', () => {
     const start = tools.clock();
     const step = last(await setUp(tools));
     expect(step).toMatchObject({ made: 60, ready: false, stop: "None of this space's boards shows new items. Its boards filter by team or label." });
-    expect(tools.clock() - start).toBeGreaterThanOrEqual(WAIT_MS);
+    expect(tools.clock() - start).toBeGreaterThanOrEqual(100_000);
+    expect(tools.clock() - start).toBeLessThan(WAIT_MS);
     expect(posts(tools)).toHaveLength(6);
     expect(await removePractice(tools, ANNA, step)).toMatchObject({ removed: 60, again: false });
     expect(tools.spaces.made.size).toBe(0);
   });
+
+  it('waits for the index when all the counts lag together for 140 seconds', async () => {
+    const tools = world();
+    Object.assign(tools.spaces.late, { old: 140_000, new: 140_000, count: 140_000, search: 140_000 });
+    const step = last(await setUp(tools));
+    expect(step).toMatchObject({ made: 60, ready: true });
+    expect(posts(tools)).toHaveLength(6);
+  });
+
+  it.each(['offered', 'other', 'list', 'partial list', 'invalid total', 'search'] as const)(
+    'keeps the reason neutral after a failed read of the %s', async failure => {
+      const tools = world({ ...SHOP, boards: [
+        { id: 1, name: 'First', items: 0, requiresLabel: 'first' },
+        { id: 2, name: 'Second', items: 0, requiresLabel: 'second' },
+      ] });
+      const failed = { status: 403, headers: {}, body: '{}' };
+      tools.spaces.before = ({ path }) => {
+        if (!tools.spaces.made.size) return;
+        if (path.includes('/board?')) {
+          if (failure === 'list') return failed;
+          if (failure === 'partial list') return path.includes('startAt=0')
+            ? { ...failed, status: 200, body: '{"values":[{"id":1}],"isLast":false}' } : failed;
+        }
+        if (path.includes('/search/jql') && failure === 'search') return failed;
+        if (!path.includes('jql=')) return;
+        if (failure === 'invalid total') return { ...failed, status: 200 };
+        if (path.includes('/board/1/') && failure === 'offered') return failed;
+        if (path.includes('/board/2/') && failure === 'other') return failed;
+      };
+      expect(last(await setUp(tools))).toMatchObject({ made: 60, ready: false, stop: LATE });
+    },
+  );
 
   it('make a board that a whole check can use', async () => {
     const tools = world();

@@ -334,9 +334,17 @@ const START: State = {
 
 export const callOf = (state: State): CallFacts | undefined => state.scan?.report.calls.find((call) => call.id === state.callId);
 
-export function takesBoard({ scan, callId }: State): boolean {
+function inputKind({ scan, callId }: State) {
   const params = scan?.report.entries[callId ?? '']?.params;
-  return params?.length === 1 && params[0]?.kind === 'board';
+  return params?.length === 1 ? params[0]?.kind : undefined;
+}
+
+export const takesBoard = (state: State): boolean => inputKind(state) === 'board';
+
+/** Our JQL choice sees every item on the site. Adding items can only help when that list is short. */
+export function canPractice(state: State, stop = state.stop): boolean {
+  const kind = inputKind(state);
+  return kind === 'board' || (kind === 'jql' && stop?.kind === 'no-input' && (stop.none === 'one-page' || stop.none === 'empty-site'));
 }
 
 /** A missing match never asks for our repair instead. */
@@ -590,7 +598,7 @@ export class Flow {
         this.timers.clear(slow);
         if (round !== this.round) return undefined;
         this.again = retry;
-        const say = left() <= 0 ? PRACTICE.filtered : answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
+        const say = left() <= 0 ? PRACTICE.late : answer.says ?? 'Jira did not confirm the last step. Try again to check what it saved.';
         this.set({ busy: null, stop: { kind: 'failed', say } });
         this.say(say);
         return undefined;
@@ -1433,10 +1441,11 @@ export class Flow {
    * of items there and that Jira may send notices, and only then presses.
    */
   findSpaces = async (stop = this.state.stop): Promise<void> => {
-    if (!takesBoard(this.state)) {
+    if (!canPractice(this.state, stop)) {
       this.set({ spaces: null, stop });
       if (stop?.kind === 'no-input') this.say(NO_INPUT[stop.none]);
       if (stop?.kind === 'too-many-points') this.say(tooManyPoints(stop.pointsEstimate, stop.limit));
+      if (!this.state.practice) await this.findPractice();
       return;
     }
     const found = await this.call('board', () => this.calls.practiceSpaces?.({}) ?? Promise.resolve({ spaces: [] as Space[] }), () => this.findSpaces(stop), { lookup: true });
@@ -1447,13 +1456,13 @@ export class Flow {
   };
 
   /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
-  addPractice = async (projectId = this.state.spaces?.list[0]?.projectId): Promise<void> => {
-    if (this.state.busy || projectId === undefined || !takesBoard(this.state)) return;
+  addPractice = async (projectId = this.state.spaces?.list[0]?.projectId, offer = this.state.stop): Promise<void> => {
+    if (this.state.busy || projectId === undefined || !canPractice(this.state, offer)) return;
     const round = this.round;
     let since = this.timers.now();
     let limited = false;
-    const again = (): Promise<void> => this.addPractice(projectId);
-    const offer = this.state.stop;
+    // A failed step replaces the stop. Keep the reason that allowed this batch when the person retries.
+    const again = (): Promise<void> => this.addPractice(projectId, offer);
     this.set({ stage: 'pick', stop: null, proof: null, auto: false });
     // Items that were taken away belong to a setup that is over.
     if (this.state.practice?.removed) this.set({ practice: null });
@@ -1466,8 +1475,8 @@ export class Flow {
         const countUntil = (this.state.practice?.made ?? 0) >= 60 ? since + PRACTICE_COUNT_MS : Infinity;
         if (start >= countUntil) {
           this.again = again;
-          this.set({ stop: { kind: 'failed', say: PRACTICE.filtered } });
-          return this.say(PRACTICE.filtered);
+          this.set({ stop: { kind: 'failed', say: PRACTICE.late } });
+          return this.say(PRACTICE.late);
         }
         const made = await this.call('practice', () => this.calls.makePractice({ projectId, ...(batchId === undefined ? {} : { batchId }) }), again, { since, countUntil, hold: true });
         if (!made) return;
