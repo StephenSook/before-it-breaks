@@ -1,8 +1,18 @@
 import { CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
+import { Directory, File, Paths } from 'expo-file-system';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Action, colors, Mast, styles } from './ui';
+
+// Both pickers put working copies here. Never delete a URI supplied by a photo provider.
+function clearPhotoCopies() {
+  const cache = new Directory(Paths.cache, 'ImagePicker');
+  if (!cache.exists) return;
+  for (const item of cache.list()) {
+    if (item instanceof File) item.delete();
+  }
+}
 
 export function Scanner({ read }: { read: (text: string) => void }) {
   const [permission, request, refresh] = useCameraPermissions();
@@ -12,6 +22,15 @@ export function Scanner({ read }: { read: (text: string) => void }) {
   const [error, setError] = useState('');
   const requested = useRef(false);
   const busy = useRef(false);
+
+  useEffect(() => {
+    // A previous read may have been interrupted when the app closed.
+    try {
+      clearPhotoCopies();
+    } catch {
+      setError('Could not clear the temporary photo.');
+    }
+  }, []);
 
   useEffect(() => {
     if (permission?.status === 'undetermined' && !requested.current) {
@@ -35,17 +54,27 @@ export function Scanner({ read }: { read: (text: string) => void }) {
     busy.current = true;
     setPicking(true);
     setError('');
+    let text: string | undefined;
     try {
-      const result = await launchImageLibraryAsync({ mediaTypes: ['images'] });
+      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], shouldDownloadFromNetwork: false });
       if (!result.canceled) {
         const uri = result.assets[0]?.uri;
         if (!uri || !/^(file|content):\/\//.test(uri)) throw Error();
         const codes = await scanFromURLAsync(uri, ['qr']);
-        read(codes[0]?.data ?? '');
-        return;
+        text = codes[0]?.data ?? '';
       }
     } catch {
       setError('Could not read this photo.');
+    }
+    try {
+      clearPhotoCopies();
+    } catch {
+      setError('Could not clear the temporary photo.');
+      text = undefined;
+    }
+    if (text !== undefined) {
+      read(text);
+      return;
     }
     busy.current = false;
     setPicking(false);
