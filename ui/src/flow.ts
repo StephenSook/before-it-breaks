@@ -343,6 +343,8 @@ export const takesBoard = (state: State): boolean => inputKind(state) === 'board
 
 /** Our JQL choice sees every item on the site. Adding items can only help when that list is short. */
 export function canPractice(state: State, stop = state.stop): boolean {
+  // The 60 practice items must fill more than one page. Jira defaults to 50.
+  if ((callOf(state)?.params.maxResults.value ?? 50) >= 60) return false;
   const kind = inputKind(state);
   return kind === 'board' || (kind === 'jql' && stop?.kind === 'no-input' && (stop.none === 'one-page' || stop.none === 'empty-site'));
 }

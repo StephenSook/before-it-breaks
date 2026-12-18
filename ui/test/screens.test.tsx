@@ -252,6 +252,32 @@ describe('a site with no board that can test the repair', () => {
     }
   });
 
+  it.each(['board', 'jql'] as const)('offers practice only when 60 items go past one %s page', async kind => {
+    for (const size of [undefined, 59, 60, 100]) {
+      let writes = 0;
+      const run = await reach('pick-a-space', 'find', {
+        calls: inner => ({
+          ...inner,
+          makePractice: async input => { writes++; return inner.makePractice(input); },
+        }),
+      });
+      const { scan, callId } = run.flow.state;
+      const report = scan!.report;
+      report.entries[callId!] = { ...report.entries[callId!]!, params: [{ name: kind, kind }] };
+      report.calls = structuredClone(report.calls);
+      const call = report.calls.find(call => call.id === callId)!;
+      call.params.maxResults = size === undefined ? { kind: 'none' } : { kind: 'fixed', value: size };
+      await run.flow.toPick();
+      const offered = size === undefined || size === 59;
+      expect(html(run).includes('>Add 60 practice items</button>'), String(size)).toBe(offered);
+      if (!offered) {
+        expect(html(run)).toContain('>Check another app</button>');
+        await run.flow.addPractice('10000');
+        expect(writes).toBe(0);
+      }
+    }
+  });
+
   it.each(['one-page', 'empty-site'] as const)('lets JQL grow after %s and keeps the same batch on retry', async none => {
     const batches: (string | undefined)[] = [];
     const run = await reach(none === 'empty-site' ? 'pick-a-space' : 'one-page', 'find', {
