@@ -29,6 +29,34 @@ export async function read() {
 }
 
 #[test]
+fn capped_page_loop_explains_why_it_was_refused() {
+    let cat = catalogue();
+    let files = [bib_scan::SourceFile {
+        path: "pages.js".into(),
+        text: r#"async function readPages() {
+  const keys = [];
+  for (let startAt = 0; startAt < 150; startAt += 50) {
+    const res = await api.asApp().requestJira(route`/rest/agile/1.0/board/7/issue?startAt=${startAt}&maxResults=50`);
+    const page = await res.json();
+    keys.push(...page.issues.map(issue => issue.key));
+  }
+  return keys;
+}"#
+        .into(),
+    }];
+    let id = &scan(&files, &cat).calls[0].id;
+    assert!(bib_scan::offer(&files, id, &cat).is_empty());
+    let bib_scan::RepairOutcome::Refused(reason) = repair(&files, id, Level::Cheap, &cat) else {
+        panic!("expected a refusal");
+    };
+    assert_eq!(reason.code, bib_core::types::RefusalId::X5);
+    assert_eq!(
+        reason.message,
+        "Line 4 reads pages in a loop. The loop may stop after a set number of pages, or we cannot tell how it selects the next page. We only repair loops that read to the last page."
+    );
+}
+
+#[test]
 fn plain_page_loop_keeps_the_limit_and_error_exit() {
     let cat = catalogue();
     let source = include_str!("../../../tests/fixtures/offset-loop.js");

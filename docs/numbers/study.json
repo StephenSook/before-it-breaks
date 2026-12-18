@@ -350,7 +350,7 @@
       "X5: The whole answer is passed on from here ((place)). We cannot see which parts are used. We did not change it.": 9,
       "X8: The new call gives less of this data (changelog). A repair could lose some without an error. We did not change it.": 6,
       "X6: This search has no limit, for example only ORDER BY. The new call refuses it. Add a filter, then scan again.": 22,
-      "X5: Line N reads pages in a loop. We cannot match its startAt step and stop test to a full page walk.": 4,
+      "X5: Line N reads pages in a loop. The loop may stop after a set number of pages, or we cannot tell how it selects the next page. We only repair loops that read to the last page.": 4,
       "X12: The changed code did not pass a second scan. We did not change it.": 3,
       "X5: Line N passes the page on. We cannot rebuild the old page for this request. Return only the fields the caller needs.": 2,
       "X8: The new call gives less of this data (comment). A repair could lose some without an error. We did not change it.": 2,

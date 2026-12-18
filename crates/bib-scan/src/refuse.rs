@@ -36,7 +36,7 @@ pub(crate) fn unmatched(f: &CallFacts, level: Level) -> RepairOutcome {
         );
     }
     let why = if f.r#loop.kind != LoopKind::None {
-        "reads pages in a loop. We cannot match its startAt step and stop test to a full page walk."
+        "reads pages in a loop. The loop may stop after a set number of pages, or we cannot tell how it selects the next page. We only repair loops that read to the last page."
     } else if f.already_moved.is_some() {
         if f.call.family == Family::Search {
             "needs a count. We could not match the JQL to this use of the answer. Keep the JQL in the call."
