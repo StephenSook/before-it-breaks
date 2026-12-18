@@ -18,7 +18,7 @@ appId: com.stephensookra.beforeitbreaks.receipts
 - extendedWaitUntil:
     visible: "SAME ANSWER"
     timeout: 60000
-- assertVisible: "4,641"
+- assertVisible: "App today, 4,641"
 - scrollUntilVisible:
     element: "Checked on this phone. Nothing was sent."
     direction: DOWN
