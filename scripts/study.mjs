@@ -491,7 +491,7 @@ cards.forEach((card, at) => {
     if (warned) part.missedWithWarning++;
     if (!unreadable.length && !skipped.length && !calls.length && !reportOnly.length) part.missedInCleanFiles++;
     const seen = skipped.length ? 'the finder could not read the file'
-      : warned ? 'unresolved address on the text line'
+      : warned ? 'warning on the text line'
         : 'no matching call reported at the text line or elsewhere in the file';
     bump(finding.missedWhy, missedRead?.[String(at + 1)] ?? seen);
   }
@@ -532,7 +532,7 @@ number('text-lines-on-a-finder-call', counts.textOnACall, 'lines', 'Text lines i
 number('text-lines-same-address-elsewhere', counts.textSameAddressElsewhere, 'lines', 'Text lines outside any reported call, in a file where the finder reports a call to the same address, for example an address kept in a constant.');
 number('text-lines-not-reported', counts.textNotReported, 'lines', 'Text lines in files where the finder reports no call to that address.');
 number('finder-hits-without-text', counts.finderWithoutText, 'calls', 'Finder calls with no text search line inside them, for example an address put together from parts.');
-// Only the sealed part is a score. The dev sample describes the files used for tuning.
+// Only the held-out files contribute to the score.
 const score = parts.holdout;
 const requests = score.finderDraw - score.finderUnsure;
 const lines = score.textDraw - score.unsure;
@@ -552,13 +552,16 @@ for (const outcome of ['SAME', 'DIFFERENT', 'NOT PROVEN', 'refused by the box', 
 }
 number('box-minutes', Math.round(box.ms / 6000) / 10, 'minutes', 'Time for every box run above, one at a time.');
 
+// The labelling history belongs to this frozen draw only.
+const secondDraw = !values.seal && fileHash(values.frozen) === fileHash(join(root, 'eval', 'recall-2.sha256'));
 const record = {
   measuredAt: new Date().toISOString(), commit, script: SCRIPT,
   studySha256: fileHash(fileURLToPath(import.meta.url)),
   seal: readFileSync(values.seal ?? join(root, 'eval', 'holdout.sha256'), 'utf8').trim(),
   what: 'A quality study on code we did not write: public JavaScript and TypeScript files that ask Jira, each read alone. Counts only. No name of any repository, person or file.',
   rules: {
-    draw: 'The first fifth by file content hash is held out. Draw fresh text and finder lines from each part after excluding earlier cards. Only the held-out part is scored.',
+    draw: 'The first fifth by file content hash is held out. Each draw excludes the original finding cards. Only the held-out part is scored.',
+    ...(secondDraw && { labels: 'One automated reader labelled the 108 new cards in a single pass a few minutes after the draw. We carried over 52 labels unchanged from the earlier study. The file hash, line, address and group matched in each case.' }),
     same: 'SAME needs the product verdict SAME at one size or more, and at every other size SAME or "this size did not test what the repair needs".',
     different: 'DIFFERENT means the product verdict was DIFFERENT, twice in a row, at one size or more.',
     refusedByTheBox: 'The box would not send a request, for example the old search by POST, which reads like a change to Jira.',
@@ -567,7 +570,10 @@ const record = {
   limits: [
     'Each file is read alone, not as part of its app, so calls that cross files can be missed or refused.',
     'The box results come from a pretend Jira. They are not results on real Jira.',
-    'No second reader independently checked all labels.',
+    ...(secondDraw ? [
+      'Nobody checked any label a second time.',
+      'We looked at earlier held-out results while changing the finder. We scored the same held-out fifth twice with different draws. This run repeats the second draw.',
+    ] : []),
     'A text line counts as reported when the finder reports the same address in that file, so a second, missed call in the same file is not seen.',
   ],
   numbers, parts,

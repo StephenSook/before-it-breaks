@@ -173,10 +173,10 @@
       "evidence": [
         "eval/README.md (18 December UTC) covers 1,393 public files, with 1,114 for development and 279 held out. All 40 sampled held-out calls were real. Of 40 unmatched lines, 13 led to real requests. The engine repaired 155 of 218 Forge calls and refused 63. The box gave 8 SAME, 1 DIFFERENT and 28 NOT PROVEN results.",
         "eval/holdout.sha256 sealed the held-out fifth of the files by content hash in commit 3a493da, before the first engine change of that round (1999352); only the held-out files count toward the score",
-        "eval/recall-2.sha256 freezes the current labels. The earlier hashes remain in eval/labels.sha256 and eval/recall.sha256."
+        "eval/recall-2.sha256 freezes the current labels. One automated reader labelled 108 new cards in one pass. We carried over 52 labels unchanged. The earlier hashes remain in eval/labels.sha256 and eval/recall.sha256. We reviewed earlier held-out results during development."
       ],
       "missing": [
-        "No second reader independently checked the 160 labels.",
+        "Nobody checked any label a second time.",
         "Repairs compared on a real Jira (the study used a pretend Jira)."
       ]
     },

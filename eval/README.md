@@ -6,13 +6,19 @@ We ran [the study](../docs/numbers/study.json) on 1,393 public JavaScript and Ty
 
 ## How we counted
 
-We left out one file after checking for the 12 known cases and their copies. We sorted the remaining files by the hash of their contents. We kept the [same held-out fifth](holdout.sha256) as the previous study. Only the held-out files count toward the score.
+We left out one file after checking for the 12 known cases and their copies. We sorted the remaining files by the hash of their contents. Only the [held-out fifth](holdout.sha256) counts toward the score.
+
+We used the development files and looked at earlier held-out results while changing the finder. We scored the same held-out fifth twice with different draws. This run repeats the second draw.
 
 The finder read one file at a time. A text search looked for the same nine addresses. A line inside a reported call counts as covered. So does a line with the same address as another reported call in that file. This can hide a second miss. An unresolved address alone does not count as a found call.
 
-We excluded the [original finding cards](labels.sha256) and drew again with the same seed. The eligible lines changed, so the samples differ. We labelled the 160 shuffled cards and [froze the labels](recall-2.sha256) before scoring. We reused a [previous label](recall.sha256) only when the file hash, line and address matched. A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
+We excluded the [original finding cards](labels.sha256) and drew again with the same seed. The eligible lines changed, so the samples differ. We shuffled 160 cards and [froze the labels](recall-2.sha256) before scoring.
 
-We count each unresolved address separately. A warning can be on the request line when the text search matched an argument on another line. A file with no findings has no reported calls, warnings or skipped reads.
+One automated reader labelled the 108 new cards in a single pass a few minutes after the draw. We carried over 52 labels unchanged from the [earlier study](recall.sha256). The file hash, line, address and group matched in each case. Nobody checked any label a second time.
+
+A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
+
+We count each warning separately. The finder warns when it cannot read an address or follow a function. It may warn on the request line when the text search matched an argument on another line. A file with no findings has no reported calls, warnings or skipped reads.
 
 ## Results
 
@@ -21,7 +27,7 @@ We count each unresolved address separately. A warning can be on the request lin
 | Files | 1,114 | 279 |
 | Files the finder could not read | 6 | 0 |
 | Calls reported | 505 | 138 |
-| Unresolved addresses in all files | 1,339 | 362 |
+| Warnings in all files | 1,339 | 362 |
 | Real calls in the finder sample | 40/40 | 40/40 |
 | Text lines | 783 | 275 |
 | Unreported lines | 320 | 134 |
@@ -50,4 +56,4 @@ All 8 SAME results matched the baseline file, call ID and patch hash. No new rep
 
 Some repairs restart at the first page on each trip through a loop. Even when the answers match, the box cannot prove that larger lists will stay within the request limit. These repairs cannot earn SAME.
 
-No second reader checked the labels. We did not run whole apps or check these results on real Jira.
+We did not run whole apps or check these results on real Jira.

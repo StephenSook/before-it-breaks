@@ -134,9 +134,18 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
-      "text": "labelled the {cards} shuffled cards",
+      "text": "We shuffled {cards} cards",
       "numbers": {
         "cards": { "key": "numbers[id=hand-labels].value", "as": "count" }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/study.json",
+      "text": "One automated reader labelled the {new} new cards in a single pass a few minutes after the draw. We carried over {reused} labels unchanged",
+      "numbers": {
+        "new": { "key": "rules.labels", "find": "([0-9]+) new cards", "as": "count" },
+        "reused": { "key": "rules.labels", "find": "([0-9]+) labels unchanged", "as": "count" }
       }
     },
     {
@@ -209,7 +218,7 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/study.json",
-      "text": "| Unresolved addresses in all files | {dev} | {held} |",
+      "text": "| Warnings in all files | {dev} | {held} |",
       "numbers": {
         "dev": { "key": "parts.dev.unresolved", "as": "count" },
         "held": { "key": "parts.holdout.unresolved", "as": "count" }

@@ -80,6 +80,23 @@ function label(folder) {
 }
 
 describe('the quality study', () => {
+  it('records how the published labels and held-out results were used', () => {
+    const report = JSON.parse(readFileSync(join(root, 'docs/numbers/study.json'), 'utf8'));
+    const page = readFileSync(join(root, 'eval/README.md'), 'utf8');
+    const total = report.numbers.find(({ id }) => id === 'hand-labels').value;
+    const frozen = readFileSync(join(root, 'eval/recall-2.sha256'), 'utf8').split(' ')[0];
+    expect(report.numbers.find(({ id }) => id === 'hand-labels-sha256').value).toBe(frozen);
+    expect(total).toBe(108 + 52);
+    for (const text of [page, [report.rules.labels, ...report.limits].join(' ')]) {
+      expect(text).toContain('One automated reader labelled the 108 new cards in a single pass');
+      expect(text).toContain('52 labels unchanged');
+      expect(text).toContain('file hash, line, address and group');
+      expect(text).toContain('Nobody checked any label a second time.');
+      expect(text).toContain('looked at earlier held-out results while changing the finder');
+      expect(text).toContain('scored the same held-out fifth twice');
+    }
+  });
+
   it('recomputes the seal from file contents and stops before scoring a changed set', () => {
     const folder = fakeCorpus();
     const check = () => study(['--corpus', folder, '--stage', 'check']);
@@ -131,7 +148,9 @@ describe('the quality study', () => {
     expect(numbers['finder-hits']).toBe(1);
     expect(numbers['text-lines-not-reported']).toBe(1);
     expect(numbers['hand-labels']).toBe(2);
-    const { parts, seal } = JSON.parse(written);
+    const { parts, seal, rules, limits } = JSON.parse(written);
+    expect(rules.labels).toBeUndefined();
+    expect(limits.join(' ')).not.toMatch(/second reader|second time|held-out fifth twice/);
     expect(seal).toBe(readFileSync(join(folder, 'seal'), 'utf8'));
     expect(parts.dev.files).toBe(1);
     expect(parts.holdout.files).toBe(1);

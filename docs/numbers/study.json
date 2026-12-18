@@ -6,7 +6,8 @@
   "seal": "0fc949605aba3c3b2f7529c4b204e14e9e8d3a2b17bf1d6c68c9aa17e1e78773",
   "what": "A quality study on code we did not write: public JavaScript and TypeScript files that ask Jira, each read alone. Counts only. No name of any repository, person or file.",
   "rules": {
-    "draw": "The first fifth by file content hash is held out. Draw fresh text and finder lines from each part after excluding earlier cards. Only the held-out part is scored.",
+    "draw": "The first fifth by file content hash is held out. Each draw excludes the original finding cards. Only the held-out part is scored.",
+    "labels": "One automated reader labelled the 108 new cards in a single pass a few minutes after the draw. We carried over 52 labels unchanged from the earlier study. The file hash, line, address and group matched in each case.",
     "same": "SAME needs the product verdict SAME at one size or more, and at every other size SAME or \"this size did not test what the repair needs\".",
     "different": "DIFFERENT means the product verdict was DIFFERENT, twice in a row, at one size or more.",
     "refusedByTheBox": "The box would not send a request, for example the old search by POST, which reads like a change to Jira.",
@@ -15,7 +16,8 @@
   "limits": [
     "Each file is read alone, not as part of its app, so calls that cross files can be missed or refused.",
     "The box results come from a pretend Jira. They are not results on real Jira.",
-    "No second reader independently checked all labels.",
+    "Nobody checked any label a second time.",
+    "We looked at earlier held-out results while changing the finder. We scored the same held-out fifth twice with different draws. This run repeats the second draw.",
     "A text line counts as reported when the finder reports the same address in that file, so a second, missed call in the same file is not seen."
   ],
   "numbers": [
@@ -347,7 +349,7 @@
     },
     "missedBy": {
       "no matching call reported at the text line or elsewhere in the file": 24,
-      "unresolved address on the text line": 5
+      "warning on the text line": 5
     },
     "refusalReasons": {
       "X3: This code reads several pages at once. The new call gives each page only after the one before. A repair would be slower, so you decide. We did not change it.": 3,
