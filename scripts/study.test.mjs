@@ -44,14 +44,14 @@ export async function knownCaseOne() {
 `;
 
 /** A private folder in the shape the study reads, with fake names planted in every place a name could be. */
-function fakeCorpus(owner = OWNER) {
+function fakeCorpus(owner = OWNER, text = onlyText) {
   const folder = mkdtempSync(join(tmpdir(), 'study-test-'));
   made.push(folder);
   mkdirSync(join(folder, 'files'));
   mkdirSync(join(folder, 'known'));
   const rows = [
     { repo: `${owner}/zzplantedrepo`, path: PATH, sha: 'a1', text: repaired },
-    { repo: `${owner}/zzplantedtext`, path: 'lib/zzplanted-notes.ts', sha: 'b2', text: onlyText },
+    { repo: `${owner}/zzplantedtext`, path: 'lib/zzplanted-notes.ts', sha: 'b2', text },
     { repo: 'zzknownowner/zzknowncase', path: 'src/zzknown-one.js', sha: 'c3', text: known },
     { repo: 'zzcopyowner/zzcopiedcase', path: 'src/zzcopy-one.js', sha: 'd4', text: known.replace('knownCaseOne', 'copiedCase') },
   ];
@@ -80,6 +80,28 @@ function label(folder) {
 }
 
 describe('the quality study', () => {
+  it('distinguishes the published draw from a separate draw on the same held-out files', () => {
+    const report = JSON.parse(readFileSync(join(root, 'docs/numbers/study.json'), 'utf8'));
+    const page = readFileSync(join(root, 'eval/README.md'), 'utf8');
+    const frozen = readFileSync(join(root, 'eval/recall.sha256'), 'utf8').trim().split(/\r?\n/);
+    const numbers = Object.fromEntries(report.numbers.map(({ id, value }) => [id, value]));
+    expect(numbers['hand-labels-sha256']).toBe(frozen[0].split(' ')[0]);
+    expect(numbers['refusal-labels-sha256']).toBe(frozen[1].split(' ')[0]);
+    expect(numbers['hand-labels']).toBe(108 + 52);
+    for (const text of [page, [report.rules.labels, ...report.limits].join(' ')]) {
+      expect(text).toContain('This run repeats the 16 December draw.');
+      expect(text).toContain('For a separate draw with a different finder, we carried over 52 finding labels unchanged from 16 December.');
+      expect(text).toContain('file hash, line, address and group');
+      expect(text).toContain('One automated reader labelled the 108 new cards in a single pass.');
+      expect(text).toContain('39 of the 80 scored held-out labels, including 19 finder labels and 20 text labels');
+      expect(text).toContain('all 20 refusal labels unchanged from 16 December');
+      expect(text).toContain('One refusal card still showed the old X5 explanation');
+      expect(text).toContain('Nobody checked any label a second time.');
+      expect(text).toContain('looked at earlier held-out results while changing the finder');
+      expect(text).toContain('scored the same held-out fifth more than once');
+    }
+  });
+
   it('recomputes the seal from file contents and stops before scoring a changed set', () => {
     const folder = fakeCorpus();
     const check = () => study(['--corpus', folder, '--stage', 'check']);
@@ -131,7 +153,13 @@ describe('the quality study', () => {
     expect(numbers['finder-hits']).toBe(1);
     expect(numbers['text-lines-not-reported']).toBe(1);
     expect(numbers['hand-labels']).toBe(2);
-    const { parts, seal } = JSON.parse(written);
+    const { parts, seal, rules, limits } = JSON.parse(written);
+    expect(rules.labels).toBeUndefined();
+    expect(limits).toContain('Nobody checked any label a second time.');
+    expect(limits.join(' ')).not.toMatch(/same held-out fifth|16 December|39 of the 80|old X5/);
+    expect(parts.dev.unresolved + parts.holdout.unresolved).toBe(0);
+    expect(parts.dev.missedInCleanFiles + parts.holdout.missedInCleanFiles).toBe(1);
+    expect(parts.dev.missedWithWarning + parts.holdout.missedWithWarning).toBe(0);
     expect(seal).toBe(readFileSync(join(folder, 'seal'), 'utf8'));
     expect(parts.dev.files).toBe(1);
     expect(parts.holdout.files).toBe(1);
@@ -145,6 +173,18 @@ describe('the quality study', () => {
         expect(text).not.toContain(secret);
       }
     }
+  }, 180_000);
+
+  it('counts a missed request with a warning separately from a miss in a clean file', () => {
+    const folder = fakeCorpus(OWNER, "requestJira(unknown); // /rest/api/3/search");
+    const sample = study(['--corpus', folder, '--stage', 'sample']);
+    expect(sample.status, sample.stderr).toBe(0);
+    const out = join(folder, 'study.json');
+    const score = study(['--corpus', folder, '--frozen', label(folder), '--out', out]);
+    expect(score.status, score.stderr).toBe(0);
+    const { parts } = JSON.parse(readFileSync(out, 'utf8'));
+    const part = Object.values(parts).find(({ textDraw }) => textDraw === 1);
+    expect(part).toMatchObject({ missed: 1, unresolved: 1, missedWithWarning: 1, missedInCleanFiles: 0 });
   }, 180_000);
 
   it('refuses to write when a name of the private folder would be in the output', () => {

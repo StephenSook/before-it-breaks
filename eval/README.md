@@ -6,11 +6,19 @@ We ran [the study](../docs/numbers/study.json) on 1,393 public JavaScript and Ty
 
 ## How we counted
 
-We left out one file after checking for the 12 known cases and their copies. We sorted the remaining files by the hash of their contents. We [sealed the first fifth](holdout.sha256) before changing the engine. Only the development files informed the changes. Only the held-out files count toward the score.
+We left out one file after checking for the 12 known cases and their copies. We sorted the remaining files by the hash of their contents. Only the [held-out fifth](holdout.sha256) counts toward the score.
+
+We looked at earlier held-out results while changing the finder. We scored the same held-out fifth more than once. This run repeats the 16 December draw.
 
 The finder read one file at a time. A text search looked for the same nine addresses. A line inside a reported call counts as covered. So does a line with the same address as another reported call in that file. This can hide a second miss. An unresolved address alone does not count as a found call.
 
-We excluded the [original finding cards](labels.sha256) before drawing a random sample from each part. One AI coding agent read the 160 shuffled cards and [froze the labels](recall.sha256) before scoring. A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
+We excluded the [original finding cards](labels.sha256) before drawing a random sample from each part. One automated reader labelled the 160 shuffled cards in a single pass. We [froze the labels](recall.sha256) before scoring. This run uses those same cards and labels.
+
+For a separate draw with a different finder, we carried over 52 finding labels unchanged from 16 December. The file hash, line, address and group matched in each case. One automated reader labelled the 108 new cards in a single pass. That separate draw reused 39 of the 80 scored held-out labels, including 19 finder labels and 20 text labels. Nobody checked any label a second time.
+
+A diagnostic script that sends a real request counts. A test that checks a string or calls a mock server does not.
+
+We count each warning separately. A warning can appear on a different line from the address. A file with no findings has no reported calls, warnings or skipped reads.
 
 ## Results
 
@@ -37,7 +45,7 @@ On the held-out draw, 27.5% of unmatched lines led to real requests (95% Wilson 
 
 ## Repairs and checks
 
-The engine repaired 155 of 218 Forge calls and refused 63. In a draw of 20 refusals, the reader agreed with 16 and disputed 4. This sample can include earlier refusals.
+The engine repaired 155 of 218 Forge calls and refused 63. In a draw of 20 refusals, the reader agreed with 16 and disputed 4. We carried over all 20 refusal labels unchanged from 16 December. One refusal card still showed the old X5 explanation when the reader labelled it.
 
 The box compared the original code with the repair on mock Jira at 0, 7, 123 and 1,234 items. It gave 8 SAME, 1 DIFFERENT and 28 NOT PROVEN results. It refused 12 checks and could not run 106. Those calls need inputs from the maker.
 
@@ -45,4 +53,4 @@ All 8 SAME results matched the baseline file, call ID and patch hash. No new rep
 
 Some repairs restart at the first page on each trip through a loop. Even when the answers match, the box cannot prove that larger lists will stay within the request limit. These repairs cannot earn SAME.
 
-No second reader checked the labels. We did not run whole apps or check these results on real Jira.
+We did not run whole apps or check these results on real Jira.
