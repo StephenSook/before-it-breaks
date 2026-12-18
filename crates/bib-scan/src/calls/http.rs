@@ -134,7 +134,7 @@ pub(super) struct Client {
     pub site: (String, u32),
     pub forge: bool,
     fetch: bool,
-    owner: oxc::span::Span,
+    pub(super) owner: oxc::span::Span,
     path: usize,
     prefix: String,
     verb: String,
@@ -331,14 +331,13 @@ impl Client {
         c: &'a CallExpression<'a>,
         bindings: &Bindings,
         cat: &Catalogue,
-    ) -> Option<Finding> {
-        // A retry inside the same helper is not a new caller.
-        if self.site.0 == p.file.path && self.owner.contains_inclusive(c.span) {
-            return None;
-        }
+    ) -> Result<Option<Finding>, ()> {
+        // Err keeps the request line when we could neither read nor list this use.
         let unreadable = || {
             let url = format!("{}{{...}}", self.prefix);
             unknown_resource(cat, &url, self.forge, self.fetch)
+                .map(Some)
+                .ok_or(())
         };
         let Some(target) = arg(&c.arguments, self.path) else {
             return unreadable();
@@ -348,14 +347,14 @@ impl Client {
                 if [&t.consequent, &t.alternate].iter().any(|branch|
                     address(p, branch, bindings, 6).is_some_and(|url| lookup(cat, "?", &url).is_some())))
         {
-            return Some(Finding::Choice);
+            return Ok(Some(Finding::Choice));
         }
         let Some(path) = address(p, target, bindings, 10) else {
             return unreadable();
         };
         let url = format!("{}{}", self.prefix, path);
         let verb = client_method(p, c, &self.verb);
-        report(
+        Ok(report(
             p,
             c,
             cat,
@@ -364,6 +363,7 @@ impl Client {
             if self.forge { PARTIAL } else { OUTSIDE },
         )
         .map(Finding::Call)
+        .or_else(|| unknown_resource(cat, &url, self.forge, self.fetch)))
     }
 }
 

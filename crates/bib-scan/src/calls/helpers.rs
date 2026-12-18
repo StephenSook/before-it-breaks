@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 pub(crate) struct Links {
     exports: HashMap<String, HashMap<String, Helper>>,
     forwarded: HashSet<(String, u32)>,
+    indirect: HashSet<(String, u32)>,
     json_sites: HashMap<String, (String, u32)>,
     incomplete: HashSet<(String, u32)>,
     pub(super) unknown: Vec<(u32, ScanReportUnreadable)>,
@@ -195,16 +196,28 @@ impl Links {
         // A callback, alias, write or computed route means we cannot account
         // for all the calls. Check each symbol in each importing file.
         for (symbol, value) in &values.0 {
-            let Helper::Forward {
-                site, json: true, ..
-            } = value
-            else {
-                continue;
+            let (site, json) = match value {
+                Helper::Client(client) => (&client.site, false),
+                Helper::Forward { site, json, .. } => (site, *json),
+                _ => continue,
             };
             for r in p.sem.scoping().get_resolved_references(*symbol) {
                 let nodes = p.sem.nodes();
-                if let AstKind::CallExpression(c) = nodes.parent_kind(r.node_id())
-                    && c.callee.span() == nodes.kind(r.node_id()).span()
+                let direct = match nodes.parent_kind(r.node_id()) {
+                    AstKind::CallExpression(c)
+                        if c.callee.span() == nodes.kind(r.node_id()).span() =>
+                    {
+                        Some(c)
+                    }
+                    _ => {
+                        self.indirect.insert(site.clone());
+                        None
+                    }
+                };
+                if !json {
+                    continue;
+                }
+                if let Some(c) = direct
                     && !c.optional
                     && c.arguments.len() == 1
                     && let Some(Expression::TaggedTemplateExpression(t)) =
@@ -233,10 +246,10 @@ impl Links {
                 f.unread.push("unresolved helper caller".into());
             }
         }
-        // Count each invocation where its address was supplied. Keep the
-        // unresolved inner site when we couldn't find any invocation.
+        // A listed invocation cannot account for callbacks or aliases.
         for (start, unknown) in self.unknown {
-            if !self.forwarded.contains(&(unknown.file.clone(), start)) {
+            let site = (unknown.file.clone(), start);
+            if !self.forwarded.contains(&site) || self.indirect.contains(&site) {
                 report.unreadable.push(unknown);
             }
         }
@@ -409,9 +422,17 @@ impl Bindings {
             }
             _ => return None,
         };
-        let found = client.read(p, c, self, cat)?;
+        // A retry inside the same helper is not a new caller.
+        if client.site.0 == p.file.path && client.owner.contains_inclusive(c.span) {
+            return None;
+        }
+        // A readable address can also be a route that needs no report.
+        let Ok(found) = client.read(p, c, self, cat) else {
+            links.indirect.insert(client.site.clone());
+            return None;
+        };
         links.forwarded.insert(client.site.clone());
-        Some((found, client.forge))
+        found.map(|finding| (finding, client.forge))
     }
 
     fn get(&self, p: &Parsed<'_>, expr: &Expression<'_>) -> Option<&Helper> {

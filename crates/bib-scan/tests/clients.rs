@@ -836,6 +836,80 @@ project(key);",
 }
 
 #[test]
+fn keep_request_line_for_callback_and_object_references() {
+    for indirect in ["urls.map(load);", "const api = {load}; api.load(w);"] {
+        let (files, cat) = input(&format!(
+            "function load(path) {{ return fetch(path); }}
+load(value);
+{indirect}"
+        ));
+        let r = scan(&files, &cat);
+        assert_eq!(
+            r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+            [1, 2],
+            "{indirect}"
+        );
+    }
+}
+
+#[test]
+fn keep_request_line_for_a_commonjs_export() {
+    let (files, cat) = input(
+        "function load(path) { return fetch(path); }
+load('/rest/api/3/search');
+module.exports = load;",
+    );
+    let files = [
+        files[0].clone(),
+        SourceFile {
+            path: "src/use.ts".into(),
+            text: "const read = require('./read'); read(w);".into(),
+        },
+    ];
+    let r = scan(&files, &cat);
+    assert_eq!(r.report_only.len(), 1);
+    assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn keep_request_line_for_an_indirect_forge_forwarder() {
+    let (files, cat) = input(
+        "function load(path) { return requestJira(path); }
+load(value);
+urls.map(load);",
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [1, 2]
+    );
+}
+
+#[test]
+fn keep_request_line_only_when_invocations_are_unaccounted_for() {
+    let (files, cat) = input(
+        "function load(path) { return fetch(path); }
+load(value);
+load(`${base}/rest/agile/1.0/${kind}/${id}/issue`);
+load(`${base}/rest/api/3/issue/${id}`);
+load(`/rest/api/3/status?x=${kind}`);",
+    );
+    let r = scan(&files, &cat);
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 3]
+    );
+}
+
+#[test]
+fn keep_request_line_out_of_a_fully_read_client() {
+    assert_silent_client(
+        "function load(path) { return fetch(path); }
+load(`${base}/rest/api/3/issue/${id}`);",
+    );
+}
+
+#[test]
 fn recall_ternary_never_silently_picks_one_of_two_retirements() {
     let (files, cat) = input(
         r#"const path = old ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/9/issue';
