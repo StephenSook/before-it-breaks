@@ -5,7 +5,7 @@ import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { daysLeft, entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -333,6 +333,11 @@ const START: State = {
 };
 
 export const callOf = (state: State): CallFacts | undefined => state.scan?.report.calls.find((call) => call.id === state.callId);
+
+export function takesBoard({ scan, callId }: State): boolean {
+  const params = scan?.report.entries[callId ?? '']?.params;
+  return params?.length === 1 && params[0]?.kind === 'board';
+}
 
 /** A missing match never asks for our repair instead. */
 export function versionOf({ scan, callId }: State) {
@@ -1330,10 +1335,8 @@ export class Flow {
 
   /** The board that was just checked, by Jira's own number. Null when the check asked for something else. */
   private boardId(): string | null {
-    const { scan, callId, input } = this.state;
-    const params = scan?.report.entries[callId ?? '']?.params ?? [];
-    const [id] = input?.args ?? [];
-    return params.length === 1 && params[0]?.kind === 'board' && typeof id === 'string' && /^\d{1,19}$/.test(id) ? id : null;
+    const [id] = this.state.input?.args ?? [];
+    return takesBoard(this.state) && typeof id === 'string' && /^\d{1,19}$/.test(id) ? id : null;
   }
 
   /**
@@ -1430,6 +1433,12 @@ export class Flow {
    * of items there and that Jira may send notices, and only then presses.
    */
   findSpaces = async (stop = this.state.stop): Promise<void> => {
+    if (!takesBoard(this.state)) {
+      this.set({ spaces: null, stop });
+      if (stop?.kind === 'no-input') this.say(NO_INPUT[stop.none]);
+      if (stop?.kind === 'too-many-points') this.say(tooManyPoints(stop.pointsEstimate, stop.limit));
+      return;
+    }
     const found = await this.call('board', () => this.calls.practiceSpaces?.({}) ?? Promise.resolve({ spaces: [] as Space[] }), () => this.findSpaces(stop), { lookup: true });
     if (!found) return;
     const { spaces, why = null, mine } = found as More['practiceSpaces'];
@@ -1439,7 +1448,7 @@ export class Flow {
 
   /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
   addPractice = async (projectId = this.state.spaces?.list[0]?.projectId): Promise<void> => {
-    if (this.state.busy || projectId === undefined) return;
+    if (this.state.busy || projectId === undefined || !takesBoard(this.state)) return;
     const round = this.round;
     let since = this.timers.now();
     let limited = false;

@@ -223,6 +223,31 @@ describe('a sentence that our backend sends with a failure', () => {
 });
 
 describe('a site with no board that can test the repair', () => {
+  it.each(['jql', 'sprint'] as const)('offers another app instead of practice for a slow %s list', async kind => {
+    for (const at of ['pick', 'start']) {
+      let lookups = 0;
+      const run = await reach('film', 'find', {
+        calls: inner => ({
+          ...inner,
+          bestInput: at === 'pick' ? async () => ({ none: 'too-slow' as const }) : inner.bestInput,
+          startProof: async () => ({ refused: 'too-slow' as const, pointsEstimate: 9000, limit: 10000 }),
+          practiceSpaces: async input => { lookups++; return inner.practiceSpaces!(input); },
+        }),
+      });
+      const { scan, callId } = run.flow.state;
+      const entry = scan!.report.entries[callId!]!;
+      scan!.report.entries[callId!] = { ...entry, params: [{ name: kind, kind }] };
+      await run.flow.toPick();
+      if (at === 'start') await run.flow.prove();
+      const markup = html(run);
+      expect(markup).toContain('This list is too long to read in time. Try a smaller list.');
+      expect(markup).toContain('>Check another app</button>');
+      expect(markup).not.toContain('practice items');
+      expect(markup).not.toContain('create a Scrum space');
+      expect(lookups).toBe(0);
+    }
+  });
+
   it.each(['pull-request', 'files'] as const)('offers practice when the %s list takes too long to read', async kind => {
     for (const at of ['pick', 'start']) {
       const run = await reach('film', 'open', {

@@ -1,6 +1,7 @@
 import { CHECKER_URL } from '@bib/contracts';
 import { DotField } from '../DotField.tsx';
 import { useState } from 'react';
+import { takesBoard } from '../flow.ts';
 import { Act, Screen, Yours } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
@@ -77,6 +78,13 @@ export function Stopped({ state, flow, site }: StepProps) {
   }
   // No board that can test the repair, or a check that would cost too much: practice items are the way on.
   const ask = stop.kind === 'no-input' ? NO_INPUT[state.scan?.pullRequest && stop.none === 'one-page' ? 'pull' : stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
+  if (!takesBoard(state)) {
+    return (
+      <Screen place={place} ask={ask} actions={<Act main onPress={flow.startAgain}>{NEXT['other-app']}</Act>}>
+        <CallsOnly state={state} flow={flow} site={site} />
+      </Screen>
+    );
+  }
   const spaces = state.spaces;
   const mine = state.practice;
   if (mine && !mine.removed) {
