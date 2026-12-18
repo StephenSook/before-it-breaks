@@ -655,8 +655,9 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
     const indexed = new Set((await withLabel(tools, batch, endsAt))?.map(item => item.id));
     filtered = items.every(item => indexed.has(item.id));
   }
-  // The next press waits as long again.
-  await store.dropOwn(owner, waitName(batchId));
+  // Retry an unfinished filter check next press. A matched board or two different counts still need time to catch up.
+  const countsDiffer = seen.old !== null && seen.count !== null && seen.old !== seen.count;
+  if (boardId || filtered || (checkedAll && countsDiffer)) await store.dropOwn(owner, waitName(batchId));
   return { ...step, stop: filtered ? PRACTICE.filtered : PRACTICE.late };
 }
 

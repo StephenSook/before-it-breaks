@@ -408,8 +408,8 @@ describe('the practice items', () => {
     expect(posts(tools)).toHaveLength(6);
   });
 
-  it.each(['offered', 'other', 'list', 'partial list', 'invalid total', 'search'] as const)(
-    'keeps the reason neutral after a failed read of the %s', async failure => {
+  it.each(['offered', 'other', 'list', 'partial list', 'invalid total', 'count', 'search', 'late search'] as const)(
+    'retries an unfinished filter check on the next press after a miss on the %s', async failure => {
       const tools = world({ ...SHOP, boards: [
         { id: 1, name: 'First', items: 0, requiresLabel: 'first' },
         { id: 2, name: 'Second', items: 0, requiresLabel: 'second' },
@@ -422,13 +422,20 @@ describe('the practice items', () => {
           if (failure === 'partial list') return path.includes('startAt=0')
             ? { ...failed, status: 200, body: '{"values":[{"id":1}],"isLast":false}' } : failed;
         }
+        if (path.endsWith('/approximate-count') && failure === 'count') return failed;
         if (path.includes('/search/jql') && failure === 'search') return failed;
+        if (path.includes('/search/jql') && failure === 'late search') return { ...failed, status: 200, body: '{"issues":[],"isLast":true}' };
         if (!path.includes('jql=')) return;
         if (failure === 'invalid total') return { ...failed, status: 200 };
         if (path.includes('/board/1/') && failure === 'offered') return failed;
         if (path.includes('/board/2/') && failure === 'other') return failed;
       };
-      expect(last(await setUp(tools))).toMatchObject({ made: 60, ready: false, stop: LATE });
+      const first = last(await setUp(tools));
+      expect(first).toMatchObject({ made: 60, ready: false, stop: LATE });
+      tools.spaces.before = undefined;
+      const retry = await makePractice(tools, ANNA, { projectId: SHOP.id, batchId: first.batchId });
+      expect(retry.stop).toBe("None of this space's boards shows new items. Its boards filter by team or label.");
+      expect(posts(tools)).toHaveLength(6);
     },
   );
 
