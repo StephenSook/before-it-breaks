@@ -2,11 +2,11 @@
 
 ## 19 December 2026
 
-- **5 proven end to end.** Paging, verdicts, fresh approval, receipt integrity and date checks passed.
+- **6 proven end to end.** Paging, verdicts, fresh approval, receipt integrity, a live run traced to Jira and date checks passed.
 - **1 check with known misses.** The finder missed real requests on 11 of 40 sampled lines it did not report.
-- **23 open.** They need installed runs, people to try the app, more data, a scheduled run or build and review checks.
+- **22 open.** They need installed runs, people to try the app, more data, a scheduled run or build and review checks.
 
-The [19 December run](runs/2026-12-19.md) records the rollback, proof, deploy checks, MCP version and watch reading.
+The [19 December run](runs/2026-12-19.md) records the rollback, proof, deploy checks, MCP version and watch reading, then the second production build `f9609c6` (`3.17.0`) and its evidence.
 The evidence commit was `6662c21`. Forge labelled that production build `3.16.0`. Main was at `15ace1a`.
 The [release details](gates.json) give the full main commit and production build tag.
 [Push run 50258544424](https://github.com/StephenSook/before-it-breaks/actions/runs/50258544424) covered the earlier commit `15e3243` on 18 December.
@@ -16,7 +16,7 @@ FAIL means the evidence shows a miss. NOT YET means evidence is still missing.
 CANNOT VERIFY means we could not inspect the claimed evidence.
 Some check numbers are absent because they cover our own process.
 
-**Counts** PASS 5, FAIL 1, NOT YET 23, CANNOT VERIFY 0.
+**Counts** PASS 6, FAIL 1, NOT YET 22, CANNOT VERIFY 0.
 
 **Parts in / open** counts evidence entries and missing items for each check. Select a check to read both lists.
 
@@ -26,14 +26,14 @@ Some check numbers are absent because they cover our own process.
 | [G-05](#g-05) | The verdict follows the evidence | PASS | 12 / 0 | None |
 | [G-06](#g-06) | Changed inputs need a fresh check | PASS | 5 / 0 | None |
 | [G-07](#g-07) | Anyone can check receipt integrity offline | PASS | 13 / 0 | None |
+| [G-20](#g-20) | Trace a live result to Jira | PASS | 8 / 0 | None |
 | [G-25](#g-25) | Dates and expiry stay separate | PASS | 7 / 0 | None |
 | [G-02](#g-02) | The finder accounts for every call | FAIL | 7 / 2 | Fix missed requests and compare all files with an independent list. |
 | **Installed Jira** | | | | |
 | [G-10](#g-10) | Reopen and close approved work | NOT YET | 5 / 2 | Close a real item and read back its status. Keep unrelated, dismissed and unshipped work open. |
 | [G-13](#g-13) | Explain an empty or blocked site | NOT YET | 8 / 2 | See the reason, retry and signed example when live checks fail. |
 | [G-16](#g-16) | Jira, Rovo and MCP agree | NOT YET | 5 / 2 | Compare fresh chats with Jira. Check who decides SAME. Try Jira without Rovo or credits. |
-| [G-19](#g-19) | The manifest matches the install | NOT YET | 6 / 2 | Verify Forge lint and use every module, handler, scope, schedule and tool. |
-| [G-20](#g-20) | Trace a live result to Jira | NOT YET | 6 / 2 | Link storage and Jira read-back to one run. Show the refusal when a required field is missing. |
+| [G-19](#g-19) | The manifest matches the install | NOT YET | 7 / 1 | Use every module, handler, scope, schedule and tool. |
 | [G-22](#g-22) | A large check finishes on time | NOT YET | 6 / 1 | Measure peak memory and compare the longest step with the Forge limit. |
 | [G-23](#g-23) | Retries make one change | NOT YET | 5 / 1 | Interrupt a real write and read it back. |
 | [G-27](#g-27) | Uploaded code stays private | NOT YET | 4 / 1 | Observe file deletion within the stated time. |
@@ -51,7 +51,7 @@ Some check numbers are absent because they cover our own process.
 | [G-08](#g-08) | Measure the finder and repairs | NOT YET | 7 / 2 | Use fresh files, an independent reader and live Jira comparisons. |
 | [G-14](#g-14) | The answer follows the inputs | NOT YET | 5 / 2 | Repeat on three more boards and another site's repository. |
 | **Scheduled runs and alerts** | | | | |
-| [G-24](#g-24) | The daily read works unattended | NOT YET | 7 / 2 | Find a scheduled run in the log. Observe the metric, alert and recovery. |
+| [G-24](#g-24) | The daily read works unattended | NOT YET | 8 / 1 | Observe the metric, alert and recovery. |
 | **Build and review** | | | | |
 | [G-18](#g-18) | A clean build runs every suite | NOT YET | 5 / 2 | Build on Windows. Run omitted checks, compare outputs and remove an input. |
 | [G-21](#g-21) | Only a checked commit can ship | NOT YET | 11 / 1 | Get an independent review of the whole tree before the freeze. |
@@ -334,14 +334,15 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - The Forge install list on 19 December showed production on three Jira sites. They were one-atlas-tvoe, bib-cleanwalk and stephensookra. Development also ran on one-atlas-tvoe.
 - docs/runs/2026-12-19.md records next-breaks reporting version 6.13.0, DEVELOPMENT and commit 6662c21. Before the fix it always reported 0.1.0. app/test/mcp.test.ts:277 checks the version and environment.
 
+- `forge lint -e production` on main `f9609c6`, the build Forge labelled `3.17.0`, said "No issues found" and exited 0 on 19 December.
+
 **Still missing**
 
-- Verify Forge lint on the build under review.
 - Match every installed module, handler, permission, schedule and tool to its use. Open each panel and run each action.
 
 ## G-20
 
-**NOT YET.** The installed app runs the tested code on real Jira data. One run connects the page, storage and receipt to Jira's own read-back. The app explains its refusal if a required field is missing.
+**PASS.** The installed app runs the tested code on real Jira data. One run connects the page, storage and receipt to Jira's own read-back. The app explains its refusal if a required field is missing.
 
 **Sources** docs/live-facts.md (real answers, recorded), `docs/runs`, `app/test/metrics-live.test.ts`, `app/test/deliver-work.test.ts`, `docs/runs/2026-12-18.md`, `docs/runs/2026-12-19.md`.
 
@@ -353,11 +354,8 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - app/test/metrics-live.test.ts:11-21 checks counter names with a stand-in for Forge. It cannot trace a live request.
 - docs/runs/2026-12-19.md traces proof 1b734e51-7d3a-4eef-a641-0f63b87108c0 from start to finish in Forge after rollback. The walk counted 4,641 items with no failures. The log says the control was caught. The address change alone differed twice.
 - The same proof opened on /r as SAME ANSWER for the sample app on 19 December, with 4,641 three times.
-
-**Still missing**
-
-- Connect the same invocation to the page, stored record, work item and Jira read-back on one build.
-- Remove a required field on the installed path and observe the refusal.
+- docs/runs/2026-12-19.md follows one run on production build `f9609c6`. Proof `7af4f35d` finished SAME at 10:24 UTC with 4,641 counted one by one. Its approved work item MP-6 was created at 10:26 UTC and found again by a Jira search. The item holds the signed receipt, which /r verified. The panel read the approval back from storage and logged a Teamwork Graph read-back of the same receipt at 10:27 UTC.
+- On the same build, two spaces whose create screens need fields the app does not fill refused the item. The page said "This space needs different fields. Pick another space." The Forge log shows both refusals, at 10:19 and 10:20 UTC. The message does not name the field.
 
 ## G-21
 
@@ -436,9 +434,10 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - CANNOT VERIFY the reported Forge console setup. The earlier page lists five counters and an alert, but there is no console record to inspect.
 - docs/runs/2026-12-19.md records the production watch page at 03:05 UTC. All eight lists showed a read on 18 December at 08:54 UTC. It found CHANGE-3711. The Jira audit records API moves to a compatibility layer on 31 May 2027. The page does not establish who started the read.
 
+- On 19 December at about 10:00 UTC the production watch page showed all eight lists last read on 19 December 2026 at 08:54 UTC, 24 hours after the read before it. Nobody opened a read, and the first deploy that day was at 09:36 UTC. The scheduled handler logs only when it fails, and the Forge log held no warning from it in three days.
+
 **Still missing**
 
-- Observe an unattended scheduled run in the Forge log.
 - Observe the watch metric, the alert firing and its recovery.
 
 ## G-25

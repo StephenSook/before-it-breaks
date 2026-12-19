@@ -14,9 +14,9 @@
     "CANNOT VERIFY": "Evidence is claimed but could not be looked at."
   },
   "counts": {
-    "PASS": 5,
+    "PASS": 6,
     "FAIL": 1,
-    "NOT YET": 23,
+    "NOT YET": 22,
     "CANNOT VERIFY": 0
   },
   "gates": [
@@ -388,10 +388,10 @@
         "docs/runs/2026-12-18.md:12-17 records the smart link, Teamwork Graph panel and MCP listing. docs/runs/2026-12-16-mcp.md:7 names the tools that answered across two builds.",
         "scripts/deploy.mjs:278 runs Forge lint before upload. Hosted run 50258544424 did not run it. scripts/lib/pre-push.mjs:12 leaves it out of the push hook.",
         "The Forge install list on 19 December showed production on three Jira sites. They were one-atlas-tvoe, bib-cleanwalk and stephensookra. Development also ran on one-atlas-tvoe.",
-        "docs/runs/2026-12-19.md records next-breaks reporting version 6.13.0, DEVELOPMENT and commit 6662c21. Before the fix it always reported 0.1.0. app/test/mcp.test.ts:277 checks the version and environment."
+        "docs/runs/2026-12-19.md records next-breaks reporting version 6.13.0, DEVELOPMENT and commit 6662c21. Before the fix it always reported 0.1.0. app/test/mcp.test.ts:277 checks the version and environment.",
+        "forge lint -e production on main f9609c6, the build Forge labelled 3.17.0, said \"No issues found\" and exited 0 on 19 December."
       ],
       "missing": [
-        "Verify Forge lint on the build under review.",
         "Match every installed module, handler, permission, schedule and tool to its use. Open each panel and run each action."
       ]
     },
@@ -406,19 +406,18 @@
         "docs/runs/2026-12-18.md",
         "docs/runs/2026-12-19.md"
       ],
-      "status": "NOT YET",
+      "status": "PASS",
       "evidence": [
         "docs/live-facts.md:41-49 and :197-201 record Jira counts and item comparisons. docs/runs/2026-12-14.json identifies each check by its short proof id.",
         "docs/runs/2026-12-18.md:8-13 records a sample check, work item, smart link and Teamwork Graph panel on d7a16ed. The signed sample shows 60 three times.",
         "app/test/deliver-work.test.ts:15 checks the saved key and read-back. Lines 365-389 refuse a proposal when the only available type requires a team.",
         "app/test/metrics-live.test.ts:11-21 checks counter names with a stand-in for Forge. It cannot trace a live request.",
         "docs/runs/2026-12-19.md traces proof 1b734e51-7d3a-4eef-a641-0f63b87108c0 from start to finish in Forge after rollback. The walk counted 4,641 items with no failures. The log says the control was caught. The address change alone differed twice.",
-        "The same proof opened on /r as SAME ANSWER for the sample app on 19 December, with 4,641 three times."
+        "The same proof opened on /r as SAME ANSWER for the sample app on 19 December, with 4,641 three times.",
+        "docs/runs/2026-12-19.md follows one run on production build f9609c6. Proof 7af4f35d finished SAME at 10:24 UTC with 4,641 counted one by one. Its approved work item MP-6 was created at 10:26 UTC and found again by a Jira search. The item holds the signed receipt, which /r verified. The panel read the approval back from storage and logged a Teamwork Graph read-back of the same receipt at 10:27 UTC.",
+        "On the same build, two spaces whose create screens need fields the app does not fill refused the item. The page said \"This space needs different fields. Pick another space.\" The Forge log shows both refusals, at 10:19 and 10:20 UTC. The message does not name the field."
       ],
-      "missing": [
-        "Connect the same invocation to the page, stored record, work item and Jira read-back on one build.",
-        "Remove a required field on the installed path and observe the refusal."
-      ]
+      "missing": []
     },
     {
       "id": "G-21",
@@ -520,10 +519,10 @@
         "packages/catalogue/test/quiet.test.ts:4 warns once per change.",
         "app/src/proof/metrics.ts:5 lists five proof counters. app/test/metrics-live.test.ts:11-21 uses a stand-in for Forge to check their names.",
         "CANNOT VERIFY the reported Forge console setup. The earlier page lists five counters and an alert, but there is no console record to inspect.",
-        "docs/runs/2026-12-19.md records the production watch page at 03:05 UTC. All eight lists showed a read on 18 December at 08:54 UTC. It found CHANGE-3711. The Jira audit records API moves to a compatibility layer on 31 May 2027. The page does not establish who started the read."
+        "docs/runs/2026-12-19.md records the production watch page at 03:05 UTC. All eight lists showed a read on 18 December at 08:54 UTC. It found CHANGE-3711. The Jira audit records API moves to a compatibility layer on 31 May 2027. The page does not establish who started the read.",
+        "On 19 December at about 10:00 UTC the production watch page showed all eight lists last read on 19 December 2026 at 08:54 UTC, 24 hours after the read before it. Nobody opened a read, and the first deploy that day was at 09:36 UTC. The scheduled handler logs only when it fails, and the Forge log held no warning from it in three days."
       ],
       "missing": [
-        "Observe an unattended scheduled run in the Forge log.",
         "Observe the watch metric, the alert firing and its recovery."
       ]
     },
