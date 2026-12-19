@@ -9,7 +9,7 @@ export function failureLines(text, limit = 160) {
   const kept = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    if (/^\s*\d+\) \[/.test(line)) kept.push(...lines.slice(index, index + 20));
+    if (/^\s*\d+\) (\[|\S+\.(spec|test)\.\w+:\d+)/.test(line)) kept.push(...lines.slice(index, index + 40));
     else if (line.trimStart().startsWith(CROSS) || /^\s*FAIL\s/.test(line) || /^\s*\d+ (failed|flaky)\b/.test(line)) kept.push(line);
   }
   return kept.slice(0, limit);
