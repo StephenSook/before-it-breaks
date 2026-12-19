@@ -12,7 +12,7 @@ import { CallsOnly } from './CallsOnly.tsx';
 import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
 import { MOVED, SENT } from '../words.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, runDetails, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -667,7 +667,7 @@ export function Prove({ state, flow, site }: StepProps) {
               <p>{DETAILS.countMatch}</p>
             </>
           ) : null}
-          <p>{PICK.asYou}</p>
+          <p>{runDetails(proof.scope, proof.origin, reads.some(({ run }) => run.state === 'ok' && run.requests > 0))}</p>
           {proof.watched ? <p>{DETAILS.watched(proof.watched)}</p> : null}
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}
           {verdict && proof.proofId ? <ProofId id={proof.proofId} /> : null}

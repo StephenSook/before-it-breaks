@@ -298,6 +298,10 @@ export const PICK = {
   writing: 'Writing the repair.',
 } as const;
 
+/** Only a live read of the person's code can say how it ran. */
+export const runDetails = (scope: Verdict['scope'], origin: Origin, ran: boolean): string =>
+  scope === 'code' && origin === 'live' && ran ? 'Your function ran in a read-only box inside Forge. It read Jira as you.' : PICK.asYou;
+
 /** Things the code does that our checker can't follow. Named in Details before the proof, with what that means. */
 export const USES: Record<OtherUse, string> = {
   storage: 'saved settings',

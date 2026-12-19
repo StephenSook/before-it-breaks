@@ -53,6 +53,14 @@ describe('the words', () => {
     expect(words.OPEN.folderSays).toBe('The files go to our app inside Atlassian. Our copy is gone within 3 days.');
   });
 
+  it('names the box only when the function read Jira live', () => {
+    expect(words.runDetails('code', 'live', true)).toBe('Your function ran in a read-only box inside Forge. It read Jira as you.');
+    expect(words.runDetails('call', 'live', true)).toBe(words.PICK.asYou);
+    expect(words.runDetails('code', 'live', false)).toBe(words.PICK.asYou);
+    expect(words.runDetails('code', 'simulated', true)).toBe(words.PICK.asYou);
+    expect(words.runDetails('code', 'recorded', true)).toBe(words.PICK.asYou);
+  });
+
   it('keep every sentence short', () => {
     const long = lines.filter((line) => line.split(/[.?!] /).some((sentence) => countWords(sentence) > 16));
     expect(long).toEqual([]);
