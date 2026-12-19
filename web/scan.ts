@@ -1,5 +1,5 @@
 import { catalogue } from '@bib/catalogue';
-import type { SourceFile, RepairOutcome } from '@bib/contracts';
+import type { Entry, SourceFile, RepairOutcome } from '@bib/contracts';
 import { openEngine } from '../packages/engine/src/open.ts';
 
 declare const SAMPLE: SourceFile[];
@@ -8,7 +8,7 @@ export interface Finding {
   location: string;
   address: string;
   day: string | null;
-  notices: string[];
+  notices: Pick<Entry['dates'][number], 'source' | 'date'>[];
   id: string | null;
   /** Why this call is only named. Null when we can repair it. */
   why: string | null;
@@ -65,7 +65,7 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string
         location: item.file + ':' + item.line,
         address: call.method + ' ' + call.path,
         day: entry?.planFor ?? null,
-        notices: entry?.datesDisagree ? entry.dates.map(d => d.source + ' ' + d.date) : [],
+        notices: entry?.datesDisagree ? entry.dates.map(({ source, date }) => ({ source, date })) : [],
         id: 'call' in item ? item.id : null,
         why: 'call' in item ? null : item.reason?.message ?? 'No repair yet.',
       };

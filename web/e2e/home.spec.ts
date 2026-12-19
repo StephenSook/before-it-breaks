@@ -80,7 +80,13 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await expect(patch).toBeVisible();
   await expect(page.getByRole('heading')).toHaveText('1 retiring call');
   await expect(page.locator('body')).toContainText('src/backlog.js:' + calls[0]!.line);
-  await expect(page.locator('body')).toContainText('30 January 2027');
+  await expect(page.locator('.address .quiet')).toHaveText([
+    "Atlassian's changelog: 1 November 2026",
+    'Their API description: 30 January 2027',
+    "Jira's reply header: 30 January 2027",
+  ]);
+  await expect(page.locator('#calls > .quiet')).toHaveText("This page's copy was read on 13 December 2026.");
+  await expect(page.locator('#calls')).not.toContainText(/\d{4}-\d{2}-\d{2}/);
   await expect(page.locator('.sides').first()).toContainText('/rest/agile/');
   await expect(page.locator('.sides').first()).toContainText('/rest/software/');
   const added = page.locator('.sides').filter({ hasText: '/approximate-count' });

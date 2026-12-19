@@ -100,9 +100,11 @@ function patch(diff: string) {
   };
 }
 
-function date(day: string | null) {
-  return day ? longDay(day) : 'No date given';
-}
+const dateSources = {
+  changelog: "Atlassian's changelog",
+  spec: 'Their API description',
+  header: "Jira's reply header",
+};
 
 function select(row: HTMLElement, finding: Finding) {
   if (finding.id === null) return;
@@ -124,14 +126,16 @@ function showList({ findings, issues, builtAt }: Extract<Reply, { kind: 'list' }
     if (selectable) row.onclick = () => select(row, finding);
     add(row, 'span', finding.location);
     add(row, 'code', finding.address);
-    add(row, 'span', 'Atlassian: ' + date(finding.day));
-    if (finding.notices.length) add(row, 'span', finding.notices.join(' / '), 'quiet');
+    add(row, 'span', finding.day ? 'Plan for ' + longDay(finding.day) : 'No date given');
+    for (const { source, date } of finding.notices) {
+      add(row, 'span', dateSources[source] + ': ' + longDay(date), 'quiet');
+    }
     if (finding.id === null) add(row, 'strong', finding.why ?? '');
     else if (selected === undefined) select(row, finding);
     else row.setAttribute('aria-pressed', 'false');
   }
   for (const issue of issues) add(calls, 'p', issue, 'problem');
-  add(calls, 'p', 'Catalogue read ' + date(builtAt), 'quiet');
+  add(calls, 'p', "This page's copy was read on " + longDay(builtAt) + '.', 'quiet');
 }
 
 function drop() {
