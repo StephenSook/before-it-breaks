@@ -23,6 +23,20 @@ test('the whole board name fits in the result header at each Jira size', async (
   }
 });
 
+test('a hidden board name leaves the verdict above the buttons on narrow screens', async ({ page }) => {
+  for (const [width, height] of [[700, 744], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const play of ['film', 'not-pinned'] as const) {
+      await toVerdict(page, play, '&now=2026-12-19T12:00:00Z');
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.locator('.mast .board-label')).toBeHidden();
+      const verdict = (await page.locator('.verdict').boundingBox())!;
+      const actions = (await page.locator('.acts').boundingBox())!;
+      expect.soft(verdict.y + verdict.height, `${play} at ${width}x${height}`).toBeLessThanOrEqual(actions.y);
+    }
+  }
+});
+
 test('long board names leave the verdict above the buttons', async ({ page }) => {
   for (const length of [200, 255] as const) {
     await toVerdict(page, `board-${length}`, '&now=2026-12-19T12:00:00Z');

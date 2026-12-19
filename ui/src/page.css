@@ -992,11 +992,16 @@ label.call {
   fill: var(--ink);
 }
 
-/* Reserve two lines before the board and check time arrive. */
 [data-place='prove'] .status {
   justify-content: flex-start;
-  min-height: calc(2lh + var(--space-2));
   align-content: center;
+}
+
+/* Reserve two lines only where the board and check time appear. */
+@container page (width > 48rem) {
+  [data-place='prove'] .status {
+    min-height: calc(2lh + var(--space-2));
+  }
 }
 
 [data-place='prove'] .status > :first-child {
@@ -1690,13 +1695,19 @@ label.call {
     font-size: var(--size-label);
   }
 
-  /* Share the calendar's extra height between the two rows of plots. */
-  [data-place='prove']:has(.early) {
+  /* Leave room for the calendar or the reason the check stopped. */
+  [data-place='prove']:has(.early, .mark-dashed) {
     --plot-narrow: var(--practice-narrow);
   }
 
+  /* Keep Details in the first row when all five actions fit. */
   [data-place='prove']:has(.early) .acts {
     padding-block: var(--space-2);
+    column-gap: var(--space-2);
+  }
+
+  [data-place='prove']:has(.early) .act:not(.act-square, .act-play) {
+    padding-inline: var(--space-2);
   }
 }
 
