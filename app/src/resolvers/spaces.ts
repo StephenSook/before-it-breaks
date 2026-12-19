@@ -1,7 +1,7 @@
 import { DifferentFields, spaceDetails, taskType } from '../deliver/jira.ts';
 import { Plain } from '../plain.ts';
 import type { Person, Tools } from '../proof/check.ts';
-import { asInput, atTheEdge, boardIdIn, onlyFieldIn, searchIn } from './edge.ts';
+import { asInput, atTheEdge, spaceAskIn } from './edge.ts';
 
 // Ask as the person. They see only their own spaces.
 
@@ -20,10 +20,10 @@ async function spacesAt(tools: Tools, query: string): Promise<{ space: WorkSpace
 }
 
 /**
- * Offer the board space unless Jira rules it out. A work item for a dated call has a due date, so the space must take
- * one. Creation checks the fields again with the actual due date.
+ * Offer the board space unless Jira rules it out. A dated work item has a due date, so then the space must take one.
+ * Creation checks the fields again with the actual due date.
  */
-async function homeOf(tools: Tools, boardId: string): Promise<WorkSpace | null> {
+async function homeOf(tools: Tools, boardId: string, dated: boolean): Promise<WorkSpace | null> {
   const answer = await tools.ask({ method: 'GET', path: `/rest/agile/1.0/board/${boardId}` });
   if (answer.status !== 200) return null;
   const projectId = (JSON.parse(answer.body) as { location?: { projectId?: unknown } }).location?.projectId;
@@ -32,7 +32,7 @@ async function homeOf(tools: Tools, boardId: string): Promise<WorkSpace | null> 
   const home = found?.find(({ space }) => space.id === String(projectId))?.space;
   if (!home) return null;
   try {
-    await taskType(tools, home.id, true);
+    await taskType(tools, home.id, dated);
   } catch (error) {
     // A failed read tells us nothing about the fields.
     if (error instanceof DifferentFields) {
@@ -53,9 +53,9 @@ export function makeSpaceCalls({ tools: make }: { tools: () => Tools }) {
       const tools = make();
       return atTheEdge(async () => {
         const given = asInput(input);
-        const asked = onlyFieldIn(given, ['search', 'boardId'] as const) === 'boardId' ? { boardId: boardIdIn(given) } : { search: searchIn(given) };
+        const asked = spaceAskIn(given);
         if (!person().site) throw new Plain('Open the page on your Jira site.');
-        if ('boardId' in asked) return { home: await homeOf(tools, asked.boardId), spaces: [] };
+        if ('boardId' in asked) return { home: await homeOf(tools, asked.boardId, asked.dated), spaces: [] };
         const found = await spacesAt(tools, asked.search === '' ? '' : `query=${encodeURIComponent(asked.search)}`);
         if (found === null) throw new Plain('Could not read the spaces. Try again.');
         const order = [...found.filter(({ desk }) => !desk), ...found.filter(({ desk }) => desk)];

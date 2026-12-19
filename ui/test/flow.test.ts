@@ -90,6 +90,24 @@ describe('the space for the next work item', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each([
+    { alreadyMoved: true, permission: false, dated: false },
+    { alreadyMoved: false, permission: false, dated: true },
+    { alreadyMoved: true, permission: true, dated: true },
+  ])('asks for the board space with the due date need for %j', async ({ alreadyMoved, permission, dated }) => {
+    const calls = pretend(golden, CASES.film);
+    const workSpaces = vi.fn(calls.workSpaces!);
+    const flow = new Flow({ ...calls, workSpaces }, { ...site, project: null }, clock().timers);
+    await flow.sample();
+    flow.state.scan = structuredClone(flow.state.scan);
+    flow.state.scan!.report.calls[0]!.alreadyMoved = alreadyMoved;
+    if (permission && flow.state.repair?.kind === 'patched') {
+      flow.state.repair = { ...flow.state.repair, diff: flow.state.repair.diff + '\n+++ b/app/manifest.yaml\n@@ -1 +1 @@\n+permissions:\n' };
+    }
+    await flow.findSpace();
+    expect(workSpaces).toHaveBeenCalledWith({ boardId: '1', dated });
+  });
+
   it('starts the next result in the space that took the item and keeps the refusal', async () => {
     const flow = page('one', { ...CASES['space-refused'], shapes: CASES['two-calls'].shapes });
     await moveToMarketing(flow);

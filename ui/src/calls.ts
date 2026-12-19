@@ -192,7 +192,7 @@ export type Backend = PageCalls & Partial<PullCalls> & {
    * Where a work item can go. With `boardId`: the space of that board as `home`, when this person can make a work item
    * there. With `search`: the spaces that take one, with every service desk after the others. It only reads.
    */
-  workSpaces?(input: { boardId: string } | { search: string }): Promise<{ home: Target | null; spaces: Target[] }>;
+  workSpaces?(input: { boardId: string; dated?: boolean } | { search: string }): Promise<{ home: Target | null; spaces: Target[] }>;
   /** The daily read of Atlassian's pages. It only gives what our app has saved. */
   getWatch?(input: Record<string, never>): Promise<Watch>;
   /** A person has seen this change. True when it was marked. */

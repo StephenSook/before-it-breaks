@@ -65,9 +65,14 @@ describe('workSpaces', () => {
     expect(tools.lines).toContainEqual({ step: 'home', fit: false });
   });
 
-  it('offers no default when the board space has no due date field, because a dated work item needs one', async () => {
+  it('offers a board space without a due date field for an undated item', async () => {
+    const { calls } = desk({ dueField: false });
+    expect((await calls.workSpaces(anna, { dated: false, boardId: '7' })).home?.key).toBe('PT');
+  });
+
+  it.each([{ boardId: '7' }, { boardId: '7', dated: true }])('requires a due date field for %j', async input => {
     const { calls, tools } = desk({ dueField: false });
-    expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: null, spaces: [] });
+    expect(await calls.workSpaces(anna, input)).toEqual({ home: null, spaces: [] });
     expect(tools.lines).toContainEqual({ step: 'home', fit: false });
   });
 
@@ -110,7 +115,9 @@ describe('workSpaces', () => {
 
   it('refuses what it does not understand, before it asks Jira', async () => {
     const { calls, asked } = desk();
-    const inputs = [undefined, null, 5, [], {}, { search: 5 }, { search: 'a'.repeat(201) }, { boardId: 7 }, { boardId: '7/../1' }, { boardId: '' }, { boardId: '7', search: '' }, { search: '', projectId: '1' }];
+    const inputs = [undefined, null, 5, [], {}, { search: 5 }, { search: 'a'.repeat(201) }, { boardId: 7 }, { boardId: '7/../1' }, { boardId: '' }, { boardId: '7', search: '' }, { search: '', projectId: '1' },
+      { boardId: '7', dated: 'false' }, { boardId: '7', dated: undefined }, { boardId: '7', dated: false, extra: true }, { search: '', dated: true },
+    ];
     for (const input of inputs) expect([JSON.stringify(input), await said(() => calls.workSpaces(anna, input))]).toEqual([JSON.stringify(input), WRONG]);
     expect(asked).toEqual([]);
   });

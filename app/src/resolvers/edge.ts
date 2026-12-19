@@ -59,6 +59,17 @@ export const boardIdIn = ({ boardId }: Input): string => (typeof boardId === 'st
 export const filterIdIn = (input: Input): string => (Object.keys(input).join() === 'id' && typeof input.id === 'string' && /^\d{1,19}$/.test(input.id) ? input.id : no());
 /** What a person typed to find a space, without the spaces around it. */
 export const searchIn = ({ search }: Input): string => text(search, 200).trim();
+/**
+ * Where a work item may go: a search, or the board that was checked. With a board, `dated` says whether the item will
+ * carry a due date. An older page sends no `dated`, which means yes.
+ */
+export function spaceAskIn(input: Input): { search: string } | { boardId: string; dated: boolean } {
+  const keys = Object.keys(input).sort().join();
+  if (keys === 'search') return { search: searchIn(input) };
+  if (keys === 'boardId') return { boardId: boardIdIn(input), dated: true };
+  if (keys === 'boardId,dated' && typeof input.dated === 'boolean') return { boardId: boardIdIn(input), dated: input.dated };
+  return no();
+}
 /** A question that takes no input. Anything in it is a page we do not know. */
 export const nothingIn = (input: Input): void => void (Object.keys(input).length === 0 || no());
 
