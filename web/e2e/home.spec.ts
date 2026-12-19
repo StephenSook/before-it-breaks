@@ -237,6 +237,6 @@ test('privacy and terms open from the home page, fit a phone and work offline', 
   }
   await context.setOffline(true);
   await page.goto(site.origin + '/privacy');
-  await expect(page.locator('footer')).toContainText('Last changed on 18 December 2026.');
+  await expect(page.locator('footer')).toContainText('Last changed on 19 December 2026.');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What we keep, and for how long.');
 });
