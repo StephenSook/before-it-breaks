@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANNA, bench, rust } from '../../test/help/app.ts';
 import { authenticationError } from '../../test/help/jira.ts';
-import { makeSpaceCalls } from './spaces.ts';
+import { MOST_TRIED, makeSpaceCalls } from './spaces.ts';
 
 // Where a work item can go: the space of the board that was just checked, and the spaces a person can pick instead.
 
@@ -17,18 +17,25 @@ const SPACES = [
 
 const TYPES = '/rest/api/3/issue/createmeta/10001/issuetypes';
 
-function desk({ board = { location: { projectId: 10001 } } as unknown, spaces = SPACES as unknown[], extra = false, status = 200, dueField = true } = {}) {
+/** How the other spaces answer the field read: a due date field or not, and the status. */
+type Other = { due?: boolean; status?: number };
+
+function desk({ board = { location: { projectId: 10001 } } as unknown, spaces = SPACES as unknown[], extra = false, status = 200, dueField = true, others = {} as Record<string, Other> } = {}) {
   const tools = bench(rust);
   const asked: string[] = [];
   tools.jira.before = ({ method, path }) => {
     asked.push(`${method} ${path}`);
     if (path.startsWith('/rest/agile/1.0/board/')) return board === null ? reply(404, {}) : reply(200, board);
-    if (path === TYPES) return reply(200, { issueTypes: [{ id: '3', name: 'Task', subtask: false }] });
-    if (path === TYPES + '/3') {
+    const meta = /^\/rest\/api\/3\/issue\/createmeta\/(\d+)\/issuetypes(\/3)?$/.exec(path);
+    if (meta) {
+      if (!meta[2]) return reply(200, { issueTypes: [{ id: '3', name: 'Task', subtask: false }] });
+      const project = meta[1] ?? '';
+      const own = project === '10001';
+      const other = others[project] ?? {};
       const fields = ['summary', 'description', 'assignee'].map(fieldId => ({ fieldId, required: true }));
-      if (dueField) fields.push({ fieldId: 'duedate', required: false });
-      if (extra) fields.push({ fieldId: 'customfield_10001', required: true });
-      return reply(status, { fields });
+      if (own ? dueField : other.due ?? true) fields.push({ fieldId: 'duedate', required: false });
+      if (own && extra) fields.push({ fieldId: 'customfield_10001', required: true });
+      return reply(own ? status : other.status ?? 200, { fields });
     }
     const query = new URLSearchParams(path.split('?')[1]);
     const id = query.get('id');
@@ -59,10 +66,34 @@ describe('workSpaces', () => {
     ]);
   });
 
-  it('offers no default when the board space needs an extra field', async () => {
+  it('offers the next space that fits when the board space needs an extra field, never a service desk', async () => {
     const { calls, tools } = desk({ extra: true });
-    expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: null, spaces: [] });
+    expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: { id: '10002', key: 'MKT', name: 'Marketing' }, spaces: [] });
     expect(tools.lines).toContainEqual({ step: 'home', fit: false });
+    expect(tools.lines).toContainEqual({ step: 'home-next', tried: 1, found: true });
+  });
+
+  it('offers no default when no other space can take the item either', async () => {
+    const { calls, tools } = desk({ extra: true, others: { 10002: { due: false } } });
+    expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: null, spaces: [] });
+    expect(tools.lines).toContainEqual({ step: 'home-next', tried: 1, found: false });
+  });
+
+  it('checks at most a few other spaces, in Jira order', async () => {
+    const many = Array.from({ length: MOST_TRIED + 3 }, (_, i) => ({ id: String(20001 + i), key: 'S' + i, name: 'Space ' + i, projectTypeKey: 'software' }));
+    const spaces = [...SPACES, ...many];
+    const others = Object.fromEntries([...SPACES, ...many].map(({ id }) => [id, { due: false }]));
+    const { calls, asked, tools } = desk({ spaces, dueField: false, others });
+    expect((await calls.workSpaces(anna, { boardId: '7' })).home).toBeNull();
+    const checked = new Set(asked.filter(line => /issuetypes$/.test(line)).map(line => line.split('/')[6]));
+    expect(checked.size).toBe(1 + MOST_TRIED);
+    expect(tools.lines).toContainEqual({ step: 'home-next', tried: MOST_TRIED, found: false });
+  });
+
+  it('never offers another space that it could not check', async () => {
+    const { calls, tools } = desk({ dueField: false, others: { 10002: { status: 503 } } });
+    expect((await calls.workSpaces(anna, { boardId: '7' })).home).toBeNull();
+    expect(tools.lines).toContainEqual({ step: 'home-next', tried: 1, found: false });
   });
 
   it('offers a board space without a due date field for an undated item', async () => {
@@ -71,9 +102,14 @@ describe('workSpaces', () => {
   });
 
   it.each([{ boardId: '7' }, { boardId: '7', dated: true }])('requires a due date field for %j', async input => {
-    const { calls, tools } = desk({ dueField: false });
+    const { calls, tools } = desk({ dueField: false, others: { 10002: { due: false } } });
     expect(await calls.workSpaces(anna, input)).toEqual({ home: null, spaces: [] });
     expect(tools.lines).toContainEqual({ step: 'home', fit: false });
+  });
+
+  it('offers the next space with a due date field for a dated item', async () => {
+    const { calls } = desk({ dueField: false });
+    expect((await calls.workSpaces(anna, { boardId: '7', dated: true })).home?.key).toBe('MKT');
   });
 
   it.each([403, 429, 503])('keeps the board space when the field read returns %i', async status => {
