@@ -1700,6 +1700,11 @@ label.call {
     --plot-narrow: var(--practice-narrow);
   }
 
+  /* Let the line above Not proven shrink when the reason wraps. */
+  .verdict:has(> .mark-dashed)::before {
+    min-height: var(--space-1);
+  }
+
   /* Keep Details in the first row when all five actions fit. */
   [data-place='prove']:has(.early) .acts {
     padding-block: var(--space-2);

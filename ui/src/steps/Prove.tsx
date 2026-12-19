@@ -401,8 +401,8 @@ export function Prove({ state, flow, site }: StepProps) {
       if (verdict.say.includes('could not read')) locations = unreadLocations(state);
       explanation = locations.length ? (
         <>
-          {line.say} {PROVE.review} <Yours>{locations.slice(0, 2).join(', ')}</Yours>
-          {locations.length > 2 ? ' ' + SENT.more(locations.length - 2) : null}.
+          {line.say} {PROVE.review} <Yours>{locations[0]}</Yours>
+          {locations.length > 1 ? ' ' + SENT.more(locations.length - 1) : null}.
         </>
       ) : verdict.say;
     } else if (version && verdict && reason === 'read-failed') explanation = verdict.say;

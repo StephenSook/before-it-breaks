@@ -574,7 +574,7 @@ describe('the three answers', () => {
     call.unread = ['binding', 'src/helpers.ts:44', 'src/helpers.ts:52'];
     report.unreadable = [{ file: call.file, line: 10, why: 'Unknown address' }];
     const page = renderToStaticMarkup(<View state={state} flow={run.flow} site={run.site} />);
-    expect(page).toContain('Review <bdi>src/helpers.ts:44, src/helpers.ts:52</bdi>');
+    expect(page).toContain('Review <bdi>src/helpers.ts:44</bdi> and 1 more.</p>');
     expect(page).not.toContain(`Review the call at <bdi>${call.file}:${call.line}</bdi>`);
   });
 
@@ -594,10 +594,10 @@ describe('the three answers', () => {
     ];
     report.skipped = [{ path: 'src/skipped.js', why: 'Too large' }, { path: 'src/unrelated.js', why: 'Too large' }];
     const draw = () => renderToStaticMarkup(<View state={state} flow={run.flow} site={run.site} />);
-    expect(draw()).toContain('Review <bdi>src/helper.ts:23, src/skipped.js</bdi>');
+    expect(draw()).toContain('Review <bdi>src/helper.ts:23</bdi> and 1 more.</p>');
     // Watching every request resolves the imported address, but never the skipped file.
     state.proof!.watched = 1;
-    expect(draw()).toContain('Review <bdi>src/skipped.js</bdi>');
+    expect(draw()).toContain('Review <bdi>src/skipped.js</bdi>.</p>');
     delete state.proof!.watched;
     state.repair.files = [];
     expect(draw()).toContain(`<p class="say">${state.proof!.verdict!.say}</p>`);

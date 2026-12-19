@@ -43,7 +43,7 @@ test('unread locations fit above the buttons and stay in full under Details', as
     await page.evaluate(() => document.fonts.ready);
     const reason = page.locator('.verdict .say');
     const locations = Array.from({ length: count }, (_, i) => `src/backlog.ts:${30 + i}`);
-    expect.soft(await reason.textContent()).toBe(`Some code was unreadable. Review src/backlog.ts:30, src/backlog.ts:31 and ${count - 2} more.`);
+    expect.soft(await reason.textContent()).toBe(`Some code was unreadable. Review src/backlog.ts:30 and ${count - 1} more.`);
     for (const [width, height] of [[960, 681], [1120, 714], [1280, 805], [390, 844]] as const) {
       await page.setViewportSize({ width, height });
       const sentence = (await reason.boundingBox())!;
