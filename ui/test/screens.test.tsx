@@ -878,6 +878,17 @@ describe('another answer under totals that match', () => {
     expect(markup).not.toContain('keys[0]');
   });
 
+  it('says a value missing from the new answer is missing, never "undefined"', async () => {
+    const run = await reach('different-item', 'verdict');
+    // What production showed for a pull request that only changed the address: the total was not in the new answer.
+    // Copies, so the shared pretend answers stay as they are for the other tests.
+    const proof = run.flow.state.proof!;
+    run.flow.state.proof = { ...proof, verdict: { ...proof.verdict!, firstDifference: { path: 'waiting', old: '67', new: 'undefined' } } };
+    const markup = html(run);
+    expect(markup).toContain('<dt>Old:</dt><dd><bdi>67</bdi></dd><dt>New:</dt><dd>Not in the new answer</dd>');
+    expect(markup).not.toMatch(/>undefined</);
+  });
+
   it('keeps the matching number light and marks only the frame as the wrong one', async () => {
     const markup = html(await reach('different-item', 'verdict'));
     const repaired = /<figure[^>]*data-which="new".*?<\/figure>/s.exec(markup)?.[0] ?? '';

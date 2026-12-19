@@ -27,6 +27,12 @@ function grouped(value: string): string {
 }
 
 /**
+ * The engine writes a value that is not in an answer as `undefined` (crates/bib-core/src/canonical.rs). A person reads
+ * that it is missing. Text that says "undefined" keeps its quote marks, so it is never taken for this.
+ */
+export const isAbsent = (value: string): boolean => value === 'undefined';
+
+/**
  * Nothing is added and nothing is guessed. The quote marks go only when both values have them, because then they say
  * nothing. When one value is text and the other is a number, the marks are the difference, so they stay.
  */

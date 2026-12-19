@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { filesBehind } from '../../../packages/engine/src/files.ts';
 import { DotField, type Picks } from '../DotField.tsx';
-import { plainOf } from '../difference.ts';
+import { isAbsent, plainOf } from '../difference.ts';
 import { callOf, canPractice, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, versionLabels, versionOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { atReplacement, daysLeft, entryOf, hasPassed } from '../schedule.ts';
@@ -464,13 +464,9 @@ export function Prove({ state, flow, site }: StepProps) {
             {lost === null ? (
               <dl>
                 <dt>{PROVE.was}:</dt>
-                <dd>
-                  <Yours>{plain.old}</Yours>
-                </dd>
+                <dd>{isAbsent(plain.old) ? SENT.missing : <Yours>{plain.old}</Yours>}</dd>
                 <dt>{PROVE.is}:</dt>
-                <dd>
-                  <Yours>{plain.new}</Yours>
-                </dd>
+                <dd>{isAbsent(plain.new) ? SENT.missing : <Yours>{plain.new}</Yours>}</dd>
               </dl>
             ) : null}
           </div>
