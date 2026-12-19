@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { CASES } from '../dev/cases.ts';
 import { press, toPick, toVerdict } from './helpers.ts';
 
 /** The frame a real Jira page gave us, and the laptop sizes of the plan. */
@@ -38,17 +39,20 @@ test('a hidden board name leaves the verdict above the buttons on narrow screens
 });
 
 test('unread locations fit above the buttons and stay in full under Details', async ({ page }) => {
-  for (const count of [6, 12] as const) {
-    await toVerdict(page, `unread-${count}`);
+  const short = Array.from({ length: 12 }, (_, i) => `src/backlog.ts:${30 + i}`);
+  const long = CASES['unread-long-12'].callUnread;
+  expect(long).toHaveLength(12);
+  expect(long.every((name) => name.length >= 35 && name.length <= 45)).toBe(true);
+  for (const [play, locations] of [['unread-6', short.slice(0, 6)], ['unread-12', short], ['unread-long-12', long]] as const) {
+    await toVerdict(page, play);
     await page.evaluate(() => document.fonts.ready);
     const reason = page.locator('.verdict .say');
-    const locations = Array.from({ length: count }, (_, i) => `src/backlog.ts:${30 + i}`);
-    expect.soft(await reason.textContent()).toBe(`Some code was unreadable. Review src/backlog.ts:30 and ${count - 1} more.`);
-    for (const [width, height] of [[960, 681], [1120, 714], [1280, 805], [390, 844]] as const) {
+    expect.soft(await reason.textContent()).toBe(`Some code was unreadable. Review ${locations[0]} and ${locations.length - 1} more.`);
+    for (const [width, height] of [[960, 681], [1120, 714], [1280, 805], [700, 744], [768, 744], [600, 744], [390, 800], [390, 844]] as const) {
       await page.setViewportSize({ width, height });
       const sentence = (await reason.boundingBox())!;
       const actions = (await page.locator('.acts').boundingBox())!;
-      expect.soft(sentence.y + sentence.height, `${count} at ${width}x${height}`).toBeLessThanOrEqual(actions.y);
+      expect.soft(sentence.y + sentence.height, `${play} at ${width}x${height}`).toBeLessThanOrEqual(actions.y);
     }
     await press(page, 'Details');
     const list = page.locator('.more .fact').filter({ hasText: 'Review' }).locator('li');

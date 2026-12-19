@@ -18,6 +18,8 @@ export interface Case {
   row?: (row: PlayRow) => boolean;
   /** The golden shapes that the scan finds. The first one is the call that gets repaired. */
   shapes?: string[];
+  /** Unread locations reported by the call being repaired. */
+  callUnread?: string[];
   scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string; /** Catalogue ids of calls that stop and have no repair. */ reportOnly?: string[]; /** More such calls, each group with the reason the engine gives for it. */ reasons?: { message: string; planFor: string | null; count: number; entryId?: string }[] };
   refuse?: RefusalId;
   input?: { none: 'empty-site' | 'one-page' | 'too-big' };
@@ -197,6 +199,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     const first = facts[0];
     // A refused call is found by the scan like any other. Its file is the refusal's own.
     if (refusal && first) return [{ ...first, file: refusal.files[0]?.path ?? first.file }];
+    if (first && play.callUnread) facts[0] = { ...first, unread: play.callUnread };
     return facts;
   };
 
