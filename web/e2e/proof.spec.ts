@@ -31,7 +31,8 @@ const movedOf = (page: Page) => page.evaluate(() => (window as unknown as { move
 test('the home page checks the recorded receipt in the browser and shows what it signed', async ({ page, site }) => {
   await page.goto(site.origin);
   await expect(said(page)).toHaveText('SAME ANSWER');
-  // Three numbers are in the receipt. Each one on the page comes out of the checker.
+  await expect(page.locator('#retirement')).toHaveText('Atlassian switches off 8 Jira calls on 30 January 2027. The new call answers 200 OK and leaves the total out.');
+  // The three signed counts come from the checker.
   await expect(signed(page)).toHaveText(['4,641', '4,641', '4,641']);
   await expect(page.locator('#proof figcaption')).toHaveText(['App today', 'New address, no repair', 'Repaired', 'Counted one by one']);
   await expect(proof(page)).toContainText('Recorded');

@@ -349,7 +349,7 @@ footer {
 .ways { display: grid; gap: var(--space-1) var(--space-3); }
 .ways p { grid-column: 1 / -1; }
 @container sheet (min-width: 42rem) {
-  #intro > .ask { font-size: min(9.6cqw, 10.5vh); }
+  #intro > .ask { font-size: min(9.6cqw, 9.5vh); }
   .ways { grid-template-columns: auto auto; }
   .ways #sample { grid-column: 2; grid-row: 1; }
   /* Four counts side by side: the name, the number, its picture, then the line of that count. */
@@ -368,7 +368,8 @@ footer {
 @container sheet (max-width: 42rem) {
   /* Four rows: the name, the number and its line on the left, the picture on the right. */
   .proof figure { grid-template-rows: auto auto auto; }
-  .proof .num { --size: min(13cqw, 7vh); }
+  .proof .num { --size: min(11cqw, 7vh); }
+  .proof figure span { --line-text: 1.25; }
   .proof .field { grid-row: 1 / 4; }
   /* Reserve room for the unsigned caption and the signed notes before the check finishes. */
   .proof .counts { gap: var(--space-2); }
@@ -466,7 +467,6 @@ button.address:hover, button.address[aria-pressed=true] { background: var(--fiel
 #repair pre { tab-size: 2; }
 #again { margin-block: var(--space-2); }
 @container sheet (max-width: 42rem) {
-  #intro > .ask { font-size: 12.6cqw; }
   .home .act-main { padding-inline: var(--space-3); font-size: 1rem; }
   .home .act-main::after { margin-left: var(--space-2); }
   .home .side { padding: var(--space-2); }
