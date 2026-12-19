@@ -60,6 +60,11 @@ export function approximate(record: Report) {
   return record.pullRequest ? 'Atlassian calls the count in the pull request approximate.' : 'Atlassian calls the repaired count approximate.';
 }
 
+export function countedNote(record: Report) {
+  return approximate(record) && record.word === 'SAME ANSWER' && record.shown?.counted != null
+    ? 'The one-by-one count settles SAME.' : '';
+}
+
 /** How much of its picture a count fills, on one scale for all the counts. Any count above nothing keeps one square. */
 export const filled = (value: number | null, top: number) => (value ? 'max(2px, ' + (value / top) * 100 + '%)' : '0%');
 

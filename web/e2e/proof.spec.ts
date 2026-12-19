@@ -74,9 +74,10 @@ test('the home page checks the recorded receipt in the browser and shows what it
 test('the home page gives the caution of the recorded receipt under its repaired count, in the words of the receipt page', async ({ page, site }) => {
   const lines = page.locator('#proof figure span');
   const caution = 'Atlassian calls the repaired count approximate.';
+  const counted = 'The one-by-one count settles SAME.';
   await page.goto(site.origin);
   await expect(said(page)).toHaveText('SAME ANSWER');
-  await expect(lines).toHaveText(['', 'Not in the receipt', caution, '']);
+  await expect(lines).toHaveText(['', 'Not in the receipt', caution, counted]);
   // The page's own text does not hold it. It is there only after the receipt was checked.
   expect(read('index.html').toString()).not.toContain('approximate');
   for (const [width, height] of sizes) {
@@ -87,11 +88,15 @@ test('the home page gives the caution of the recorded receipt under its repaired
   await proof(page).getByRole('button').click();
   await expect(lines).toHaveText(['', 'Not in the receipt', 'Changed', '']);
   await proof(page).getByRole('button').click();
-  await expect(lines).toHaveText(['', 'Not in the receipt', caution, '']);
+  await expect(lines).toHaveText(['', 'Not in the receipt', caution, counted]);
   // The receipt page says the same sentence for the same receipt.
   await page.getByRole('link', { name: 'Open the receipt' }).click();
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');
   await expect(page.locator('#notes p').filter({ hasText: 'approximate' })).toHaveText(caution);
+  await expect(page.locator('#notes p').filter({ hasText: counted })).toBeVisible();
+  await page.goto(site.prefix + site.signed({ cautions: ['count-is-approximate'], shown: { old: 0, new: 0, counted: null } }));
+  await expect(page.locator('#notes')).toContainText(caution);
+  await expect(page.locator('#notes')).not.toContainText(counted);
 });
 
 test('a receipt without that caution gets no such line on the home page', async ({ page, site }) => {
@@ -113,7 +118,7 @@ test('on a wide home page each number stands over its picture, and its line is u
   const lined = over + ', line under picture';
   for (const width of [1440, 1280, 768]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await stacks(page, '#proof figure'), 'at ' + width).toEqual([over, lined, lined, over]);
+    expect(await stacks(page, '#proof figure'), 'at ' + width).toEqual([over, lined, lined, lined]);
     // The four pictures stay level, whatever stands over each one.
     const tops = await page.locator('#proof .field').evaluateAll(fields => fields.map(field => Math.round(field.getBoundingClientRect().top)));
     expect(new Set(tops).size, 'at ' + width).toBe(1);

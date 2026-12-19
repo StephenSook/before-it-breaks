@@ -3,7 +3,7 @@ import { badgeUrl } from './badge.ts';
 import { load } from './load.ts';
 import { RECORDED_SET, SHOWCASE } from './recorded.ts';
 import {
-  approximate, changeOne, filled, longDay, pullLabel, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
+  approximate, changeOne, countedNote, filled, longDay, pullLabel, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
 } from './verify.ts';
 
 const output = document.querySelector<HTMLElement>('#result')!;
@@ -99,16 +99,23 @@ function show(record: Report, fields: CheckedReceipt['fields'], receipt: string,
     add(notes, 'p', 'Asked as you: ' + word);
     add(notes, 'p', 'Asked as the app: NOT PROVEN');
   }
-  if (approximate(record)) add(notes, 'p', approximate(record));
+  showCountNotes(notes, record);
   add(notes, 'p', 'Signed by our app. It shows this receipt was not changed. It does not prove our app is right.');
   add(notes, 'p', agedDays === 0 ? 'Under a day old.' : agedDays + (agedDays === 1 ? ' day old.' : ' days old.'));
+}
+
+function showCountNotes(parent: HTMLElement, record: Report) {
+  for (const text of [approximate(record), countedNote(record)]) {
+    if (text) add(parent, 'p', text, 'quiet');
+  }
 }
 
 function showSet(rows: CheckedReceipt[]) {
   const problems = setProblems(rows);
   const valid = problems.every(list => !list.length);
   const first = rows[0]!.record;
-  const sharedCaution = rows.every(({ record }) => approximate(record) === approximate(first)) ? approximate(first) : '';
+  const sharedCaution = rows.every(({ record }) =>
+    approximate(record) === approximate(first) && countedNote(record) === countedNote(first));
   const name = first.pullRequest ? 'One pull request' : 'One repair';
   add(output, 'h1', valid ? name + ', ' + rows.length + ' sites' : 'Set not proven', 'ask');
   if (valid && first.pullRequest) showPull(output, first.pullRequest);
@@ -129,13 +136,14 @@ function showSet(rows: CheckedReceipt[]) {
       }
       const scope = record.scope === 'call' ? 'One Jira call only.' : '';
       const who = record.cautions.includes('asked-as-you-not-as-the-app') ? 'Asked as you.' : '';
-      const note = [scope, who, sharedCaution ? '' : approximate(record)].filter(Boolean).join(' ');
+      const note = [scope, who].filter(Boolean).join(' ');
       if (note) add(row, 'p', note, 'quiet');
+      if (!sharedCaution) showCountNotes(row, record);
       if (fields && madeAt !== undefined) showDetails(row, fields, madeAt);
     }
     for (const problem of problems[index]!) add(row, 'p', problem, 'problem');
   });
-  if (sharedCaution) add(output, 'p', sharedCaution, 'quiet');
+  if (sharedCaution) showCountNotes(output, first);
   if (!valid) return;
   add(output, 'p', 'Your browser checked the signatures.', 'quiet');
   offerCopy(location.href);

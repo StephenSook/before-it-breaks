@@ -264,7 +264,8 @@ footer {
 [data-way-in='wait'] .way-in { animation: step-aside 0s calc(var(--time-limit) * 3) forwards; }
 
 .home { display: flex; flex-direction: column; min-height: calc(100svh - 4rem); }
-#intro { flex: 1; display: grid; gap: var(--space-5); align-content: start; }
+.home .mast { margin-bottom: var(--space-4); }
+#intro { flex: 1; display: grid; gap: var(--space-4); align-content: start; }
 #intro[hidden] { display: none; }
 #intro > .ask { font-size: min(9.6cqw, 12vh); }
 /*
@@ -346,9 +347,6 @@ footer {
 .ways { display: grid; gap: var(--space-1) var(--space-3); }
 .ways p { grid-column: 1 / -1; }
 @container sheet (min-width: 42rem) {
-  /* Keep both notes and both actions in view on a short laptop screen. */
-  .home .mast { margin-bottom: var(--space-4); }
-  #intro { gap: var(--space-4); }
   #intro > .ask { font-size: min(9.6cqw, 10.5vh); }
   .ways { grid-template-columns: auto auto; }
   .ways #sample { grid-column: 2; grid-row: 1; }
@@ -370,9 +368,13 @@ footer {
   .proof figure { grid-template-rows: auto auto auto; }
   .proof .num { --size: min(13cqw, 7vh); }
   .proof .field { grid-row: 1 / 4; }
-  /* Here each count is a row of its own, and only the repaired count can carry the caution. */
+  /* Reserve room for the caution and the one-by-one count below it. */
   .proof [data-field='new'] span { --lines: 4; }
-  @container (min-width: 20rem) { .proof [data-field='new'] span { --lines: 3; } }
+  .proof [data-field='counted'] span { --lines: 3; }
+  @container (min-width: 20rem) {
+    .proof [data-field='new'] span { --lines: 3; }
+    .proof [data-field='counted'] span { --lines: 2; }
+  }
   @container (min-width: 28.5rem) { .proof [data-field='new'] span { --lines: 2; } }
   #said { height: 13.4cqw; font-size: 13.4cqw; }
   #said[data-word='CHANGED AFTER SIGNING'] { font-size: 9.2cqw; }

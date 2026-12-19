@@ -27,6 +27,7 @@ test('the three production receipts verify for the same source and repair on dis
   await expect(page.locator('article time')).toHaveText(['16 December 2026', '16 December 2026', '18 December 2026']);
   await expect(page.locator('article dd')).toHaveText(['4,641', '4,641', '4,641', '60', '60', '60', '63', '63', '63']);
   await expect(page.getByText('Atlassian calls the repaired count approximate.')).toHaveCount(1);
+  await expect(page.getByText('The one-by-one count settles SAME.')).toHaveCount(1);
   await expect(page.locator('body')).toContainText('Receipts stay on your device.');
   await expect(page.getByText('Your browser checked the signatures.', { exact: true })).toBeVisible();
   for (const fragment of fragments) expect(JSON.stringify(site.log)).not.toContain(fragment);
