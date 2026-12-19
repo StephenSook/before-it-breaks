@@ -9,6 +9,20 @@ const LAPTOPS = [
   { width: 1120, height: 844 },
 ] as const;
 
+test('the whole board name fits in the result header at each Jira size', async ({ page }) => {
+  await toVerdict(page, 'film');
+  await page.evaluate(() => document.fonts.ready);
+  const label = page.locator('.mast .board-label');
+  await expect(label).toHaveText('Demo board backlog, Atlassian sample data');
+  for (const [width, height] of [[960, 681], [1120, 714], [1280, 805]] as const) {
+    await page.setViewportSize({ width, height });
+    const fits = await label.evaluate((node) =>
+      node.clientWidth > 0 && node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight &&
+      node.getBoundingClientRect().right <= window.innerWidth);
+    expect.soft(fits, `${width}x${height}`).toBe(true);
+  }
+});
+
 interface Drawn {
   /** Pixels of each colour in the picture, most first. A blurred picture has many colours, a sharp one a few. */
   colours: [string, number][];
