@@ -15,7 +15,7 @@ Before It Breaks is a Jira app for people who make Jira apps. It finds those cal
 | | |
 |---|---|
 | Paste a file and see the repair | [beforeitbreaks.vercel.app](https://beforeitbreaks.vercel.app). The engine runs in your browser. Your code stays on your computer |
-| A repair it opened on GitHub | [backlog-brief, pull request 3](https://github.com/StephenSook/backlog-brief/pull/3), opened from inside Jira. Its text holds the receipt link |
+| A repair it opened on GitHub | [backlog-brief, pull request 3](https://github.com/StephenSook/backlog-brief/pull/3) has the receipt link. Example pull requests can close after a day by design to make room for new ones. |
 | Checks on a real Jira, request by request | [docs/runs](docs/runs/README.md) |
 
 ## Ask it from an AI assistant
@@ -30,7 +30,9 @@ We checked the tools on 16 December 2026 with a Streamable HTTP client sending `
 
 **Check all repositories** finds retiring Jira calls and their dates across up to 30 public GitHub repositories.
 
-Already have a fix? Choose **Check a fix** and paste a public GitHub pull request. We run its version on your Jira beside the old function, an address-only change and a one-by-one count. The signed receipt names the pull request and the exact commit we ran.
+Already have a fix? Choose **Check a fix** and paste a public GitHub pull request. We run its version on your Jira beside the old function, an address-only change and a one-by-one count. The signed receipt names the repository, the pull request and the exact commit we ran.
+
+When the app has 20 open sample pull requests, it can close those over 24 hours old, oldest first.
 
 ```mermaid
 flowchart LR
@@ -74,9 +76,9 @@ We can't say how many of those public apps are still in use.
 - It does not repair every call. When it can't, it names the call, the line and the reason, and changes nothing.
 - The finder can miss a Jira call when a helper passes the address to another function.
 - It reads JavaScript and TypeScript. It does not read code that builds an address while it runs. It lists those places.
-- One check is about one board and one person on one day. The receipt says which call, which code and when.
+- A signed receipt records the result and time of one check. It cannot tell you whether the result still holds.
+- Version 1 code receipts, call-only receipts and pull request receipts omit the Jira call addresses.
 - It never changes your code by itself and never merges. A person approves every work item and every pull request.
-- When the app has 20 open sample pull requests, it can close those over 24 hours old, oldest first.
 
 ## What it asks for
 
