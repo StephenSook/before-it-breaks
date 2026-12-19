@@ -223,10 +223,11 @@ function ask() {
   output.replaceChildren();
   notes.replaceChildren();
   button.hidden = true;
-  add(output, 'h1', 'Scan a square or paste a link', 'ask');
+  add(output, 'h1', 'Scan a printed receipt square, or paste a receipt link', 'ask');
   receiptField(output);
-  add(output, 'a', 'See a recorded receipt', 'act act-main').href = '#' + SHOWCASE;
-  add(output, 'a', 'Same repair on three sites', 'act').href = '#' + RECORDED_SET;
+  const examples = add(output, 'div', '', 'examples');
+  add(examples, 'a', 'See a recorded receipt', 'act act-main').href = '#' + SHOWCASE;
+  add(examples, 'a', 'Same repair on three sites', 'act').href = '#' + RECORDED_SET;
 }
 
 async function start() {

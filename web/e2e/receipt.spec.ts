@@ -2,6 +2,8 @@ import { test, expect, picture, fit, ready, capture, stacks } from '../tests/sit
 import { CHECKER_URL, type Check, type Receipt } from '../../packages/contracts/src/index.ts';
 import { RECORDED, RECORDED_SET, SHOWCASE } from '../recorded.ts';
 
+const emptyTitle = 'Scan a printed receipt square, or paste a receipt link';
+
 test('names the showcase and falls back to the signed repository or a neutral label', async ({ page, site }) => {
   await page.goto(site.origin);
   await expect(page.locator('#said')).toHaveText('SAME ANSWER');
@@ -88,7 +90,7 @@ test('privacy and terms open from the checker, including offline', async ({ page
   const footer = page.locator('footer');
   const heading = page.getByRole('heading', { level: 1 });
   for (const [url, title] of [
-    [site.origin + '/r', 'Scan a square or paste a link'],
+    [site.origin + '/r', emptyTitle],
     [site.prefix + RECORDED_SET, 'One repair, 3 sites'],
     [site.prefix + '!', 'NOT PROVEN'],
     [site.prefix + RECORDED, 'SAME ANSWER'],
@@ -224,13 +226,27 @@ test('edit one count with the keyboard, then restore it in place', async ({ page
   }
 });
 
+test('the two receipt examples have equal heights and a gap', async ({ page, site }) => {
+  await page.goto(site.origin + '/r');
+  const links = page.locator('#result a');
+  await expect(links).toHaveCount(2);
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready);
+    const first = (await links.first().boundingBox())!;
+    const last = (await links.last().boundingBox())!;
+    expect.soft(first.height).toBe(last.height);
+    expect.soft(Math.max(last.x - first.x - first.width, last.y - first.y - first.height)).toBeGreaterThan(0);
+  }
+});
+
 test('with no receipt the page asks for one, offers a recorded one and says what it is', async ({ page, site }) => {
   const good = site.cases[0][1];
   const body = page.locator('body');
   const title = page.getByRole('heading');
   for (const bare of [site.origin + '/r', site.prefix]) {
     await page.goto(bare);
-    await expect(title).toHaveText('Scan a square or paste a link');
+    await expect(title).toHaveText(emptyTitle);
     // Nothing was checked, so no result is shown. NOT PROVEN is a result.
     await expect(body).not.toContainText('NOT PROVEN');
     await expect(body).not.toContainText('broken or cut short');
@@ -252,10 +268,10 @@ test('with no receipt the page asks for one, offers a recorded one and says what
   await expect(page).toHaveURL(site.prefix + good);
   await expect(page.getByRole('link', { name: 'What is this?' })).toBeVisible();
   await page.goBack();
-  await expect(title).toHaveText('Scan a square or paste a link');
+  await expect(title).toHaveText(emptyTitle);
   // Typed and entered works as well, with the part after the # alone. A letter typed does not start a check.
   await field.pressSequentially(good.slice(0, 3));
-  await expect(title).toHaveText('Scan a square or paste a link');
+  await expect(title).toHaveText(emptyTitle);
   await field.fill(good);
   await page.keyboard.press('Enter');
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');

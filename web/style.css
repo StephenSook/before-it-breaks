@@ -160,9 +160,21 @@ footer:has(.badge[open]) #privacy { display: none; }
 .what:hover { color: var(--go); }
 a.act { text-decoration: none; }
 /* No receipt yet: the question, one field for a link, and a recorded receipt to look at. */
-#result .ask { font-size: clamp(2.5rem, 11cqw, 7.5rem); margin-bottom: var(--space-6); }
+#result .ask { font-size: clamp(2.5rem, 8cqw, 6rem); margin-bottom: var(--space-6); }
 #result label { display: block; margin-bottom: var(--space-2); }
-#result .act { margin-top: var(--space-5); }
+#result > .act, .examples { margin-top: var(--space-5); }
+.examples {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-auto-rows: 1fr;
+  justify-content: start;
+  gap: var(--space-3);
+}
+@container sheet (max-width: 42rem) {
+  .examples { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+  .examples .act-main { font-size: 1rem; padding-inline: var(--space-3); }
+  .examples .act-main::after { margin-left: var(--space-2); }
+}
 footer {
   border-top: var(--edge) solid var(--line-faint);
   padding-top: var(--space-4);
