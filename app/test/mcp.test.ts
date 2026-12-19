@@ -7,8 +7,12 @@ import { approveWork, rejectWork, reviewWork } from '../src/deliver/work-item.ts
 import { openWork } from '../src/deliver/close.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
+import { put, take } from '../src/store/pack.ts';
 import { ANNA, BEN, bench, carryOn, prove, rust, sample, start, type Bench } from './help/app.ts';
 import { desk, key, mail, projectId, token } from './deliver-help.ts';
+
+const appContext = vi.hoisted(() => vi.fn());
+vi.mock('@forge/api', () => ({ getAppContext: appContext }));
 
 vi.setConfig({ testTimeout: 90_000 });
 afterEach(() => vi.restoreAllMocks());
@@ -268,4 +272,59 @@ it('says that a simulated check was simulated, while it runs and after it ends',
   expect(await ask(proofId)).toMatchObject({ known: true, complete: true, origin: 'simulated', say: 'Simulated. No live request. NOT PROVEN' });
   const live = await prove(tools, { files: sample, args: ['1'] });
   expect(await ask(live.proofId)).toMatchObject({ known: true, complete: true, origin: 'live', say: 'SAME ANSWER' });
+});
+
+it('reads the Forge version and environment for each answer', async () => {
+  install(bench(rust));
+  for (const [version, environment] of [['3.13.0', 'PRODUCTION'], ['4.0.0', 'DEVELOPMENT']]) {
+    appContext.mockReturnValueOnce({ appVersion: version, environmentType: environment });
+    const answer = await checkCalls({ calls_json: JSON.stringify([facts]) }, context);
+    expect(answer).toMatchObject({ version, environment, commit: expect.any(String), known: true });
+    expect(JSON.stringify(answer)).not.toContain('0.1.0');
+  }
+});
+
+it('reports unknown for both fields when Forge context cannot be read', async () => {
+  install(bench(rust));
+  appContext.mockImplementationOnce(() => { throw new Error('Outside Forge'); });
+  const answer = await checkCalls({ calls_json: JSON.stringify([facts]) }, context);
+  expect(answer).toMatchObject({ version: 'unknown', environment: 'unknown', commit: expect.any(String), known: true });
+  expect(JSON.stringify(answer)).not.toContain('0.1.0');
+});
+
+it.each([0, 1])('rechecks each batch entry at approval after the board changes at index %i', async changed => {
+  const { env, tools, owner, posts } = await desk();
+  install(tools);
+  const calls = [5, 16].map(line => ({ ...facts, line, path: facts.path.replace('{boardId}', '1') }));
+  const request = await proposeWork({ items_json: JSON.stringify(calls) }, context);
+  expect(request).toMatchObject({ known: true, items: 2 });
+  const review = (index: number) => reviewWork(env, { requestId: request.requestId, index, projectId });
+  const previews = [await review(0), await review(1)];
+
+  // Both boards match the same catalogue entry. Only one pending call has changed.
+  const name = 'work:pending:' + owner + ':' + request.requestId;
+  const now = tools.clock();
+  const pending = await take(tools.kv, name, now) as { calls: typeof calls; until: number };
+  expect(pending.calls).toEqual(calls);
+  pending.calls[changed]!.path = facts.path.replace('{boardId}', '2');
+  expect(await put(tools.kv, name, pending, { now, ttlMs: pending.until - now })).toBe(true);
+
+  const get = vi.spyOn(tools.kv, 'get');
+  const approve = async (proposalId: string) => {
+    get.mockClear();
+    const result = await approveWork(env, { proposalId });
+    expect(get).toHaveBeenCalledWith(name);
+    return result;
+  };
+  expect(await approve(previews[changed]!.proposalId)).toHaveProperty('refused');
+  expect(posts).toHaveLength(0);
+  const other = previews[1 - changed]!;
+  expect(await approve(other.proposalId)).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(posts[0]!)).toMatchObject({ fields: { summary: other.form.title } });
+
+  const fresh = await review(changed);
+  expect(await approve(fresh.proposalId)).toMatchObject({ key });
+  expect(posts).toHaveLength(2);
+  expect(JSON.parse(posts[1]!)).toMatchObject({ fields: { summary: fresh.form.title } });
 });

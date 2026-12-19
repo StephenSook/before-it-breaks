@@ -45,8 +45,9 @@ describe('removeFolder', () => {
   });
 });
 
-// The real deploy script runs here in a small throwaway repo. Only `forge` and the build are stand-ins that write down each call.
-let box, repo, calls, seen, log;
+// The real deploy script runs here in a small throwaway repo. The build, forge and gh are local stand-ins.
+const green = ['gate', 'heavy checks', 'browser tests', 'report'].map(name => ({ name, status: 'completed', conclusion: 'success' }));
+let box, repo, calls, seen, log, checks;
 const raw = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []);
 /** A line with the time part of its build tag written as <time>, so that expected lines do not depend on the clock. */
 const timeless = (line) => line.replace(/(--tag [0-9a-f]{7})-\d{8}-\d{6}-[0-9a-f]{4}/g, '$1-<time>');
@@ -67,6 +68,7 @@ ${body}
 
 function deploy(...args) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH'));
+  env.TEST_CHECKS = JSON.stringify(checks);
   env.PATH = join(box, 'bin') + delimiter + process.env.PATH;
   const run = spawnSync(process.execPath, ['scripts/deploy.mjs', ...args], { cwd: repo, encoding: 'utf8', env });
   return { code: run.status, text: run.stdout + run.stderr };
@@ -102,6 +104,20 @@ beforeEach(() => {
   writeFileSync(join(box, 'bin', 'forge.cmd'), '@node "%~dp0forge.mjs" %*\r\n');
   writeFileSync(join(box, 'bin', 'forge'), '#!/bin/sh\nexec node "$(dirname "$0")/forge.mjs" "$@"\n');
   chmodSync(join(box, 'bin', 'forge'), 0o755);
+  checks = green;
+  writeFileSync(join(box, 'bin', 'gh.mjs'), standIn(`
+    import { execFileSync } from 'node:child_process';
+    writeFileSync(${JSON.stringify(join(box, 'github.txt'))}, args);
+    const runs = JSON.parse(process.env.TEST_CHECKS);
+    if (!runs) process.exit(1);
+    const head_sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const rows = runs.map(run => ({ head_sha, ...run }));
+    const page = check_runs => ({ total_count: rows.length, check_runs });
+    console.log(JSON.stringify([page(rows.slice(0, 4)), page(rows.slice(4))]));
+  `));
+  writeFileSync(join(box, 'bin', 'gh.cmd'), '@node "%~dp0gh.mjs" %*\r\n');
+  writeFileSync(join(box, 'bin', 'gh'), '#!/bin/sh\nexec node "$(dirname "$0")/gh.mjs" "$@"\n');
+  chmodSync(join(box, 'bin', 'gh'), 0o755);
   copyFileSync(fileURLToPath(new URL('./deploy.mjs', import.meta.url)), join(repo, 'scripts', 'deploy.mjs'));
   writeFileSync(join(repo, 'scripts', 'build-app.mjs'), standIn(`${log}'build\\n');`));
   writeFileSync(join(repo, 'app', 'manifest.yml'), 'modules: {}\n');
@@ -125,6 +141,72 @@ function expectedCalls(environment, approval = '') {
     `forge deploy --tag ${tag}-<time> --non-interactive --environment ${environment}${approval}`,
   ];
 }
+
+describe('production checks', () => {
+  const request = () => `api repos/StephenSook/before-it-breaks/commits/${git('rev-parse', 'HEAD')}/check-runs --paginate --slurp`;
+
+  it.each([
+    ['missing heavy checks', green.map(run => run.name === 'heavy checks' ? { ...run, name: 'light checks' } : run), 'heavy checks'],
+    ['a failed extra check', [...green, { name: 'extra', status: 'completed', conclusion: 'failure' }], 'extra'],
+    ['a check in progress', green.map(run => run.name === 'gate' ? { ...run, status: 'in_progress' } : run), 'gate'],
+    ['only three checks', green.slice(0, 3), 'at least 4'],
+    ['a different commit', green.map(run => ({ ...run, head_sha: 'a'.repeat(40) })), 'commit'],
+    ['a read error', null, 'Could not read'],
+  ])('stops before lint for %s', (_, runs, reason) => {
+    checks = runs;
+    const { code, text } = deploy('--env', 'production');
+    expect(code).toBe(1);
+    expect(text).toContain(reason);
+    expect(text).toContain('Nothing was deployed');
+    expect(forgeSaw()).toEqual([]);
+  });
+
+  it('also stops the listing copy on a read error', () => {
+    appWithId();
+    checks = null;
+    expect(deploy('--env', 'production', '--as', 'listing').code).toBe(1);
+    expect(forgeSaw()).toEqual([]);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('continues after four successful checks on the full commit', () => {
+    expect(deploy('--env', 'production').code).toBe(0);
+    expect(readFileSync(join(box, 'github.txt'), 'utf8')).toBe(request());
+    expect(said()).toEqual(expectedCalls('production'));
+  });
+
+  it('ignores the daily monitor and the phone simulator run, which do not gate a deploy', () => {
+    checks = [
+      ...green,
+      { name: 'public pages and links', status: 'completed', conclusion: 'failure' },
+      { name: 'read a printed square on the iPhone simulator', status: 'in_progress', conclusion: null },
+    ];
+    const { code, text } = deploy('--env', 'production', '--dry-run');
+    expect(code).toBe(0);
+    expect(text).toContain(`4 checks passed for ${git('rev-parse', 'HEAD')}`);
+  });
+
+  it('does not count the daily monitor toward the four checks', () => {
+    checks = [...green.slice(0, 3), { name: 'public pages and links', status: 'completed', conclusion: 'success' }];
+    const { code, text } = deploy('--env', 'production');
+    expect(code).toBe(1);
+    expect(text).toContain('at least 4');
+    expect(forgeSaw()).toEqual([]);
+  });
+
+  it('skips the read in development', () => {
+    checks = null;
+    expect(deploy('--env', 'development').code).toBe(0);
+    expect(existsSync(join(box, 'github.txt'))).toBe(false);
+  });
+
+  it('prints the check result on a dry run without running Forge', () => {
+    const { code, text } = deploy('--env', 'production', '--dry-run');
+    expect(code).toBe(0);
+    expect(text).toContain(`4 checks passed for ${git('rev-parse', 'HEAD')}`);
+    expect(forgeSaw()).toEqual([]);
+  });
+});
 
 describe('scripts/deploy.mjs', () => {
   it('builds, lints, deploys and names the commit, when everything is committed', () => {

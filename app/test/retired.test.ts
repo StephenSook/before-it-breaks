@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RunRecord } from '@bib/contracts';
 import { oldCallIn, PLAYED_ITEMS, playedArgs, sayOldCall, timeOf } from '../src/proof/retired.ts';
-import { finishProof, startProof } from '../src/proof/check.ts';
-import { ANNA, BEN, bench, carryOn, engineFor, madeFrom, prove, rust, sample, saveApp, shape, type Bench } from './help/app.ts';
+import { finishProof, runStep, startProof, walkStep } from '../src/proof/check.ts';
+import { historyOf } from '../src/deliver/history.ts';
+import { compare, specIndex } from '../src/watch/sources.ts';
+import replay from '../src/watch/december.json' with { type: 'json' };
+import { ANNA, BEN, bench, carryOn, engineFor, madeFrom, prove, rust, sample, saveApp, shape, start, type Bench } from './help/app.ts';
 import { app, COUNT, good, OLD, told } from './help/small.ts';
 
 // What we may say about a retiring call, and when. The answers decide. The date never does.
@@ -238,4 +241,42 @@ describe('the day itself, played before it comes', () => {
     expect(playedArgs({ params: [{ name: 'a', kind: 'sprint' }, { name: 'b', kind: 'jql' }] })).toEqual(['1', 'created >= "2000-01-01"']);
     expect(() => playedArgs({ params: [{ name: 'a', kind: 'unknown' }] })).toThrow('only you know');
   });
+});
+
+it('keeps the observation, scheduled date, check expiry and first 410 separate', async () => {
+  const observedAt = '2026-12-13T22:25:05Z';
+  const spec = (paths: object) => specIndex({ openapi: '3.0.1', paths });
+  const { before, after } = replay['jira-software'];
+  const notices = compare('jira-software', spec(before), spec(after), observedAt);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-29T23:45:00Z'));
+  try {
+    const tools = bench(rust, { items: 101 });
+    const input = { files: sample, args: ['1'] };
+    const proofId = await start(tools, input);
+    const history = () => historyOf({ tools, person: ANNA, kv: tools.kv }, proofId);
+    const key = (await history())!.proof.facts.call.entryId;
+    expect(notices.find(change => change.key === key)).toMatchObject({ observedAt, after: { date: '2027-01-30' } });
+    await runStep(tools, ANNA, { proofId, which: 'old' });
+
+    clock.mockReturnValue(Date.parse('2027-01-30T00:00:01Z'));
+    expect((await prove(tools, input)).ended.oldCall).toEqual({ says: 'answers' });
+    clock.mockReturnValue(Date.parse('2027-01-30T00:14:59.999Z'));
+    expect(await history()).toMatchObject({ running: true, expired: false });
+    expect((await tools.store.openRead(proofId, 'old'))?.run.answerText).toBeDefined();
+
+    clock.mockReturnValue(Date.parse('2027-01-30T00:15:00Z'));
+    expect((await tools.store.openRead(proofId, 'old'))?.run.answerText).toBeUndefined();
+    expect.soft(await history()).toMatchObject({ running: true, expired: true });
+    await expect.soft(walkStep(tools, ANNA, { proofId })).rejects.toThrow('30 minutes');
+    await expect.soft(runStep(tools, ANNA, { proofId, which: 'swap' })).rejects.toThrow('30 minutes');
+
+    clock.mockReturnValue(Date.parse(AT));
+    oldCall(tools, json(410, '{}'));
+    const gone = await prove(tools, input);
+    expect(gone.ended.oldCall).toEqual({ says: 'switched-off', at: AT });
+    expect(gone.verdict.say).toContain('410 at 15:04 UTC on 30 January 2027');
+    expect(tools.catalogue.entries.find(entry => entry.id === key)?.planFor).toBe('2027-01-30');
+  } finally {
+    clock.mockRestore();
+  }
 });
