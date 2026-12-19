@@ -39,6 +39,7 @@ it('shows the exact target and history first, stores the key before reading back
   expect(draft.form.title).toBe('Replace a Jira call that stops on 30 Jan 2027 (src/backlog.js:5)');
   expect(draft.form.warning).toContain('count may change');
   expect(draft.form.destination).toContain('Space Demo (DEMO)');
+  expect(draft.form.space).toEqual({ id: projectId, key: 'DEMO', name: 'Demo' });
   const blocks = draft.form.description.content;
   expect(blocks.map(b => b.type)).toEqual(['paragraph', 'table', 'paragraph', 'heading', 'orderedList', 'expand', 'expand']);
   expect(blocks[0]).toMatchObject({ content: [

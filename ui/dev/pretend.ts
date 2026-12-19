@@ -206,12 +206,14 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
   };
 
   /** The preview the way the backend writes it: the warning first when a check is attached, then the space, the title and the text. */
-  const proposal = (checked: boolean) => {
+  const proposal = (checked: boolean, projectId: string) => {
+    const space = (play.workSpaces ?? SPACES).find(({ id }) => id === projectId) ?? { id: projectId, key: 'DEMO', name: 'Demo' };
+    const destination = `Space ${space.name} (${space.key}). Task. Assigned to you. Due 2027-01-23 UTC.`;
     const call = callsOf()[0];
     const address = `${call?.call.method ?? 'GET'} ${call?.call.path ?? '/rest/agile/1.0/board/{boardId}/backlog'}`;
     const lines = [
       ...(checked ? ['You just counted this space. Its count may change.'] : []),
-      'Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.',
+      destination,
       `Replace ${address}`,
       `${call?.file ?? 'src/backlog.ts'}:${call?.line ?? 21}`,
       address,
@@ -223,7 +225,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     const file = play.hostile ?? call?.file ?? 'src/backlog.ts';
     const form: WorkForm = {
       warning: checked ? 'You just counted this space. Its count may change.' : null,
-      destination: 'Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.',
+      destination, space,
       title: `Replace a Jira call that stops on 30 Jan 2027 (${file}:${call?.line ?? 21})`,
       description: {
         type: 'doc',
@@ -499,7 +501,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     listSpaces: () => answer('listSpaces', undefined, () => (play.workSpaces ?? SPACES).map(({ id, name, key }) => ({ id, name, key }))),
     pendingWork: () => answer('pendingWork', undefined, () => play.pending ?? []),
     reviewWork: ({ projectId }) => answer('reviewWork', undefined, () => (fits(projectId), fromAgent())),
-    proposeWork: ({ proofId, projectId }) => answer('proposeWork', undefined, () => (fits(projectId), proposal(proofId !== undefined))),
+    proposeWork: ({ proofId, projectId }) => answer('proposeWork', undefined, () => (fits(projectId), proposal(proofId !== undefined, projectId))),
     approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642', say: play.workSays ?? 'Saved as approved.' })),
     openWork: ({ key }) => answer('openWork', undefined, () => ({ key, approvedAt: 0, checked: false, openId: 'open-1', say: 'Run a new check. Enter the commit you shipped.' })),
     checkShipped: ({ commit }) => answer('checkShipped', undefined, () => ({ closeId: 'close-1', until: 900_000, preview: `Close DEMO-4642 for commit ${commit}?` })),
