@@ -205,8 +205,12 @@ async function ask(tools: Tools, method: string, path: string, endsAt: number, b
 
 type Found = Omit<Batch, 'id' | 'label' | 'closing'>;
 
+// Rank reasons separately from their wording. An ordinary refusal comes before a missing backlog.
+const priority = { noBacklog: 0, other: 1, fields: 2, add: 3, delete: 4 };
+type Refusal = { no: string; reason?: keyof typeof priority };
+
 /** Everything that must be true of a space before one item may go in. The first thing that is not comes back as a sentence. */
-async function look(tools: Tools, projectId: string, endsAt: number): Promise<(Found & { key: string; single: boolean }) | { no: string }> {
+async function look(tools: Tools, projectId: string, endsAt: number): Promise<(Found & { key: string; single: boolean }) | Refusal> {
   // A site that Atlassian is migrating closes some reads to apps. Remember it, so no sentence below blames the space.
   let moving = false;
   const get = async (path: string) => {
@@ -222,12 +226,7 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
   if (space.body.projectTypeKey === 'service_desk') return { no: 'This space is a service desk, and its customers could get mail. Pick another space.' };
   if (space.body.archived === true) return { no: 'This space is archived. Pick another one.' };
 
-  const { body: rights } = await get(`/rest/api/3/mypermissions?projectId=${projectId}&permissions=CREATE_ISSUES,DELETE_ISSUES`);
-  const may = (right: string): boolean => inside(inside(rights.permissions)[right]).havePermission === true;
-  if (!may('CREATE_ISSUES')) return { no: 'You may not add work items to this space. Pick another one.' };
-  // Nobody should get 60 items that they can't take away again.
-  if (!may('DELETE_ISSUES')) return { no: 'You may not delete work items in this space, so we could not clean up. Pick another one.' };
-
+  // A change of permissions can help only on a board with a backlog.
   const boards = await get(`/rest/agile/1.0/board?projectKeyOrId=${projectId}&maxResults=50`);
   let board: { boardId: string; board: string; items: number } | undefined;
   let long = false;
@@ -241,7 +240,15 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
     else board = { boardId: String(row.id), board: String(row.name ?? '').slice(0, 80), items };
   }
   if (!board && moving) return { no: RESTRICTED };
-  if (!board) return { no: long ? 'The backlog of this space is long enough already. It needs no practice items.' : 'This space has no board with a backlog. Pick another one.' };
+  if (!board && long) return { no: 'The backlog of this space is long enough already. It needs no practice items.' };
+  if (!board) return { no: 'This space has no board with a backlog. Pick another one.', reason: 'noBacklog' };
+
+  const { body: rights } = await get(`/rest/api/3/mypermissions?projectId=${projectId}&permissions=CREATE_ISSUES,DELETE_ISSUES`);
+  if (moving) return { no: RESTRICTED };
+  const may = (right: string): boolean => inside(inside(rights.permissions)[right]).havePermission === true;
+  if (!may('CREATE_ISSUES')) return { no: `You may not add work items to ${name || 'this space'}.`, reason: 'add' };
+  // Nobody should get 60 items that they can't take away again.
+  if (!may('DELETE_ISSUES')) return { no: `You may not delete work items in ${name || 'this space'}.`, reason: 'delete' };
 
   const types = await get(`/rest/api/3/issue/createmeta/${projectId}/issuetypes?maxResults=50`);
   // Why each kind was passed over: statuses, counts and field ids only, never names or text.
@@ -263,7 +270,7 @@ async function look(tools: Tools, projectId: string, endsAt: number): Promise<(F
   tools.log({ step: 'practice-types', status: types.status, error: firstError(types.body), types: rowsIn(types.body.issueTypes).length, seen: seen.slice(0, 10).join(' ') });
   if (moving) return { no: RESTRICTED };
   if (unread > 0) return { no: 'Jira did not tell us what a new work item in this space needs. Try again.' };
-  return { no: 'Every kind of work item in this space needs fields that only you can fill in. Pick another one.' };
+  return { no: 'Every kind of work item in this space needs fields that only you can fill in. Pick another one.', reason: 'fields' };
 }
 
 // A preference only. Jira can hide people or restrict this search. Never store the list.
@@ -298,7 +305,7 @@ async function findSpaces(tools: Tools, endsAt: number, person: Person, { projec
     ids = [...new Set(places.flatMap(({ projectId: id, projectTypeKey }) => (whole(Number(id)) && projectTypeKey !== 'service_desk' ? [String(id)] : [])))];
   }
   const choices: { space: Space; rank: number }[] = [];
-  let why: string | undefined;
+  let refusal: Refusal | undefined;
   for (let at = 0; at < ids.length && tools.clock() + 1_000 < endsAt; at += AT_ONCE) {
     const options = await Promise.all(ids.slice(at, at + AT_ONCE).map(async id => {
       const found = await look(tools, id, endsAt);
@@ -308,13 +315,14 @@ async function findSpaces(tools: Tools, endsAt: number, person: Person, { projec
       return { space: { projectId, name, board, items }, rank: (solo ? 2 : 0) + Number(single) };
     }));
     for (const option of options) {
-      if ('no' in option) why ??= option.no;
-      else choices.push(option);
+      if ('no' in option) {
+        if (!refusal || priority[option.reason ?? 'other'] > priority[refusal.reason ?? 'other']) refusal = option;
+      } else choices.push(option);
     }
   }
   choices.sort((a, b) => Number(a.space.items > 0) - Number(b.space.items > 0) || b.rank - a.rank || a.space.items - b.space.items);
   const spaces = choices.map(choice => choice.space);
-  return { spaces: spaces.slice(0, MOST_SPACES), ...(spaces.length === 0 ? { why: why ?? 'You have no board yet. Make a space with a backlog first.' } : {}), ...mine };
+  return { spaces: spaces.slice(0, MOST_SPACES), ...(spaces.length === 0 ? { why: refusal?.no ?? 'You have no board yet. Make a space with a backlog first.' } : {}), ...mine };
 }
 
 // --- making them -------------------------------------------------------------------------------------------------------
