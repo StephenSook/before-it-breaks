@@ -1,5 +1,5 @@
 import { test, expect, picture, fit, ready, capture, stacks } from '../tests/site.ts';
-import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
+import { CHECKER_URL, type Check, type Receipt } from '../../packages/contracts/src/index.ts';
 import { RECORDED, RECORDED_SET, SHOWCASE } from '../recorded.ts';
 
 test('names the showcase and falls back to the signed repository or a neutral label', async ({ page, site }) => {
@@ -17,6 +17,44 @@ test('names the showcase and falls back to the signed repository or a neutral la
   await expect(name).toHaveText('Backlog Brief');
   await page.goto(site.prefix + site.signed({ app: '' }));
   await expect(name).toHaveText('Jira check');
+});
+
+test('Details reads only the signed fields, including the exact time and optional retirement day', async ({ page, site }) => {
+  await page.goto(site.prefix + SHOWCASE);
+  const fold = page.locator('details').filter({ has: page.getByText('Details', { exact: true }) });
+  await expect(fold.locator('summary')).toBeVisible();
+  await expect(fold).not.toHaveAttribute('open');
+  const receipt = site.call<Receipt>('short_decode', SHOWCASE);
+  await fold.locator('summary').click();
+  await expect(fold).toContainText(receipt.sourceSha256.slice(0, 12));
+  await expect(fold).toContainText(receipt.patchSha256.slice(0, 12));
+  await expect(fold).toContainText(receipt.keyName);
+  await expect(fold).toContainText(new Date(receipt.madeAt).toISOString().slice(11, 23) + ' UTC');
+  await expect(fold).toContainText('30 January 2027');
+  await expect(fold).not.toContainText('/rest/api/');
+  await fit(page);
+
+  const pullRequest = { url: 'https://github.com/acme/board/pull/17', headSha: 'abcdef12'.repeat(5) };
+  await page.goto(site.prefix + site.signed({ pullRequest, app: 'Résumé', madeAt: Date.UTC(2024, 1, 29) }));
+  await fold.locator('summary').click();
+  await expect(fold).toContainText('test-1');
+  await expect(fold).toContainText('29 February 2024 00:00:00.000 UTC');
+  await expect(fold).toContainText(site.original.sourceSha256.slice(0, 12));
+  await expect(fold).not.toContainText('Call ends');
+  await page.getByRole('button', { name: 'Change one number' }).click();
+  await expect(fold).toHaveCount(0);
+
+  await page.goto(site.prefix + site.signed({
+    result: 'NOT PROVEN', reason: 'read-failed', control: 'not-run', patchSha256: '00'.repeat(32),
+  }));
+  await fold.locator('summary').click();
+  await expect(fold).toContainText('Code fingerprint');
+  await expect(fold).not.toContainText('Patch fingerprint');
+  await page.goto(site.prefix + RECORDED_SET);
+  await expect(page.getByText('Details', { exact: true })).toHaveCount(3);
+  await page.goto(site.prefix + site.cases[1][1]);
+  await expect(page.locator('#word')).toHaveText('CHANGED AFTER SIGNING');
+  await expect(fold).toHaveCount(0);
 });
 
 test('shows the checked pull request and its commit on one site and across sites', async ({ page, site }) => {

@@ -86,13 +86,19 @@ export function readReceipt(check: ReturnType<typeof checker>, receipt: string) 
   // Version 1 stores two flags after the key name, then the app name. Text lengths count bytes.
   const bytes = atob(receipt.replaceAll('-', '+').replaceAll('_', '/'));
   if (bytes.charCodeAt(0) !== 1) throw Error();
-  const offset = 2 + bytes.charCodeAt(1) + 2;
+  const keyName = bytes.slice(2, 2 + bytes.charCodeAt(1));
+  const offset = 2 + keyName.length + 2;
   const start = offset + 1 + bytes.charCodeAt(offset);
   const name = Uint8Array.from(bytes.slice(offset + 1, start), c => c.charCodeAt(0));
   const app = new TextDecoder('utf-8', { fatal: true }).decode(name);
   // Compare all 32 bytes of each hash. The order is source, patch, inputs, site, account.
   const hash = (index: number) => bytes.slice(start + 32 * index, start + 32 * (index + 1));
-  return { record, fields: { app, source: hash(0), patch: hash(1), site: hash(3) } };
+  // V1 puts the retirement day just before the optional pull request. See bib-core's receipt.rs.
+  // Five hashes, three answers, three counts, two executed hashes and the timestamp precede it.
+  const end = start + 5 * 32 + 3 * 12 + 3 * 3 + 2 * 8 + 6;
+  const day = (bytes.charCodeAt(end) << 8) | bytes.charCodeAt(end + 1);
+  const callEnds = day ? Date.UTC(2000 + (day >> 9), ((day >> 5) & 15) - 1, day & 31) : null;
+  return { record, fields: { app, keyName, callEnds, source: hash(0), patch: hash(1), site: hash(3) } };
 }
 
 export type CheckedReceipt = ReturnType<typeof readReceipt>;

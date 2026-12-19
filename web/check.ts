@@ -36,20 +36,34 @@ function showPull(parent: HTMLElement, pull: PullRequest) {
   add(fold, 'p', pull.headSha);
 }
 
-function show(record: Report, app: string, receipt: string, edit?: Field) {
+function showDetails(parent: HTMLElement, fields: NonNullable<CheckedReceipt['fields']>, madeAt: number) {
+  const fold = add(parent, 'details', '', 'item-fold');
+  add(fold, 'summary', 'Details');
+  add(fold, 'p', 'Checked ' + longDay(madeAt) + ' ' + new Date(madeAt).toISOString().slice(11, 23) + ' UTC');
+  if (fields.callEnds !== null) add(fold, 'p', 'Call ends ' + longDay(fields.callEnds));
+  for (const [label, bytes] of [['Code', fields.source], ['Patch', fields.patch]] as const) {
+    // An all-zero hash marks a missing fingerprint. Shorten only for display.
+    if (!/[^\0]/.test(bytes)) continue;
+    const short = Array.from(bytes.slice(0, 6), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    add(fold, 'p', label + ' fingerprint ' + short);
+  }
+  add(fold, 'p', 'Signing key ' + fields.keyName);
+}
+
+function show(record: Report, fields: CheckedReceipt['fields'], receipt: string, edit?: Field) {
   const { word, message, madeAt, agedDays, shown, scope, cautions } = record;
   const title = add(output, 'h1', word, 'mark');
   title.id = 'word';
   title.dataset.word = word;
   if (message) add(output, 'p', message, 'lead');
-  if (madeAt === undefined || !shown) {
+  if (madeAt === undefined || !shown || !fields) {
     if (word === 'NOT SIGNED BY US') add(output, 'p', 'We do not know the key that signed this receipt.');
     if (word === 'CHANGED AFTER SIGNING') add(output, 'p', 'The signature does not match this receipt.');
     return;
   }
   const row = add(output, 'div', '', 'byline');
   const repository = record.pullRequest?.url.split('/').slice(3, 5).join('/');
-  add(row, 'bdi', app.trim() || repository || 'Jira check');
+  add(row, 'bdi', fields.app.trim() || repository || 'Jira check');
   add(row, 'time', longDay(madeAt)).dateTime = new Date(madeAt).toISOString().slice(0, 10);
   if (record.pullRequest) showPull(output, record.pullRequest);
   const board = add(output, 'div', '', 'counts');
@@ -74,6 +88,7 @@ function show(record: Report, app: string, receipt: string, edit?: Field) {
     add(notes, 'p', 'You changed one number in a copy. The signature no longer matches.');
     return;
   }
+  showDetails(notes, fields, madeAt);
   offerBadge(receipt);
   offerAnother();
   const version = record.pullRequest ? "the pull request's version" : 'the repair';
@@ -97,7 +112,7 @@ function showSet(rows: CheckedReceipt[]) {
   const name = first.pullRequest ? 'One pull request' : 'One repair';
   add(output, 'h1', valid ? name + ', ' + rows.length + ' sites' : 'Set not proven', 'ask');
   if (valid && first.pullRequest) showPull(output, first.pullRequest);
-  rows.forEach(({ record }, index) => {
+  rows.forEach(({ record, fields }, index) => {
     const { word, madeAt, shown } = record;
     const row = add(output, 'article', '', 'site-row');
     const heading = add(row, 'div');
@@ -116,6 +131,7 @@ function showSet(rows: CheckedReceipt[]) {
       const who = record.cautions.includes('asked-as-you-not-as-the-app') ? 'Asked as you.' : '';
       const note = [scope, who, sharedCaution ? '' : approximate(record)].filter(Boolean).join(' ');
       if (note) add(row, 'p', note, 'quiet');
+      if (fields && madeAt !== undefined) showDetails(row, fields, madeAt);
     }
     for (const problem of problems[index]!) add(row, 'p', problem, 'problem');
   });
@@ -247,7 +263,7 @@ async function start() {
         return;
       }
       const change = changeNumber ? changeOne(check, receipts[0]!, original) : undefined;
-      show(change?.record ?? original, fields?.app ?? '', receipts[0]!, change?.edit);
+      show(change?.record ?? original, fields, receipts[0]!, change?.edit);
       if (!original.shown) button.hidden = true;
       button.onclick = () => render(!changeNumber);
     } catch {

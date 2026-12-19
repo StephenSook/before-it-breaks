@@ -141,7 +141,7 @@ footer:has(.badge[open]) #privacy { display: none; }
 .site-row .mark { display: block; margin-top: var(--space-2); font-size: var(--size-question); }
 .site-row dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); align-items: end; }
 .site-row .num { font-size: min(4.3cqw, 3.5rem); }
-.site-row > p { grid-column: 1 / -1; }
+.site-row > p, .site-row > details { grid-column: 1 / -1; }
 .site-row .problem { color: var(--stop); }
 @container sheet (max-width: 42rem) {
   .site-row { grid-template-columns: 1fr; }
