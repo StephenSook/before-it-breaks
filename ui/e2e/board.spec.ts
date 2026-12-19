@@ -23,6 +23,30 @@ test('the whole board name fits in the result header at each Jira size', async (
   }
 });
 
+test('long board names leave the verdict above the buttons', async ({ page }) => {
+  for (const length of [200, 255] as const) {
+    await toVerdict(page, `board-${length}`, '&now=2026-12-19T12:00:00Z');
+    await page.evaluate(() => document.fonts.ready);
+    const label = page.locator('.mast .board-label');
+    const name = await label.textContent();
+    expect(name).toHaveLength(length);
+    for (const [width, height] of [[960, 681], [1120, 714], [1280, 805]] as const) {
+      await page.setViewportSize({ width, height });
+      const at = `${length} characters at ${width}x${height}`;
+      const lines = await label.evaluate((node) => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight));
+      expect.soft(lines, at).toBeGreaterThan(0);
+      expect.soft(lines, at).toBeLessThanOrEqual(2.05);
+      const mark = (await page.locator('.verdict .mark').boundingBox())!;
+      const actions = (await page.locator('.acts').boundingBox())!;
+      expect.soft(mark.y + mark.height, at).toBeLessThanOrEqual(actions.y);
+      const calendar = (await page.locator('.verdict .early').boundingBox())!;
+      expect.soft(calendar.y + calendar.height, at).toBeLessThanOrEqual(actions.y);
+    }
+    await press(page, 'Details');
+    await expect(page.locator('.more')).toContainText(name!);
+  }
+});
+
 interface Drawn {
   /** Pixels of each colour in the picture, most first. A blurred picture has many colours, a sharp one a few. */
   colours: [string, number][];

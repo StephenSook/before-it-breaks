@@ -26,6 +26,7 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  label?: string;
   /** What the daily read of Atlassian's pages holds. Without it the backend can't give one, as a real one could not. */
   watch?: Watch;
   /** The person's saved filters, as our backend read them. Without it the backend has no calls about filters. */
@@ -321,7 +322,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
   const points = row.pointsEstimate;
   const input: BestInput = play.input ?? {
     args: shapes[0]?.args ?? [],
-    label: 'Demo board backlog, Atlassian sample data',
+    label: play.label ?? 'Demo board backlog, Atlassian sample data',
     items: old?.run.jiraTotal ?? old?.run.items ?? 0,
     pointsEstimate: points,
   };
