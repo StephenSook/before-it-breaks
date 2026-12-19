@@ -38,7 +38,7 @@ test('sample proof, picked row and patch in the Jira frame and on a phone', asyn
     await slider.press('Home');
     for (let n = 1; n < 7; n++) await slider.press('ArrowRight');
     await slider.press('Enter');
-    await expect(page.locator('.verdict')).toContainText('DEMO-7 is gone. Caught.');
+    await expect(page.locator('.verdict')).toContainText('We hid DEMO-7. Both totals stayed at 4,641. The item check noticed. Caught.');
     await shot('caught');
     const lens = page.locator('[data-which="new"] .plot').getByText('DEMO-7');
     await expect(lens).toBeVisible();

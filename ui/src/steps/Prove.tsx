@@ -368,7 +368,7 @@ export function Prove({ state, flow, site }: StepProps) {
     const around = test ? aroundKey(test, !!version) : null;
     const did = around ? (
       <span className="named">
-        {around[0]} <Yours>{test?.key}</Yours> {around[1]}
+        {around[0]} <Yours>{test?.key}</Yours>{around[1]}
       </span>
     ) : (
       plain

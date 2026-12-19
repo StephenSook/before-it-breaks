@@ -30,7 +30,7 @@ test('one press plays the answers, both tests and the receipt, and no frame move
     await page.clock.fastForward(1100);
   }
   await expect(page.locator('.loupe')).toHaveText('DEMO-1');
-  await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-1 is gone. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('We hid DEMO-1. Both totals stayed at 4,641. The item check noticed. Caught.');
   await expect(page.locator('.beats i[data-on]')).toHaveCount(2);
   expect(await placesOf(page), 'the hidden item').toEqual(places);
   await still(page, 'w2-3-hidden-item');

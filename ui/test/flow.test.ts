@@ -270,7 +270,7 @@ describe('the whole journey on the sample app', () => {
     const item = { what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 1, caught: true, key: 'DEMO-1' };
     const count = { what: 'count', shown: 4640, rows: 50, sameTotal: false, position: null, caught: true };
     expect(flow.state.proof?.hidden).toEqual({ at: 0, tests: [item, count] });
-    expect(said.at(-1)).toBe('Both totals still match. DEMO-1 is gone. Caught.');
+    expect(said.at(-1)).toBe('We hid DEMO-1. Both totals stayed at 4,641. The item check noticed. Caught.');
     await flow.hideOne();
     expect(flow.state.proof?.hidden).toEqual({ at: 1, tests: [item, count] });
     expect(said.at(-1)).toBe('We played the count back one lower. Caught.');
@@ -322,7 +322,7 @@ describe('the whole journey on the sample app', () => {
     await run.flow.prove();
     await run.flow.hideOne();
     expect(run.flow.state.proof?.hidden).toMatchObject({ at: 0, tests: [{ caught: false }, { caught: false }] });
-    expect(run.said.at(-1)).toBe('Both totals still match. One item is gone. The answer did not change. Not caught.');
+    expect(run.said.at(-1)).toBe('We hid one item. Both totals stayed at 4,641. The answer did not change. Not caught.');
   });
 });
 

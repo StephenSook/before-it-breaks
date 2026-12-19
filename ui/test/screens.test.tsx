@@ -641,7 +641,7 @@ describe('the three answers', () => {
   it('shows the missing row first: caught, with the total as it was and its place marked', async () => {
     const run = await reach('film', 'hidden');
     const markup = html(run);
-    expect(markup).toContain('Both totals still match. <bdi>DEMO-1</bdi> is gone.</span> <strong class="mark caught">Caught.</strong>');
+    expect(markup).toContain('We hid <bdi>DEMO-1</bdi>. Both totals stayed at 4,641. The item check noticed.</span> <strong class="mark caught">Caught.</strong>');
     expect(repaired(markup)).toContain('<p class="num">4,641</p>');
     expect(repaired(markup)).toMatch(/data-wrong="true" data-same="true"/);
     // The next test is the main action, and the way back stays beside it.
@@ -667,7 +667,7 @@ describe('the three answers', () => {
     expect(only('count')).not.toContain('hide one item');
     expect(only('item')).toContain('>Test it: hide one item</button>');
     expect(only('none')).not.toContain('Test it:');
-    for (const line of Object.values(TEST)) expect(line).not.toMatch(/Jira/);
+    for (const line of Object.values(TEST)) expect(typeof line === 'function' ? line(12, true) : line).not.toMatch(/Jira/);
   });
 });
 
