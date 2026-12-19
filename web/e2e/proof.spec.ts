@@ -197,6 +197,20 @@ test('the receipt, the pull request, the run record and the install link open fr
   await expect(said(page)).toHaveText('SAME ANSWER');
 });
 
+test('the sample offers the README install link as its main action', async ({ page, site }) => {
+  await page.goto(site.origin);
+  await page.getByRole('button', { name: 'Show me on a sample app' }).click();
+  await expect(page.getByRole('button', { name: 'Copy patch' })).toBeVisible();
+  const link = page.getByRole('link', { name: 'Prove it on your Jira' });
+  expect(install).toBeTruthy();
+  await expect(link).toHaveAttribute('href', install!);
+  await expect(link).toHaveAttribute('rel', 'noreferrer noopener');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(page.locator('#findings .act-main')).toHaveText('Prove it on your Jira');
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await expect(link).toHaveCount(0);
+});
+
 test('the empty checker opens the recorded pair', async ({ page, site }) => {
   await page.goto(site.prefix);
   const pair = page.getByRole('link', { name: 'Same repair on three sites' });

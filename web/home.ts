@@ -68,13 +68,20 @@ function patch(diff: string) {
     const figure = add(repair, 'figure', '', 'change');
     add(figure, 'figcaption', path + ':' + line);
     const sides = add(figure, 'div', '', 'sides');
-    for (const [name, lines] of [['Today', gone], ['Repaired', came]] as const) {
+    if (!gone.length) figure.dataset.shape = 'added';
+    if (!came.length) figure.dataset.shape = 'removed';
+    for (const [name, lines] of [[came.length ? 'Today' : 'Removed', gone], [gone.length ? 'Repaired' : 'Added', came]] as const) {
+      if (!lines.length) continue;
       const side = add(sides, 'div', '', 'frame side');
       add(side, 'p', name, 'side-name');
       add(side, 'pre', lines.join('\n'));
     }
   }
-  const copy = add(repair, 'button', 'Copy patch', 'act act-main');
+  const actions = add(repair, 'div', '', 'patch-actions');
+  const install = document.querySelector<HTMLAnchorElement>('.ways a.act-main')!;
+  const prove = actions.appendChild(install.cloneNode(false));
+  prove.textContent = 'Prove it on your Jira';
+  const copy = add(actions, 'button', 'Copy patch', 'act');
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(diff);

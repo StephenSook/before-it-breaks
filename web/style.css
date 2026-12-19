@@ -445,8 +445,7 @@ footer {
 .address .quiet { flex-basis: 100%; }
 button.address { cursor: pointer; }
 button.address:hover, button.address[aria-pressed=true] { background: var(--field); --rail: var(--ink); }
-#repair .act { justify-self: start; }
-#repair .sides { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.patch-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 #repair pre { tab-size: 2; }
 #again { margin-block: var(--space-2); }
 @container sheet (max-width: 42rem) {

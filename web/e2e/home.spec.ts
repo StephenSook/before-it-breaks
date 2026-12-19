@@ -83,7 +83,10 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await expect(page.locator('body')).toContainText('30 January 2027');
   await expect(page.locator('.sides').first()).toContainText('/rest/agile/');
   await expect(page.locator('.sides').first()).toContainText('/rest/software/');
-  await expect(page.locator('.sides pre').filter({ hasText: '/approximate-count' })).toHaveCount(1);
+  const added = page.locator('.sides').filter({ hasText: '/approximate-count' });
+  await expect(added.locator('.side-name')).toHaveText(['Added']);
+  await expect(added.locator('pre')).toHaveCount(1);
+  expect(await added.evaluate(el => el.firstElementChild!.clientWidth >= el.clientWidth - 2)).toBe(true);
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await fit(page);
