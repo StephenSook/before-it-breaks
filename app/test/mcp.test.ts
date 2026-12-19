@@ -10,6 +10,9 @@ import { forgeKv } from '../src/store/forge.ts';
 import { ANNA, BEN, bench, carryOn, prove, rust, sample, start, type Bench } from './help/app.ts';
 import { desk, key, mail, projectId, token } from './deliver-help.ts';
 
+const appContext = vi.hoisted(() => vi.fn());
+vi.mock('@forge/api', () => ({ getAppContext: appContext }));
+
 vi.setConfig({ testTimeout: 90_000 });
 afterEach(() => vi.restoreAllMocks());
 const context = { accountId: ANNA.account, installContext: ANNA.site };
@@ -268,4 +271,22 @@ it('says that a simulated check was simulated, while it runs and after it ends',
   expect(await ask(proofId)).toMatchObject({ known: true, complete: true, origin: 'simulated', say: 'Simulated. No live request. NOT PROVEN' });
   const live = await prove(tools, { files: sample, args: ['1'] });
   expect(await ask(live.proofId)).toMatchObject({ known: true, complete: true, origin: 'live', say: 'SAME ANSWER' });
+});
+
+it('reads the Forge version and environment for each answer', async () => {
+  install(bench(rust));
+  for (const [version, environment] of [['3.13.0', 'PRODUCTION'], ['4.0.0', 'DEVELOPMENT']]) {
+    appContext.mockReturnValueOnce({ appVersion: version, environmentType: environment });
+    const answer = await checkCalls({ calls_json: JSON.stringify([facts]) }, context);
+    expect(answer).toMatchObject({ version, environment, commit: expect.any(String), known: true });
+    expect(JSON.stringify(answer)).not.toContain('0.1.0');
+  }
+});
+
+it('reports unknown for both fields when Forge context cannot be read', async () => {
+  install(bench(rust));
+  appContext.mockImplementationOnce(() => { throw new Error('Outside Forge'); });
+  const answer = await checkCalls({ calls_json: JSON.stringify([facts]) }, context);
+  expect(answer).toMatchObject({ version: 'unknown', environment: 'unknown', commit: expect.any(String), known: true });
+  expect(JSON.stringify(answer)).not.toContain('0.1.0');
 });

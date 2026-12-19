@@ -1,4 +1,4 @@
-import app from '../../package.json' with { type: 'json' };
+import { getAppContext } from '@forge/api';
 import { historyOf } from '../deliver/history.ts';
 import { COMMIT } from '../engine.ts';
 import { PLANTED } from '../proof/planted.ts';
@@ -26,12 +26,22 @@ const fields = {
   'get-proof': 'proof_id', 'propose-work': 'items_json', 'next-breaks': null,
 } as const;
 
+function deployment() {
+  try {
+    const { appVersion, environmentType } = getAppContext();
+    if (appVersion && environmentType) return { version: appVersion, environment: environmentType };
+  } catch {
+    // Outside Forge there is no deployment context.
+  }
+  return { version: 'unknown', environment: 'unknown' };
+}
+
 // Forge passes the fields and the trusted context separately. Never unwrap a page payload here.
 function handler(tool: keyof typeof fields) {
   return async (raw?: unknown, context?: Context): Promise<Answer> => {
     const field = fields[tool];
     const meta = {
-      tool, app: 'Before It Breaks', version: app.version, commit: COMMIT, site: '',
+      tool, app: 'Before It Breaks', ...deployment(), commit: COMMIT, site: '',
       assumed: tool === 'next-breaks' ? 'Only your latest scan and saved check on this site. No new check.' :
         tool === 'get-proof' ? 'Only your saved run in this install. No new check.' :
         'Only the reported calls and the catalogue. No source or Jira data was read.',
