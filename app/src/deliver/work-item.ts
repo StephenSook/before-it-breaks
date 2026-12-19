@@ -93,9 +93,10 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
     source, revision, level, patch: patch?.patchSha256, recipe: repair.kind === 'refused' ? repair.code : repair.recipe,
     after: repair.kind === 'refused' ? undefined : filesSha256(repair.files),
     target: history?.target, args: proof?.pins.argsSha256, proofId, callId, file: facts.file, entryId: entry.id,
+    ...(atReplacement(facts, entry) && { moved: true }),
   };
   return {
-    moved: atReplacement(facts, entry) ? entry.replacement : undefined,
+    moved: binding.moved ? entry.replacement : undefined,
     entry, file: facts.file, line: facts.line, addsPermission: patch?.addsPermission ?? false, binding, board: history?.board,
     panel: !!(repository && binding.after && binding.target && binding.args),
     ...(compared && { pullRequest: compared.source }),

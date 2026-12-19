@@ -55,7 +55,7 @@ function Result({ view }: { view: Ours }) {
 const Facts = ({ view }: { view: Ours }) => (
   <Stack space="space.100">
     <Text><Code>{placeOf(view.file, view.line)}</Code></Text>
-    <Text>{endsOf(view.ends)}</Text>
+    {view.moved ? null : <Text>{endsOf(view.ends)}</Text>}
     {view.agent ? <Text>{'Proposed through ' + view.agent.proposedBy + '. Reported reads: ' + view.agent.read + '.'}</Text> : null}
     <Inline space="space.100" alignBlock="center" shouldWrap={false}>
       <User accountId={view.approvedBy} />

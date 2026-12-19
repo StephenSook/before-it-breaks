@@ -56,7 +56,9 @@ export type PanelView =
       file: string;
       /** Null when we keep no check that knows the line. */
       line: number | null;
-      /** The day to plan for, as Atlassian gives it. Null when it has given none. */
+      /** A paging repair at the replacement address has no end date. */
+      moved?: boolean;
+      /** Null for a moved call or when Atlassian has given no date. */
       ends: string | null;
       /** In milliseconds since 1970. */
       approvedAt: number;
@@ -233,7 +235,9 @@ export async function panelOf(env: Delivery, raw: unknown, { key, page }: Place)
     gone: !!bound?.proofId && !check,
     file: oneLine(binding.file).slice(0, 300),
     line: check?.line ?? null,
-    ends: tools.catalogue.entries.find(entry => entry.id === binding.entryId)?.planFor ?? null,
+    ...(bound?.moved ? { moved: true, ends: null } : {
+      ends: tools.catalogue.entries.find(entry => entry.id === binding.entryId)?.planFor ?? null,
+    }),
     approvedAt,
     approvedBy: person.account,
     ...(agent ? { agent: { proposedBy: oneLine(agent.proposedBy).slice(0, 200), read: oneLine(agent.read).slice(0, 200) } } : {}),
