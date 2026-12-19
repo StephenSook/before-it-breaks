@@ -102,6 +102,14 @@ jobs:
           xcrun simctl privacy "$UDID" grant camera "$APP_ID"
           xcrun simctl privacy "$UDID" grant photos "$APP_ID"
 
+      # A phone in use already has WebKit loaded; a fresh simulator does not. On a busy runner the
+      # app's first WebKit start took 22 s, past the app's 15 s check. Open a page in Safari once first.
+      - name: Start WebKit once, as on a phone in use
+        run: |
+          xcrun simctl openurl "$UDID" https://beforeitbreaks.vercel.app/ || xcrun simctl launch "$UDID" com.apple.mobilesafari || true
+          sleep 30
+          xcrun simctl terminate "$UDID" com.apple.mobilesafari || true
+
       - name: Install Maestro
         run: |
           brew tap mobile-dev-inc/tap
