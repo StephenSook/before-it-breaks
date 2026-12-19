@@ -153,6 +153,39 @@ function cleanCommit(when) {
   return git('rev-parse', 'HEAD');
 }
 
+function readCheckRuns(commit) {
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('Invalid commit');
+  const path = `repos/StephenSook/before-it-breaks/commits/${commit}/check-runs`;
+  const result = spawnSync(`gh api ${path} --paginate --slurp`, { cwd: root, shell: true, encoding: 'utf8', timeout: 60_000 });
+  if (result.status !== 0) throw new Error('GitHub did not answer');
+  const pages = JSON.parse(result.stdout);
+  const runs = pages.flatMap(page => page.check_runs);
+  if (!pages.length || pages.some(page => !Array.isArray(page.check_runs) || page.total_count !== runs.length)) {
+    throw new Error('Incomplete check results');
+  }
+  return runs;
+}
+
+export function productionChecks(commit, read = readCheckRuns) {
+  let runs;
+  try {
+    runs = read(commit);
+  } catch {
+    throw new Error(`Could not read GitHub checks for ${commit}. Check your connection and sign in with gh.`);
+  }
+  if (runs.length < 4) throw new Error(`Expected at least 4 checks for ${commit}. Found ${runs.length}.`);
+  if (runs.some(run => run?.head_sha !== commit)) throw new Error(`The checks do not all match commit ${commit}.`);
+  for (const name of ['gate', 'heavy checks', 'browser tests']) {
+    if (!runs.some(run => run.name === name)) throw new Error(`Missing check "${name}" for ${commit}.`);
+  }
+  for (const run of runs) {
+    if (run.status !== 'completed' || run.conclusion !== 'success') {
+      throw new Error(`Check "${run.name}" has not passed for ${commit}.`);
+    }
+  }
+  return `${runs.length} checks passed for ${commit}.`;
+}
+
 function run(name, command, cwd) {
   const done = spawnSync(command, { cwd, stdio: 'inherit', shell: true });
   if (done.status !== 0) stop(`${name} ended with code ${done.status ?? done.error?.message}. Stopped.`);
@@ -210,6 +243,13 @@ function main(words) {
       stop(`${error.message} Nothing was deployed.`);
     }
     if (id === LISTING_APP) stop('app/manifest.yml already has the listing app id. Nothing was deployed.');
+  }
+  if (environment === 'production') {
+    try {
+      console.log(productionChecks(commit));
+    } catch (error) {
+      stop(`${error.message} Nothing was deployed.`);
+    }
   }
   run('The build', 'node scripts/build-app.mjs', root);
   if (cleanCommit('after the build') !== commit) stop('The commit changed during the build. Nothing was deployed.');
