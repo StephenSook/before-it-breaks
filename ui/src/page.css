@@ -1281,7 +1281,7 @@ label.call {
 }
 
 @container (min-width: 13rem) {
-  .value:has(.missing) .word {
+  .value:has(.sub + .missing) .word {
     font-size: min(var(--size-word), var(--value-height) - var(--space-4));
   }
 }

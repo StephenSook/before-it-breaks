@@ -326,7 +326,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const labels = versionLabels(state);
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
     { name: 'old', label: labels.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
-    { name: 'swap', label: labels.swap, seen: covered },
+    { name: 'swap', label: verdict && !version ? PROVE.swapResult : labels.swap, seen: covered },
     { name: 'new', label: short ? PLANT.filter : labels.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost, false, hidden?.picked ?? null) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
     // calls are compared, because our own function then gives the total back.

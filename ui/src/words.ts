@@ -416,6 +416,7 @@ export const PROVE = {
   checked: (time: string): string => `Checked ${time}`,
   old: 'App today',
   swap: 'New address, no repair',
+  swapResult: 'New address only',
   fixed: 'Repaired',
   pull: { old: 'Old', swap: 'Address only', fixed: "The pull request's version" },
   noTotal: 'No total',

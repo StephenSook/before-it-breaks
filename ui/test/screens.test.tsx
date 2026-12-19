@@ -480,6 +480,7 @@ describe('the three answers', () => {
   it('never draws a row count the way it draws a total', async () => {
     const markup = html(await reach('film', 'verdict'));
     const swap = /<figure[^>]*data-which="swap".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+    expect(swap).toContain('<figcaption>New address only</figcaption>');
     expect(swap).toContain('<p class="word">No total</p>');
     expect(swap).toContain('<p class="missing"><bdi>Your app would show 50 of 4,641.</bdi></p>');
     expect(swap).not.toContain('class="num"');
