@@ -366,7 +366,7 @@ describe('states before the proof', () => {
   });
 
   it('offers the public sample if permission changes before the press', async () => {
-    const stop = 'You may not add work items to this space. Pick another one.';
+    const stop = 'You may not add work items to Demo.';
     const { flow } = start('one-page', inner => ({
       ...inner,
       makePractice: async () => ({ batchId: '', made: 0, ready: false, stop }),
@@ -375,6 +375,8 @@ describe('states before the proof', () => {
     expect(flow.state.spaces?.list).toHaveLength(1);
     await flow.addPractice();
     expect(flow.state).toMatchObject({ practice: null, spaces: { list: [], why: stop }, stop: { kind: 'no-input', none: 'one-page' } });
+    expect(flow.state.said.text).toContain('add work items to Demo.');
+    expect(flow.state.said.text).toContain('ask your Jira admin');
   });
 
   it.each(['hang', 'throw', 'allow'] as const)('retries a dead practice step once, without retrying access (%s)', async kind => {

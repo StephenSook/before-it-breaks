@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { CHECKER_URL } from '@bib/contracts';
-import { SIZES, open, ourWords, press, sample, shoot } from './helpers.ts';
+import { SIZES, look, open, ourWords, press, sample, shoot } from './helpers.ts';
 
 // Count actual painted squares, including the hollow ones. The text alone can't tell us if they filled.
 async function boxes(page: Page, lit: number) {
@@ -66,6 +66,29 @@ test('shows confirmed progress while Jira works', async ({ page }) => {
   await expect(page.locator('main')).toContainText('Waiting for Jira to confirm');
   await boxes(page, 30);
   await shoot(page, 'practice-progress');
+});
+
+test('names the space that needs delete permission and explains boards without backlogs', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => message.type() === 'error' && errors.push(message.text()));
+  for (const play of ['no-delete', 'no-backlog'] as const) {
+    await open(page, play, '&no-space');
+    await sample(page);
+    const denied = play === 'no-delete';
+    await expect(page.locator('h1')).toHaveText(denied ? 'To clean up, you need permission to delete work items in Demo.' : 'Your boards here have no backlog.');
+    await expect(page.locator('.lead')).toContainText(denied ? 'Space settings > People' : 'create a Scrum space');
+    await expect(page.getByRole('button', { name: 'Add 60 practice items' })).toHaveCount(0);
+    expect((await ourWords(page)).length).toBeLessThanOrEqual(40);
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of [[700, 744], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      expect(await look(page)).toEqual({ sideways: 0, small: [], tight: [] });
+      await expect(page.locator('.lead')).toBeInViewport({ ratio: 1 });
+      if (process.env.STILLS_DIR) await page.screenshot({ path: `${process.env.STILLS_DIR}/${play}-${width}x${height}.png` });
+    }
+  }
+  expect(errors).toEqual([]);
 });
 
 test('offers the recorded sample when no space can take items', async ({ page }) => {

@@ -52,6 +52,8 @@ export interface Case {
   before?: { result: 'SAME' | 'DIFFERENT'; madeAt: number };
   /** The spaces that can take practice items, for a page that was opened outside a space. */
   spaces?: Space[];
+  /** Why none of these spaces can take practice items. */
+  noSpaceReason?: string;
   /** The sentence the backend sends when the practice items are made and not all counted in time. */
   practiceStops?: string;
   /** Jira does not count the practice items at once: the 60 are made and the ways to count them lag behind. */
@@ -454,7 +456,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
       answer('practiceSpaces', undefined, () => {
         if (mineOnly) return { spaces: [] };
         const spaces = play.spaces ?? [{ projectId: '10000', name: 'Demo', board: 'Demo board', items: 12 }];
-        return spaces.length > 0 ? { spaces } : { spaces, why: 'You have no board yet. Make a space with a backlog first.' };
+        return spaces.length > 0 ? { spaces } : { spaces, why: play.noSpaceReason ?? 'You have no board yet. Make a space with a backlog first.' };
       }),
     ...(play.pull === undefined
       ? {}

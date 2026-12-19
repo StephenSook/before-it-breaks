@@ -1225,14 +1225,37 @@ describe('a stop', () => {
     expect(run.flow.state.practice).toMatchObject({ projectId: '10002', made: 60 });
   });
 
-  it('names the permission to ask for when Jira refuses creation', async () => {
-    const run = await reach('empty-site', 'pick');
-    const spaces = { list: [], why: 'You may not add work items to this space. Pick another one.' };
-    const markup = renderToStaticMarkup(<View state={{ ...run.flow.state, spaces }} flow={run.flow} site={run.site} />);
-    expect(markup).toContain('Ask your Jira admin for permission to add work items.');
+  it('keeps the space name separate from the instructions when Jira refuses creation', async () => {
+    const run = await reach('empty-site', 'pick', {
+      sample: true,
+      wrap: inner => ({ ...inner, practiceSpaces: async () => ({ spaces: [], why: 'You may not add work items to Shop & Co. (no board).' }) }),
+    });
+    const markup = html(run);
+    expect(markup).toContain('You need permission to add work items to <bdi>Shop &amp; Co. (no board)</bdi>.');
+    expect(markup).toContain('Space settings &gt; People');
+    expect(markup).toContain('ask your Jira admin');
+    expect(markup).not.toContain('create a Scrum space');
+    expect(countWords(ourText(markup))).toBeLessThanOrEqual(40);
     expect(markup).toContain('Sample receipt');
     expect(markup).toContain('Sample pull request');
     expect(markup).not.toContain('Add 60 practice items');
+  });
+
+  it('names the missing delete permission and the space on the sample screen', async () => {
+    const run = await reach('no-delete', 'pick', { sample: true, noSpace: true });
+    const markup = html(run);
+    expect(markup).toContain('To clean up, you need permission to delete work items in <bdi>Demo</bdi>.');
+    expect(markup).toContain('Space settings &gt; People for the Administrators role');
+    expect(markup).not.toMatch(/create a Scrum space|Add 60 practice items|Try again/);
+    expect(run.flow.state.said.text).toContain('delete work items in Demo.');
+    expect(run.flow.state.said.text).toContain('ask your Jira admin');
+    expect(countWords(ourText(markup))).toBeLessThanOrEqual(40);
+  });
+
+  it('explains the missing backlog before asking for a Scrum space', async () => {
+    const run = await reach('no-backlog', 'pick', { sample: true, noSpace: true });
+    expect(html(run)).toMatch(/Your boards here have no backlog\.<\/h1>.*create a Scrum space/s);
+    expect(run.flow.state.said.text).toBe('Your boards here have no backlog. To try this here, create a Scrum space.');
   });
 
   it('says why when no space can take the items, and offers no button that would do nothing', async () => {
