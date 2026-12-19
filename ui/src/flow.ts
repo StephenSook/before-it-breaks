@@ -1400,6 +1400,17 @@ export class Flow {
     } catch { /* This page still has the choice. */ }
   }
 
+  /**
+   * Whether the work item will carry a due date. Mirrors itemDocument in app/src/deliver/document.ts: a repair that
+   * changes the manifest, or a call with a stop day. When we can't tell, yes.
+   */
+  private dated(): boolean {
+    const { repair } = this.state;
+    if (repair?.kind === 'patched' && /^\+\+\+ b\/(?:.*\/)?manifest\.ya?ml$/im.test(repair.diff)) return true;
+    const call = callOf(this.state);
+    return call === undefined || removalDay(this.site.entries, call) !== null;
+  }
+
   /** Keep the opening space or a manual pick. Then try the last success, the board and the list, in that order. */
   findSpace = async (): Promise<void> => {
     if (this.spaceId() || this.state.picking) return;
@@ -1409,7 +1420,7 @@ export class Flow {
     const boardId = this.boardId();
     const spaces = this.calls.workSpaces;
     if (boardId !== null && spaces !== undefined) {
-      const answer = await ask(() => spaces({ boardId }), this.timers);
+      const answer = await ask(() => spaces({ boardId, dated: this.dated() }), this.timers);
       if (round !== this.round) return;
       const home = answer.ok && answer.value.home;
       if (home && !this.state.misfits.includes(home.id)) return this.set({ space: this.state.space ?? home, spaceAsked: true });
