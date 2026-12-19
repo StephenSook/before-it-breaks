@@ -1367,6 +1367,15 @@ describe('practice items that we left', () => {
 describe('where the result can go', () => {
   const picks = (markup: string): string[] => markup.match(/<button type="button" class="pick".*?<\/button>/gs) ?? [];
 
+  it('shows the verdict of this check on the work item card', async () => {
+    const run = await reach('film', 'hand');
+    const verdict = run.flow.state.proof!.verdict!;
+    for (const result of ['SAME', 'DIFFERENT', 'NOT PROVEN'] as const) {
+      verdict.result = result;
+      expect(picks(html(run))[0]).toContain(`<strong>${result === 'NOT PROVEN' ? result : result + ' ANSWER'}</strong>`);
+    }
+  });
+
   it('draws each way on as a picture of the thing itself, with one name and one press', async () => {
     const run = await reach('film', 'hand');
     const [item = '', patch = '', ...more] = picks(html(run));
