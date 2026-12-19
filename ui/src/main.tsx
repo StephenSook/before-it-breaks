@@ -12,7 +12,9 @@ if (root === null) throw new Error('The page has no root element.');
 /** The space this page was opened from. Only used to say where practice items and work items go. */
 async function project(): Promise<PageSite['project']> {
   try {
-    const found = (await view.getContext()).extension?.project as { id?: unknown; key?: unknown } | undefined;
+    const { cloudId, extension } = await view.getContext();
+    if (cloudId) site.cloudId = cloudId;
+    const found = extension?.project as { id?: unknown; key?: unknown } | undefined;
     return typeof found?.id === 'string' && typeof found.key === 'string' ? { id: found.id, key: found.key } : null;
   } catch {
     return null;

@@ -118,12 +118,15 @@ describe('a space that takes no work item of ours', () => {
     expect(run.flow.state.work).toMatchObject({ at: 'proposed' });
   });
 
-  it('forgets what a space said when the person goes on to another call', async () => {
+  it('keeps a refused space off the next call and falls back to the first other space', async () => {
     const { run } = await atHand();
     await run.flow.proposeWork();
     expect(run.flow.state.misfits).toEqual(['10018']);
     run.flow.choose(run.flow.state.callId as string);
-    expect([run.flow.state.misfits, run.flow.state.picking, run.flow.state.work]).toEqual([[], false, null]);
+    expect([run.flow.state.misfits, run.flow.state.picking, run.flow.state.work]).toEqual([['10018'], false, null]);
+    await run.flow.toPick();
+    await run.flow.findSpace();
+    expect(run.flow.state.space?.key).toBe('DS');
   });
 });
 
