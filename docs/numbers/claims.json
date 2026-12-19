@@ -555,6 +555,14 @@
       }
     },
     {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-19.md",
+      "text": "## {day}, rollback and production checks",
+      "numbers": {
+        "day": { "find": "^# Production checks on ([0-9]+ December [0-9]+)", "as": "text" }
+      }
+    },
+    {
       "file": "docs/install.md",
       "from": "docs/runs/2026-12-14.json",
       "text": "One check of a list with {items} items uses about {points} points of it. So one person can run about {checks} checks of that size in an hour.",
