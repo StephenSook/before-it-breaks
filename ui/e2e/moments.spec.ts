@@ -78,12 +78,19 @@ test('short windows keep the full verdict and the calendar clear of the buttons'
     if (process.env.STILLS_DIR) await page.screenshot({ path: `${process.env.STILLS_DIR}/w7-ready-${screen}.png` });
     const verdict = (await mark.boundingBox())!;
     const calendar = (await early.boundingBox())!;
-    const actions = (await page.locator('.acts').boundingBox())!;
+    const row = page.locator('.acts');
+    const actions = (await row.boundingBox())!;
     if (width > 768 && height < 800) expect(verdict.x + verdict.width, screen).toBeLessThanOrEqual(calendar.x);
     else expect(verdict.y + verdict.height, screen).toBeLessThanOrEqual(calendar.y);
     expect(Math.max(verdict.y + verdict.height, calendar.y + calendar.height), screen).toBeLessThanOrEqual(actions.y);
     expect(calendar.x + calendar.width, screen).toBeLessThanOrEqual(width);
-    expect(actions.y + actions.height, screen).toBeLessThanOrEqual(height);
+    if (width > 768) expect(actions.y + actions.height, screen).toBeLessThanOrEqual(height);
+    else {
+      await row.scrollIntoViewIfNeeded();
+      const buttons = row.getByRole('button');
+      await expect(buttons.first(), screen).toBeVisible();
+      for (const button of await buttons.all()) await expect(button, screen).toBeInViewport({ ratio: 1 });
+    }
     await early.click();
     expect(await page.evaluate(() => window.pretendSaw.downloads[0]?.name)).toBe('before-it-breaks.ics');
   }

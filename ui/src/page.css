@@ -1481,7 +1481,9 @@ label.call {
     background: currentColor;
   }
 
+  /* Let a long verdict push the buttons down when the text wraps. */
   [data-place='prove'] .acts {
+    position: static;
     padding-block: var(--space-2) var(--space-3);
   }
 

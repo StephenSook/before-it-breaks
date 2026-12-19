@@ -60,6 +60,40 @@ test('unread locations fit above the buttons and stay in full under Details', as
   }
 });
 
+test('a tall verdict stays above the buttons and the page scrolls to them', async ({ page }) => {
+  for (const width of [700, 600]) {
+    const height = 744;
+    const at = `${width}x${height}`;
+    await page.setViewportSize({ width, height });
+    await toVerdict(page, 'unread-long-12');
+    await page.evaluate(() => document.fonts.ready);
+    // Force overflow even when the local fonts fit more words on a line.
+    await page.locator('.verdict .say').evaluate((node) => {
+      node.textContent = `${node.textContent} `.repeat(40);
+    });
+
+    const actions = page.locator('.acts');
+    const top = (await actions.boundingBox())!.y;
+    const verdict = (await page.locator('.verdict').boundingBox())!;
+    const sentence = (await page.locator('.verdict .say').boundingBox())!;
+    expect(verdict.height, at).toBeGreaterThan(height);
+    expect.soft(verdict.y + verdict.height, at).toBeLessThanOrEqual(top);
+    expect.soft(sentence.y + sentence.height, at).toBeLessThanOrEqual(top);
+    expect.soft(top, at).toBeGreaterThanOrEqual(height);
+
+    const scrolled = await page.locator('#root').evaluate((root) => {
+      root.scrollTop = root.scrollHeight;
+      return root.scrollTop;
+    });
+    expect(scrolled, at).toBeGreaterThan(0);
+    const buttons = actions.getByRole('button');
+    await expect(buttons.first(), at).toBeVisible();
+    for (const button of await buttons.all()) await expect(button, at).toBeInViewport({ ratio: 1 });
+    await press(page, 'Details');
+    await expect(page.locator('.more')).toContainText(CASES['unread-long-12'].callUnread[0]!);
+  }
+});
+
 test('long board names leave the verdict above the buttons', async ({ page }) => {
   for (const length of [200, 255] as const) {
     await toVerdict(page, `board-${length}`, '&now=2026-12-19T12:00:00Z');

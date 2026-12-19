@@ -9,9 +9,10 @@ test('one press checks the first call, then the next press checks the other one'
   const first = await file.innerText();
   await expect(page.locator('[data-which="old"] .num')).toHaveText('4,641');
   await page.setViewportSize({ width: 390, height: 844 });
-  const verdict = await page.locator('.verdict .mark').boundingBox();
-  const actions = await page.locator('.acts').boundingBox();
-  expect(verdict!.y + verdict!.height).toBeLessThanOrEqual(actions!.y);
+  const verdict = (await page.locator('.verdict').boundingBox())!;
+  const actions = page.locator('.acts');
+  expect(verdict.y + verdict.height).toBeLessThanOrEqual((await actions.boundingBox())!.y);
+  await actions.scrollIntoViewIfNeeded();
   await expect(page.getByRole('button', { name: 'Check the next call' })).toBeInViewport({ ratio: 1 });
   await press(page, 'Check the next call');
   await expect(file).not.toHaveText(first);
