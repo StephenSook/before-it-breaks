@@ -38,3 +38,8 @@ The [MCP run](2026-12-16-mcp.md) lists the tools that answered and the protocol 
 
 The [live runs](2026-12-18.md) cover the free sites, the two example pull requests, the repository list and the receipts.
 They also record the fix for the wait on a filtered board and the old call's reply.
+
+## 19 December 2026, rollback and production checks
+
+The [run note](2026-12-19.md) follows the sample check after rollback from the Forge log to its receipt.
+It also records the checks before each build, the MCP version on development and the watch page on production.

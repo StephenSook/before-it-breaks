@@ -1,9 +1,12 @@
 {
   "about": "Each check on the product, how it is checked, what was found and where the proof is. docs/gates.md reads it out. Checks about our own process are kept outside the repository, so some numbers are missing from this list.",
-  "commit": "15e3243466fe85ae984479306ed651c353091a3d",
-  "run": "https://github.com/StephenSook/before-it-breaks/actions/runs/50258544424",
-  "run_note": "Push run 50258544424 on main 15e3243. Heavy checks job 155011134611 passed 17 checks, including 3,213 unit tests, 144 Rust tests, 385 browser tests and 16,505 second-checker cases. Browser tests job 155011134290, gate job 155019780165 and Socket report 155011146773 succeeded. The hosted run did not run private-words or forge-lint. It found no separate property or rust-property suites. The latest production run in the notes used ae278fd.",
-  "checked_at": "2026-12-18T09:44:04Z",
+  "commit": "6662c21cfa004657928941327f78b54572ef7df1",
+  "main": "15ace1a908ed0ee0eeaaaea5b3388845627c9701",
+  "production_build": "6662c21-20261219-035935-45ef",
+  "forge_version": "3.16.0",
+  "run": "docs/runs/2026-12-19.md",
+  "run_note": "The 19 December note records the rollback and the first use of the production check. Run 50258544424 covered the earlier commit 15e3243 on 18 December.",
+  "checked_at": "2026-12-19",
   "statuses": {
     "PASS": "Every part of the check has evidence that was looked at.",
     "FAIL": "The evidence shows the check does not hold today.",
@@ -11,9 +14,9 @@
     "CANNOT VERIFY": "Evidence is claimed but could not be looked at."
   },
   "counts": {
-    "PASS": 2,
+    "PASS": 5,
     "FAIL": 1,
-    "NOT YET": 26,
+    "NOT YET": 23,
     "CANNOT VERIFY": 0
   },
   "gates": [
@@ -33,14 +36,14 @@
         "docs/runs/2026-12-14.json records five matches on the 4,641-item backlog. The address change alone differed every time.",
         "app/test/deliver-patch.test.ts:15 applies the patches to a clean clone and compares every file byte for byte.",
         "app/test/patch.test.ts:8 checks clean copies. Line 20 applies the engine's patch to the sample app.",
-        "docs/runs/2026-12-18.md:8 and :46 record SAME ANSWER on new free sites at 62 and 63 items.",
+        "docs/runs/2026-12-18.md:8 and :46 record SAME ANSWER on free sites with 60 and 63 items. The correction cites the signed receipt.",
         "app/test/check-pull.test.ts:79 checks the submitted code without generating a repair. The live pull requests test existing fixes."
       ],
       "missing": [
         "Type checks and the app's own tests before and after applying the patch.",
         "The same patch and live comparison on a second app's code, kept private."
       ],
-      "changed": "Changed on 15 December: the public record uses our own sample app; a run on another app's code is kept private."
+      "changed": "On 15 December we limited the public record to our sample app. The run on another app's code stays private."
     },
     {
       "id": "G-02",
@@ -62,7 +65,7 @@
         "Pull request #88 covers a variable sprint id in crates/bib-scan/tests/finder.rs:9. crates/bib-scan/tests/golden_repairs.rs:32 checks the reasons for refusing two page loops.",
         "eval/README.md:25-36 reports 136 calls and 350 warnings on 279 held-out files at cd8e3fd. All 40 sampled calls were real.",
         "eval/README.md:33-36 reports real requests on 11 of 40 sampled unreported lines. Six were in files with no findings.",
-        "README.md:75 warns that a helper passing an address to another function can still hide a call."
+        "README.md under What it does not do warns that a helper passing an address to another function can hide a call."
       ],
       "missing": [
         "Report or resolve the missed calls, including the ones in files with no findings.",
@@ -129,7 +132,7 @@
     },
     {
       "id": "G-05",
-      "check": "SAME, DIFFERENT and NOT PROVEN mean exactly that: a dropped field, a swapped id or a reordered list at the same count gives DIFFERENT with the first difference; an empty, failed, partial, drifting or not comparable run gives NOT PROVEN with its reason; SAME needs a repeat.",
+      "check": "SAME needs a repeat. A dropped field, swapped id or reordered list at the same count gives DIFFERENT with the first difference. An empty, failed, partial, drifting or incomparable run gives NOT PROVEN with its reason.",
       "how": [
         "tests/faults/repairs.test.ts",
         "app/test/verdicts.test.ts",
@@ -162,7 +165,7 @@
     },
     {
       "id": "G-06",
-      "check": "A change to the code, the patch, the branch, the query, the site, the person, their permissions, the data, a rule or the time window makes the old result historical, and approval needs a fresh check.",
+      "check": "Approval needs a fresh check after a change. This includes changes to code, patch, branch, query, site, person, permissions, data, rule or time window. The old result becomes historical.",
       "how": [
         "app/test/deliver-work.test.ts",
         "app/test/check.test.ts",
@@ -170,20 +173,19 @@
         "app/test/mcp.test.ts",
         "app/test/limits.test.ts"
       ],
-      "status": "NOT YET",
+      "status": "PASS",
       "evidence": [
         "app/test/deliver-close.test.ts:92-146 changes code, patch, branch, query, arguments, data, item, rule, version, site, person, permissions and time one at a time. Each blocks closing. Both receipts remain after a fresh check.",
         "app/test/check.test.ts:117 requires a restart after permissions change. Line 210 flags a change to the code, patch, input or person.",
         "app/test/deliver-work.test.ts:120 and :144 reject stale approval and recompute the repair before sending it.",
-        "app/test/mcp.test.ts:154 checks separate decisions on two proposals. app/test/limits.test.ts:114 counts overlapping proposals once."
+        "app/test/mcp.test.ts:158 checks separate decisions on two proposals. app/test/limits.test.ts:114 counts overlapping proposals once.",
+        "app/test/mcp.test.ts:295 changes each board path in turn. The old approval fails for that entry. The other entry still works. The changed entry needs a fresh preview. The test failed before the fix in dcb354d. Pull request #95 merged the fix."
       ],
-      "missing": [
-        "Change one entry in a batch and check each entry again at the time of use."
-      ]
+      "missing": []
     },
     {
       "id": "G-07",
-      "check": "Anyone can check a receipt without our app: offline, with a public key pinned apart from the checker, and any changed byte, cut, unknown key, omitted page or swapped run is refused. A valid old signature proves integrity only.",
+      "check": "Anyone can check a receipt offline without our app, with a public key pinned separately. The checker rejects changed bytes, cuts, unknown keys, a page removed from the signed item count and swapped runs. A valid old signature proves integrity only.",
       "how": [
         "crates/bib-core/tests/receipt.rs",
         "web/e2e/offline.spec.ts",
@@ -193,9 +195,12 @@
         "scripts/key-fingerprints.test.mjs",
         "docs/runs/2026-12-18.md",
         "web/tests/receipt.test.ts",
-        "web/e2e/receipt.spec.ts"
+        "web/e2e/receipt.spec.ts",
+        "mobile/README.md",
+        ".github/workflows/receipts-ios.yml",
+        ".github/workflows/monitor.yml"
       ],
-      "status": "NOT YET",
+      "status": "PASS",
       "evidence": [
         "web/e2e/offline.spec.ts:3 checks a receipt offline and rejects a removed key on the next offline visit.",
         "On 18 December at 09:35 UTC the public [/r](https://beforeitbreaks.vercel.app/r) served the receipt checker. The public [keys](https://beforeitbreaks.vercel.app/keys.json) matched web/keys.json.",
@@ -206,11 +211,13 @@
         "crates/bib-core/tests/receipt.rs:319 rejects conflicting signed fields. web/e2e/receipt.spec.ts:76 shows an old receipt's date and age.",
         "web/e2e/proof.spec.ts:129 changes a count and restores it. docs/runs/2026-12-18.md:32-33 records a checked #5 receipt and a broken copy one character off.",
         "Pull request #87 added the third receipt. web/e2e/proof-set.spec.ts:5 verifies matching source and repair hashes on three distinct sites.",
-        "docs/runs/2026-12-18.md:47-48 records the browser checking the three production signatures."
+        "docs/runs/2026-12-18.md:47-48 records the browser checking the three production signatures.",
+        "GitHub release v3.13.0 includes bib-receipts-1.0.0.apk. README.md lists its SHA-256. The iPhone app 1.0 is in App Store review.",
+        ".github/workflows/receipts-ios.yml read a printed receipt square from a photo in the iPhone simulator. Run 50425413095 passed.",
+        ".github/workflows/monitor.yml checks /r daily. The original must show SAME ANSWER and the changed copy must show CHANGED AFTER SIGNING."
       ],
-      "missing": [
-        "Rebuild the comparison from the original evidence. The signed hashes establish integrity but cannot replay the pages or prove the result still holds."
-      ]
+      "missing": [],
+      "limit": "A signature shows that the signed record is intact. The receipt alone cannot rebuild the comparison from the original evidence. It cannot replay the pages or prove the result still holds."
     },
     {
       "id": "G-08",
@@ -241,7 +248,7 @@
     },
     {
       "id": "G-10",
-      "check": "After approval the work item and the patch can be reopened later; the item closes only after a fresh check of the shipped code and a separate press, and its status is read back from Jira.",
+      "check": "After approval you can reopen the work item and patch. Closing needs a fresh check of the shipped code and a separate press. The app reads the status back from Jira.",
       "how": [
         "app/test/deliver-close.test.ts",
         "app/test/deliver-work.test.ts",
@@ -306,7 +313,7 @@
         "Pull request #83 lists public repositories by latest push in app/test/repositories.test.ts:34. Line 105 checks the earliest date and commit.",
         "docs/runs/2026-12-18.md:39-40 records 30 repositories listed, 7 forks or archives skipped and two retiring calls in each of the two named results.",
         "docs/runs/2026-12-18.md:22-32 compares #4 and #5 on one 67-item board. Only the version that pages matched.",
-        "web/e2e/proof-set.spec.ts:5-33 checks one repair on three sites with 4,641, 60 and 63 items. These are separate from the 62-item run."
+        "web/e2e/proof-set.spec.ts:5-33 checks one repair on three sites with 4,641, 60 and 63 items."
       ],
       "missing": [
         "Three rounds on each of three more non-empty boards we did not set up. List empty and failed boards separately.",
@@ -337,7 +344,7 @@
     },
     {
       "id": "G-18",
-      "check": "A clean checkout builds every package and runs every suite with the documented runtime and lockfiles, on Linux and Windows; a missing input fails without overwriting earlier output.",
+      "check": "A clean checkout builds every package and runs every suite with the documented runtime and lockfiles on Linux and Windows. A missing input fails without overwriting earlier output.",
       "how": [
         ".github/workflows/checks.yml",
         "gate.config.json",
@@ -345,13 +352,14 @@
         "scripts/study.test.mjs",
         "Local Windows checks",
         "README.md",
-        "package.json"
+        "package.json",
+        "app/manifest.yml"
       ],
       "status": "NOT YET",
       "evidence": [
         "Run 50258544424 used Ubuntu 24.04, Node 24 and npm ci on 15e3243. The heavy job passed 17 checks, including one build, 3,213 unit tests, 144 Rust tests and 385 browser tests.",
         "gate.config.json:6-24 sets the minimum counts. The hosted run did not run private-words or forge-lint.",
-        "README.md:87 and package.json:8 agree on Node 22.23.4 or newer. scripts/lib/checks.mjs:321 builds the locked Rust target and workspaces with a build script.",
+        "README.md lists Node 24. It matches .github/workflows/checks.yml:37 and :129 and app/manifest.yml:209. package.json:8 sets the minimum at 22.23.4.",
         "scripts/study.test.mjs:134-138 checks the error and exit code for missing input. It does not compare an earlier output file.",
         "On Windows, 649 tests in 16 files passed with one worker in scripts and tests. The selected numbers, private-words, banned-characters and commit-messages checks passed."
       ],
@@ -362,21 +370,25 @@
     },
     {
       "id": "G-19",
-      "check": "Forge accepts the manifest, and every module, function, tool, schedule and permission in it is used by the installed app; the Rovo tag, description and keywords are present.",
+      "check": "Forge accepts the manifest. The installed app uses every module, function, tool, schedule and permission. The Rovo tag, description and keywords are present.",
       "how": [
         "app/manifest.yml",
         "app/test/app.test.ts",
         "scripts/deploy.mjs",
         "scripts/lib/pre-push.mjs",
         "docs/runs/2026-12-16-mcp.md",
-        "docs/runs/2026-12-18.md"
+        "docs/runs/2026-12-18.md",
+        "app/test/mcp.test.ts",
+        "docs/runs/2026-12-19.md"
       ],
       "status": "NOT YET",
       "evidence": [
         "app/manifest.yml:28-31 schedules the daily read. Lines 215-224 give the Rovo tag, description and keywords.",
         "app/test/app.test.ts:110, :181 and :197 check the built files, handlers, resources and tool lists. Lines 219, 231, 246 and 272 check permissions and limits.",
         "docs/runs/2026-12-18.md:12-17 records the smart link, Teamwork Graph panel and MCP listing. docs/runs/2026-12-16-mcp.md:7 names the tools that answered across two builds.",
-        "scripts/deploy.mjs:222-240 runs Forge lint before deployment. Hosted run 50258544424 did not run it. scripts/lib/pre-push.mjs:12 leaves it out of the push hook."
+        "scripts/deploy.mjs:278 runs Forge lint before upload. Hosted run 50258544424 did not run it. scripts/lib/pre-push.mjs:12 leaves it out of the push hook.",
+        "The Forge install list on 19 December showed production on three Jira sites. They were one-atlas-tvoe, bib-cleanwalk and stephensookra. Development also ran on one-atlas-tvoe.",
+        "docs/runs/2026-12-19.md records next-breaks reporting version 6.13.0, DEVELOPMENT and commit 6662c21. Before the fix it always reported 0.1.0. app/test/mcp.test.ts:277 checks the version and environment."
       ],
       "missing": [
         "Verify Forge lint on the build under review.",
@@ -385,36 +397,40 @@
     },
     {
       "id": "G-20",
-      "check": "The installed app runs the tested code on real Jira data: one run is traced from the page through storage and the receipt to Jira's own read-back, and a missing required field is refused out loud.",
+      "check": "The installed app runs the tested code on real Jira data. One run connects the page, storage and receipt to Jira's own read-back. The app explains its refusal if a required field is missing.",
       "how": [
         "docs/live-facts.md (real answers, recorded)",
         "docs/runs",
         "app/test/metrics-live.test.ts",
         "app/test/deliver-work.test.ts",
-        "docs/runs/2026-12-18.md"
+        "docs/runs/2026-12-18.md",
+        "docs/runs/2026-12-19.md"
       ],
       "status": "NOT YET",
       "evidence": [
         "docs/live-facts.md:41-49 and :197-201 record Jira counts and item comparisons. docs/runs/2026-12-14.json identifies each check by its short proof id.",
-        "docs/runs/2026-12-18.md:8-13 connects a 62-item result to the receipt, work item, smart link and Teamwork Graph panel on d7a16ed.",
+        "docs/runs/2026-12-18.md:8-13 records a sample check, work item, smart link and Teamwork Graph panel on d7a16ed. The signed sample shows 60 three times.",
         "app/test/deliver-work.test.ts:15 checks the saved key and read-back. Lines 365-389 refuse a proposal when the only available type requires a team.",
-        "app/test/metrics-live.test.ts:11-21 checks counter names with a stand-in for Forge. It cannot trace a live request."
+        "app/test/metrics-live.test.ts:11-21 checks counter names with a stand-in for Forge. It cannot trace a live request.",
+        "docs/runs/2026-12-19.md traces proof 1b734e51-7d3a-4eef-a641-0f63b87108c0 from start to finish in Forge after rollback. The walk counted 4,641 items with no failures. The log says the control was caught. The address change alone differed twice.",
+        "The same proof opened on /r as SAME ANSWER for the sample app on 19 December, with 4,641 three times."
       ],
       "missing": [
-        "Trace one invocation id from page to storage, receipt, work item and Jira read-back on the same build.",
+        "Connect the same invocation to the page, stored record, work item and Jira read-back on one build.",
         "Remove a required field on the installed path and observe the refusal."
       ]
     },
     {
       "id": "G-21",
-      "check": "Every required check passed on the exact commit that was merged and deployed, read from GitHub's check runs for that commit, and a missing test, a wrong commit or a failed job turns the result red.",
+      "check": "GitHub shows every required check passed on the exact commit merged and deployed. A missing test, a wrong commit or a failed job stops the release.",
       "how": [
         "gh api repos/StephenSook/before-it-breaks/commits/15e3243466fe85ae984479306ed651c353091a3d/check-runs",
         ".github/workflows/checks.yml",
         "scripts/gate.test.mjs",
         "scripts/deploy.test.mjs",
         "docs/runs/2026-12-18.md",
-        "scripts/deploy.mjs"
+        "scripts/deploy.mjs",
+        "docs/runs/2026-12-19.md"
       ],
       "status": "NOT YET",
       "evidence": [
@@ -426,11 +442,11 @@
         "GitHub also listed four successful checks each for #83 (3b4e700, [50195879490](https://github.com/StephenSook/before-it-breaks/actions/runs/50195879490)), #84 (3a58f11, [50205755255](https://github.com/StephenSook/before-it-breaks/actions/runs/50205755255)) and #87 (2dd363a, [50238354089](https://github.com/StephenSook/before-it-breaks/actions/runs/50238354089)).",
         ".github/workflows/checks.yml:178-190 makes the gate fail unless both jobs succeed.",
         "scripts/gate.test.mjs:159-183, :495 and :513 cover missing or skipped tests, a failed browser test and a partial run.",
-        "scripts/deploy.test.mjs:172 and :201 check for a changed commit and the exact build tag.",
-        "scripts/deploy.mjs:201-240 checks the local commit and build files. It does not read GitHub's check runs."
+        "scripts/deploy.mjs:156-191 and :252-258 read GitHub's check runs for the exact production commit. At least four must finish successfully, including gate, heavy checks and browser tests. The daily monitor and manual phone simulator run do not count.",
+        "scripts/deploy.test.mjs:145-195 checks that deployment stops for missing, failed, unfinished or mismatched checks and read errors. Lines 254 and 283 test a changed commit and the uploaded tag.",
+        "docs/runs/2026-12-19.md records the first production use. Four checks passed for 6662c21. All seven production commits on 18 December passed four of four checks before their builds."
       ],
       "missing": [
-        "Show that deployment stops if checks are missing, failed or for another commit. The latest production record covers #85, before #87 and #88.",
         "An independent review of the whole tree before the freeze."
       ]
     },
@@ -485,7 +501,7 @@
     },
     {
       "id": "G-24",
-      "check": "The daily read runs with no person present, reports each change once, survives a failed fetch, a replay and a late older event, and its metric and alert are seen to fire and recover.",
+      "check": "The daily read runs unattended and reports each change once. It handles a failed fetch, a replay and a late older event. The metric and alert show the failure and recovery.",
       "how": [
         "app/src/watch/daily.test.ts",
         "app/src/watch/index.test.ts",
@@ -493,7 +509,8 @@
         "app/manifest.yml",
         "app/src/proof/metrics.ts",
         "app/test/metrics-live.test.ts",
-        "packages/catalogue/test/quiet.test.ts"
+        "packages/catalogue/test/quiet.test.ts",
+        "docs/runs/2026-12-19.md"
       ],
       "status": "NOT YET",
       "evidence": [
@@ -502,7 +519,8 @@
         "app/src/watch/index.test.ts:31 saves one change despite a failed fetch. Line 92 resumes the day after an interruption.",
         "packages/catalogue/test/quiet.test.ts:4 warns once per change.",
         "app/src/proof/metrics.ts:5 lists five proof counters. app/test/metrics-live.test.ts:11-21 uses a stand-in for Forge to check their names.",
-        "CANNOT VERIFY the reported Forge console setup. The earlier page lists five counters and an alert, but there is no console record to inspect."
+        "CANNOT VERIFY the reported Forge console setup. The earlier page lists five counters and an alert, but there is no console record to inspect.",
+        "docs/runs/2026-12-19.md records the production watch page at 03:05 UTC. All eight lists showed a read on 18 December at 08:54 UTC. It found CHANGE-3711. The Jira audit records API moves to a compatibility layer on 31 May 2027. The page does not establish who started the read."
       ],
       "missing": [
         "Observe an unattended scheduled run in the Forge log.",
@@ -511,7 +529,7 @@
     },
     {
       "id": "G-25",
-      "check": "Dates hold at the edges: one second before, at and after 30 January 2027 00:00 UTC, in other time zones and across month and year ends, with a moved or withdrawn date, and seen, scheduled, expired and removed times kept apart.",
+      "check": "Dates hold one second before, at and after 30 January 2027 00:00 UTC across time zones and month and year ends. Tests cover moved and withdrawn dates. Observation, planned retirement, expiry and removal stay separate.",
       "how": [
         "ui/test/date.test.tsx",
         "crates/bib-core/tests/own_rows.rs",
@@ -519,20 +537,20 @@
         "app/src/watch/sources.test.ts",
         "web/e2e/home.spec.ts",
         "docs/runs/2026-12-18.md",
-        "ui/test/screens.test.tsx"
+        "ui/test/screens.test.tsx",
+        "app/test/retired.test.ts"
       ],
-      "status": "NOT YET",
+      "status": "PASS",
       "evidence": [
         "ui/test/screens.test.tsx:637-647 checks the second before, at and after midnight UTC on 30 January 2027.",
         "ui/test/date.test.tsx:23-51 checks the second before and the start of 30 January 2027 UTC in three zones. Los Angeles also covers the next second.",
         "ui/test/date.test.tsx:53-76 separates an early switch-off from the date and crosses the year boundary. The date table extends into February.",
         "crates/bib-core/tests/own_rows.rs:785 compares timestamps a second apart. app/test/call-only.test.ts:89 uses 00:00:01 UTC.",
         "app/src/watch/sources.test.ts:96 covers moved and withdrawn dates.",
-        "web/e2e/home.spec.ts:27 checks the public observation time and 410. docs/runs/2026-12-18.md:62 records a login reply on 18 December."
+        "web/e2e/home.spec.ts:27 checks the public observation time and 410. docs/runs/2026-12-18.md:62 records a login reply on 18 December.",
+        "app/test/retired.test.ts:246 separates the observation, planned date, check expiry and first 410. At exactly 30 minutes the answer expires and the check cannot continue. The test failed before the fix in c4e8b77. Pull request #95 merged the fix."
       ],
-      "missing": [
-        "One test that keeps the observation, scheduled date, expiry and actual removal times separate."
-      ]
+      "missing": []
     },
     {
       "id": "G-26",
@@ -562,7 +580,7 @@
     },
     {
       "id": "G-27",
-      "check": "Code a person loads stays inside the app's boundary: folder files go to Atlassian's storage for the run and are deleted after; logs, work items, receipts and tool answers hold no file text.",
+      "check": "Code stays inside the app's boundary. Folder files go to Atlassian's storage for the run and are deleted afterwards. Logs, work items, receipts and tool answers hold no file text.",
       "how": [
         "app/test/check.test.ts",
         "app/test/practice.test.ts",
@@ -599,7 +617,7 @@
         "app/test/deliver-work.test.ts:15, :120 and :144 check the exact destination and preview, reject changed or cancelled approvals and recompute the repair.",
         "tests/faults/repairs.test.ts:144 shows no writes from two expired attempts and one write after fresh approval.",
         "app/test/pull.test.ts:116, :137 and :292 check the revision, approved bytes and owner. Two presses produce one request.",
-        "app/test/pull.test.ts:844 and app/test/mcp.test.ts:154 leave approval to the owner on the page.",
+        "app/test/pull.test.ts:844 and app/test/mcp.test.ts:158 leave approval to the owner on the page.",
         "ui/test/screens.test.tsx:1355 checks Cancel. app/test/deliver-close.test.ts:15 requires a separate Close press."
       ],
       "missing": [
@@ -647,7 +665,7 @@
       "status": "NOT YET",
       "evidence": [
         "Run 50258544424 scanned 997 commits for secrets and 609 files for banned characters. The dependency audit covered 651 packages and allowed 15 known advisories.",
-        "The hosted job did not run private-words. On Windows, private-words passed on 613 files and banned-characters passed on 610 files during this review.",
+        "The hosted job did not run private-words. On Windows, private-words passed on 613 files and banned-characters passed on 610 files in the 18 December record.",
         "The local push hook runs scripts/lib/pre-push.mjs:12-40. It checks the outgoing commit and runs the private-word scan.",
         "scripts/gate.test.mjs:212, :268, :408 and :562 cover a planted key, private text, missing lists and a blocked push from another worktree.",
         "LICENSE:2-3 gives this project the Apache License, version 2.0."
@@ -656,7 +674,7 @@
         "Check the licences of shipped dependencies on each push.",
         "Confirm the private-word scan on every push. The local hook covers only pushes made with that hook installed."
       ],
-      "changed": "Changed on 15 December: the repository is public, so these scans run on every push instead of once before release."
+      "changed": "The 15 December change calls for scans on every push because the repository is public."
     },
     {
       "id": "G-31",

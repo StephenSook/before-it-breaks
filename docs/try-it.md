@@ -27,11 +27,31 @@ When the sample reaches 20 open pull requests, the app can close its own request
 
 Type the address of a public GitHub or Bitbucket repository, or pick a folder. A folder goes to our app inside Atlassian and is deleted within 3 days. A file that may hold a key stays on your computer, unless you tick it.
 
-Choose **Check all repositories**, enter a GitHub user or organization, then press **Find calls**.
+The app reports Confluence calls but does not repair them.
 
-Already have a fix? Choose **Check a fix**, paste a public GitHub pull request link and press **Check**. Pick the retiring call, then **Check this fix** and **Ask my Jira**. We compare the same file and function at both commits. A missing function or a helper we cannot run gives **NOT PROVEN**. Anyone with the receipt can see the link and the checked commit.
+### Check a fix
 
-To find the same calls in your own pull requests, without Jira: [use-in-ci.md](use-in-ci.md).
+1. Choose **Check a fix**.
+2. Paste the link in **Public GitHub pull request**.
+3. Press **Check**.
+4. Pick the retiring call.
+5. Press **Check this fix**.
+6. Press **Ask my Jira**.
+
+The app compares the same file and function at both commits.
+A missing function or a helper the app cannot run gives **NOT PROVEN**.
+The receipt identifies the repository, the pull request and the checked commit.
+
+You can also [check pull requests without Jira](use-in-ci.md).
+
+### Check all repositories
+
+1. Choose **Check all repositories**.
+2. Enter a name in **GitHub user or organization**.
+3. Press **Find calls**.
+4. Read the call counts and dates. Press **Check this one** to open a repository.
+
+The app checks up to 30 public repositories, latest pushes first. It skips forks and archived repositories.
 
 ## With a colleague
 
@@ -43,7 +63,7 @@ To find the same calls in your own pull requests, without Jira: [use-in-ci.md](u
 
 The app gives six tools to any MCP client: **Check calls**, **Get repair**, **Check repair**, **Get proof**, **Propose work** and **What breaks next**. Each tool reads Jira as you, so it sees only what you see. **Propose work** shows a person the work items first and writes nothing until they approve.
 
-1. An admin turns the tools on once per site. In Atlassian Administration open **Apps**, then **Sites**, your site, then **Connected apps**. Choose **Before It Breaks**, open its details and turn on its tools.
+1. An admin turns the tools on once per site. In Atlassian Administration open **Apps**, then **Sites**, your site, then **Connected apps**. Choose **Before It Breaks**, then **Details** and **Tools**. Select **Expose tools to MCP-compatible apps**, then **Enable tools**.
 2. Add this address to your client as a remote MCP server: `https://mcp.atlassian.com/forge/19d68ee0-6bcf-4267-b66d-f8e806285716`
 3. Your client opens an Atlassian page. Choose your site and approve.
 4. Ask: **What breaks next in my app?**
