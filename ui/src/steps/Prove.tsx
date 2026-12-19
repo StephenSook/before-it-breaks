@@ -534,11 +534,8 @@ export function Prove({ state, flow, site }: StepProps) {
               <Yours>{sent}</Yours>
             </span>
           )}
-          {points > 0 && proof.origin === 'live' ? (
-            <span className="weight">
-              <span className="cost"><Yours>{PROVE.cost(points)}</Yours></span>
-              {stops && !passed && !state.gone ? <Yours>{PROVE.left(daysLeft(stops, now))}</Yours> : null}
-            </span>
+          {points > 0 && proof.origin === 'live' && stops && !passed && !state.gone ? (
+            <span className="weight"><Yours>{PROVE.left(daysLeft(stops, now))}</Yours></span>
           ) : null}
           {/* The board and the time are in Details too, so a narrow window leaves them there. */}
           {state.input ? (

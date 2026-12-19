@@ -1017,16 +1017,8 @@ label.call {
 }
 
 .weight {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
   color: var(--ink);
   font-weight: var(--weight-strong);
-}
-
-.weight > bdi {
-  border-inline-start: var(--edge) solid var(--ink-quiet);
-  padding-inline-start: var(--space-3);
 }
 
 .cost {

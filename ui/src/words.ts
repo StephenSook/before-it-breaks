@@ -371,9 +371,8 @@ export const stopsOn = (isoDay: string, passed: boolean): string => (passed ? `p
 export const PROVE = {
   /** The day that this person's own Jira sent with the old answer. */
   sent: (on: string): string => `Jira sent: stops ${on}`,
-  /** The check's estimate and time left on the catalogue date. */
+  /** Time left before the catalogue date. */
   left: (days: number): string => `${number(days)} ${plural(days, 'day', 'days')} left`,
-  cost: (points: number): string => `about ${number(points)} Jira points`,
   stop: 'Stop',
   askTotal: 'How many items are in this backlog?',
   askPlain: 'Do the old code and the new code agree?',

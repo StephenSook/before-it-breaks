@@ -728,14 +728,14 @@ describe('the sample app in one press', () => {
     expect(html(await reach('old-call-gone', 'verdict'))).not.toContain('<bdi>stops ');
   });
 
-  it('keeps the estimate in the header when Stop goes away, with days left only before the deadline', async () => {
+  it('keeps the estimate out of the result header and shows days left only before the deadline', async () => {
     const running = html(await reach('slow', 'verdict', { sample: true, pass: 0 }));
-    expect(running).toMatch(/<header[^>]*>.*?about [\d,]+ Jira points.*?<\/header>/s);
+    expect(running).not.toMatch(/<header[^>]*>.*?Jira points.*?<\/header>/s);
     expect(running).toContain('<button type="button" class="act">Stop</button>');
     const run = await reach('film', 'verdict', { sample: true, now: '2027-01-29T23:59:59Z' });
     const over = html(run);
     const header = /<header.*?<\/header>/s.exec(over)?.[0];
-    expect(header).toContain('about ' + number(run.flow.state.proof!.pointsEstimate) + ' Jira points');
+    expect(header).not.toContain('Jira points');
     expect(header).toContain('1 day left');
     expect(over).not.toContain('>Stop</button>');
     for (const play of ['film', 'old-call-gone'] as const) {
