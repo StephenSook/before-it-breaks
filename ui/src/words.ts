@@ -228,6 +228,8 @@ export function schedule(facts: { count: number; date: string; passed: boolean }
 
 export const MOVED = {
   title: 'Already moved, and the total is gone',
+  paging: 'Already moved, still paging with startAt',
+  firstPage: 'The new search ignores startAt. You may get only the first page today.',
   ask: 'Check the total on your Jira?',
   waiting: 'Counting the items on your Jira.',
   says: (app: number, counted: number) => `Your app says ${number(app)}. We counted ${number(counted)}.`,

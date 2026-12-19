@@ -256,6 +256,7 @@ export const CASES = {
     scan: { filesRead: 6, unreadable: [{ file: 'src/lists.js', line: 5, why: 'the address is made while the code runs' }] },
   },
   'two-calls': { shows: 'Two calls stop', row: film, shapes: ['S02', 'S01'] },
+  'offset-search': { shows: 'New search with old paging beside a retiring call', row: film, shapes: ['S14', 'S02'], scan: { otherAtlassianCalls: 1 }, sunset: false },
   'many-calls': { shows: 'Twelve calls stop', row: film, shapes: ['S02', 'S01', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'S12'] },
   'other-uses': { shows: 'Code that also saves settings and writes', row: film, scan: { uses: ['storage', 'writes'] } },
   'odd-names': { shows: "A file name that looks like page code, and other people's letters", row: film, scan: { rename: 'src/<img src=x onerror=alert(1)>/Zazółć гесла バックログ 📦.ts' } },

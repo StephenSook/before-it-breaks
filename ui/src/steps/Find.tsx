@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { DotField } from '../DotField.tsx';
-import { headline, heldBack, stopsOf, type Reported } from '../flow.ts';
+import { groupCalls, headline, heldBack, stopsOf, type Reported } from '../flow.ts';
 import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import { missed } from '../sendable.ts';
@@ -87,9 +87,13 @@ function Found({ state, flow, site }: StepProps) {
   const entry = chosen ? entryOf(site.entries, chosen) : undefined;
   const skipped = [...report.skipped, ...state.left];
   const repairable = report.calls.length > 0;
-  const moved = report.calls.filter((call) => call.alreadyMoved);
-  const retiring = report.calls.filter((call) => !call.alreadyMoved);
+  const { retiring, paging, moved } = groupCalls(report.calls, site.entries);
   const mixed = retiring.length + report.reportOnly.length > 0;
+  const sections = [
+    { calls: retiring, legend: FIND.pick, title: false },
+    { calls: paging, legend: MOVED.paging, title: mixed },
+    { calls: moved, legend: MOVED.title, title: mixed || paging.length > 0 },
+  ];
   const named: Reported[] = report.reportOnly;
   // The calls that share a reason stand together, so the reason is said once. The ones with no reason come first.
   const groups = new Map<string, Reported[]>();
@@ -115,7 +119,7 @@ function Found({ state, flow, site }: StepProps) {
       }
       details={
         <dl>
-          {chosen && !chosen.alreadyMoved ? (
+          {chosen && retiring.includes(chosen) ? (
             <Fact name={DETAILS.source}>
               {entry && entry.dates.length > 0 ? (
                 entry.dates.map((date, n) => (
@@ -183,12 +187,13 @@ function Found({ state, flow, site }: StepProps) {
         </dl>
       }
     >
-      {[retiring, moved].map((calls, index) => calls.length === 0 ? null : (
-        <Fragment key={index}>
-          {index === 1 && mixed ? <p className="named-why">{MOVED.title}</p> : null}
+      {sections.map(({ calls, legend, title }) => calls.length === 0 ? null : (
+        <Fragment key={legend}>
+          {title ? <p className="named-why">{legend}</p> : null}
+          {calls === paging ? <p>{MOVED.firstPage}</p> : null}
           {report.calls.length === 1 && chosen ? <Lines file={chosen.file} line={chosen.line} code={`${chosen.call.method} ${chosen.call.path}`} /> : (
             <fieldset className="frame calls">
-              <legend className="sr">{index === 1 ? MOVED.title : FIND.pick}</legend>
+              <legend className="sr">{legend}</legend>
               {calls.map((call) => {
                 const result = call.alreadyMoved ? undefined : state.results.get(call.id);
                 const sample = state.sample && (call.file === 'src/no-epic.js' || call.file === 'src/backlog.js');
@@ -205,7 +210,7 @@ function Found({ state, flow, site }: StepProps) {
                         {call.call.method} {call.call.path}
                       </code>
                     )}
-                    {call.alreadyMoved ? null : <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours>}
+                    {calls === retiring ? <Yours>{day(entryOf(site.entries, call)?.planFor ?? '')}</Yours> : null}
                     {result ? <strong className="call-result">{VERDICT[result]}</strong> : null}
                   </label>
                 );

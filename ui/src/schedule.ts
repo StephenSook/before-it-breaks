@@ -33,3 +33,14 @@ export function nextRetirement(entries: PageEntry[], now: number): { count: numb
 export const entryNamed = (entries: PageEntry[], id: string): PageEntry | undefined => entries.find((entry) => entry.id === id);
 
 export const entryOf = (entries: PageEntry[], call: CallFacts): PageEntry | undefined => entryNamed(entries, call.call.entryId);
+
+/** A paging repair keeps the old entry id. Only the address in the code tells us which date applies. */
+export function atReplacement(call: CallFacts, entry: PageEntry | undefined): boolean {
+  const path = call.call.path;
+  return entry?.replacement?.path === path && entry.id.slice(entry.id.indexOf(' ') + 1) !== path;
+}
+
+export function removalDay(entries: PageEntry[], call: CallFacts): string | null {
+  const entry = entryOf(entries, call);
+  return call.alreadyMoved || atReplacement(call, entry) ? null : entry?.planFor ?? null;
+}

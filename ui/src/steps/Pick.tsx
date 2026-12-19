@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DotField } from '../DotField.tsx';
 import { callOf, countsTotal, nextCallOf, offersCalls, versionOf } from '../flow.ts';
 import { Act, Fact, Screen, Yours } from '../parts.tsx';
-import { entryOf } from '../schedule.ts';
+import { atReplacement, entryOf } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { CallsOnly, callsNeed } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
@@ -91,6 +91,7 @@ export function Pick({ state, flow, site }: StepProps) {
   const uses = state.scan?.report.otherUses ?? [];
   const [lead, label, size] = board(state.input.label, state.input.items, state.input.pointsEstimate);
   const entry = call ? entryOf(site.entries, call) : undefined;
+  const moved = call && (call.alreadyMoved || atReplacement(call, entry));
   return (
     <Screen
       place="pick:ready"
@@ -111,13 +112,13 @@ export function Pick({ state, flow, site }: StepProps) {
             </Fact>
           ) : null}
           {call ? (
-            <Fact name={call.alreadyMoved ? DETAILS.newAddress : DETAILS.oldAddress}>
+            <Fact name={moved ? DETAILS.newAddress : DETAILS.oldAddress}>
               <code>
                 {call.call.method} {call.call.path}
               </code>
             </Fact>
           ) : null}
-          {entry?.replacement ? (
+          {!moved && entry?.replacement ? (
             <Fact name={DETAILS.newAddress}>
               <code>
                 {entry.replacement.method} {entry.replacement.path}

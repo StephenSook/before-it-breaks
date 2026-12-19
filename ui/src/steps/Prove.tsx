@@ -4,7 +4,7 @@ import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
 import { callOf, canPractice, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, versionLabels, versionOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
-import { daysLeft, entryOf, hasPassed } from '../schedule.ts';
+import { atReplacement, daysLeft, entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
@@ -303,7 +303,8 @@ export function Prove({ state, flow, site }: StepProps) {
     ...((getting && !repair && !version ? !call || wantsTotal : proof.scope === 'call' || holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
-  const stops = entry?.planFor ?? null;
+  const moved = call && atReplacement(call, entry);
+  const stops = moved ? null : entry?.planFor ?? null;
   const now = site.now();
   const passed = hasPassed(stops, now);
   const points = getting ? (state.input?.pointsEstimate ?? 0) : proof.pointsEstimate;
@@ -627,13 +628,13 @@ export function Prove({ state, flow, site }: StepProps) {
           {verdict && proof.proofId ? <ProofId id={proof.proofId} /> : null}
           <Fact name={DETAILS.question}>{state.input ? <Yours>{state.input.label}</Yours> : null}</Fact>
           {call ? (
-            <Fact name={DETAILS.oldAddress}>
+            <Fact name={moved ? DETAILS.newAddress : DETAILS.oldAddress}>
               <code>
                 {call.call.method} {call.call.path}
               </code>
             </Fact>
           ) : null}
-          {entry?.replacement ? (
+          {!moved && entry?.replacement ? (
             <Fact name={DETAILS.newAddress}>
               <code>
                 {entry.replacement.method} {entry.replacement.path}

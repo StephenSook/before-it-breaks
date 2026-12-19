@@ -1,6 +1,28 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SIZES, look, open, ourWords, own, press, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
 
+test('the offset search stays selectable without the old removal notice', async ({ page }) => {
+  await toFind(page, 'offset-search', '&now=2026-12-18T12:00:00Z');
+  await expect(page.locator('h1')).toHaveText('1 of 3 Jira calls stops working on 30 January 2027.');
+  const offset = page.locator('label.call').filter({ hasText: 'GET /rest/api/3/search/jql' });
+  await expect(offset).not.toContainText('1 May 2025');
+  await expect(offset.getByRole('radio')).toBeChecked();
+  await press(page, 'Details');
+  await expect(page.locator('.more')).not.toContainText('2025');
+  await press(page, 'Details');
+  await press(page, 'Choose the repair');
+  await press(page, 'Details');
+  await expect(page.locator('.more')).not.toContainText('Old address');
+  await expect(page.locator('.more code')).toHaveText('GET /rest/api/3/search/jql');
+  await press(page, 'Ask my Jira');
+  await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
+  await expect(page.locator('.mast')).not.toContainText('1 May 2025');
+  await page.setViewportSize({ width: 960, height: 681 });
+  const mark = (await page.locator('.verdict .mark').boundingBox())!;
+  const buttons = (await page.locator('.acts').boundingBox())!;
+  expect(mark.y + mark.height).toBeLessThanOrEqual(buttons.y);
+});
+
 test('the watch date ends with a period and no visible gap', async ({ page }) => {
   await open(page, 'watch-dated', '&now=2026-12-19T12:00:00Z');
   await press(page, 'What changed at Atlassian');

@@ -4,6 +4,49 @@ import { View } from '../src/App.tsx';
 import { countWords } from '../src/words.ts';
 import { reach } from './states.ts';
 
+it('keeps the offset repair but only counts the old address as retiring', async () => {
+  const { flow, site } = await reach('offset-search', 'find');
+  const state = structuredClone(flow.state);
+  const report = state.scan!.report;
+  const offset = report.calls[0]!;
+  expect(offset).toMatchObject({
+    call: { method: 'GET', entryId: 'GET /rest/api/3/search', path: '/rest/api/3/search/jql' },
+    params: { startAt: { kind: 'moves-in-loop' } },
+  });
+  expect(offset.alreadyMoved).toBeUndefined();
+  const draw = () => renderToStaticMarkup(<View state={state} flow={flow} site={site} />);
+  expect(state.said.text).toContain('1 of 3 Jira calls stops working on 30 January 2027.');
+  expect(draw()).toContain('Already moved, still paging with startAt');
+  expect(draw()).toContain('The new search ignores startAt. You may get only the first page today.');
+  expect(draw()).not.toContain('1 May 2025');
+  expect(draw()).toContain('30 January 2027');
+
+  state.said.text = '';
+  state.gone = true;
+  expect(draw()).toContain('1 of 3 Jira calls is being retired.');
+  state.gone = false;
+  report.calls = [offset];
+  expect(draw()).not.toMatch(/being retired|stops working|past its date|total is gone/);
+  expect(draw()).toContain('Already moved, still paging with startAt');
+  // The same loop at the old address still counts.
+  offset.call.path = '/rest/api/3/search';
+  expect(draw()).toContain('past its date, 1 May 2025');
+  expect(draw()).not.toContain('Already moved');
+  // A replacement that reuses the old path cannot show that the call moved.
+  const entries = site.entries.map((entry) => entry.id === offset.call.entryId && entry.replacement
+    ? { ...entry, replacement: { ...entry.replacement, path: offset.call.path } }
+    : entry);
+  expect(renderToStaticMarkup(<View state={state} flow={flow} site={{ ...site, entries }} />)).toContain('past its date, 1 May 2025');
+});
+
+it('keeps the offset search on the normal repair path without the old date', async () => {
+  const { flow, site } = await reach('offset-search', 'verdict');
+  expect(flow.state.repair).toMatchObject({ kind: 'patched', diff: expect.stringContaining('nextPageToken') });
+  const page = renderToStaticMarkup(<View state={flow.state} flow={flow} site={site} />);
+  expect(page).toContain('Same answer');
+  expect(page).not.toContain('1 May 2025');
+});
+
 it('separates calls already moved from those that stop', async () => {
   const { flow, site } = await reach('film', 'find');
   const state = structuredClone(flow.state);

@@ -127,6 +127,8 @@ const NO_FACTS = { scopes: [], unread: [], refusalFacts: { writesThenSearches: f
 
 function shapeOf(shape: GoldenShape): PlayShape {
   const facts = { ...NO_FACTS, ...shape.facts, id: `${shape.id}:${String(shape.facts.file)}:${String(shape.facts.line)}` } as CallFacts;
+  // The offset loop keeps the old catalogue id even though the code already uses the replacement.
+  if (shape.id === 'S14') facts.call = { ...facts.call, entryId: 'GET /rest/api/3/search' };
   const holdsTotal = facts.reads.total === 'number';
   return {
     id: shape.id,
