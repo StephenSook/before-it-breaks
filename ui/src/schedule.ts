@@ -1,5 +1,7 @@
 // What the catalogue says about dates. The page asks it each time it opens, so a line is never stale.
 import type { CallFacts, Entry } from '@bib/contracts';
+import { atReplacement } from '../../packages/catalogue/src/replacement.ts';
+export { atReplacement };
 
 /**
  * What the page uses of one entry. The build leaves every other field out, so the page is there sooner. The method
@@ -33,12 +35,6 @@ export function nextRetirement(entries: PageEntry[], now: number): { count: numb
 export const entryNamed = (entries: PageEntry[], id: string): PageEntry | undefined => entries.find((entry) => entry.id === id);
 
 export const entryOf = (entries: PageEntry[], call: CallFacts): PageEntry | undefined => entryNamed(entries, call.call.entryId);
-
-/** A paging repair keeps the old entry id. Only the address in the code tells us which date applies. */
-export function atReplacement(call: CallFacts, entry: PageEntry | undefined): boolean {
-  const path = call.call.path;
-  return entry?.replacement?.path === path && entry.id.slice(entry.id.indexOf(' ') + 1) !== path;
-}
 
 export function removalDay(entries: PageEntry[], call: CallFacts): string | null {
   const entry = entryOf(entries, call);

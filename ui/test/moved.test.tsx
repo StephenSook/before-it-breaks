@@ -1,8 +1,41 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
+import { catalogue } from '@bib/catalogue';
+import { loadEngine } from '@bib/engine';
+import { groupCalls, headline } from '../src/flow.ts';
+import { removalDay } from '../src/schedule.ts';
 import { View } from '../src/App.tsx';
 import { countWords } from '../src/words.ts';
 import { reach } from './states.ts';
+
+async function scanOffset(path: string) {
+  const engine = await loadEngine();
+  const text = "import api, { route } from '@forge/api';\n" +
+    'export async function read(boardId, id, startAt) {\n' +
+    '  const res = await api.asUser().requestJira(route`' + path + '?startAt=${startAt}&maxResults=50`);\n' +
+    '  return (await res.json()).issues;\n}';
+  const report = engine.scan([{ path: 'src/read.js', text }]);
+  expect(report.calls).toHaveLength(1);
+  expect(report.calls[0]!.alreadyMoved).toBeUndefined();
+  return report;
+}
+
+it.each([
+  ['/rest/software/1.0/board/${boardId}/backlog', null],
+  ['/rest/software/1.0/board/${id}/backlog', null],
+  ['/rest/software/1.0/board/7/backlog', null],
+  ['/rest/api/3/search/jql', null],
+  ['/rest/agile/1.0/board/${id}/backlog', '2027-01-30'],
+] as const)('classifies the scanned paging address %s', async (path, date) => {
+  const report = await scanOffset(path);
+  const call = report.calls[0]!;
+  expect(call.call.path).toBe(path.replace('$', ''));
+  const { entries } = catalogue;
+  expect(removalDay(entries, call)).toBe(date);
+  const groups = groupCalls(report.calls, entries);
+  expect(date ? groups.retiring : groups.paging).toEqual([call]);
+  expect(headline(report, entries, Date.UTC(2026, 11, 19), false)).toContain(date ? '30 January 2027' : 'Already moved');
+});
 
 it('keeps the offset repair but only counts the old address as retiring', async () => {
   const { flow, site } = await reach('offset-search', 'find');
