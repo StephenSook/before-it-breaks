@@ -1,17 +1,18 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
+import { filesBehind } from '../../../packages/engine/src/files.ts';
 import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
 import { callOf, canPractice, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, versionLabels, versionOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
-import { daysLeft, entryOf, hasPassed } from '../schedule.ts';
+import { atReplacement, daysLeft, entryOf, hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
-import { MOVED } from '../words.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { MOVED, SENT } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -209,6 +210,26 @@ function ProofId({ id }: { id: string }) {
   );
 }
 
+function unreadLocations(state: StepProps['state']): string[] {
+  const call = callOf(state);
+  const report = state.scan?.report;
+  if (!call || !report) return [];
+  const repair = state.repair?.kind === 'patched' ? state.repair : null;
+  // A11 preserves the old answer, so the proof ignores unread fields of that answer.
+  const own = repair?.recipe === 'A11' ? [] : call.unread.filter((value) => /^.+:[1-9]\d*$/.test(value));
+  if (own.length) return [...new Set(own)];
+  const entry = report.entries[call.id];
+  if (!entry) return [];
+  const skipped = report.skipped.map(({ path }) => path);
+  const behind = filesBehind(entry, repair?.files ?? [], skipped);
+  const unreadable = state.proof?.watched ? [] : report.unreadable;
+  const fallback = [
+    ...unreadable.filter(({ file }) => behind.has(file)).map(({ file, line }) => `${file}:${line}`),
+    ...skipped.filter((path) => behind.has(path)),
+  ];
+  return [...new Set(fallback)];
+}
+
 /** The proof: three answers, our own count, then the verdict. Everything on it comes from a read that really ran. */
 export function Prove({ state, flow, site }: StepProps) {
   // How many items one square stands for. The board says so itself once it is drawn. Until then nothing is said.
@@ -303,7 +324,8 @@ export function Prove({ state, flow, site }: StepProps) {
     ...((getting && !repair && !version ? !call || wantsTotal : proof.scope === 'call' || holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
-  const stops = entry?.planFor ?? null;
+  const moved = call && atReplacement(call, entry);
+  const stops = moved ? null : entry?.planFor ?? null;
   const now = site.now();
   const passed = hasPassed(stops, now);
   const points = getting ? (state.input?.pointsEstimate ?? 0) : proof.pointsEstimate;
@@ -321,8 +343,10 @@ export function Prove({ state, flow, site }: StepProps) {
 
   let result = null;
   let next = null;
+  let locations: string[] = [];
   // While it runs, keep the way out beside the guess.
-  if (verdict === null && !proof.notFinished && points > 0) {
+  const running = verdict === null && !proof.notFinished && points > 0;
+  if (running) {
     next = (
       <>
         {/* The two answers to the guess: the number the app gives today, and none. Neither is the main action. */}
@@ -372,10 +396,21 @@ export function Prove({ state, flow, site }: StepProps) {
       </>
     );
   } else if (line) {
+    // Missing check records share this reason. Only the verdict sentence distinguishes unread code.
+    let explanation: ReactNode = line.say;
+    if (verdict && reason === 'not-pinned') {
+      if (verdict.say.includes('could not read')) locations = unreadLocations(state);
+      explanation = locations.length ? (
+        <>
+          {line.say} {PROVE.review} <Yours>{locations[0]}</Yours>
+          {locations.length > 1 ? ' ' + SENT.more(locations.length - 1) : null}.
+        </>
+      ) : verdict.say;
+    } else if (version && verdict && reason === 'read-failed') explanation = verdict.say;
     result = (
       <>
         <Mark kind="dashed">{VERDICT['NOT PROVEN']}</Mark>
-        <p className="say">{version && verdict && (reason === 'not-pinned' || reason === 'read-failed') ? verdict.say : line.say}</p>
+        <p className="say">{explanation}</p>
         {/* What was signed before stays true for its own day. It never stands without that day. */}
         {proof.before ? (
           <p className="earlier">
@@ -506,7 +541,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
   const done = (verdict !== null || proof.notFinished) && proof.hidden === null;
   const noEpic = call?.call.which === '4';
-  const question = noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
+  const question = reason === 'not-pinned' ? PROVE.askStopped : noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
   const report = state.scan?.report;
   const finding = getting && report && !state.results.size;
 
@@ -534,11 +569,8 @@ export function Prove({ state, flow, site }: StepProps) {
               <Yours>{sent}</Yours>
             </span>
           )}
-          {points > 0 && proof.origin === 'live' ? (
-            <span className="weight">
-              <span className="cost"><Yours>{PROVE.cost(points)}</Yours></span>
-              {stops && !passed && !state.gone ? <Yours>{PROVE.left(daysLeft(stops, now))}</Yours> : null}
-            </span>
+          {points > 0 && proof.origin === 'live' && stops && !passed && !state.gone ? (
+            <span className="weight"><Yours>{PROVE.left(daysLeft(stops, now))}</Yours></span>
           ) : null}
           {/* The board and the time are in Details too, so a narrow window leaves them there. */}
           {state.input ? (
@@ -546,7 +578,7 @@ export function Prove({ state, flow, site }: StepProps) {
               <Yours>{state.input.label}</Yours>
             </span>
           ) : null}
-          {first ? (
+          {running && proof.origin === 'live' ? <Yours>{estimate(points)}</Yours> : first ? (
             <span className="if-wide">
               <Yours>{PROVE.checked(clock(first.run.startedAt))}</Yours>
             </span>
@@ -598,6 +630,13 @@ export function Prove({ state, flow, site }: StepProps) {
       details={tour !== null ? undefined : (
         <dl>
           {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}
+          {locations.length > 0 ? (
+            <Fact name={PROVE.review}>
+              <ul>
+                {locations.map((place, i) => <li key={i}><Yours>{place}</Yours></li>)}
+              </ul>
+            </Fact>
+          ) : null}
           {/* Code that our checker can't run: the calls alone can still be compared. Offered here, behind one press. */}
           <CallsOnly state={state} flow={flow} site={site} />
           {plants ? (
@@ -611,20 +650,25 @@ export function Prove({ state, flow, site }: StepProps) {
               </div>
             </Fact>
           ) : null}
-          {verdict?.cautions.includes('count-is-approximate') ? <p>{DETAILS.approximate}</p> : null}
+          {verdict?.cautions.includes('count-is-approximate') ? (
+            <>
+              <p>{DETAILS.approximate}</p>
+              <p>{DETAILS.countMatch}</p>
+            </>
+          ) : null}
           <p>{PICK.asYou}</p>
           {proof.watched ? <p>{DETAILS.watched(proof.watched)}</p> : null}
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}
           {verdict && proof.proofId ? <ProofId id={proof.proofId} /> : null}
           <Fact name={DETAILS.question}>{state.input ? <Yours>{state.input.label}</Yours> : null}</Fact>
           {call ? (
-            <Fact name={DETAILS.oldAddress}>
+            <Fact name={moved ? DETAILS.newAddress : DETAILS.oldAddress}>
               <code>
                 {call.call.method} {call.call.path}
               </code>
             </Fact>
           ) : null}
-          {entry?.replacement ? (
+          {!moved && entry?.replacement ? (
             <Fact name={DETAILS.newAddress}>
               <code>
                 {entry.replacement.method} {entry.replacement.path}

@@ -108,6 +108,24 @@ it('keeps a folder marker out of saved results, logs, Jira, receipts and tool an
   expect(await nextBreaks({}, context)).toEqual(latest);
 });
 
+it('keeps moved backlog paging out of the next retirement for both tool callers', async () => {
+  const { env } = setup();
+  const board = { path: 'board.js', text: `import api, { route } from '@forge/api';
+export async function read(id, startAt) {
+  const res = await api.asUser().requestJira(route\`/rest/software/1.0/board/\${id}/backlog?startAt=\${startAt}\`);
+  return (await res.json()).issues;
+}` };
+  const { report } = await startScan(env, { source: { kind: 'files', files: [board] } });
+  expect(report.calls).toHaveLength(1);
+  expect(report.calls[0]!.call.entryId).toBe(call);
+  expect(report.calls[0]!.call.path).toContain('/rest/software/');
+  for (const payload of [{}, { context: { jira: { issueKey: key } } }]) {
+    expect(await nextBreaks(payload, context)).toMatchObject({ known: true, say: 'Your last scan found no retiring calls.' });
+  }
+  await startScan(env, { source: { kind: 'files', files: [board, ...sample] } });
+  expect((await nextBreaks({}, context)).say).toBe(about + ' ' + first);
+});
+
 it('reads the last scan and matching check after the files expire, without Jira or any writes', async () => {
   const { tools, scan, run } = setup();
   expect(await nextBreaks({}, context)).toMatchObject({ known: false, complete: false, say: first });

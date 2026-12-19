@@ -1,6 +1,42 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SIZES, look, open, ourWords, own, press, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
 
+test('the offset search stays selectable without the old removal notice', async ({ page }) => {
+  await toFind(page, 'offset-search', '&now=2026-12-18T12:00:00Z');
+  await expect(page.locator('h1')).toHaveText('1 of 3 Jira calls stops working on 30 January 2027.');
+  const offset = page.locator('label.call').filter({ hasText: 'GET /rest/api/3/search/jql' });
+  await expect(offset).not.toContainText('1 May 2025');
+  await expect(offset.getByRole('radio')).toBeChecked();
+  await press(page, 'Details');
+  await expect(page.locator('.more')).not.toContainText('2025');
+  await press(page, 'Details');
+  await press(page, 'Choose the repair');
+  await press(page, 'Details');
+  await expect(page.locator('.more')).not.toContainText('Old address');
+  await expect(page.locator('.more code')).toHaveText('GET /rest/api/3/search/jql');
+  await press(page, 'Ask my Jira');
+  await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
+  await expect(page.locator('.mast')).not.toContainText('1 May 2025');
+  await page.setViewportSize({ width: 960, height: 681 });
+  const mark = (await page.locator('.verdict .mark').boundingBox())!;
+  const buttons = (await page.locator('.acts').boundingBox())!;
+  expect(mark.y + mark.height).toBeLessThanOrEqual(buttons.y);
+});
+
+test('the watch date ends with a period and no visible gap', async ({ page }) => {
+  await open(page, 'watch-dated', '&now=2026-12-19T12:00:00Z');
+  await press(page, 'What changed at Atlassian');
+  const line = page.locator('.lists-read');
+  await expect(line).toHaveText("8 of Atlassian's lists, read 18 December.");
+  // Text alone misses the space a flex gap can put before the period.
+  const gap = await line.locator('bdi').evaluate((date) => {
+    const period = document.createRange();
+    period.selectNodeContents(date.nextSibling!);
+    return period.getBoundingClientRect().left - date.getBoundingClientRect().right;
+  });
+  expect(Math.abs(gap)).toBeLessThan(1);
+});
+
 /** Tabs until the control with this name has the focus, checks that the focus can be seen, then presses Enter. */
 async function tabTo(page: Page, name: string, enter = true): Promise<void> {
   for (let i = 0; i < 12; i += 1) {
@@ -243,7 +279,7 @@ test('Details opens with one press, closes with Escape, and gives the focus back
   await page.getByRole('button', { name: 'Details' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.more')).toContainText('We read Jira again. Only the replay hides an item.');
-  await expect(page.locator('.more')).toContainText('Jira calls this count approximate.');
+  await expect(page.locator('.more p').filter({ hasText: 'Jira calls this count approximate.' }).locator('+ p')).toHaveText('The one-by-one count must match for SAME.');
   await expect(page.locator('.more')).toContainText('GET /rest/software/1.0/board/{boardId}/backlog');
   expect((await ourWords(page)).length).toBeGreaterThan(before);
   await page.locator('.more button').last().focus();

@@ -45,7 +45,7 @@ export type NotProven = Exclude<ReasonId, 'same' | 'different-twice'> | 'not-fin
 
 /** One line on what happened and one next step. A reason with no line fails the type check. */
 export const WHY: Record<NotProven, { say: string; next: Next }> = {
-  'not-pinned': { say: 'We could not read part of this code.', next: 'work' },
+  'not-pinned': { say: 'Some code was unreadable.', next: 'work' },
   'read-missing': { say: 'One read did not finish.', next: 'again' },
   'read-failed': { say: 'A read failed, so there is nothing to compare.', next: 'again' },
   'tried-to-change-jira': { say: 'This code tried to change Jira. We sent none of it.', next: 'work' },
@@ -180,7 +180,9 @@ export const OPEN = {
 export const REPOSITORIES = {
   title: 'Check all my repositories',
   owner: 'GitHub user or organization',
-  results: 'Retiring Jira calls',
+  results: 'Jira calls to check',
+  retiring: (n: number) => `${number(n)} retiring`,
+  moved: (n: number) => `${number(n)} already moved`,
   find: 'Find calls',
   scope: 'Up to 30 public repositories, latest pushes first. We skip forks and archived repositories.',
   privacy: 'JavaScript and TypeScript only. No Jira reads. No saved results.',
@@ -228,6 +230,9 @@ export function schedule(facts: { count: number; date: string; passed: boolean }
 
 export const MOVED = {
   title: 'Already moved, and the total is gone',
+  paging: 'Already moved, still paging with startAt',
+  token: 'The new address uses nextPageToken for paging.',
+  firstPage: 'The new search ignores startAt. You may get only the first page today.',
   ask: 'Check the total on your Jira?',
   waiting: 'Counting the items on your Jira.',
   says: (app: number, counted: number) => `Your app says ${number(app)}. We counted ${number(counted)}.`,
@@ -303,11 +308,13 @@ export const USES: Record<OtherUse, string> = {
   'unknown-package': "a package we don't have",
 };
 
+export const estimate = (points: number): string => `about ${number(points)} Jira points`;
+
 /** The board we will ask, with its size and its cost, before anything is spent. */
 export const board = (label: string, items: number, points: number): [string, string, string] => [
   'We will ask',
   label,
-  `${number(items)} ${plural(items, 'item', 'items')}, about ${number(points)} Jira points.`,
+  `${number(items)} ${plural(items, 'item', 'items')}, ${estimate(points)}.`,
 ];
 
 export const NO_INPUT = {
@@ -369,11 +376,12 @@ export const PRACTICE = {
 export const stopsOn = (isoDay: string, passed: boolean): string => (passed ? `past its date, ${day(isoDay)}` : `stops ${day(isoDay)}`);
 
 export const PROVE = {
+  review: 'Review',
+  askStopped: 'What stopped this check?',
   /** The day that this person's own Jira sent with the old answer. */
   sent: (on: string): string => `Jira sent: stops ${on}`,
-  /** The check's estimate and time left on the catalogue date. */
+  /** Time left before the catalogue date. */
   left: (days: number): string => `${number(days)} ${plural(days, 'day', 'days')} left`,
-  cost: (points: number): string => `about ${number(points)} Jira points`,
   stop: 'Stop',
   askTotal: 'How many items are in this backlog?',
   askPlain: 'Do the old code and the new code agree?',
@@ -544,6 +552,7 @@ export const DETAILS = {
   copied: 'Copied.',
   copyByHand: 'Copy the selected text.',
   approximate: 'Jira calls this count approximate.',
+  countMatch: 'The one-by-one count must match for SAME.',
   again: HAND.again,
   question: 'The question',
   oldAddress: 'Old address',

@@ -28,7 +28,10 @@ test('sample proof, picked row and patch in the Jira frame and on a phone', asyn
     await shot('same');
     const missing = page.locator('[data-which="swap"]').getByText('4,591 out of sight');
     await expect(missing).toBeVisible();
-    expect(await page.locator('.mast').innerText()).toMatch(/about [\d,]+ Jira points/);
+    await expect(page.locator('.mast')).not.toContainText('Jira points');
+    await press(page, 'Details');
+    await expect(page.locator('.fact').filter({ hasText: 'Jira points, estimated' }).locator('dd')).toHaveText(/^[\d,]+$/);
+    await press(page, 'Details');
     expect(await page.locator('.mast').innerText()).toContain('45 days left');
     const slider = page.getByRole('slider');
     await slider.focus();

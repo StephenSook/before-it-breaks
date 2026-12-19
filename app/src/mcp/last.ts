@@ -1,4 +1,5 @@
 import type { ScanReport } from '@bib/contracts';
+import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import type { Delivery } from '../deliver/work-item.ts';
 import { ownerOf } from '../proof/check.ts';
 import { sha256 } from '../proof/hash.ts';
@@ -21,7 +22,8 @@ function filename(path: string) {
 export async function rememberScan({ person, tools }: Home, { scanId, report }: { scanId: string; report: ScanReport }) {
   const owner = ownerOf(await tools.store.salt(), person);
   const entries = new Map(tools.catalogue.entries.map(e => [e.id, e]));
-  const calls = [...report.calls, ...report.reportOnly].map(c => {
+  const retiring = report.calls.filter(c => !c.alreadyMoved && !atReplacement(c, entries.get(c.call.entryId)));
+  const calls = [...retiring, ...report.reportOnly].map(c => {
     const entryId = 'call' in c ? c.call.entryId : c.entryId;
     return { callHash: sha256(c.id), entryId, file: filename(c.file), line: c.line, date: entries.get(entryId)?.planFor ?? null };
   });

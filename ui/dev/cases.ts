@@ -8,6 +8,12 @@ const failedWith = (status: number) => (row: PlayRow): boolean => row.reads.some
 const cut = (why: string) => (row: PlayRow): boolean => row.reads.some(({ run }) => run.cutWhy === why);
 const hasAllReads = (row: PlayRow): boolean => ['old', 'new', 'old2', 'old3'].every((which) => row.reads.some(({ run }) => run.which === which));
 
+const unreadLines = (length: number): Case => ({
+  shows: `${length} unread addresses behind the checked function`,
+  row: because('not-pinned', hasAllReads),
+  scan: { unreadable: Array.from({ length }, (_, i) => ({ file: 'src/backlog.ts', line: 30 + i, why: 'Unknown address' })) },
+});
+
 const REFUSALS = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11', 'X12'] as const satisfies RefusalId[];
 
 /** A daily read with two changes that wait, one that a person has marked, and one page that was not read lately. */
@@ -153,9 +159,15 @@ export const CASES = {
   'watch-many': { shows: 'The daily read holds more changes than one screen, with long words and a change that has no day', row: film, watch: MANY },
   'watch-nothing-new': { shows: 'The daily read has no change to show, and one list that it could not read', row: film, watch: { sources: SOURCES, since: '2026-12-13T21:56:50Z', changes: [] } },
   'watch-all-read': { shows: 'The daily read has no change to show, and read every list today', row: film, watch: { sources: EVERY_SOURCE, since: '2026-12-13T21:56:50Z', changes: [] } },
+  'watch-dated': {
+    shows: 'All lists read on a previous day', row: film,
+    watch: { ...QUIET, sources: EVERY_SOURCE.map(source => ({ ...source, lastRead: '2026-12-18T04:10:00Z' })) },
+  },
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
   'no-day-sent': { shows: 'A Jira that sends no day with the old answer', row: film, sunset: false },
   'odd-day-sent': { shows: 'A Jira that sends something that is not a day', row: film, sunset: 'soon <b>' },
+  'board-200': { shows: 'A 200 character board name', row: film, label: 'Platform support backlog '.repeat(8) },
+  'board-255': { shows: 'A 255 character board name', row: film, label: 'W'.repeat(255) },
   'small-board': { shows: 'The same proof on a practice board of 60 items', row: film, board: 60 },
   'big-board': { shows: 'The same proof on a board too big for one square each', row: film, board: 40_000 },
   'asks-as-app': {
@@ -170,6 +182,26 @@ export const CASES = {
     row: because('different-twice', (row) => /\[0\]/.test(row.verdict.firstDifference?.path ?? '') && row.reads.some(({ run, shown }) => run.which === 'new' && shown !== null)),
   },
 
+  'unread-6': unreadLines(6),
+  'unread-12': unreadLines(12),
+  'unread-long-12': {
+    shows: 'Twelve unread locations with long file names',
+    row: because('not-pinned', hasAllReads),
+    callUnread: [
+      'src/frontend/components/BoardView.jsx:120',
+      'src/frontend/hooks/useBacklog.js:18',
+      'src/frontend/components/BoardList.jsx:42',
+      'src/frontend/hooks/useBoardItems.js:28',
+      'src/frontend/components/BoardRow.jsx:75',
+      'src/frontend/hooks/useBoardCount.js:39',
+      'src/frontend/components/BoardTabs.jsx:87',
+      'src/frontend/hooks/useBoardPage.js:46',
+      'src/frontend/components/BoardPanel.jsx:91',
+      'src/frontend/hooks/useBoardFilter.js:63',
+      'src/frontend/components/BoardMenu.jsx:105',
+      'src/frontend/hooks/useBoardSearch.js:72',
+    ],
+  },
   'not-pinned': { shows: 'A part of the code could not be read', row: because('not-pinned', hasAllReads) },
   'read-missing': { shows: 'One read is missing', row: because('read-missing', (row) => hasAllReads(row) && !cut('rate')(row)) },
   'read-failed': { shows: 'A read failed', row: because('read-failed', (row) => hasAllReads(row) && !failedWith(403)(row) && !failedWith(429)(row)) },
@@ -252,6 +284,7 @@ export const CASES = {
     scan: { filesRead: 6, unreadable: [{ file: 'src/lists.js', line: 5, why: 'the address is made while the code runs' }] },
   },
   'two-calls': { shows: 'Two calls stop', row: film, shapes: ['S02', 'S01'] },
+  'offset-search': { shows: 'New search with old paging beside a retiring call', row: film, shapes: ['S14', 'S02'], scan: { otherAtlassianCalls: 1 }, sunset: false },
   'many-calls': { shows: 'Twelve calls stop', row: film, shapes: ['S02', 'S01', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'S12'] },
   'other-uses': { shows: 'Code that also saves settings and writes', row: film, scan: { uses: ['storage', 'writes'] } },
   'odd-names': { shows: "A file name that looks like page code, and other people's letters", row: film, scan: { rename: 'src/<img src=x onerror=alert(1)>/Zazółć гесла バックログ 📦.ts' } },

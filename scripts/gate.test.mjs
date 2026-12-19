@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { unallowed } from './lib/audit.mjs';
 import { checkClaims, shown } from './lib/claims.mjs';
+import { failureLines } from './lib/failures.mjs';
 import { checkAllRead } from './lib/repo.mjs';
 import { cleanEnv } from './lib/run.mjs';
 import { findBanned, readPrivateList } from './lib/text.mjs';
@@ -602,6 +603,32 @@ describe.concurrent('the check script', () => {
 });
 
 describe('the parts', () => {
+  it('names the failed tests of a long log and nothing from a clean one', () => {
+    const cross = String.fromCodePoint(0x2718);
+    const tick = String.fromCodePoint(0x2713);
+    const colour = '\u001b[31m';
+    const failed = [
+      `  ${tick}   1 [chromium] > e2e/a.spec.ts:3:1 > fine (1.0s)`,
+      `${colour}  ${cross}   2 [chromium] > e2e/b.spec.ts:9:1 > too low (2.0s)\u001b[39m`,
+      '  1) [chromium] > e2e/b.spec.ts:9:1 > too low',
+      '    Error: expect(received).toBeLessThan(expected)',
+      ...Array.from({ length: 60 }, (_, i) => `    detail ${i}`),
+      ' FAIL  scripts/x.test.mjs > adds',
+      '  1 failed',
+      '  140 passed (1.5m)',
+    ].join('\n');
+    const lines = failureLines(failed);
+    expect(lines[0]).toBe(`  ${cross}   2 [chromium] > e2e/b.spec.ts:9:1 > too low (2.0s)`);
+    expect(lines).toContain('    Error: expect(received).toBeLessThan(expected)');
+    expect(lines).toContain(' FAIL  scripts/x.test.mjs > adds');
+    expect(lines).toContain('  1 failed');
+    expect(lines).not.toContain('    detail 45');
+    expect(lines.some((line) => line.includes('fine'))).toBe(false);
+    expect(failureLines(`  ${tick}   1 [chromium] > e2e/a.spec.ts:3:1 > fine (1.0s)\n  140 passed (1.5m)\n`)).toEqual([]);
+    const plain = failureLines('  1) ui/e2e/board.spec.ts:27:1 > fits\n    Error: expect(received).toBeLessThanOrEqual(expected)\n    Expected: <= 646\n');
+    expect(plain).toContain('    Expected: <= 646');
+  });
+
   it('never takes a history it could not read in full for a clean one', () => {
     expect(() => checkAllRead(['a1 x.md', 'b2 y.md'], ['a1 x.md', 'b2 y.md'])).not.toThrow();
     expect(() => checkAllRead(['a1 x.md'], ['a1 x.md', 'b2 y.md'])).toThrow(/1 file/);

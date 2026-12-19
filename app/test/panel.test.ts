@@ -6,7 +6,7 @@ import { approveWork, proposeWork, saveRevision, type Delivery } from '../src/de
 import { check, close, load, type Calls, type Screen } from '../src/panel/flow.ts';
 import { Panel, type Props } from '../src/panel/Panel.tsx';
 import { Plain } from '../src/plain.ts';
-import { BEN, prove, rust, sample } from './help/app.ts';
+import { BEN, prove, rust, sample, shape } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 import { desk, key } from './deliver-help.ts';
 
@@ -219,6 +219,15 @@ async function live() {
   });
   return { ...d, proveAgain, calls: callsOf(env), callsOf };
 }
+
+it('omits the end date line on a saved paging repair at the replacement address', async () => {
+  const { env, input } = await desk(shape('S14').files);
+  const { proposalId } = await proposeWork(env, input);
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+  const view = await panelOf(env, {}, { key, page });
+  expect(view).toMatchObject({ is: 'ours', moved: true, ends: null });
+  expect(show(view).slice(2, 4)).toEqual(['`src/archive.ts`', '@anna']);
+});
 
 it('goes from the open item to the checked one: typed commit, the exact offer, one close', async () => {
   const { calls, tools, proveAgain, mode } = await live();

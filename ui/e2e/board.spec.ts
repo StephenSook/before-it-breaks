@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { CASES } from '../dev/cases.ts';
 import { press, toPick, toVerdict } from './helpers.ts';
 
 /** The frame a real Jira page gave us, and the laptop sizes of the plan. */
@@ -8,6 +9,114 @@ const LAPTOPS = [
   { width: 960, height: 744 },
   { width: 1120, height: 844 },
 ] as const;
+
+test('the whole board name fits in the result header at each Jira size', async ({ page }) => {
+  await toVerdict(page, 'film');
+  await page.evaluate(() => document.fonts.ready);
+  const label = page.locator('.mast .board-label');
+  await expect(label).toHaveText('Demo board backlog, Atlassian sample data');
+  for (const [width, height] of [[960, 681], [1120, 714], [1280, 805]] as const) {
+    await page.setViewportSize({ width, height });
+    const fits = await label.evaluate((node) =>
+      node.clientWidth > 0 && node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight &&
+      node.getBoundingClientRect().right <= window.innerWidth);
+    expect.soft(fits, `${width}x${height}`).toBe(true);
+  }
+});
+
+test('a hidden board name leaves the verdict above the buttons on narrow screens', async ({ page }) => {
+  for (const [width, height] of [[700, 744], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const play of ['film', 'not-pinned'] as const) {
+      await toVerdict(page, play, '&now=2026-12-19T12:00:00Z');
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.locator('.mast .board-label')).toBeHidden();
+      const verdict = (await page.locator('.verdict').boundingBox())!;
+      const actions = (await page.locator('.acts').boundingBox())!;
+      expect.soft(verdict.y + verdict.height, `${play} at ${width}x${height}`).toBeLessThanOrEqual(actions.y);
+    }
+  }
+});
+
+test('unread locations fit above the buttons and stay in full under Details', async ({ page }) => {
+  const short = Array.from({ length: 12 }, (_, i) => `src/backlog.ts:${30 + i}`);
+  const long = CASES['unread-long-12'].callUnread;
+  expect(long).toHaveLength(12);
+  expect(long.every((name) => name.length >= 35 && name.length <= 45)).toBe(true);
+  for (const [play, locations] of [['unread-6', short.slice(0, 6)], ['unread-12', short], ['unread-long-12', long]] as const) {
+    await toVerdict(page, play);
+    await page.evaluate(() => document.fonts.ready);
+    const reason = page.locator('.verdict .say');
+    expect.soft(await reason.textContent()).toBe(`Some code was unreadable. Review ${locations[0]} and ${locations.length - 1} more.`);
+    for (const [width, height] of [[960, 681], [1120, 714], [1280, 805], [700, 744], [768, 744], [600, 744], [390, 800], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      const sentence = (await reason.boundingBox())!;
+      const actions = (await page.locator('.acts').boundingBox())!;
+      expect.soft(sentence.y + sentence.height, `${play} at ${width}x${height}`).toBeLessThanOrEqual(actions.y);
+    }
+    await press(page, 'Details');
+    const list = page.locator('.more .fact').filter({ hasText: 'Review' }).locator('li');
+    expect.soft(await list.allTextContents()).toEqual(locations);
+  }
+});
+
+test('a tall verdict stays above the buttons and the page scrolls to them', async ({ page }) => {
+  for (const width of [700, 600]) {
+    const height = 744;
+    const at = `${width}x${height}`;
+    await page.setViewportSize({ width, height });
+    await toVerdict(page, 'unread-long-12');
+    await page.evaluate(() => document.fonts.ready);
+    // Force overflow even when the local fonts fit more words on a line.
+    await page.locator('.verdict .say').evaluate((node) => {
+      node.textContent = `${node.textContent} `.repeat(40);
+    });
+
+    const actions = page.locator('.acts');
+    const top = (await actions.boundingBox())!.y;
+    const verdict = (await page.locator('.verdict').boundingBox())!;
+    const sentence = (await page.locator('.verdict .say').boundingBox())!;
+    expect(verdict.height, at).toBeGreaterThan(height);
+    expect.soft(verdict.y + verdict.height, at).toBeLessThanOrEqual(top);
+    expect.soft(sentence.y + sentence.height, at).toBeLessThanOrEqual(top);
+    expect.soft(top, at).toBeGreaterThanOrEqual(height);
+
+    const scrolled = await page.locator('#root').evaluate((root) => {
+      root.scrollTop = root.scrollHeight;
+      return root.scrollTop;
+    });
+    expect(scrolled, at).toBeGreaterThan(0);
+    const buttons = actions.getByRole('button');
+    await expect(buttons.first(), at).toBeVisible();
+    for (const button of await buttons.all()) await expect(button, at).toBeInViewport({ ratio: 1 });
+    await press(page, 'Details');
+    await expect(page.locator('.more')).toContainText(CASES['unread-long-12'].callUnread[0]!);
+  }
+});
+
+test('long board names leave the verdict above the buttons', async ({ page }) => {
+  for (const length of [200, 255] as const) {
+    await toVerdict(page, `board-${length}`, '&now=2026-12-19T12:00:00Z');
+    await page.evaluate(() => document.fonts.ready);
+    const label = page.locator('.mast .board-label');
+    const name = await label.textContent();
+    expect(name).toHaveLength(length);
+    for (const [width, height] of [[960, 681], [1120, 714], [1280, 805]] as const) {
+      await page.setViewportSize({ width, height });
+      const at = `${length} characters at ${width}x${height}`;
+      const lines = await label.evaluate((node) => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight));
+      expect.soft(lines, at).toBeGreaterThan(0);
+      expect.soft(lines, at).toBeLessThanOrEqual(2.05);
+      const mark = (await page.locator('.verdict .mark').boundingBox())!;
+      const actions = (await page.locator('.acts').boundingBox())!;
+      expect.soft(mark.y + mark.height, at).toBeLessThanOrEqual(actions.y);
+      const calendar = (await page.locator('.verdict .early').boundingBox())!;
+      expect.soft(calendar.y + calendar.height, at).toBeLessThanOrEqual(actions.y);
+    }
+    await press(page, 'Details');
+    await expect(page.locator('.more')).toContainText(name!);
+  }
+});
 
 interface Drawn {
   /** Pixels of each colour in the picture, most first. A blurred picture has many colours, a sharp one a few. */

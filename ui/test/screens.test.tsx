@@ -551,6 +551,71 @@ describe('the three answers', () => {
     expect(html(await reach('film', 'change'))).toContain('Atlassian calls this count approximate.');
   });
 
+  it('keeps the engine sentence when no unread location is known', async () => {
+    const { flow, site } = await reach('not-pinned', 'verdict');
+    const { scan, callId, proof } = flow.state;
+    const call = scan!.report.calls.find(({ id }) => id === callId)!;
+    expect(proof!.verdict!.say).toContain('could not read');
+    expect(call.unread).toEqual([]);
+    expect(renderToStaticMarkup(<View state={flow.state} flow={flow} site={site} />)).toContain(`<p class="say">${proof!.verdict!.say}</p>`);
+    // This reason also covers checks with missing records, even when all the code was readable.
+    const say = 'Something in this check was not written down first. Start a new check.';
+    const state = { ...flow.state, proof: { ...proof!, verdict: { ...proof!.verdict!, say } } };
+    const other = renderToStaticMarkup(<View state={state} flow={flow} site={site} />);
+    expect(other).toContain(say);
+    expect(other).not.toContain('Review the call');
+  });
+
+  it('points to unread lines from the call, even in a different file', async () => {
+    const run = await reach('not-pinned', 'verdict');
+    const state = structuredClone(run.flow.state);
+    const report = state.scan!.report;
+    const call = report.calls.find(({ id }) => id === state.callId)!;
+    call.unread = ['binding', 'src/helpers.ts:44', 'src/helpers.ts:52'];
+    report.unreadable = [{ file: call.file, line: 10, why: 'Unknown address' }];
+    const page = renderToStaticMarkup(<View state={state} flow={run.flow} site={run.site} />);
+    expect(page).toContain('Review <bdi>src/helpers.ts:44</bdi> and 1 more.</p>');
+    expect(page).not.toContain(`Review the call at <bdi>${call.file}:${call.line}</bdi>`);
+  });
+
+  it('counts two unread calls on the same line as one location', async () => {
+    const run = await reach('not-pinned', 'verdict');
+    const state = structuredClone(run.flow.state);
+    const report = state.scan!.report;
+    const file = report.entries[state.callId!]!.file;
+    report.unreadable = [
+      { file, line: 23, why: 'Unknown address' },
+      { file, line: 23, why: 'Unknown method' },
+    ];
+    const page = renderToStaticMarkup(<View state={state} flow={run.flow} site={run.site} />);
+    expect(page).toContain(`Review <bdi>${file}:23</bdi>.</p>`);
+  });
+
+  it('names only unreadable lines and skipped files behind the checked function', async () => {
+    const run = await reach('not-pinned', 'verdict');
+    const state = structuredClone(run.flow.state);
+    const report = state.scan!.report;
+    const entry = report.entries[state.callId!]!;
+    if (state.repair?.kind !== 'patched') throw new Error('Missing repair');
+    state.repair.files = [
+      { path: entry.file, text: "import './helper';" },
+      { path: 'src/helper.ts', text: "import './skipped';" },
+    ];
+    report.unreadable = [
+      { file: 'src/elsewhere.ts', line: 5, why: 'Unknown address' },
+      { file: 'src/helper.ts', line: 23, why: 'Unknown address' },
+    ];
+    report.skipped = [{ path: 'src/skipped.js', why: 'Too large' }, { path: 'src/unrelated.js', why: 'Too large' }];
+    const draw = () => renderToStaticMarkup(<View state={state} flow={run.flow} site={run.site} />);
+    expect(draw()).toContain('Review <bdi>src/helper.ts:23</bdi> and 1 more.</p>');
+    // Watching every request resolves the imported address, but never the skipped file.
+    state.proof!.watched = 1;
+    expect(draw()).toContain('Review <bdi>src/skipped.js</bdi>.</p>');
+    delete state.proof!.watched;
+    state.repair.files = [];
+    expect(draw()).toContain(`<p class="say">${state.proof!.verdict!.say}</p>`);
+  });
+
   it('shows both lines for code that asks as the app', async () => {
     const text = ourText(html(await reach('asks-as-app', 'verdict')));
     expect(text.replace(/\s+/g, ' ')).toContain('Asked as you Same answer Asked as the app Not proven');
@@ -728,14 +793,19 @@ describe('the sample app in one press', () => {
     expect(html(await reach('old-call-gone', 'verdict'))).not.toContain('<bdi>stops ');
   });
 
-  it('keeps the estimate in the header when Stop goes away, with days left only before the deadline', async () => {
-    const running = html(await reach('slow', 'verdict', { sample: true, pass: 0 }));
-    expect(running).toMatch(/<header[^>]*>.*?about [\d,]+ Jira points.*?<\/header>/s);
+  it('shows the sample estimate only while checking and days left only before the deadline', async () => {
+    const sample = await reach('slow', 'verdict', { sample: true, pass: 0 });
+    const running = html(sample);
+    const proof = sample.flow.state.proof!;
+    expect(proof.verdict).toBeNull();
+    expect(proof.pointsEstimate).toBeGreaterThan(0);
+    expect(/<header.*?<\/header>/s.exec(running)?.[0]).toContain(`about ${number(proof.pointsEstimate)} Jira points`);
     expect(running).toContain('<button type="button" class="act">Stop</button>');
     const run = await reach('film', 'verdict', { sample: true, now: '2027-01-29T23:59:59Z' });
+    expect(run.flow.state.proof!.verdict).not.toBeNull();
     const over = html(run);
     const header = /<header.*?<\/header>/s.exec(over)?.[0];
-    expect(header).toContain('about ' + number(run.flow.state.proof!.pointsEstimate) + ' Jira points');
+    expect(header).not.toContain('Jira points');
     expect(header).toContain('1 day left');
     expect(over).not.toContain('>Stop</button>');
     for (const play of ['film', 'old-call-gone'] as const) {

@@ -11,6 +11,23 @@ const found = { ...clean, count: 1, earliest: '2027-01-30' };
 const projects = ['Maker/first', 'Maker/report', 'Maker/last'];
 const list = { projects, skipped: 2, more: false };
 
+it('keeps a moved paging repair visible and selectable without a retirement date', async () => {
+  const run = await reach('offset-search', 'open', { wrap: calls => ({
+    ...calls,
+    listRepositories: async () => ({ ...list, projects: ['Maker/offset'] }),
+    scanRepository: async () => ({ ...clean, moved: 1 }),
+  }) });
+  run.flow.go('repositories');
+  await run.flow.sweep('Maker');
+  const page = draw(run);
+  expect(page).toContain('Maker/offset');
+  expect(page).toContain('1 already moved');
+  expect(page).toContain('Check this one');
+  expect(page).not.toMatch(/had none|No date yet|1 May 2025/);
+  await run.flow.checkRepository('Maker/offset');
+  expect(run.flow.state.stage).toBe('find');
+});
+
 it('reads one project at a time and starts the ordinary scan with the full commit only on request', async () => {
   const start = vi.fn();
   const asked: string[] = [];

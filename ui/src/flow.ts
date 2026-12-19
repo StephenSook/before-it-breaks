@@ -3,7 +3,7 @@ import { OTHER_SPACE, REPOSITORY_PAGES, type BestInput, type CallFacts, type Lev
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
-import { daysLeft, entryNamed, entryOf, hasPassed, type PageEntry } from './schedule.ts';
+import { atReplacement, daysLeft, entryNamed, entryOf, hasPassed, removalDay, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
 import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
 
@@ -270,17 +270,30 @@ export type Reported = ScanReport['reportOnly'][number];
 /** The day such a call stops: the catalogue's own day, or the one that came with the reason when the catalogue has none. */
 export const stopsOf = (call: Reported, entries: PageEntry[]): string | null => entryNamed(entries, call.entryId)?.planFor ?? call.reason?.planFor ?? null;
 
+/** Group the rows for display only. A paging fix still takes the normal repair path. */
+export function groupCalls(calls: CallFacts[], entries: PageEntry[]) {
+  const retiring: CallFacts[] = [];
+  const paging: CallFacts[] = [];
+  const moved: CallFacts[] = [];
+  for (const call of calls) {
+    if (call.alreadyMoved) moved.push(call);
+    else if (atReplacement(call, entryOf(entries, call))) paging.push(call);
+    else retiring.push(call);
+  }
+  return { retiring, paging, moved };
+}
+
 /**
  * The headline of a scan: how many calls stop, and when, from the catalogue and today's date.
  * It never says that nothing stops while a call could not be read or a file was not sent.
  */
 export function headline(report: ScanReport, entries: PageEntry[], now: number, gone: boolean, held = 0): string {
   // A call that we can't repair stops all the same, so it counts here.
-  const retiring = report.calls.filter((call) => !call.alreadyMoved);
-  const stopping = [...retiring.map((call) => call.call.entryId), ...report.reportOnly.map((call) => call.entryId)];
+  const { retiring, paging } = groupCalls(report.calls, entries);
   // The day each of them stops: the catalogue's own, or the one the engine sent with a call that is not in the catalogue.
   const days = [...retiring.map((call) => entryNamed(entries, call.call.entryId)?.planFor ?? null), ...report.reportOnly.map((call) => stopsOf(call, entries))];
-  if (stopping.length === 0) {
+  if (days.length === 0) {
+    if (paging.length) return MOVED.paging;
     if (report.calls.length) return MOVED.title;
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
     if (held > 0) return notSent(held);
@@ -293,7 +306,7 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
   const passed = hasPassed(date, now);
   // A call that was switched off early is not past its date, and it does not wait for that date either.
   const all = report.calls.length + report.reportOnly.length + report.otherAtlassianCalls;
-  return found(stopping.length, all, gone && !passed ? null : date, passed);
+  return found(days.length, all, gone && !passed ? null : date, passed);
 }
 
 const START: State = {
@@ -496,7 +509,7 @@ export function readyBy(state: State, entries: PageEntry[], now: number): { day:
   if (verdict.result !== 'SAME' || verdict.scope !== 'code' || verdict.cautions.includes('asked-as-you-not-as-the-app')) return null;
   const call = callOf(state);
   if (!call) return null;
-  const [day] = [proof.sunset, entryOf(entries, call)?.planFor ?? null].filter((one): one is string => one !== null).sort();
+  const [day] = [proof.sunset, removalDay(entries, call)].filter((one): one is string => one !== null).sort();
   if (day === undefined || hasPassed(day, now)) return null;
   return { day, days: daysLeft(day, now) };
 }
@@ -706,7 +719,7 @@ export class Flow {
 
   checkRepository = async (project: string): Promise<void> => {
     const row = this.state.sweep?.results.get(project);
-    if (row && 'commit' in row && row.count > 0) {
+    if (row && 'commit' in row && (row.count > 0 || row.moved)) {
       await this.scan({ kind: 'repo', url: 'https://github.com/' + project, ref: row.commit });
     }
   };

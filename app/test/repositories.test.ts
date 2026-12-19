@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { InputError } from '../src/input/index.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
-import { ANNA, bench, rust, sample } from './help/app.ts';
+import { ANNA, bench, rust, sample, shape } from './help/app.ts';
 
 const read = vi.hoisted(() => vi.fn<typeof fetch>());
 vi.mock('@forge/api', () => ({ fetch: read }));
@@ -114,6 +114,19 @@ it('runs only the finder, counts report-only calls and returns the earliest cata
   expect(repair).not.toHaveBeenCalled();
   repair.mockRestore();
   expect(tools.kv.keys().filter(key => key !== 'salt' && !key.startsWith('starts:'))).toEqual([]);
+});
+
+it('counts moved paging calls apart from retirements and ignores their old dates', async () => {
+  const search = shape('S14').files;
+  const board = { path: 'board.js', text: "import api, { route } from '@forge/api';\n" +
+    'export async function read(id, startAt) {\n' +
+    '  const res = await api.asUser().requestJira(route`/rest/software/1.0/board/${id}/backlog?startAt=${startAt}`);\n' +
+    '  return (await res.json()).issues;\n}' };
+  const sweep = (files: typeof sample) => setup(files).calls.scanRepository(person, { project: 'Maker/app' });
+  expect(await sweep(search)).toEqual({ commit, count: 0, moved: 1, earliest: null, partial: false });
+  expect(await sweep([...search, board, ...sample])).toEqual({
+    commit, count: 2, moved: 2, earliest: '2027-01-30', partial: false,
+  });
 });
 
 it('counts a readable file with no calls without requiring a saved scan', async () => {

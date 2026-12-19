@@ -1,5 +1,6 @@
 import { REPOSITORY_PAGES, type PageCalls, type RepositoryResult, type ScanReport } from '@bib/contracts';
 import { catalogue } from '../../../packages/catalogue/src/index.ts';
+import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import { missed } from '../../../ui/src/sendable.ts';
 import { InputError } from '../input/errors.ts';
 import { githubProject, publicRepositories, type loadRepo } from '../input/github.ts';
@@ -36,16 +37,18 @@ export async function listRepositories(tools: Tools, person: Person, input: Reco
 // The finder also recognizes Bitbucket and Confluence. Neither is a Jira retirement.
 const jira = new Map(catalogue.entries
   .filter(entry => /^(jira|jsm)(-|$)/.test(entry.product) && entry.status !== 'withdrawn')
-  .map(entry => [entry.id, entry.planFor]));
+  .map(entry => [entry.id, entry]));
 
 function summary(report: ScanReport) {
-  const calls = [...report.calls.filter(call => !call.alreadyMoved).map(call => call.call), ...report.reportOnly];
+  const old = report.calls.filter(call => !call.alreadyMoved && !atReplacement(call, jira.get(call.call.entryId)));
+  const moved = report.calls.length - old.length;
+  const calls = [...old.map(call => call.call), ...report.reportOnly];
   const retiring = calls.filter(call => jira.has(call.entryId));
   const days = retiring.flatMap(call => {
-    const day = jira.get(call.entryId) ?? ('reason' in call && call.reason?.planFor);
+    const day = jira.get(call.entryId)?.planFor ?? ('reason' in call && call.reason?.planFor);
     return day ? [day] : [];
   });
-  return { count: retiring.length, earliest: days.sort()[0] ?? null };
+  return { count: retiring.length, ...(moved && { moved }), earliest: days.sort()[0] ?? null };
 }
 
 /** Count repository reads separately from scans. Keep no code or results and leave the last scan alone. */

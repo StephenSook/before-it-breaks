@@ -4,7 +4,7 @@ import type { Target } from '../calls.ts';
 import { changedLines } from '../diff.ts';
 import { callOf, nextCallOf, versionLabels, type Pull, type State, type Work } from '../flow.ts';
 import { Act, Screen, Yours, soft } from '../parts.tsx';
-import { entryOf, hasPassed } from '../schedule.ts';
+import { hasPassed, removalDay } from '../schedule.ts';
 import type { PageSite, StepProps } from '../site.ts';
 import { CHANGE, FIND, HAND, PROVE, STOP, clock, number, stopsOn } from '../words.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
@@ -116,7 +116,7 @@ function Way({ name, main = false, off = false, onPress, children }: { name: str
 function ItemArt({ state, site }: { state: State; site: PageSite }) {
   const call = callOf(state);
   const proof = state.proof;
-  const stops = call ? (entryOf(site.entries, call)?.planFor ?? null) : null;
+  const stops = call ? removalDay(site.entries, call) : null;
   const labels = versionLabels(state);
   const answers: [string, number | null][] = proof
     ? [[labels.old, proof.reads.old?.shown ?? null], [labels.fixed, proof.reads.new?.shown ?? null], [PROVE.ours, proof.countDone ? proof.counted : null]]

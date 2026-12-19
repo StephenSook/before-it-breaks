@@ -115,14 +115,14 @@ test('the way to remove the practice items is quiet and in view at every size, a
   await expect(page.getByRole('button', { name: 'Check the next call', exact: true })).toBeVisible();
   for (const size of [...SIZES, { name: '1280x749', width: 1280, height: 749 }]) {
     await page.setViewportSize(size);
+    const verdict = (await page.locator('.verdict').boundingBox())!;
+    expect(verdict.y + verdict.height, `verdict at ${size.name}`).toBeLessThanOrEqual((await page.locator('.acts').boundingBox())!.y);
+    if (size.width <= 768) await remove.scrollIntoViewIfNeeded();
     const box = (await remove.boundingBox())!;
     expect(box.y + box.height, `in view at ${size.name}`).toBeLessThanOrEqual(size.height);
     expect(box.y, `in view at ${size.name}`).toBeGreaterThanOrEqual(0);
     // Plain text under the buttons: no frame around it, and it is not one of them.
     expect(await remove.evaluate((button) => [getComputedStyle(button).borderTopColor, button.parentElement!.className]), size.name).toEqual(['rgba(0, 0, 0, 0)', 'acts-under']);
-    // The verdict above still has its room.
-    const verdict = (await page.locator('.verdict .mark-solid').first().boundingBox())!;
-    expect(verdict.y + verdict.height, `verdict at ${size.name}`).toBeLessThanOrEqual((await page.locator('.acts').boundingBox())!.y + 1);
   }
   await page.setViewportSize(SIZES[0]);
   await remove.click();

@@ -18,6 +18,8 @@ export interface Case {
   row?: (row: PlayRow) => boolean;
   /** The golden shapes that the scan finds. The first one is the call that gets repaired. */
   shapes?: string[];
+  /** Unread locations reported by the call being repaired. */
+  callUnread?: string[];
   scan?: Partial<Pick<ScanReport, 'filesFound' | 'filesRead' | 'skipped' | 'unreadable' | 'otherAtlassianCalls'>> & { uses?: OtherUse[]; rename?: string; /** Catalogue ids of calls that stop and have no repair. */ reportOnly?: string[]; /** More such calls, each group with the reason the engine gives for it. */ reasons?: { message: string; planFor: string | null; count: number; entryId?: string }[] };
   refuse?: RefusalId;
   input?: { none: 'empty-site' | 'one-page' | 'too-big' };
@@ -26,6 +28,7 @@ export interface Case {
   workRefused?: boolean;
   /** Plays the row as if the board held this many items. Every total moves by the same amount. */
   board?: number;
+  label?: string;
   /** What the daily read of Atlassian's pages holds. Without it the backend can't give one, as a real one could not. */
   watch?: Watch;
   /** The person's saved filters, as our backend read them. Without it the backend has no calls about filters. */
@@ -196,6 +199,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     const first = facts[0];
     // A refused call is found by the scan like any other. Its file is the refusal's own.
     if (refusal && first) return [{ ...first, file: refusal.files[0]?.path ?? first.file }];
+    if (first && play.callUnread) facts[0] = { ...first, unread: play.callUnread };
     return facts;
   };
 
@@ -321,7 +325,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
   const points = row.pointsEstimate;
   const input: BestInput = play.input ?? {
     args: shapes[0]?.args ?? [],
-    label: 'Demo board backlog, Atlassian sample data',
+    label: play.label ?? 'Demo board backlog, Atlassian sample data',
     items: old?.run.jiraTotal ?? old?.run.items ?? 0,
     pointsEstimate: points,
   };

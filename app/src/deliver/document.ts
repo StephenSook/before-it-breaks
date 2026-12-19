@@ -13,6 +13,7 @@ interface Check {
 
 interface Finding {
   entry: Entry;
+  moved?: Entry['replacement'];
   file: string;
   line: number;
   addsPermission: boolean;
@@ -134,19 +135,23 @@ function limits(data: Finding, fullPath?: string): Block {
 }
 
 export function itemDocument(data: Finding, now: number) {
-  const { entry, check } = data;
-  const date = entry.planFor;
+  const { entry, check, moved } = data;
+  const date = moved ? null : entry.planFor;
   const time = date ? Date.parse(date) : NaN;
   const dated = Number.isFinite(time) && iso(time) === date;
   const due = data.addsPermission ? iso(now) : dated ? iso(time - 7 * SCAN_MS) : undefined;
-  const prefix = 'Replace a Jira call that ' + (dated ? 'stops on ' + day(time) : 'Atlassian is retiring') + ' (';
+  const prefix = moved ? 'Fix paging for a Jira call that already moved ('
+    : 'Replace a Jira call that ' + (dated ? 'stops on ' + day(time) : 'Atlassian is retiring') + ' (';
   const path = oneLine(data.file) + ':' + data.line;
   const long = prefix.length + path.length + 1 > 255;
   const short = long ? '...' + path.slice(-(255 - prefix.length - 4)).replace(/^[\uDC00-\uDFFF]/, '') : path;
   const title = prefix + short + ')';
-  const method: Inline = { type: 'text', text: oneLine(entry.method + ' ' + entry.path), marks: [{ type: 'code' }] };
-  const content: Block[] = [paragraph(dated ? 'Atlassian stops ' : 'Atlassian is retiring ', method,
-    (dated ? ' on ' + day(time, 'long') : '') + '. ' + outcome(data))];
+  const address = moved ?? entry;
+  const method: Inline = { type: 'text', text: oneLine(address.method + ' ' + address.path), marks: [{ type: 'code' }] };
+  const content: Block[] = [moved
+    ? paragraph('This call already moved to ', method, '. Use nextPageToken instead of startAt for paging. ' + outcome(data))
+    : paragraph(dated ? 'Atlassian stops ' : 'Atlassian is retiring ', method,
+      (dated ? ' on ' + day(time, 'long') : '') + '. ' + outcome(data))];
   if (data.pullRequest) {
     const { url, headSha } = data.pullRequest;
     content.push(paragraph(link('Pull request #' + url.split('/').pop(), url), ' at ' + headSha));
@@ -156,7 +161,9 @@ export function itemDocument(data: Finding, now: number) {
     const url = check.summary.receipt;
     content.push(url ? paragraph('Receipt ', receiptLink(url, data.pullRequest)) : paragraph('No receipt available.'));
   }
-  content.push({ type: 'heading', attrs: { level: 3 }, content: [text('Do this')] }, actions(data), sources(data), limits(data, long ? path : undefined));
+  content.push({ type: 'heading', attrs: { level: 3 }, content: [text('Do this')] }, actions(data));
+  if (!moved) content.push(sources(data));
+  content.push(limits(data, long ? path : undefined));
   const description: WorkForm['description'] = { type: 'doc', version: 1, content };
   if (JSON.stringify(description).length > 32_767) throw new Plain('This description is too long for Jira.');
   return { title, description, due };
