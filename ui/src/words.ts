@@ -415,6 +415,7 @@ export const PROVE = {
   fixed: 'Repaired',
   pull: { old: 'Old', swap: 'Address only', fixed: "The pull request's version" },
   noTotal: 'No total',
+  shortPage: (rows: number, total: number): string => `Your app would show ${number(rows)} of ${number(total)}.`,
   outOfSight: (n: number): string => `${number(n)} out of sight`,
   rows: (n: number): string => `${number(n)} ${plural(n, 'row', 'rows')}`,
   noNumber: 'Answered',

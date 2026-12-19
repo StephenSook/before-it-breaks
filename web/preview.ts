@@ -4,7 +4,7 @@
 //   node --experimental-strip-types web/preview.ts
 //
 // It is our own page in small: our style sheet, our two typefaces and the recorded receipt. The built checker reads
-// the receipt with the published keys, and the numbers and the day in the picture are what it gives back. Nobody
+// the receipt with the published keys, and the totals and the day in the picture are what it gives back. Nobody
 // types them. A receipt that does not read SAME ANSWER stops the script. Run it again when the recorded receipt or
 // the look of the page changes, look at the picture, and commit it.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
-import { SHOWCASE } from './recorded.ts';
+import { SHOWCASE, unsignedCaption } from './recorded.ts';
 import { approximate, checker, countedNote, longDay, type Field } from './verify.ts';
 
 const dist = new URL('./dist/', import.meta.url);
@@ -71,7 +71,7 @@ const page = `<!doctype html>
     <p class="status">before it breaks</p>
   </header>
   <h1 class="ask">Will your Jira app still give the right answer?</h1>
-  <div class="counts">${count('old')}${picture('New address, no repair', 'No total', ' class="unsigned wrong"', 'Not in the receipt')}${count('new')}${count('counted')}
+  <div class="counts">${count('old')}${picture('New address, no repair', 'No total', ' class="unsigned wrong"', unsignedCaption(shown.old))}${count('new')}${count('counted')}
   </div>
   <div class="end">
     <p class="mark">${safe(record.word)}</p>

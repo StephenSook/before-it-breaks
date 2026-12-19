@@ -192,10 +192,10 @@ test('missing items have empty centres, including in a dense Jira frame', async 
   await page.setViewportSize({ width: 960, height: 737 });
   await toVerdict(page, 'film');
   expect(await holes(page)).toBe(4641 - 50);
-  await expect(page.getByText('4,591 out of sight')).toBeVisible();
+  await expect(page.getByText('Your app would show 50 of 4,641.')).toBeVisible();
   await toVerdict(page, 'small-board');
   expect(await holes(page)).toBe(10);
-  await expect(page.getByText('10 out of sight')).toBeVisible();
+  await expect(page.getByText('Your app would show 50 of 60.')).toBeVisible();
 });
 
 test('one square is one item in all four frames, sharp, at every laptop size', async ({ page }) => {

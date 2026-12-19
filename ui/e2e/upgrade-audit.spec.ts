@@ -26,7 +26,7 @@ test('sample proof, picked row and patch in the Jira frame and on a phone', asyn
     };
     await expect(page.locator('.verdict .mark')).toHaveText('Same answer');
     await shot('same');
-    const missing = page.locator('[data-which="swap"]').getByText('4,591 out of sight');
+    const missing = page.locator('[data-which="swap"]').getByText('Your app would show 50 of 4,641.');
     await expect(missing).toBeVisible();
     await expect(page.locator('.mast')).not.toContainText('Jira points');
     await press(page, 'Details');

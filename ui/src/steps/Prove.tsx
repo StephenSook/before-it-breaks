@@ -173,8 +173,17 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
         ) : null}
       </div>
       <div className="value">
-        {seen.value}
-        {missing > 0 ? <p className="missing"><Yours>{PROVE.outOfSight(missing)}</Yours></p> : null}
+        {name === 'swap' && proof.verdict && missing > 0 && seen.lit !== null ? (
+          <>
+            <p className="word">{PROVE.noTotal}</p>
+            <p className="missing"><Yours>{PROVE.shortPage(seen.lit, total)}</Yours></p>
+          </>
+        ) : (
+          <>
+            {seen.value}
+            {missing > 0 ? <p className="missing"><Yours>{PROVE.outOfSight(missing)}</Yours></p> : null}
+          </>
+        )}
       </div>
       {note === null ? null : (
         <p className="sent">

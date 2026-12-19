@@ -481,10 +481,18 @@ describe('the three answers', () => {
     const markup = html(await reach('film', 'verdict'));
     const swap = /<figure[^>]*data-which="swap".*?<\/figure>/s.exec(markup)?.[0] ?? '';
     expect(swap).toContain('<p class="word">No total</p>');
-    expect(swap).toContain('<p class="sub"><bdi>50 rows</bdi></p>');
+    expect(swap).toContain('<p class="missing"><bdi>Your app would show 50 of 4,641.</bdi></p>');
     expect(swap).not.toContain('class="num"');
     // The other answers are drawn as numbers, so the test would notice a number here.
     expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
+  });
+
+  it('compares the rows at the new address with the old total', async () => {
+    const run = await reach('film', 'verdict');
+    const { old, swap } = run.flow.state.proof!.reads;
+    old!.shown = 2345;
+    swap!.run.items = 25;
+    expect(html(run)).toContain('Your app would show 25 of 2,345.');
   });
 
   it('marks as wrong only an answer that is wrong', async () => {
