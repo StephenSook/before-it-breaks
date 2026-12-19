@@ -81,7 +81,7 @@ const LOOK_MS = 500;
 /** A window that has waited longer than this has too little time left for the step, so the next call makes it. */
 const LATE_MS = 2_000;
 
-const TOO_OLD = 'This check is more than 30 minutes old. Start a new one.';
+const TOO_OLD = 'This check expired after 30 minutes. Start a new one.';
 const NOT_THERE = 'We could not find this check. Start a new one.';
 const FINISHED = 'This check is finished. Start a new one.';
 const SHOWN = 'You have seen this test three times for this check. Start a new check to see it again.';
@@ -432,7 +432,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which, po
   const there = which !== 'control' && kept[which] ? await store.openRead(proofId, which) : undefined;
   if (there) return withControls(there, proof);
   if (which !== 'control' && ended) throw new Plain(FINISHED);
-  if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
+  if (started - proof.madeAt >= ANSWER_MS) throw new Plain(TOO_OLD);
   // A check from before we wrote down what each step may ask for.
   if (!proof.cost) throw new Plain(CHANGED);
   if (!mayStart(which, reads)) throw new Plain('This read comes later in the check.');
@@ -585,7 +585,7 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   const reads = runsOf(kept);
   if (done) return { done: true, items: done.uniqueIds, origin: proof.origin };
   if (ended) throw new Plain(FINISHED);
-  if (started - proof.madeAt > ANSWER_MS) throw new Plain(TOO_OLD);
+  if (started - proof.madeAt >= ANSWER_MS) throw new Plain(TOO_OLD);
   if (!proof.cost) throw new Plain(CHANGED);
   if (!asked || (proof.facts.alreadyMoved && !kept.new)) throw new Plain('This read comes later in the check.');
   if (asked.walkPath === null) throw new Plain('We can not count this list ourselves.');

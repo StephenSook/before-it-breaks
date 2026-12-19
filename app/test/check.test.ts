@@ -154,8 +154,8 @@ describe('a reload in the middle', () => {
     const proofId = await start(tools, { files: made.files, args: ['1'] });
     await runStep(tools, ANNA, { proofId, which: 'old' });
     tools.later(30 * 60_000 + 1);
-    await expect(runStep(tools, ANNA, { proofId, which: 'swap' })).rejects.toThrow('more than 30 minutes old');
-    await expect(walkStep(tools, ANNA, { proofId })).rejects.toThrow('more than 30 minutes old');
+    await expect(runStep(tools, ANNA, { proofId, which: 'swap' })).rejects.toThrow('expired after 30 minutes');
+    await expect(walkStep(tools, ANNA, { proofId })).rejects.toThrow('expired after 30 minutes');
   });
 
   it('a finished check stays as it ended', async () => {

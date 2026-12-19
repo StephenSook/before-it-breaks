@@ -117,7 +117,7 @@ describe('the hidden item, shown live', () => {
     expect(await show(tools, proofId)).toHaveProperty('controls');
     tools.later(30 * 60_000);
     const before = tools.jira.log.length;
-    await expect(show(tools, proofId)).rejects.toThrow('This check is more than 30 minutes old. Start a new one.');
+    await expect(show(tools, proofId)).rejects.toThrow('This check expired after 30 minutes. Start a new one.');
     expect(tools.jira.log).toHaveLength(before);
   });
 
