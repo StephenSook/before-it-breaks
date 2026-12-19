@@ -116,7 +116,7 @@ async function agentFinding(env: Delivery, salt: string, input: Review) {
   const binding: AgentBinding = {
     source, revision: { kind: 'snapshot', name: source }, file, entryId: entry.id, callId: source, agent,
   };
-  return { entry, file, line, binding, addsPermission: false, board: undefined, panel: false };
+  return { entry, file, line, binding, reportedPath: call.path, addsPermission: false, board: undefined, panel: false };
 }
 export interface Saved {
   key: string;
@@ -155,7 +155,9 @@ async function prepare(env: Delivery, salt: string, input: Input) {
       (due ? 'Due ' + due + ' UTC.' : 'No due date.') + (link ? ' Adds the receipt to the item as a link.' : ''),
     title, description,
   };
-  return { fields, form, preview: previewText(form), body: JSON.stringify({ fields }), operation, binding, ...(link ? { link } : {}) };
+  // Bind approval to the exact path. Different boards share a catalogue entry and the same text in Jira.
+  const reportedPath = 'reportedPath' in data ? data.reportedPath : undefined;
+  return { fields, form, preview: previewText(form), body: JSON.stringify({ fields }), operation, binding, reportedPath, ...(link ? { link } : {}) };
 }
 
 /**
