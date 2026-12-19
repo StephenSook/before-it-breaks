@@ -194,15 +194,19 @@ describe('the manifest', () => {
     expect(modules('action').map((a) => a.key)).toEqual(modules('rovo:mcp')[0]?.tools);
   });
 
-  it('shares the read-only question with the two tools of the Jira agent', () => {
+  it('shares the sample check with the Jira agent, its skill and MCP', () => {
     expect(Object.keys(manifest.modules).sort()).toEqual(
       ['action', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel',
         'rovo:mcp', 'rovo:agent', 'rovo:skill', 'scheduledTrigger'].sort(),
     );
-    expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work', 'next-breaks']);
-    const tools = ['next-breaks', 'get-proof'];
+    expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work', 'next-breaks', 'run-check']);
+    const tools = ['next-breaks', 'get-proof', 'run-check'];
+    expect(modules('action').find(a => a.key === 'run-check')).toMatchObject({
+      name: 'Run the sample check', function: 'mcp-run-check', actionVerb: 'GET',
+      inputs: { boardId: { type: 'string', required: false } },
+    });
     expect(modules('rovo:agent')).toMatchObject([{ key: 'calls-agent', name: 'Before It Breaks', actions: tools,
-      conversationStarters: ['What breaks next in my app?'], skills: ['retiring-calls'] }]);
+      prompt: expect.stringContaining('run-check'), conversationStarters: ['What breaks next in my app?'], skills: ['retiring-calls'] }]);
     const dir = 'skills/retiring-calls';
     expect(modules('rovo:skill')).toMatchObject([{ key: 'retiring-calls', source: { dir }, dependencies: { tools } }]);
     const skill = readFileSync(app + dir + '/SKILL.md', 'utf8');
@@ -210,6 +214,7 @@ describe('the manifest', () => {
     expect(skill).toBe(readFileSync(root + dir + '/SKILL.md', 'utf8'));
     const guide = readFileSync(root + 'skills/before-it-breaks/SKILL.md', 'utf8');
     expect(guide).toContain('next-breaks');
+    expect(guide).toContain('run-check');
     expect(guide).toContain('Expose tools to MCP-compatible apps');
     const permissions = readFileSync(root + 'docs/permissions.md', 'utf8');
     expect(permissions).toContain('90 days');
@@ -223,9 +228,9 @@ describe('the manifest', () => {
     expect(asked.filter((name) => /bitbucket|compass|manage:|admin/i.test(name))).toEqual([]);
   });
 
-  it('gives the function that will run the proofs 1,024 MB, and no other function', () => {
+  it('gives only the two functions that run proofs 1,024 MB', () => {
     const own = modules('function').filter((f) => f.runtime !== undefined);
-    expect(own.map((f) => [f.key, f.runtime?.memoryMB])).toEqual([['page', 1024]]);
+    expect(own.map((f) => [f.key, f.runtime?.memoryMB])).toEqual([['page', 1024], ['mcp-run-check', 1024]]);
   });
 
   it('asks for no permission that nothing in the plan uses', () => {

@@ -5,7 +5,7 @@ description: Check retiring Jira Cloud calls, plan a repair, read your saved Bef
 
 # Before It Breaks
 
-Use the five read tools to check a Jira call. Use propose-work only when the person asks to save a proposal.
+Use the read tools to check a Jira call. Use propose-work only when the person asks to save a proposal.
 
 ## Connect Claude Code
 
@@ -21,12 +21,19 @@ claude mcp add --transport http before-it-breaks https://mcp.atlassian.com/forge
 
 6. Start `claude`. Enter `/mcp`, select **before-it-breaks**, then **Authenticate**.
 7. Use the browser to sign in. Check the Jira account, site and requested access. Select **Allow** if you agree.
-8. Return to `/mcp`. Check that all six tools appear. If they do not, stop and ask the admin to check the site and client settings.
+8. Return to `/mcp`. Check that all seven tools appear. If they do not, stop and ask the admin to check the site and client settings.
 
 ## What breaks next in my app?
 
 Run `next-breaks` with no inputs. Repeat its `say` text word for word, including any warning and receipt link.
 It uses your latest scan and checks whether your last result belongs to that call. Never supply a date or a result yourself.
+
+## Check the sample on my Jira
+
+When asked to check, test or prove the sample on Jira, run `run-check` as the person.
+Omit `boardId` unless the person gives a board id. Send it as a string of digits.
+Repeat the result word, four counts and full receipt link word for word. Keep "no total" as written.
+Repeat `say` and stop if the check cannot finish. Never decide a result yourself.
 
 ## Send facts only
 

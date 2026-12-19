@@ -75,7 +75,17 @@ async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: n
   return [...sprints.values()];
 }
 
-export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: ReadPlan): Promise<Picked> {
+/** A requested board may be beyond the first 200. Never substitute a different board. */
+async function oneBoard(tools: Tools, id: string, endsAt: number): Promise<Choice> {
+  const { answer } = await askPatiently({ method: 'GET', path: '/rest/agile/1.0/board/' + encodeURIComponent(id) }, { ...tools, endsAt });
+  if (answer.status === 429) throw new Plain('Jira is busy. Try again in a minute.');
+  if (answer.status !== 200) throw new Plain('We could not open that board.');
+  const row = JSON.parse(answer.body) as Record<string, unknown>;
+  if (idOf(row) !== id || !nameOf(row)) throw new Plain('We could not read that board.');
+  return { id, label: nameOf(row) };
+}
+
+export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: ReadPlan, boardId?: string): Promise<Picked> {
   const endsAt = tools.clock() + PICK_MS;
   const kinds = entry.params.map(({ kind }) => kind);
   // No input to select. The code supplies the whole query. Only the walk can tell us the size.
@@ -85,7 +95,7 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   const kind = kinds.length === 1 && (kinds[0] === 'board' || kinds[0] === 'sprint' || kinds[0] === 'jql') ? kinds[0] : null;
   if (kind === null) throw new Plain('We can not choose what to ask for this function. It needs inputs that only you know.');
 
-  const all = await choices(tools, kind, endsAt);
+  const all = boardId === undefined ? await choices(tools, kind, endsAt) : [await oneBoard(tools, boardId, endsAt)];
   const sized: (Choice & { items: number })[] = [];
   let passedOver = 0;
   let asked = 0;
