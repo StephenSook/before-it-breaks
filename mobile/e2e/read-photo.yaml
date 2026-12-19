@@ -18,9 +18,11 @@ appId: com.stephensookra.beforeitbreaks.receipts
     text: ".*(${TODAY_US}|${TODAY_GB}).*"
     index: 0
 # A system banner can cover the top of the screen, so wait on a row below it first.
+# The wait is long because the test driver, not the app, can stall here: on a busy CI Mac one read of the
+# closing photo picker's view tree took 92 s, and the row was already on screen when the read returned.
 - extendedWaitUntil:
     visible: "App today, 4,641"
-    timeout: 60000
+    timeout: 180000
 - runFlow: dismiss-banner.yaml
 - assertVisible: "SAME ANSWER"
 - assertVisible: "Privacy policy, opens in your browser"
