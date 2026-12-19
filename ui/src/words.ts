@@ -344,8 +344,11 @@ const PROVE_OURS = 'Counted one by one';
 export const PRACTICE = {
   making: (made: number): string => `Made ${number(made)} of 60.`,
   noSpace: 'To try this here, create a Scrum space.',
-  permission: 'Ask your Jira admin for permission to add work items.',
-  deletion: 'Ask your Jira admin for permission to remove work items.',
+  noBacklog: 'Your boards here have no backlog.',
+  permission: 'You need permission to add work items to',
+  deletion: 'To clean up, you need permission to delete work items in',
+  role: 'In company-managed spaces, choose a role with this permission under Space settings > People. Or ask your Jira admin.',
+  deleteRole: 'In company-managed spaces, check Space settings > People for the Administrators role. Or ask your Jira admin.',
   slow: 'Waiting for Jira to confirm the next items.',
   stalled: 'Jira has not confirmed any more items. Try again or remove the practice items.',
   late: 'Jira is still counting. Wait again, or remove the practice items.',
@@ -371,6 +374,26 @@ export const PRACTICE = {
     left === null ? `Removed ${number(removed)}. Check the label for any other items.` :
     left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. We left ${number(left)}, and here is why.`,
 } as const;
+
+/** Keep the name apart from our words. It can contain the words of another refusal. */
+export function actionFor(why: string | null): { title?: string; name?: string; action: string } {
+  const denied = /^You may not (add work items to|delete work items in) (.+)\.$/s.exec(why ?? '');
+  if (denied?.[2]) {
+    const name = denied[2];
+    return denied[1] === 'add work items to'
+      ? { title: PRACTICE.permission, name, action: PRACTICE.role }
+      : { title: PRACTICE.deletion, name, action: PRACTICE.deleteRole };
+  }
+  if (why?.startsWith('This space has no board with a backlog.')) return { title: PRACTICE.noBacklog, action: PRACTICE.noSpace };
+  if (!why || why.startsWith('You have no board yet.')) return { action: PRACTICE.noSpace };
+  return { action: why };
+}
+
+export function practiceAdvice(why: string | null): string {
+  const { title, name, action } = actionFor(why);
+  if (!title) return action;
+  return name ? `${title} ${name}. ${action}` : `${title} ${action}`;
+}
 
 /** In the status line of a check: the day this call stops, or that the day has passed. */
 export const stopsOn = (isoDay: string, passed: boolean): string => (passed ? `past its date, ${day(isoDay)}` : `stops ${day(isoDay)}`);

@@ -231,6 +231,14 @@ export const CASES = {
   'limit-reached': { shows: 'A limit is reached, and the backend says so in its own sentence', row: film, fault: { on: 'startProof', kind: 'throw', times: 1, says: "You have used this hour's checks. Try again in 12 minutes." } },
   'tests-used-up': { shows: 'The hidden item test was shown as often as one check allows', row: film, fault: { on: 'runStep', which: 'control', kind: 'throw', says: 'This check has shown its test 3 times. Run a new check to see it again.' } },
   'empty-site': { shows: 'An empty site, or no board', row: film, input: { none: 'empty-site' }, spaces: [] },
+  'no-backlog': {
+    shows: 'None of the boards has a backlog', row: film, input: { none: 'empty-site' }, spaces: [],
+    noSpaceReason: 'This space has no board with a backlog. Pick another one.',
+  },
+  'no-delete': {
+    shows: 'An empty backlog where the person cannot delete items', row: film, input: { none: 'empty-site' }, spaces: [],
+    noSpaceReason: 'You may not delete work items in Demo.',
+  },
   'one-page': { shows: 'Every backlog fits on one page', row: film, input: { none: 'one-page' } },
   'too-big': { shows: 'Every backlog is too big', row: film, input: { none: 'too-big' } },
   'practice-adding': { shows: 'Practice items are being added', row: film, input: { none: 'one-page' }, fault: { on: 'makePractice', kind: 'hang', skip: 1 } },

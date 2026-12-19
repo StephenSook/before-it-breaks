@@ -3,6 +3,7 @@ import { costOf, pageOf, START_LIMIT, type ReadPlan } from '../proof/budget.ts';
 import { errorOf, sizeWithStatus } from '../proof/size.ts';
 import { RESTRICTED, isRestricted } from './restricted.ts';
 import { Plain } from '../plain.ts';
+import { wantsAccess } from './ask.ts';
 import { askPatiently, type GuardInput } from './door.ts';
 
 // Picks what to ask about: the largest list that is longer than one page and that a check can still pay for. It starts
@@ -91,19 +92,29 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   // Why lists could not be sized: Jira's status and the start of its error text, never a name.
   const failed: string[] = [];
   let moving = false;
+  let retry = false;
   for (let at = 0; at < all.length && tools.clock() < endsAt; at += AT_ONCE) {
     const some = all.slice(at, at + AT_ONCE);
     asked += some.length;
-    const answers = await Promise.all(some.map((one) => sizeWithStatus(tools, known, facts, entry, [one.id])));
-    for (const { count, status, error } of answers) {
-      if (count === null) failed.push(`${status}${error ? ' ' + error : ''}`);
+    const answers = await Promise.all(some.map(async (one) => {
+      try {
+        return await sizeWithStatus(tools, known, facts, entry, [one.id]);
+      } catch (error) {
+        // Keep access requests and the hourly limit. A lost reply has no Jira status.
+        if (wantsAccess(error) || error instanceof Plain) throw error;
+        return { count: null, status: 0, error: '' };
+      }
+    }));
+    for (const [n, { count, status, error }] of answers.entries()) {
+      if (count !== null) {
+        sized.push({ ...(some[n] as Choice), items: count });
+        continue;
+      }
+      passedOver++;
+      failed.push(`${status}${error ? ' ' + error : ''}`);
       if (isRestricted(status, error)) moving = true;
-    }
-    const counts = answers.map(({ count }) => count);
-    for (const [n, items] of counts.entries()) {
-      // A board without a backlog says 400, and one that this person can't open says 403 or 404.
-      if (items === null) passedOver++;
-      else sized.push({ ...(some[n] as Choice), items });
+      // A board without a backlog says 400. A closed board says 403 or 404.
+      else if (![400, 403, 404].includes(status)) retry = true;
     }
   }
 
@@ -113,7 +124,8 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
   if (all.length > 0 && sized.length === 0) {
     tools.log?.({ step: 'pick-sizes', lists: all.length, failed: failed.slice(0, 5).join(' | ') });
-    throw new Plain(moving ? RESTRICTED : 'We could not get the size of any of these lists. Try again.');
+    if (moving) throw new Plain(RESTRICTED);
+    if (retry || asked === 0) throw new Plain('We could not get the size of any of these lists. Try again.');
   }
   if (sized.length === 0 || (!facts.alreadyMoved && sized.every(({ items }) => items === 0))) return none('empty-site');
   if (long.length === 0) return { none: 'one-page', largest: Math.max(...sized.map(one => one.items)), ...rest };

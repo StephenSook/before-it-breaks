@@ -20,6 +20,7 @@ You must be a Jira site admin to install. No site? [Make a free one](https://www
 8. Press **Play the proof** to watch the tests and see the receipt.
 
 **Is your Jira empty?** The page offers to add 60 practice items to a space that you choose. One press removes them again.
+Use a Scrum space with a backlog where you can add and delete work items. If you cannot delete them, ask your Jira admin for that permission.
 
 When the sample reaches 20 open pull requests, the app can close its own requests over 24 hours old to make room for yours.
 

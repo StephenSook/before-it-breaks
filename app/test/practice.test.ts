@@ -453,12 +453,12 @@ describe('the practice items', () => {
 });
 
 describe('before the press', () => {
-  const full = (id: string, more: Partial<PretendSpace>): PretendSpace => ({ id, name: `Space ${id}`, boards: [{ id: 31, name: 'A board', items: 0 }], ...more });
+  const full = (id: string, more: Partial<PretendSpace>): PretendSpace => ({ id, name: `Space ${id}`, boards: [{ id: Number(id), name: 'A board', items: 0 }], ...more });
   const rows: [string, Partial<PretendSpace>, RegExp][] = [
     ['a service desk', { type: 'service_desk' }, /is a service desk, and its customers could get mail/],
     ['an archived space', { archived: true }, /is archived/],
-    ['no right to add', { rights: ['DELETE_ISSUES'] }, /may not add work items/],
-    ['no right to delete, because then nobody could clean up', { rights: ['CREATE_ISSUES'] }, /may not delete work items in this space, so we could not clean up/],
+    ['no right to add', { rights: ['DELETE_ISSUES'] }, /may not add work items to Space 20001/],
+    ['no right to delete, because then nobody could clean up', { rights: ['CREATE_ISSUES'] }, /may not delete work items in Space 20001/],
     ['no board', { boards: [] }, /no board with a backlog/],
     ['a board without a backlog', { boards: [{ id: 5, name: 'Kanban', items: 'none' }] }, /no board with a backlog/],
     ['a backlog that is long enough', { boards: [{ id: 6, name: 'Big', items: 4641 }] }, /long enough already/],
@@ -474,6 +474,30 @@ describe('before the press', () => {
     expect([posts(tools), tools.spaces.made.size, tools.kv.keys().filter((key) => key.startsWith('own:'))]).toEqual([[], 0, []]);
     // The space beside it is fine.
     expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
+  });
+
+  it('names the empty Scrum space that lacks delete permission after two boards without backlogs', async () => {
+    const teams = [1, 2].map(id => full(String(id), { boards: [{ id, name: 'Team board', items: 'none' }] }));
+    const scrum = full('3', { name: 'Shop', rights: ['CREATE_ISSUES'] });
+    const tools = world(...teams, scrum);
+    expect(await practiceSpaces(tools, ANNA, {})).toEqual({ spaces: [], why: 'You may not delete work items in Shop.' });
+    expect(posts(tools)).toEqual([]);
+    expect(JSON.stringify(tools.lines)).not.toContain('Shop');
+    expect(await practiceSpaces(world(...teams), ANNA, {})).toEqual({ spaces: [], why: 'This space has no board with a backlog. Pick another one.' });
+  });
+
+  it('ranks only permissions on usable backlogs, then missing fields, then other reasons, then no backlog', async () => {
+    const none = full('1', { boards: [{ id: 1, name: 'Team board', items: 'none' }], rights: ['CREATE_ISSUES'] });
+    const archived = full('2', { archived: true });
+    const fields = full('3', { types: [{ id: '1', name: 'Task', needs: ['duedate'] }] });
+    const add = full('4', { rights: [] });
+    const remove = full('5', { rights: ['CREATE_ISSUES'] });
+    const why = async (...spaces: PretendSpace[]) => (await practiceSpaces(world(...spaces), ANNA, {})).why;
+    expect(await why(none, archived)).toContain('archived');
+    expect(await why(none, archived, fields)).toContain('needs fields');
+    expect(await why(none, archived, fields, add)).toContain('add work items to Space 4');
+    expect(await why(none, archived, fields, add, remove)).toContain('delete work items in Space 5');
+    expect(await why(remove, add, fields, archived, none)).toContain('delete work items in Space 5');
   });
 
   it('offers the spaces that can take them, the emptiest first, and only reads', async () => {

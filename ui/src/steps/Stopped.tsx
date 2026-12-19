@@ -7,18 +7,11 @@ import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
-import { FIND, NEXT, NO_INPUT, OPEN, PRACTICE, STOP, TRY_IT, WATCH, tooManyPoints } from '../words.ts';
+import { FIND, NEXT, NO_INPUT, OPEN, PRACTICE, STOP, TRY_IT, WATCH, actionFor, tooManyPoints } from '../words.ts';
 
 // The signed receipt from the public sample pull request, never a result for this site.
 const receipt = CHECKER_URL + 'AQRkZXYxAE0AIsCPlWoXfYrYxRpBoApr_OlCgD166N0zuDmMkPjxbguCG4x-aQZ5PolrSOZIDj4RKM4jZ88p2J95McflYfoZkr6nZ0YhaQAuRtWkYnNF2sS3sXODA4P-FXjyEDcn4MSU2LxxEItG8QcZJU5ITnzMRiw1EWiK5LjQUac4FLx2kzalS3RtyvoXfdg2SMA9aSUAsJMfdC1d-slSGqt4ecFpgh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFgASIQASIQASIZmxbJHuZbh7EM8f7YBjINwBonXdiW42PgC3Fpwm8pVcTj-UW2uuV14pGlFK3L0XuMDLR3S4eY0AeayGzxEWNUmHM-mGWx6mhGy80tUN7Gys2kab3buBSQg';
 const pull = 'https://github.com/StephenSook/backlog-brief/pull/1';
-
-function actionFor(why: string | null): string {
-  if (why?.includes('may not add')) return PRACTICE.permission;
-  if (why?.includes('may not delete')) return PRACTICE.deletion;
-  if (!why || why.includes('no board')) return PRACTICE.noSpace;
-  return why;
-}
 
 /** The journey can't go on until the person does one thing. Each stop has its own sentence and one next step. */
 export function Stopped({ state, flow, site }: StepProps) {
@@ -108,10 +101,11 @@ export function Stopped({ state, flow, site }: StepProps) {
   }
   const chosen = spaces?.list.find(({ projectId }) => projectId === picked) ?? spaces?.list[0];
   if (!chosen || !spaces) {
+    const { title, name, action } = actionFor(spaces?.why ?? null);
     return (
       <Screen
         place={place}
-        ask={ask}
+        ask={name ? <>{title} <Yours>{name}</Yours>.</> : title ?? ask}
         actions={
           <>
             <Act main onPress={() => site.open(receipt)}>{PRACTICE.receipt}</Act>
@@ -120,7 +114,7 @@ export function Stopped({ state, flow, site }: StepProps) {
           </>
         }
       >
-        <p className="lead">{actionFor(spaces?.why ?? null)}</p>
+        <p className="lead">{action}</p>
         <p className="quiet">{PRACTICE.earlier}</p>
         <CallsOnly state={state} flow={flow} site={site} />
       </Screen>

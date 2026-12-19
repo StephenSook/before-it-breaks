@@ -5,7 +5,7 @@ import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { atReplacement, daysLeft, entryNamed, entryOf, hasPassed, removalDay, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, practiceAdvice, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -1485,7 +1485,7 @@ export class Flow {
     const spaces = takesBoard(this.state) ? all.filter(space => pastPage(this.state, space.items)) : all;
     this.set({ spaces: { list: spaces, why }, stop, ...(mine && !this.state.practice ? { practice: mine } : {}) });
     if (!canPractice(this.state, stop)) return sayWhy();
-    this.say(spaces.length > 0 ? `${PRACTICE.pick} ${PRACTICE.notices}` : (why ?? PRACTICE.noSpace));
+    this.say(spaces.length > 0 ? `${PRACTICE.pick} ${PRACTICE.notices}` : practiceAdvice(why));
   };
 
   /** The press. Adds the 60 practice items, step by step, waits until Jira counts them, then looks for a board again. */
@@ -1523,7 +1523,7 @@ export class Flow {
           if (!made.batchId && (offer?.kind === 'no-input' || offer?.kind === 'too-many-points') && /may not (add|delete)|no board/.test(stop)) {
             const list = this.state.spaces?.list.filter(space => space.projectId !== projectId) ?? [];
             this.set({ spaces: { list, why: stop }, stop: offer });
-            return this.say(stop);
+            return this.say(list.length ? stop : practiceAdvice(stop));
           }
           this.again = again;
           this.set({ stop: { kind: 'failed', say: stop } });
