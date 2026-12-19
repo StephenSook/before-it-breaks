@@ -80,10 +80,19 @@ test('the sample uses the shipped patch and works again offline', async ({ page,
   await expect(patch).toBeVisible();
   await expect(page.getByRole('heading')).toHaveText('1 retiring call');
   await expect(page.locator('body')).toContainText('src/backlog.js:' + calls[0]!.line);
-  await expect(page.locator('body')).toContainText('30 January 2027');
+  await expect(page.locator('.address .quiet')).toHaveText([
+    "Atlassian's changelog: 1 November 2026",
+    'Their API description: 30 January 2027',
+    'The reply header: 30 January 2027',
+  ]);
+  await expect(page.locator('#calls > .quiet')).toHaveText("This page's copy of Atlassian's dates was read on 13 December 2026.");
+  await expect(page.locator('#calls')).not.toContainText(/\d{4}-\d{2}-\d{2}/);
   await expect(page.locator('.sides').first()).toContainText('/rest/agile/');
   await expect(page.locator('.sides').first()).toContainText('/rest/software/');
-  await expect(page.locator('.sides pre').filter({ hasText: '/approximate-count' })).toHaveCount(1);
+  const added = page.locator('.sides').filter({ hasText: '/approximate-count' });
+  await expect(added.locator('.side-name')).toHaveText(['Added']);
+  await expect(added.locator('pre')).toHaveCount(1);
+  expect(await added.evaluate(el => el.firstElementChild!.clientWidth >= el.clientWidth - 2)).toBe(true);
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await fit(page);
@@ -228,5 +237,6 @@ test('privacy and terms open from the home page, fit a phone and work offline', 
   }
   await context.setOffline(true);
   await page.goto(site.origin + '/privacy');
+  await expect(page.locator('footer')).toContainText('Last changed on 18 December 2026.');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What we keep, and for how long.');
 });

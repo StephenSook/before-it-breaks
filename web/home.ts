@@ -3,7 +3,7 @@ import { offline } from './offline.ts';
 // The recorded check under the question. It checks its receipt by itself.
 import './proof.ts';
 import type { Finding, Reply } from './scan.ts';
-import { longDay } from './verify.ts';
+import { longDay, noticeDay } from './verify.ts';
 import { wayIn } from './way-in.ts';
 
 declare const ENGINE_BYTES: number;
@@ -68,13 +68,20 @@ function patch(diff: string) {
     const figure = add(repair, 'figure', '', 'change');
     add(figure, 'figcaption', path + ':' + line);
     const sides = add(figure, 'div', '', 'sides');
-    for (const [name, lines] of [['Today', gone], ['Repaired', came]] as const) {
+    if (!gone.length) figure.dataset.shape = 'added';
+    if (!came.length) figure.dataset.shape = 'removed';
+    for (const [name, lines] of [[came.length ? 'Today' : 'Removed', gone], [gone.length ? 'Repaired' : 'Added', came]] as const) {
+      if (!lines.length) continue;
       const side = add(sides, 'div', '', 'frame side');
       add(side, 'p', name, 'side-name');
       add(side, 'pre', lines.join('\n'));
     }
   }
-  const copy = add(repair, 'button', 'Copy patch', 'act act-main');
+  const actions = add(repair, 'div', '', 'patch-actions');
+  const install = document.querySelector<HTMLAnchorElement>('.ways a.act-main')!;
+  const prove = actions.appendChild(install.cloneNode(false));
+  prove.textContent = 'Prove it on your Jira';
+  const copy = add(actions, 'button', 'Copy patch', 'act');
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(diff);
@@ -93,9 +100,11 @@ function patch(diff: string) {
   };
 }
 
-function date(day: string | null) {
-  return day ? longDay(day) : 'No date given';
-}
+const dateSources = {
+  changelog: "Atlassian's changelog",
+  spec: 'Their API description',
+  header: 'The reply header',
+};
 
 function select(row: HTMLElement, finding: Finding) {
   if (finding.id === null) return;
@@ -117,14 +126,16 @@ function showList({ findings, issues, builtAt }: Extract<Reply, { kind: 'list' }
     if (selectable) row.onclick = () => select(row, finding);
     add(row, 'span', finding.location);
     add(row, 'code', finding.address);
-    add(row, 'span', 'Atlassian: ' + date(finding.day));
-    if (finding.notices.length) add(row, 'span', finding.notices.join(' / '), 'quiet');
+    add(row, 'span', finding.day ? 'Plan for ' + longDay(finding.day) : 'No date given');
+    for (const { source, date } of finding.notices) {
+      add(row, 'span', dateSources[source] + ': ' + noticeDay(date), 'quiet');
+    }
     if (finding.id === null) add(row, 'strong', finding.why ?? '');
     else if (selected === undefined) select(row, finding);
     else row.setAttribute('aria-pressed', 'false');
   }
   for (const issue of issues) add(calls, 'p', issue, 'problem');
-  add(calls, 'p', 'Catalogue read ' + date(builtAt), 'quiet');
+  add(calls, 'p', "This page's copy of Atlassian's dates was read on " + longDay(builtAt) + '.', 'quiet');
 }
 
 function drop() {

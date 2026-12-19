@@ -1,6 +1,6 @@
 import { load } from './load.ts';
-import { RECORDED } from './recorded.ts';
-import { approximate, changeOne, filled, longDay, type Field, type Report } from './verify.ts';
+import { SHOWCASE } from './recorded.ts';
+import { approximate, changeOne, countedNote, filled, longDay, type Field, type Report } from './verify.ts';
 
 // The recorded check on the home page. The receipt is checked here, in this browser, by the checker and with the keys
 // that the receipt page uses. Every number and the day are read out of the receipt after its signature has been
@@ -48,8 +48,8 @@ function paint(state: keyof typeof lines, record?: Report, edit?: Field) {
     part(figure, '.squares').style.setProperty('--filled', filled(value, top));
     // The picture without a field is not in the receipt. It holds words and no number, and it says where it stands.
     part(figure, 'strong').textContent = !shown ? ' ' : field === undefined ? 'No total' : (value?.toLocaleString('en-US') ?? 'No count');
-    // The line of a signed count: that a copy of it was changed, or the caution that the checked receipt carries for it.
-    const line = field === edit ? 'Changed' : field === 'new' && record ? approximate(record) : '';
+    const line = field === edit ? 'Changed' : field === 'new' && record ? approximate(record)
+      : field === 'counted' && record ? countedNote(record) : '';
     part(figure, 'span').textContent = !shown ? '' : field === undefined ? 'Not in the receipt' : line;
   }
 }
@@ -60,7 +60,7 @@ async function check() {
   paint('checking');
   try {
     const { check } = await load();
-    const original = check(RECORDED, false);
+    const original = check(SHOWCASE, false);
     // Only the receipt as our app signed it is shown: the same answer, with its counts and its time.
     if (original.word !== 'SAME ANSWER' || !original.shown || original.madeAt === undefined) throw Error();
     // The first arrival may move. A press on the button never replays it.
@@ -70,7 +70,7 @@ async function check() {
     button.onclick = () => {
       delete proof.dataset.arrive;
       try {
-        const copy = proof.dataset.state === 'same' ? changeOne(check, RECORDED, original) : undefined;
+        const copy = proof.dataset.state === 'same' ? changeOne(check, SHOWCASE, original) : undefined;
         if (copy) paint('changed', copy.record, copy.edit);
         else paint('same', original);
         button.textContent = copy ? 'Show original' : change;
@@ -88,7 +88,7 @@ function fail() {
   paint('failed');
 }
 
-document.querySelector<HTMLAnchorElement>('#receipt')!.href = '/r#' + RECORDED;
+document.querySelector<HTMLAnchorElement>('#receipt')!.href = '/r#' + SHOWCASE;
 // A person who has asked their browser to save data gets no download they did not ask for.
 if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true) {
   paint('asking');

@@ -9,13 +9,16 @@ export const RECORDED =
   'y1p32HHexg3EiLPey1p32HHexg3EiLPeywASIQASIQASIYeGCX98tHkcAXUD5ZbBcTIBonzMs0U2PsyhqByeYFkcPgRlVm3qcGw1-mWv3ad55No4op1B12R8' +
   'Am8SqpsaWDEoaerHQJsBa1N0yN-oDdZJOP_puEAVNg0';
 
-/** Production app, 16 and 18 December 2026. Three sites, in link order. */
-export const RECORDED_SET = [
-  // one-atlas-tvoe, 4,641 items. From the receipt screen's QR code.
+/** The named sample on the home page, from the first site's receipt square. */
+export const SHOWCASE =
   'AQRiaWIxAE0Kc2FtcGxlIGFwcIgVp18gtER1Q7Lb94J4OB21DU1C_hD0wPQGv6JJVwYkghuMfmkGeT6Ja0jmSA4-ESjOI2fPKdifeTHH5WH6GZL2TU9SPvmK' +
   'dnap2-TvuXVtvdz_P7ina1IOGl-UTNwHk7vf28ddLDqWUHKt8orf6jybPSRjS-ZDryrkDSUknM-xArN2m6LfTMVHw118-zU02k2g67URI1lvzppsayIunuVa' +
   'd9hx3sYNxIiz3stad9hx3sYNxIiz3stad9hx3sYNxIiz3ssAEiEAEiEAEiGHhgl_fLR5HAF1A-WWwXEyAaJ8zLMsNj4uY5ZPDXDx8MOhZowapMWAGNWWVs6i' +
-  '_kqyevklrz06IyeaRcf_b_jEYFVDjAKrgKnNq-A48K8ZdG1oM76nkzUN',
+  '_kqyevklrz06IyeaRcf_b_jEYFVDjAKrgKnNq-A48K8ZdG1oM76nkzUN';
+
+/** Production app, 16 and 18 December 2026. Three sites, in link order. */
+export const RECORDED_SET = [
+  SHOWCASE,
   // stephensookra, 60 items. From the receipt link in the issue description.
   'AQRiaWIxAE0Kc2FtcGxlIGFwcIgVp18gtER1Q7Lb94J4OB21DU1C_hD0wPQGv6JJVwYkghuMfmkGeT6Ja0jmSA4-ESjOI2fPKdifeTHH5WH6GZLt6EowR-HJ' +
   'nJ9trDLWZU1mJXePqv18VoRg_l7lSS2owtT_FoR-QPcsYWGy0XpK2R06YEVcQ1TwiuTu_jiSSlJOutBGnzRqwECY4pfgPABmX0hntWCwE4EE-91h2-f5fytP' +
@@ -28,7 +31,7 @@ export const RECORDED_SET = [
   'ggn2mNAyQSU3emKToGmxWWW2M0i5SLWT-NGFSKY-A8eolnx38PkKATcB',
 ].join('~');
 
-/** The pull request that our app opened from inside Jira. Its text holds the receipt above. */
+/** The pull request that our app opened from inside Jira. Its text holds RECORDED. */
 export const PULL_REQUEST = 'https://github.com/StephenSook/backlog-brief/pull/3';
 
 /** What the new address gives without a repair is not in a receipt. This record of the same board says it. */

@@ -60,12 +60,40 @@ export function approximate(record: Report) {
   return record.pullRequest ? 'Atlassian calls the count in the pull request approximate.' : 'Atlassian calls the repaired count approximate.';
 }
 
+export function countedNote(record: Report) {
+  return approximate(record) && record.word === 'SAME ANSWER' && record.shown?.counted != null
+    ? 'The one-by-one count settles SAME.' : '';
+}
+
 /** How much of its picture a count fills, on one scale for all the counts. Any count above nothing keeps one square. */
 export const filled = (value: number | null, top: number) => (value ? 'max(2px, ' + (value / top) * 100 + '%)' : '0%');
 
 /** A day the way the app writes it, such as 30 January 2027. A receipt holds a moment, and its day is the day in UTC. */
 export function longDay(time: number | string) {
   return new Date(time).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+}
+
+/** A date in Atlassian's own words. When they name only a month, it stays a month: no day is made up. */
+export function noticeDay(date: string) {
+  return /^\d{4}-\d{2}$/.test(date)
+    ? new Date(date + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : longDay(date);
+}
+
+/**
+ * The lines of a checked receipt's Details, only from fields the signature covers. A check of the calls alone hashes
+ * our own code with a salt before signing, so those two values match no code and are not shown.
+ */
+export function detailLines(fields: NonNullable<CheckedReceipt['fields']>, madeAt: number, scope: Report['scope']) {
+  const lines = ['The app checked it ' + longDay(madeAt) + ' ' + new Date(madeAt).toISOString().slice(11, 23) + ' UTC'];
+  if (fields.callEnds !== null) lines.push('Call ends ' + longDay(fields.callEnds));
+  for (const [label, bytes] of [['Code', fields.source], ['Patch', fields.patch]] as const) {
+    // An all-zero hash marks a missing fingerprint. Shorten only for display.
+    if (scope === 'call' || !/[^\0]/.test(bytes)) continue;
+    lines.push(label + ' fingerprint ' + Array.from(bytes.slice(0, 6), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+  }
+  lines.push('Signing key ' + fields.keyName);
+  return lines;
 }
 
 // Only read the name after Rust verified the signature and accepted the record. The app's receipt card uses this.
@@ -86,13 +114,19 @@ export function readReceipt(check: ReturnType<typeof checker>, receipt: string) 
   // Version 1 stores two flags after the key name, then the app name. Text lengths count bytes.
   const bytes = atob(receipt.replaceAll('-', '+').replaceAll('_', '/'));
   if (bytes.charCodeAt(0) !== 1) throw Error();
-  const offset = 2 + bytes.charCodeAt(1) + 2;
+  const keyName = bytes.slice(2, 2 + bytes.charCodeAt(1));
+  const offset = 2 + keyName.length + 2;
   const start = offset + 1 + bytes.charCodeAt(offset);
   const name = Uint8Array.from(bytes.slice(offset + 1, start), c => c.charCodeAt(0));
   const app = new TextDecoder('utf-8', { fatal: true }).decode(name);
   // Compare all 32 bytes of each hash. The order is source, patch, inputs, site, account.
   const hash = (index: number) => bytes.slice(start + 32 * index, start + 32 * (index + 1));
-  return { record, fields: { app, source: hash(0), patch: hash(1), site: hash(3) } };
+  // V1 puts the retirement day just before the optional pull request. See bib-core's receipt.rs.
+  // Five hashes, three answers, three counts, two executed hashes and the timestamp precede it.
+  const end = start + 5 * 32 + 3 * 12 + 3 * 3 + 2 * 8 + 6;
+  const day = (bytes.charCodeAt(end) << 8) | bytes.charCodeAt(end + 1);
+  const callEnds = day ? Date.UTC(2000 + (day >> 9), ((day >> 5) & 15) - 1, day & 31) : null;
+  return { record, fields: { app, keyName, callEnds, source: hash(0), patch: hash(1), site: hash(3) } };
 }
 
 export type CheckedReceipt = ReturnType<typeof readReceipt>;

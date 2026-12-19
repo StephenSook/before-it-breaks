@@ -12,13 +12,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
-import { RECORDED } from './recorded.ts';
-import { approximate, checker, longDay, type Field } from './verify.ts';
+import { SHOWCASE } from './recorded.ts';
+import { approximate, checker, countedNote, longDay, type Field } from './verify.ts';
 
 const dist = new URL('./dist/', import.meta.url);
 const built = (file: string) => readFileSync(new URL(file, dist));
 const { instance } = await WebAssembly.instantiate(built('check.wasm'));
-const record = checker(instance, JSON.parse(built('keys.json').toString()))(RECORDED, false);
+const record = checker(instance, JSON.parse(built('keys.json').toString()))(SHOWCASE, false);
 const { shown, madeAt } = record;
 if (record.word !== 'SAME ANSWER' || !shown || madeAt === undefined) throw Error('The recorded receipt reads ' + record.word);
 
@@ -31,8 +31,12 @@ const picture = (name: string, value: string, more = '', line = '') => `
     <strong class="num">${safe(value)}</strong>
     <span>${safe(line)}</span>
   </figure>`;
-// As on the home page, the repaired count carries the caution of the receipt, when the checked receipt has one.
-const count = (field: Field) => picture(names[field], shown[field]?.toLocaleString('en-US') ?? 'No count', shown[field] === null ? '' : ' class="full"', field === 'new' ? approximate(record) : '');
+// Use the same signed counts and notes as the home page.
+const count = (field: Field) => picture(
+  names[field], shown[field]?.toLocaleString('en-US') ?? 'No count',
+  shown[field] === null ? '' : ' class="full"',
+  field === 'new' ? approximate(record) : field === 'counted' ? countedNote(record) : '',
+);
 
 // The sizes are in pixels, because this page is only ever drawn at one size. Colours and typefaces are the site's own.
 const page = `<!doctype html>

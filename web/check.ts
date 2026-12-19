@@ -1,9 +1,9 @@
 import { CHECKER_URL, type PullRequest } from '../packages/contracts/src/index.ts';
 import { badgeUrl } from './badge.ts';
 import { load } from './load.ts';
-import { RECORDED, RECORDED_SET } from './recorded.ts';
+import { RECORDED_SET, SHOWCASE } from './recorded.ts';
 import {
-  approximate, changeOne, filled, longDay, pullLabel, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
+  approximate, changeOne, countedNote, detailLines, filled, longDay, pullLabel, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
 } from './verify.ts';
 
 const output = document.querySelector<HTMLElement>('#result')!;
@@ -36,19 +36,26 @@ function showPull(parent: HTMLElement, pull: PullRequest) {
   add(fold, 'p', pull.headSha);
 }
 
-function show(record: Report, app: string, receipt: string, edit?: Field) {
+function showDetails(parent: HTMLElement, fields: NonNullable<CheckedReceipt['fields']>, madeAt: number, scope: Report['scope']) {
+  const fold = add(parent, 'details', '', 'item-fold');
+  add(fold, 'summary', 'Details');
+  for (const line of detailLines(fields, madeAt, scope)) add(fold, 'p', line);
+}
+
+function show(record: Report, fields: CheckedReceipt['fields'], receipt: string, edit?: Field) {
   const { word, message, madeAt, agedDays, shown, scope, cautions } = record;
   const title = add(output, 'h1', word, 'mark');
   title.id = 'word';
   title.dataset.word = word;
   if (message) add(output, 'p', message, 'lead');
-  if (madeAt === undefined || !shown) {
+  if (madeAt === undefined || !shown || !fields) {
     if (word === 'NOT SIGNED BY US') add(output, 'p', 'We do not know the key that signed this receipt.');
     if (word === 'CHANGED AFTER SIGNING') add(output, 'p', 'The signature does not match this receipt.');
     return;
   }
   const row = add(output, 'div', '', 'byline');
-  add(row, 'bdi', app || 'Unnamed app');
+  const repository = record.pullRequest?.url.split('/').slice(3, 5).join('/');
+  add(row, 'bdi', fields.app.trim() || repository || 'Jira check');
   add(row, 'time', longDay(madeAt)).dateTime = new Date(madeAt).toISOString().slice(0, 10);
   if (record.pullRequest) showPull(output, record.pullRequest);
   const board = add(output, 'div', '', 'counts');
@@ -73,6 +80,7 @@ function show(record: Report, app: string, receipt: string, edit?: Field) {
     add(notes, 'p', 'You changed one number in a copy. The signature no longer matches.');
     return;
   }
+  showDetails(notes, fields, madeAt, scope);
   offerBadge(receipt);
   offerAnother();
   const version = record.pullRequest ? "the pull request's version" : 'the repair';
@@ -83,20 +91,27 @@ function show(record: Report, app: string, receipt: string, edit?: Field) {
     add(notes, 'p', 'Asked as you: ' + word);
     add(notes, 'p', 'Asked as the app: NOT PROVEN');
   }
-  if (approximate(record)) add(notes, 'p', approximate(record));
+  showCountNotes(notes, record);
   add(notes, 'p', 'Signed by our app. It shows this receipt was not changed. It does not prove our app is right.');
   add(notes, 'p', agedDays === 0 ? 'Under a day old.' : agedDays + (agedDays === 1 ? ' day old.' : ' days old.'));
+}
+
+function showCountNotes(parent: HTMLElement, record: Report) {
+  for (const text of [approximate(record), countedNote(record)]) {
+    if (text) add(parent, 'p', text, 'quiet');
+  }
 }
 
 function showSet(rows: CheckedReceipt[]) {
   const problems = setProblems(rows);
   const valid = problems.every(list => !list.length);
   const first = rows[0]!.record;
-  const sharedCaution = rows.every(({ record }) => approximate(record) === approximate(first)) ? approximate(first) : '';
+  const sharedCaution = rows.every(({ record }) =>
+    approximate(record) === approximate(first) && countedNote(record) === countedNote(first));
   const name = first.pullRequest ? 'One pull request' : 'One repair';
   add(output, 'h1', valid ? name + ', ' + rows.length + ' sites' : 'Set not proven', 'ask');
   if (valid && first.pullRequest) showPull(output, first.pullRequest);
-  rows.forEach(({ record }, index) => {
+  rows.forEach(({ record, fields }, index) => {
     const { word, madeAt, shown } = record;
     const row = add(output, 'article', '', 'site-row');
     const heading = add(row, 'div');
@@ -113,12 +128,14 @@ function showSet(rows: CheckedReceipt[]) {
       }
       const scope = record.scope === 'call' ? 'One Jira call only.' : '';
       const who = record.cautions.includes('asked-as-you-not-as-the-app') ? 'Asked as you.' : '';
-      const note = [scope, who, sharedCaution ? '' : approximate(record)].filter(Boolean).join(' ');
+      const note = [scope, who].filter(Boolean).join(' ');
       if (note) add(row, 'p', note, 'quiet');
+      if (!sharedCaution) showCountNotes(row, record);
+      if (fields && madeAt !== undefined) showDetails(row, fields, madeAt, record.scope);
     }
     for (const problem of problems[index]!) add(row, 'p', problem, 'problem');
   });
-  if (sharedCaution) add(output, 'p', sharedCaution, 'quiet');
+  if (sharedCaution) showCountNotes(output, first);
   if (!valid) return;
   add(output, 'p', 'Your browser checked the signatures.', 'quiet');
   offerCopy(location.href);
@@ -206,10 +223,11 @@ function ask() {
   output.replaceChildren();
   notes.replaceChildren();
   button.hidden = true;
-  add(output, 'h1', 'Scan a square or paste a link', 'ask');
+  add(output, 'h1', 'Scan a printed receipt square, or paste a receipt link', 'ask');
   receiptField(output);
-  add(output, 'a', 'See a recorded receipt', 'act act-main').href = '#' + RECORDED;
-  add(output, 'a', 'Same repair on three sites', 'act').href = '#' + RECORDED_SET;
+  const examples = add(output, 'div', '', 'examples');
+  add(examples, 'a', 'See a recorded receipt', 'act act-main').href = '#' + SHOWCASE;
+  add(examples, 'a', 'Same repair on three sites', 'act').href = '#' + RECORDED_SET;
 }
 
 async function start() {
@@ -246,7 +264,7 @@ async function start() {
         return;
       }
       const change = changeNumber ? changeOne(check, receipts[0]!, original) : undefined;
-      show(change?.record ?? original, fields?.app ?? '', receipts[0]!, change?.edit);
+      show(change?.record ?? original, fields, receipts[0]!, change?.edit);
       if (!original.shown) button.hidden = true;
       button.onclick = () => render(!changeNumber);
     } catch {

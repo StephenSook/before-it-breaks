@@ -141,7 +141,7 @@ footer:has(.badge[open]) #privacy { display: none; }
 .site-row .mark { display: block; margin-top: var(--space-2); font-size: var(--size-question); }
 .site-row dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); align-items: end; }
 .site-row .num { font-size: min(4.3cqw, 3.5rem); }
-.site-row > p { grid-column: 1 / -1; }
+.site-row > p, .site-row > details { grid-column: 1 / -1; }
 .site-row .problem { color: var(--stop); }
 @container sheet (max-width: 42rem) {
   .site-row { grid-template-columns: 1fr; }
@@ -160,9 +160,21 @@ footer:has(.badge[open]) #privacy { display: none; }
 .what:hover { color: var(--go); }
 a.act { text-decoration: none; }
 /* No receipt yet: the question, one field for a link, and a recorded receipt to look at. */
-#result .ask { font-size: clamp(2.5rem, 11cqw, 7.5rem); margin-bottom: var(--space-6); }
+#result .ask { font-size: clamp(2.5rem, 8cqw, 6rem); margin-bottom: var(--space-6); }
 #result label { display: block; margin-bottom: var(--space-2); }
-#result .act { margin-top: var(--space-5); }
+#result > .act, .examples { margin-top: var(--space-5); }
+.examples {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-auto-rows: 1fr;
+  justify-content: start;
+  gap: var(--space-3);
+}
+@container sheet (max-width: 42rem) {
+  .examples { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+  .examples .act-main { font-size: 1rem; padding-inline: var(--space-3); }
+  .examples .act-main::after { margin-left: var(--space-2); }
+}
 footer {
   border-top: var(--edge) solid var(--line-faint);
   padding-top: var(--space-4);
@@ -252,7 +264,8 @@ footer {
 [data-way-in='wait'] .way-in { animation: step-aside 0s calc(var(--time-limit) * 3) forwards; }
 
 .home { display: flex; flex-direction: column; min-height: calc(100svh - 4rem); }
-#intro { flex: 1; display: grid; gap: var(--space-5); align-content: start; }
+.home .mast { margin-bottom: var(--space-4); }
+#intro { flex: 1; display: grid; gap: var(--space-4); align-content: start; }
 #intro[hidden] { display: none; }
 #intro > .ask { font-size: min(9.6cqw, 12vh); }
 /*
@@ -334,9 +347,6 @@ footer {
 .ways { display: grid; gap: var(--space-1) var(--space-3); }
 .ways p { grid-column: 1 / -1; }
 @container sheet (min-width: 42rem) {
-  /* Keep both notes and both actions in view on a short laptop screen. */
-  .home .mast { margin-bottom: var(--space-4); }
-  #intro { gap: var(--space-4); }
   #intro > .ask { font-size: min(9.6cqw, 10.5vh); }
   .ways { grid-template-columns: auto auto; }
   .ways #sample { grid-column: 2; grid-row: 1; }
@@ -358,9 +368,13 @@ footer {
   .proof figure { grid-template-rows: auto auto auto; }
   .proof .num { --size: min(13cqw, 7vh); }
   .proof .field { grid-row: 1 / 4; }
-  /* Here each count is a row of its own, and only the repaired count can carry the caution. */
+  /* Reserve room for the caution and the one-by-one count below it. */
   .proof [data-field='new'] span { --lines: 4; }
-  @container (min-width: 20rem) { .proof [data-field='new'] span { --lines: 3; } }
+  .proof [data-field='counted'] span { --lines: 3; }
+  @container (min-width: 20rem) {
+    .proof [data-field='new'] span { --lines: 3; }
+    .proof [data-field='counted'] span { --lines: 2; }
+  }
   @container (min-width: 28.5rem) { .proof [data-field='new'] span { --lines: 2; } }
   #said { height: 13.4cqw; font-size: 13.4cqw; }
   #said[data-word='CHANGED AFTER SIGNING'] { font-size: 9.2cqw; }
@@ -445,8 +459,7 @@ footer {
 .address .quiet { flex-basis: 100%; }
 button.address { cursor: pointer; }
 button.address:hover, button.address[aria-pressed=true] { background: var(--field); --rail: var(--ink); }
-#repair .act { justify-self: start; }
-#repair .sides { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.patch-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 #repair pre { tab-size: 2; }
 #again { margin-block: var(--space-2); }
 @container sheet (max-width: 42rem) {
