@@ -3,3 +3,5 @@
 4b43c367cb947e6a6835826a61521c3c9c9db75f:scripts/live-facts/app/manifest.yml:generic-api-key:9
 # SHA-256 of the public web/keys.json, checked against both committed copies.
 60ae03c98e3f3003404ac024505f6fd7bfd9d809:mobile/checker/manifest.json:generic-api-key:3
+# The same line again, as the merge of pull request 92 shows it.
+d0c0690d890ccd8d412b50b2e756ebe8d56c1b35:mobile/checker/manifest.json:generic-api-key:3
