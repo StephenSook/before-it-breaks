@@ -12,7 +12,7 @@ import { CallsOnly } from './CallsOnly.tsx';
 import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
 import { MOVED } from '../words.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -342,7 +342,8 @@ export function Prove({ state, flow, site }: StepProps) {
   let result = null;
   let next = null;
   // While it runs, keep the way out beside the guess.
-  if (verdict === null && !proof.notFinished && points > 0) {
+  const running = verdict === null && !proof.notFinished && points > 0;
+  if (running) {
     next = (
       <>
         {/* The two answers to the guess: the number the app gives today, and none. Neither is the main action. */}
@@ -571,7 +572,7 @@ export function Prove({ state, flow, site }: StepProps) {
               <Yours>{state.input.label}</Yours>
             </span>
           ) : null}
-          {first ? (
+          {running && proof.origin === 'live' ? <Yours>{estimate(points)}</Yours> : first ? (
             <span className="if-wide">
               <Yours>{PROVE.checked(clock(first.run.startedAt))}</Yours>
             </span>

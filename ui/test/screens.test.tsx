@@ -776,11 +776,16 @@ describe('the sample app in one press', () => {
     expect(html(await reach('old-call-gone', 'verdict'))).not.toContain('<bdi>stops ');
   });
 
-  it('keeps the estimate out of the result header and shows days left only before the deadline', async () => {
-    const running = html(await reach('slow', 'verdict', { sample: true, pass: 0 }));
-    expect(running).not.toMatch(/<header[^>]*>.*?Jira points.*?<\/header>/s);
+  it('shows the sample estimate only while checking and days left only before the deadline', async () => {
+    const sample = await reach('slow', 'verdict', { sample: true, pass: 0 });
+    const running = html(sample);
+    const proof = sample.flow.state.proof!;
+    expect(proof.verdict).toBeNull();
+    expect(proof.pointsEstimate).toBeGreaterThan(0);
+    expect(/<header.*?<\/header>/s.exec(running)?.[0]).toContain(`about ${number(proof.pointsEstimate)} Jira points`);
     expect(running).toContain('<button type="button" class="act">Stop</button>');
     const run = await reach('film', 'verdict', { sample: true, now: '2027-01-29T23:59:59Z' });
+    expect(run.flow.state.proof!.verdict).not.toBeNull();
     const over = html(run);
     const header = /<header.*?<\/header>/s.exec(over)?.[0];
     expect(header).not.toContain('Jira points');

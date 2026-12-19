@@ -253,7 +253,7 @@ const STATES: Record<string, Reach> = {
     await open(page, 'slow');
     await sample(page);
     await expect(page.locator('[data-which="swap"]')).toContainText('Asking your Jira');
-    await expect(page.locator('.mast')).not.toContainText('Jira points');
+    await expect(page.locator('.mast')).toContainText(/about [\d,]+ Jira points/);
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   }, 4_000),
   'sample-stopped': async (page) => {

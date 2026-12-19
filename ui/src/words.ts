@@ -306,11 +306,13 @@ export const USES: Record<OtherUse, string> = {
   'unknown-package': "a package we don't have",
 };
 
+export const estimate = (points: number): string => `about ${number(points)} Jira points`;
+
 /** The board we will ask, with its size and its cost, before anything is spent. */
 export const board = (label: string, items: number, points: number): [string, string, string] => [
   'We will ask',
   label,
-  `${number(items)} ${plural(items, 'item', 'items')}, about ${number(points)} Jira points.`,
+  `${number(items)} ${plural(items, 'item', 'items')}, ${estimate(points)}.`,
 ];
 
 export const NO_INPUT = {
