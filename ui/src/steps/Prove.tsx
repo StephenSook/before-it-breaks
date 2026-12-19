@@ -615,7 +615,12 @@ export function Prove({ state, flow, site }: StepProps) {
               </div>
             </Fact>
           ) : null}
-          {verdict?.cautions.includes('count-is-approximate') ? <p>{DETAILS.approximate}</p> : null}
+          {verdict?.cautions.includes('count-is-approximate') ? (
+            <>
+              <p>{DETAILS.approximate}</p>
+              <p>{DETAILS.countMatch}</p>
+            </>
+          ) : null}
           <p>{PICK.asYou}</p>
           {proof.watched ? <p>{DETAILS.watched(proof.watched)}</p> : null}
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}

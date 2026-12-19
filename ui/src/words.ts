@@ -544,6 +544,7 @@ export const DETAILS = {
   copied: 'Copied.',
   copyByHand: 'Copy the selected text.',
   approximate: 'Jira calls this count approximate.',
+  countMatch: 'The one-by-one count must match for SAME.',
   again: HAND.again,
   question: 'The question',
   oldAddress: 'Old address',
