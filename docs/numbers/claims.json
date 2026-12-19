@@ -4,6 +4,14 @@
   "claims": [
     {
       "file": "README.md",
+      "from": "app/manifest.yml",
+      "text": "Use Node {major} to match Forge and CI.",
+      "numbers": {
+        "major": { "find": "name: nodejs([0-9]+)\\.x", "as": "count" }
+      }
+    },
+    {
+      "file": "README.md",
       "from": "docs/runs/2026-12-16-mcp.md",
       "text": "We checked the tools on {day} with a Streamable HTTP client sending `MCP-Protocol-Version: {version}`",
       "numbers": {
@@ -600,7 +608,6 @@
     { "file": "README.md", "text": "\"200 OK\"", "why": "an HTTP status" },
     { "file": "README.md", "text": "pull request 3", "why": "the name of a pull request" },
     { "file": "README.md", "text": "Version 1 code receipts", "why": "the receipt format version" },
-    { "file": "README.md", "text": "Node 22.23.4", "why": "a version" },
     { "file": "README.md", "text": "Apache-2.0", "why": "the name of a license" },
     { "file": "eval/README.md", "text": "labels.sha256", "why": "the name of a file" }
   ]

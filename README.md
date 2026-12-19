@@ -18,9 +18,28 @@ Before It Breaks is a Jira app for people who make Jira apps. It finds those cal
 | A repair it opened on GitHub | [backlog-brief, pull request 3](https://github.com/StephenSook/backlog-brief/pull/3) has the receipt link. Example pull requests can close after a day by design to make room for new ones. |
 | Checks on a real Jira, request by request | [docs/runs](docs/runs/README.md) |
 
-## Ask it from an AI assistant
+## Receipt apps
 
-The app gives six tools to MCP clients, and a Rovo agent that answers "What breaks next in my app?". An admin turns the tools on once per site. Then a client connects to `https://mcp.atlassian.com/forge/19d68ee0-6bcf-4267-b66d-f8e806285716`. The steps, and a weekly Jira Automation rule that asks the agent for you: [docs/try-it.md](docs/try-it.md).
+Scan a printed receipt or choose **Read a photo**. The [phone apps](mobile/README.md) check the signature offline.
+
+- Android users can download `bib-receipts-1.0.0.apk` from GitHub release `v3.13.0`.
+  Its `SHA-256` is `4b92dec2fab81daaadabad1a64d7b997808f543ec9a66d99ece7e5100a33eee6`.
+- The iPhone app `1.0` is in App Store review.
+
+## Connect an MCP client
+
+We tested Codex CLI `0.177.3`.
+
+First ask the site admin to turn on **Expose tools to MCP-compatible apps** for Before It Breaks.
+Then run these commands in order.
+
+```sh
+codex mcp add before-it-breaks --url https://mcp.atlassian.com/forge/19d68ee0-6bcf-4267-b66d-f8e806285716
+codex mcp login before-it-breaks
+```
+
+Sign in through Atlassian in the browser and choose your Jira site.
+Ask "What breaks next in my app?"
 
 We checked the tools on 16 December 2026 with a Streamable HTTP client sending `MCP-Protocol-Version: 2025-03-26`, but Atlassian's gateway may refuse clients that send a newer version ("Protocol or method header mismatch").
 
@@ -80,13 +99,34 @@ We can't say how many of those public apps are still in use.
 - Version 1 code receipts, call-only receipts and pull request receipts omit the Jira call addresses.
 - It never changes your code by itself and never merges. A person approves every work item and every pull request.
 
+## Atlassian parts it uses
+
+| Part | What you do or see |
+|---|---|
+| Jira page (`jira:globalPage`) | Open **Apps**, then **Before It Breaks**. Press **Show me on a sample app**. |
+| Full page (`global:fullPage`) | Open the same app in a full page to check your code. |
+| Work item panel (`jira:issuePanel`) | Open **Before It Breaks** on the work item to see the check. |
+| Rovo agent (`rovo:agent`) | Ask "What breaks next in my app?" to see the next retiring call from your last scan. |
+| Rovo skill (`rovo:skill`) | Give the agent a proof id to read a saved result with `get-proof`. |
+| Actions (`action`) | Check calls, get or check a repair, read a proof, see what breaks next or propose work for approval. |
+| MCP tools (`rovo:mcp`) | Use the six actions from a connected client. Approve or reject proposed work in Jira. |
+| Forge functions (`function`) | The page runs your check. Other functions answer tool requests, read lists and make receipt cards. |
+| Teamwork Graph | The panel tells you whether the graph has the same receipt link as the work item. |
+| Smart link (`graph:smartLink`) | Paste a receipt link into a Jira comment to see a card with the result. |
+| Daily trigger (`scheduledTrigger`) | Open the watch page to see changes in Atlassian's lists. |
+| Jira Automation | Set up a [weekly rule](docs/try-it.md) with **Use agent** to put the answer in a comment. |
+| Forge metrics | The app sends the owner counts of finished checks, results and hidden items caught. |
+
+The [manifest](app/manifest.yml) lists the modules and permissions. You set up the Automation rule in Jira.
+[The check code](app/src/proof/metrics.ts) defines the counters.
+
 ## What it asks for
 
 Every permission, and the part that uses it: [docs/permissions.md](docs/permissions.md). It reads Jira as you, so it can't see more than you can. Connect a repository: [docs/pull-requests.md](docs/pull-requests.md). Use it from a coding agent: [skills/before-it-breaks](skills/before-it-breaks/SKILL.md).
 
 ## Build and test
 
-You need Node 22.23.4 or newer and Rust. `rust-toolchain.toml` picks the version.
+Use Node 24 to match Forge and CI. Install Rust with the version in `rust-toolchain.toml`.
 
 ```
 npm ci
@@ -99,7 +139,10 @@ node scripts/gate.mjs light
 | `packages/catalogue` | Every retiring call with its dates and the page each date came from |
 | `packages/sandbox` | The sealed box that runs your function |
 | `app/`, `ui/` | The Forge app and its page |
-| `web/` | The public checker. It sends nothing anywhere |
+| `web/` | The public page and receipt checker |
+| `mobile/` | The Android and iPhone apps that read receipt squares |
+| `eval/` | The study of calls the finder caught and missed in public code |
+| `skills/` | Instructions for the Rovo agent and MCP clients |
 | `sample/` | The small app we test on. It keeps an old call on purpose |
 | `tests/oracle` | A second checker in Python, written apart, that must agree with the first |
 
