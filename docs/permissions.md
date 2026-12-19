@@ -1,7 +1,7 @@
 # What the app asks for, and why
 
-The app works in Jira only. It asks for everything once, so nobody has to approve it again later.
-The app is still being built. Until a part is ready, its permission is asked for but not used.
+The app asks for access to Jira, its own storage and Teamwork Graph.
+The tables list the permissions and outside addresses in [the Forge manifest](../app/manifest.yml).
 A test compares this page with `app/manifest.yml`. If one has a permission that the other does not, the test fails.
 
 Every Jira read and write is made as the signed-in person. The app can never see or change more than that person can.
@@ -21,8 +21,13 @@ Every Jira read and write is made as the signed-in person. The app can never see
 | `write:jira-work` | Makes or updates a work item, and only after you press the button. On a work item for a check with a receipt, it also adds the receipt as a link. Also adds and removes practice items, when you ask for them |
 | `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. The files of a scan can be used for 24 hours and are gone within 3 days. A short summary of your latest scan, without any code, stays for 90 days, like your results. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares. A count of a saved filter that you asked for stays for 90 days |
 
-We tried these on a real Jira site on 14 December 2026, and every call the app made then was let in.
-On 15 December 2026 we added a receipt link to a work item the same way. The read back of a lost link is not tried on a real site yet.
+The [14 December checks](runs/README.md) read a real Jira backlog.
+The [16 and 18 December runs](runs/2026-12-18.md) cover practice items, a work item and its receipt link.
+These runs do not show each permission in isolation.
+
+If Jira loses its reply after adding a link, the app reads the link back once.
+[The test](../app/test/graph.test.ts) covers a lost reply with a simulated Jira.
+The live runs show the panel reading the link from Teamwork Graph. They do not record a lost reply.
 
 ## Teamwork Graph
 
