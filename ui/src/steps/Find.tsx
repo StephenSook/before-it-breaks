@@ -190,7 +190,7 @@ function Found({ state, flow, site }: StepProps) {
       {sections.map(({ calls, legend, title }) => calls.length === 0 ? null : (
         <Fragment key={legend}>
           {title ? <p className="named-why">{legend}</p> : null}
-          {calls === paging ? <p>{MOVED.firstPage}</p> : null}
+          {calls === paging ? <p>{calls.every((call) => call.call.family === 'search') ? MOVED.firstPage : MOVED.token}</p> : null}
           {report.calls.length === 1 && chosen ? <Lines file={chosen.file} line={chosen.line} code={`${chosen.call.method} ${chosen.call.path}`} /> : (
             <fieldset className="frame calls">
               <legend className="sr">{legend}</legend>

@@ -37,6 +37,21 @@ it.each([
   expect(headline(report, entries, Date.UTC(2026, 11, 19), false)).toContain(date ? '30 January 2027' : 'Already moved');
 });
 
+it('uses neutral paging advice for boards, including a group with a search', async () => {
+  const { flow, site } = await reach('offset-search', 'find');
+  const state = structuredClone(flow.state);
+  state.said.text = '';
+  const search = state.scan!.report.calls[0]!;
+  const board = (await scanOffset('/rest/software/1.0/board/${id}/backlog')).calls[0]!;
+  state.callId = board.id;
+  for (const calls of [[board], [board, search]]) {
+    state.scan!.report.calls = calls;
+    const page = renderToStaticMarkup(<View state={state} flow={flow} site={site} />);
+    expect(page).toContain('The new address uses nextPageToken for paging.');
+    expect(page).not.toMatch(/new search ignores|first page today|30 January 2027|Old address/);
+  }
+});
+
 it('keeps the offset repair but only counts the old address as retiring', async () => {
   const { flow, site } = await reach('offset-search', 'find');
   const state = structuredClone(flow.state);
