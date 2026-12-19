@@ -166,6 +166,10 @@ function readCheckRuns(commit) {
   return runs;
 }
 
+// These runs attach to whatever commit main points at when they start, so they say nothing about that commit's code:
+// the daily public-page monitor and the phone simulator run started by hand.
+const NOT_GATING = new Set(['public pages and links', 'read a printed square on the iPhone simulator']);
+
 export function productionChecks(commit, read = readCheckRuns) {
   let runs;
   try {
@@ -173,6 +177,7 @@ export function productionChecks(commit, read = readCheckRuns) {
   } catch {
     throw new Error(`Could not read GitHub checks for ${commit}. Check your connection and sign in with gh.`);
   }
+  runs = runs.filter(run => !NOT_GATING.has(run?.name));
   if (runs.length < 4) throw new Error(`Expected at least 4 checks for ${commit}. Found ${runs.length}.`);
   if (runs.some(run => run?.head_sha !== commit)) throw new Error(`The checks do not all match commit ${commit}.`);
   for (const name of ['gate', 'heavy checks', 'browser tests']) {

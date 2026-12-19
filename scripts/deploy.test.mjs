@@ -175,6 +175,25 @@ describe('production checks', () => {
     expect(said()).toEqual(expectedCalls('production'));
   });
 
+  it('ignores the daily monitor and the phone simulator run, which do not gate a deploy', () => {
+    checks = [
+      ...green,
+      { name: 'public pages and links', status: 'completed', conclusion: 'failure' },
+      { name: 'read a printed square on the iPhone simulator', status: 'in_progress', conclusion: null },
+    ];
+    const { code, text } = deploy('--env', 'production', '--dry-run');
+    expect(code).toBe(0);
+    expect(text).toContain(`4 checks passed for ${git('rev-parse', 'HEAD')}`);
+  });
+
+  it('does not count the daily monitor toward the four checks', () => {
+    checks = [...green.slice(0, 3), { name: 'public pages and links', status: 'completed', conclusion: 'success' }];
+    const { code, text } = deploy('--env', 'production');
+    expect(code).toBe(1);
+    expect(text).toContain('at least 4');
+    expect(forgeSaw()).toEqual([]);
+  });
+
   it('skips the read in development', () => {
     checks = null;
     expect(deploy('--env', 'development').code).toBe(0);
