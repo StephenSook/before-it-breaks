@@ -19,9 +19,39 @@ async function spacesAt(tools: Tools, query: string): Promise<{ space: WorkSpace
   return (values as Row[]).slice(0, 50).map((row) => ({ space: spaceDetails(row), desk: row.projectTypeKey === 'service_desk' }));
 }
 
+/** How many other spaces we check, in Jira's order, when the board space can't take the work item. Each is a few reads. */
+export const MOST_TRIED = 4;
+
+/** True when the space can take the work item, false when Jira rules it out, null when a read failed. */
+async function fits(tools: Tools, space: WorkSpace, dated: boolean): Promise<boolean | null> {
+  try {
+    await taskType(tools, space.id, dated);
+    return true;
+  } catch (error) {
+    return error instanceof DifferentFields ? false : null;
+  }
+}
+
+/** The first of the next few spaces, not service desks, that can take the work item. Null when none of them can. */
+async function nextFit(tools: Tools, skip: string, dated: boolean): Promise<WorkSpace | null> {
+  const found = await spacesAt(tools, '');
+  const tried = (found ?? []).filter(({ desk, space }) => !desk && space.id !== skip).slice(0, MOST_TRIED);
+  for (const [index, { space }] of tried.entries()) {
+    const fit = await fits(tools, space, dated);
+    // An unchecked space is never offered in place of the board's own.
+    if (fit !== false) {
+      tools.log({ step: 'home-next', tried: index + 1, found: fit === true });
+      return fit ? space : null;
+    }
+  }
+  tools.log({ step: 'home-next', tried: tried.length, found: false });
+  return null;
+}
+
 /**
  * Offer the board space unless Jira rules it out. A dated work item has a due date, so then the space must take one.
- * Creation checks the fields again with the actual due date.
+ * When it is ruled out, offer the first of the next few spaces that can take it. Creation checks the fields again with
+ * the actual due date.
  */
 async function homeOf(tools: Tools, boardId: string, dated: boolean): Promise<WorkSpace | null> {
   const answer = await tools.ask({ method: 'GET', path: `/rest/agile/1.0/board/${boardId}` });
@@ -31,22 +61,17 @@ async function homeOf(tools: Tools, boardId: string, dated: boolean): Promise<Wo
   const found = await spacesAt(tools, `id=${projectId}`);
   const home = found?.find(({ space }) => space.id === String(projectId))?.space;
   if (!home) return null;
-  try {
-    await taskType(tools, home.id, dated);
-  } catch (error) {
-    // A failed read tells us nothing about the fields.
-    if (error instanceof DifferentFields) {
-      tools.log({ step: 'home', fit: false });
-      return null;
-    }
-  }
-  return home;
+  // A failed read tells us nothing about the fields, so the board space stays.
+  if (await fits(tools, home, dated) !== false) return home;
+  tools.log({ step: 'home', fit: false });
+  return nextFit(tools, home.id, dated);
 }
 
 export function makeSpaceCalls({ tools: make }: { tools: () => Tools }) {
   return {
     /**
-     * With `boardId`: the space of that board, and no list. With `search`: the spaces that take a work item from this
+     * With `boardId`: the space of that board, or when it can't take the item, the next space that can, and no list.
+     * With `search`: the spaces that take a work item from this
      * person, as Jira orders them, with every service desk after the others. It only reads.
      */
     workSpaces: (person: () => Person, input: unknown): Promise<{ home: WorkSpace | null; spaces: WorkSpace[] }> => {
