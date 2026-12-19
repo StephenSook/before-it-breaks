@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CHECKS } from './lib/checks.mjs';
+import { failureLines } from './lib/failures.mjs';
 import { readRepo } from './lib/repo.mjs';
 import { git, runProgram } from './lib/run.mjs';
 
@@ -123,10 +124,12 @@ function print(result) {
   console.log(cells.join(' ').trimEnd());
 }
 
-/** Hosted checks throw their files away, so show the end of a failed log there. */
+/** Hosted checks throw their files away, so show which tests failed and the end of a failed log there. */
 function printLog(result, folder) {
   const text = fs.readFileSync(path.join(folder, `${result.name}.log`), 'utf8');
-  console.log(`::group::${result.name} log\n${text.split('\n').slice(-80).join('\n')}\n::endgroup::`);
+  const failures = failureLines(text);
+  const named = failures.length ? `Failed tests:\n${failures.join('\n')}\nEnd of the log:\n` : '';
+  console.log(`::group::${result.name} log\n${named}${text.split('\n').slice(-80).join('\n')}\n::endgroup::`);
 }
 
 function choose({ mode, only, exact }) {
