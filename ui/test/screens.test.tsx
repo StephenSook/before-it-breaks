@@ -852,8 +852,7 @@ describe('the receipt', () => {
 
   it('can be reached from the verdict and from the change, before any patch is saved', async () => {
     const verdict = await reach('film', 'verdict');
-    // On the verdict it is a picture of the square code with its name, because that screen has no word to spare.
-    expect(html(verdict)).toMatch(/>See the change<\/button><button type="button" class="act act-square" aria-label="Show the receipt" title="Show the receipt">/);
+    expect(html(verdict)).toMatch(/>See the change<\/button><button type="button" class="act act-square" aria-label="Show the receipt" title="Show the receipt">Receipt<\/button>/);
     verdict.flow.go('receipt');
     expect(place(verdict)).toBe('receipt');
     expect(verdict.flow.state.patchSaved).toBe(false);
@@ -1387,6 +1386,7 @@ describe('where the result can go', () => {
     expect(item).toContain(`<span><b><bdi>${total}</bdi></b>App today</span><span><b><bdi>${total}</bdi></b>Repaired</span><span><b><bdi>${total}</bdi></b>Counted one by one</span>`);
     expect(item).toContain('<span class="art-day">stops 30 January 2027</span>');
     expect(item).toContain('<svg class="square"');
+    expect(item).toContain('</svg>Receipt</span>');
     expect(item).toContain('<span class="act act-main" aria-hidden="true">Make a Jira work item</span>');
     // The patch file: its name and its own first lines, word for word.
     expect(patch).toContain('aria-label="Get the patch"');

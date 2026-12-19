@@ -311,8 +311,9 @@ pre {
 
 /* A button that is a picture: the square code of the receipt. Its name is read out and shown on hover. */
 .act-square {
-  width: var(--target);
-  padding: 0;
+  flex-direction: column;
+  padding: 0 var(--space-2);
+  font-size: var(--size-label);
 }
 
 .act-square::before {
@@ -1720,7 +1721,7 @@ label.call {
 
 @container page (max-width: 48rem) {
   /*
-   * The one press is a picture here, like the square of the receipt beside it, and its name is still read out.
+   * The one press is a picture here, and its name is still read out.
    * So the buttons of a result stand in two rows, and the result above them is never pushed off the screen.
    */
   .act-play {
@@ -2190,8 +2191,13 @@ label.call {
   font-size: var(--size-label);
 }
 
+.art-receipt {
+  display: grid;
+  justify-items: center;
+  font-size: var(--size-label);
+}
+
 .art-item .square {
-  flex: none;
   width: var(--pick-square);
 }
 

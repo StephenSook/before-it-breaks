@@ -514,6 +514,7 @@ export const CHANGE = {
   get: 'Get the patch',
   saved: 'Patch saved.',
   receipt: 'Show the receipt',
+  receiptLabel: 'Receipt',
   hand: 'Hand it over',
 } as const;
 

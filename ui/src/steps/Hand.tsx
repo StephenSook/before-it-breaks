@@ -138,7 +138,12 @@ function ItemArt({ state, site }: { state: State; site: PageSite }) {
             </>
           ) : null}
         </span>
-        {proof?.receipt ? <Square text={`${CHECKER_URL}${proof.receipt}`} /> : null}
+        {proof?.receipt ? (
+          <span className="art-receipt">
+            <Square text={`${CHECKER_URL}${proof.receipt}`} />
+            {CHANGE.receiptLabel}
+          </span>
+        ) : null}
       </span>
       {shown.length > 0 ? (
         <span className="art-answers">

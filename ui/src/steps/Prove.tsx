@@ -508,7 +508,9 @@ export function Prove({ state, flow, site }: StepProps) {
         </Act>
         {/* The receipt is there as soon as the result is signed. It waits for nothing. */}
         {proof.receipt !== null && repair ? (
-          <button type="button" className="act act-square" aria-label={CHANGE.receipt} title={CHANGE.receipt} onClick={() => flow.go('receipt')} />
+          <button type="button" className="act act-square" aria-label={CHANGE.receipt} title={CHANGE.receipt} onClick={() => flow.go('receipt')}>
+            {CHANGE.receiptLabel}
+          </button>
         ) : null}
         {/* The whole proof in one press. The single steps stay beside it, for a person who wants one at a time. */}
         {playsWhole(state) ? (
