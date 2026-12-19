@@ -1,7 +1,7 @@
 import { CHECKER_URL, type PullRequest } from '../packages/contracts/src/index.ts';
 import { badgeUrl } from './badge.ts';
 import { load } from './load.ts';
-import { RECORDED, RECORDED_SET } from './recorded.ts';
+import { RECORDED_SET, SHOWCASE } from './recorded.ts';
 import {
   approximate, changeOne, filled, longDay, pullLabel, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
 } from './verify.ts';
@@ -48,7 +48,8 @@ function show(record: Report, app: string, receipt: string, edit?: Field) {
     return;
   }
   const row = add(output, 'div', '', 'byline');
-  add(row, 'bdi', app || 'Unnamed app');
+  const repository = record.pullRequest?.url.split('/').slice(3, 5).join('/');
+  add(row, 'bdi', app.trim() || repository || 'Jira check');
   add(row, 'time', longDay(madeAt)).dateTime = new Date(madeAt).toISOString().slice(0, 10);
   if (record.pullRequest) showPull(output, record.pullRequest);
   const board = add(output, 'div', '', 'counts');
@@ -208,7 +209,7 @@ function ask() {
   button.hidden = true;
   add(output, 'h1', 'Scan a square or paste a link', 'ask');
   receiptField(output);
-  add(output, 'a', 'See a recorded receipt', 'act act-main').href = '#' + RECORDED;
+  add(output, 'a', 'See a recorded receipt', 'act act-main').href = '#' + SHOWCASE;
   add(output, 'a', 'Same repair on three sites', 'act').href = '#' + RECORDED_SET;
 }
 

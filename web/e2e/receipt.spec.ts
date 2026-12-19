@@ -1,6 +1,23 @@
 import { test, expect, picture, fit, ready, capture, stacks } from '../tests/site.ts';
 import { CHECKER_URL, type Check } from '../../packages/contracts/src/index.ts';
-import { RECORDED, RECORDED_SET } from '../recorded.ts';
+import { RECORDED, RECORDED_SET, SHOWCASE } from '../recorded.ts';
+
+test('names the showcase and falls back to the signed repository or a neutral label', async ({ page, site }) => {
+  await page.goto(site.origin);
+  await expect(page.locator('#said')).toHaveText('SAME ANSWER');
+  await page.getByRole('link', { name: 'Open the receipt' }).click();
+  const name = page.locator('.byline bdi');
+  await expect(name).toHaveText('sample app');
+  await expect(page.locator('.byline time')).toHaveText('16 December 2026');
+  await expect(page.locator('.counts strong')).toHaveText(['4,641', '4,641', '4,641']);
+  const pullRequest = { url: 'https://github.com/acme/board/pull/17', headSha: 'abcdef12'.repeat(5) };
+  await page.goto(site.prefix + site.signed({ app: '', pullRequest }));
+  await expect(name).toHaveText('acme/board');
+  await page.goto(site.prefix + site.signed({ pullRequest }));
+  await expect(name).toHaveText('Backlog Brief');
+  await page.goto(site.prefix + site.signed({ app: '' }));
+  await expect(name).toHaveText('Jira check');
+});
 
 test('shows the checked pull request and its commit on one site and across sites', async ({ page, site }) => {
   const pullRequest = { url: 'https://github.com/acme/board/pull/17', headSha: 'abcdef12'.repeat(5) };
@@ -210,13 +227,12 @@ test('with no receipt the page asks for one, offers a recorded one and says what
   await expect(page.locator('#word')).toHaveText('NOT PROVEN');
   await expect(body).toContainText('broken or cut short');
   await page.goBack();
-  // The recorded receipt is the one our app put in a public pull request. The keys we publish sign it.
   await page.getByRole('link', { name: 'See a recorded receipt' }).click();
-  await expect(page).toHaveURL(site.prefix + RECORDED);
+  await expect(page).toHaveURL(site.prefix + SHOWCASE);
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');
   await expect(page.locator('figure strong')).toHaveText(['4,641', '4,641', '4,641']);
   await expect(page.locator('time')).toHaveText('16 December 2026');
-  expect(JSON.stringify(site.log)).not.toContain(RECORDED.slice(0, 20));
+  expect(JSON.stringify(site.log)).not.toContain(SHOWCASE.slice(0, 20));
 });
 
 test('paste another link and copy the set without sending either receipt', async ({ page, site }) => {

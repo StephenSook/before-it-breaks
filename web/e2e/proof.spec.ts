@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { test, expect, fit, picture, read, stacks } from '../tests/site.ts';
-import { PULL_REQUEST, RECORDED, RECORDED_SET, RUN_RECORD } from '../recorded.ts';
+import { PULL_REQUEST, RECORDED_SET, RUN_RECORD, SHOWCASE } from '../recorded.ts';
 
 // The home page shows one check that our app made on a real Jira, as its signed receipt. These tests hold it to
 // that: the browser checks the signature itself, and every number on the page comes out of the checker.
@@ -50,8 +50,8 @@ test('the home page checks the recorded receipt in the browser and shows what it
   expect(read('home.js').toString()).not.toMatch(/4,?641/);
   // The checker and the keys are the ones the receipt page loads. The receipt itself is never sent.
   for (const url of ['/check.wasm', '/keys.json']) expect(site.log.some(r => r.url === url), url).toBe(true);
-  expect(JSON.stringify(site.log)).not.toContain(RECORDED.slice(0, 20));
-  expect(page.url()).not.toContain(RECORDED.slice(0, 20));
+  expect(JSON.stringify(site.log)).not.toContain(SHOWCASE.slice(0, 20));
+  expect(page.url()).not.toContain(SHOWCASE.slice(0, 20));
   // One question on the page, and the result is not a second headline.
   await expect(page.getByRole('heading')).toHaveText('Will your Jira app still give the right answer?');
   for (const [width, height] of sizes) {
@@ -97,8 +97,8 @@ test('the home page gives the caution of the recorded receipt under its repaired
 test('a receipt without that caution gets no such line on the home page', async ({ page, site }) => {
   // The page script is served with another signed receipt in the place of the recorded one. It carries no caution.
   const script = read('home.js').toString();
-  expect(script).toContain(RECORDED);
-  site.files.set('/home.js', Buffer.from(script.replace(RECORDED, site.signed({ cautions: [], shown: { old: 12, new: 12, counted: 12 } }))));
+  expect(script).toContain(SHOWCASE);
+  site.files.set('/home.js', Buffer.from(script.replace(SHOWCASE, site.signed({ cautions: [], shown: { old: 12, new: 12, counted: 12 } }))));
   await page.goto(site.origin);
   await expect(said(page)).toHaveText('SAME ANSWER');
   await expect(signed(page)).toHaveText(['12', '12', '12']);
@@ -189,7 +189,7 @@ test('the receipt, the pull request, the run record and the install link open fr
   await expect(page.getByRole('link', { name: 'Pull request' })).toHaveAttribute('href', PULL_REQUEST);
   await expect(page.getByRole('link', { name: 'Run record' })).toHaveAttribute('href', RUN_RECORD);
   await page.getByRole('link', { name: 'Open the receipt' }).click();
-  await expect(page).toHaveURL(site.prefix + RECORDED);
+  await expect(page).toHaveURL(site.prefix + SHOWCASE);
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');
   await expect(page.locator('figure strong')).toHaveText(['4,641', '4,641', '4,641']);
   await expect(page.locator('time')).toHaveText('16 December 2026');

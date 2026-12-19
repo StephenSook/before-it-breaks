@@ -1,5 +1,5 @@
 import { load } from './load.ts';
-import { RECORDED } from './recorded.ts';
+import { SHOWCASE } from './recorded.ts';
 import { approximate, changeOne, filled, longDay, type Field, type Report } from './verify.ts';
 
 // The recorded check on the home page. The receipt is checked here, in this browser, by the checker and with the keys
@@ -60,7 +60,7 @@ async function check() {
   paint('checking');
   try {
     const { check } = await load();
-    const original = check(RECORDED, false);
+    const original = check(SHOWCASE, false);
     // Only the receipt as our app signed it is shown: the same answer, with its counts and its time.
     if (original.word !== 'SAME ANSWER' || !original.shown || original.madeAt === undefined) throw Error();
     // The first arrival may move. A press on the button never replays it.
@@ -70,7 +70,7 @@ async function check() {
     button.onclick = () => {
       delete proof.dataset.arrive;
       try {
-        const copy = proof.dataset.state === 'same' ? changeOne(check, RECORDED, original) : undefined;
+        const copy = proof.dataset.state === 'same' ? changeOne(check, SHOWCASE, original) : undefined;
         if (copy) paint('changed', copy.record, copy.edit);
         else paint('same', original);
         button.textContent = copy ? 'Show original' : change;
@@ -88,7 +88,7 @@ function fail() {
   paint('failed');
 }
 
-document.querySelector<HTMLAnchorElement>('#receipt')!.href = '/r#' + RECORDED;
+document.querySelector<HTMLAnchorElement>('#receipt')!.href = '/r#' + SHOWCASE;
 // A person who has asked their browser to save data gets no download they did not ask for.
 if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true) {
   paint('asking');
