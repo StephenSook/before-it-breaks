@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { icon } from './icons.mjs';
+import { favicon, icon } from './icons.mjs';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -57,6 +57,8 @@ const assets = {
   'engine.bin': engine,
   'app.webmanifest': readFileSync(join(web, 'app.webmanifest')),
   'icon.svg': readFileSync(join(root, 'app', 'icons', 'icon.svg')),
+  'favicon.ico': favicon(),
+  'robots.txt': readFileSync(join(web, 'robots.txt')),
   'icon-192.png': icon(192),
   'icon-512.png': icon(512),
   // The picture for link previews. web/preview.ts draws it from the recorded receipt, and it is kept in the repository.
@@ -77,8 +79,8 @@ for (const [name, key] of Object.entries(keys)) {
 if (!Object.keys(keys).length) console.warn('No public keys yet. Add the app public keys before publishing.');
 const release = createHash('sha256');
 for (const [name, data] of Object.entries(assets)) release.update(name).update(data);
-// The offline copy holds what a person uses on the site. The preview picture is only for other sites.
-const pages = Object.keys(assets).filter(name => name !== 'vercel.json' && name !== 'preview.png')
+// The offline copy only needs files used by the pages.
+const pages = Object.keys(assets).filter(name => !['vercel.json', 'preview.png', 'robots.txt', 'favicon.ico'].includes(name))
   .map(name => ({ 'index.html': '/', 'receipt.html': '/r', 'privacy.html': '/privacy', 'terms.html': '/terms' })[name] ?? '/' + name);
 assets['sw.js'] = await bundle('sw.js', {
   VERSION: JSON.stringify(release.digest('hex')), PAGES: JSON.stringify(pages),

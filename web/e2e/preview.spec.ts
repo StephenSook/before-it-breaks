@@ -40,6 +40,19 @@ for (const [path, title, headline] of pages) {
   });
 }
 
+test('the site serves its stamp as a favicon and allows crawlers', async ({ page, site }) => {
+  const robots = await page.request.get(site.origin + '/robots.txt');
+  expect.soft(robots.status()).toBe(200);
+  expect.soft((await robots.text()).trim()).toMatch(/^User-agent: \*\r?\nAllow: \/$/);
+  const icon = await page.request.get(site.origin + '/favicon.ico');
+  expect(icon.status()).toBe(200);
+  const bytes = await icon.body();
+  expect(bytes.subarray(0, 6).toString('hex')).toBe('000001000100');
+  const offset = bytes.readUInt32LE(18);
+  expect(bytes.subarray(offset, offset + 8).toString('hex')).toBe('89504e470d0a1a0a');
+  expect(bytes.length - offset).toBe(bytes.readUInt32LE(14));
+});
+
 test('the build carries the preview picture at the size the tags give, and the site serves it', async ({ page, site }) => {
   const picture = read('preview.png');
   expect(picture.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');

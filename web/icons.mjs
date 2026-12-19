@@ -14,3 +14,18 @@ export function icon(size) {
   }
   return PNG.sync.write(image);
 }
+
+// One 32-bit PNG in an ICO directory.
+export function favicon() {
+  const size = 32;
+  const image = icon(size);
+  const header = Buffer.alloc(22);
+  header.writeUInt16LE(1, 2); // Icon
+  header.writeUInt16LE(1, 4); // One image
+  header[6] = header[7] = size;
+  header.writeUInt16LE(1, 10); // Colour planes
+  header.writeUInt16LE(32, 12);
+  header.writeUInt32LE(image.length, 14);
+  header.writeUInt32LE(header.length, 18);
+  return Buffer.concat([header, image]);
+}
