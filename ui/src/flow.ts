@@ -227,16 +227,13 @@ export interface State {
   work: Work | null;
   /** The pull request for this result. Null when the page has not asked, or has no reason to ask. */
   pull: Pull | null;
-  /**
-   * The space a work item goes to, for a page that was not opened from one. It starts as the space of the board that
-   * was just checked, because that is where a maker's work is. Null until we know one.
-   */
+  /** The chosen space when the opening space is absent or refused. */
   space: Target | null;
   /** The spaces the person can pick instead, as the last search gave them. Null until the list was read. */
   targets: Target[] | null;
   /** True while the list is open: the person asked to change the space, or the chosen one took no work item. */
   picking: boolean;
-  /** The ids of the spaces that took no work item for this result. They stand in the list, and can't be picked or asked again. */
+  /** Spaces that refused on this page. The list still shows them but they cannot be picked. */
   misfits: string[];
   /** True once we have asked for a space, whatever came back. Until then the page says nothing about spaces. */
   spaceAsked: boolean;
@@ -255,10 +252,21 @@ export interface State {
 }
 
 export interface Site {
+  /** Without a site id the last space stays on this page only. */
+  cloudId?: string;
   /** The space this page was opened from, if any. */
   project: { id: string; key: string } | null;
   /** The catalogue that ships with the app. */
   entries: PageEntry[];
+}
+
+/** Keep only the three fields that identify the space in the picker. */
+function spaceToKeep(value: unknown): Target | null {
+  if (!value || typeof value !== 'object') return null;
+  const { id, key, name } = value as Partial<Target>;
+  if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id) || typeof key !== 'string' || !/^[A-Z][A-Z0-9_]*$/.test(key) ||
+      typeof name !== 'string' || !name.trim() || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return null;
+  return { id, key, name };
 }
 
 /** How many files stayed on the computer because they may hold a key. Code in them was not checked. */
@@ -565,6 +573,7 @@ export class Flow {
   private mode: Mode = { scope: 'code', play410: false };
   /** Goes up with every search for a space, so only the answer to the last one is shown. */
   private searches = 0;
+  private lastSpace: Target | null = null;
   /** Goes up when the one press starts and when it is stopped, so a beat that was waiting does not come after that. */
   private plays = 0;
   /** True once the sample has asked for its guess. It asks one time for as long as the page is open. */
@@ -662,7 +671,7 @@ export class Flow {
     this.again = null;
     this.sent = null;
     this.heldFiles = [];
-    this.set({ ...START, sweep, stage: sweep ? 'repositories' : 'open', gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, saved: { ...this.state.saved, counting: null }, said: sweep ? START.said : this.state.said });
+    this.set({ ...START, sweep, misfits: this.state.misfits, stage: sweep ? 'repositories' : 'open', gone: this.state.gone, practice: this.state.practice, watch: this.state.watch, saved: { ...this.state.saved, counting: null }, said: sweep ? START.said : this.state.said });
   }
 
   /** One page of names or one download per request. Leaving the screen cancels the rest of the queue. */
@@ -794,7 +803,7 @@ export class Flow {
     this.again = null;
     this.set({
       callId, level: 'cheap', options: null, repair: null, input: null, proof: null, patchSaved: false,
-      work: null, pull: null, space: null, targets: null, picking: false, misfits: [], spaceAsked: false, pending: [], tour: null,
+      work: null, pull: null, space: null, targets: null, picking: false, spaceAsked: false, pending: [], tour: null,
     });
   };
 
@@ -1289,7 +1298,7 @@ export class Flow {
     if (this.state.practice === null) void this.findPractice();
     void this.findPending();
     void this.findPull();
-    if (this.site.project === null && !this.state.spaceAsked) void this.findSpace();
+    if (!this.state.spaceAsked) void this.findSpace();
   };
 
   /**
@@ -1370,18 +1379,40 @@ export class Flow {
     return takesBoard(this.state) && typeof id === 'string' && /^\d{1,19}$/.test(id) ? id : null;
   }
 
-  /**
-   * Where the work item goes when the page was not opened from a space: the space of the board that was just checked.
-   * When we can't tell, the first space of the list. Read quietly, and nothing is made by it.
-   */
+  private get spaceKey(): string | undefined {
+    return this.site.cloudId && 'bib:space:' + this.site.cloudId;
+  }
+
+  private storedSpace(): Target | null {
+    if (!this.spaceKey) return null;
+    try {
+      const text = localStorage.getItem(this.spaceKey);
+      return text ? spaceToKeep(JSON.parse(text)) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private rememberSpace(space: Target): void {
+    this.lastSpace = space;
+    try {
+      if (this.spaceKey) localStorage.setItem(this.spaceKey, JSON.stringify(this.lastSpace));
+    } catch { /* This page still has the choice. */ }
+  }
+
+  /** Keep the opening space or a manual pick. Then try the last success, the board and the list, in that order. */
   findSpace = async (): Promise<void> => {
+    if (this.spaceId() || this.state.picking) return;
+    const last = this.lastSpace ?? this.storedSpace();
+    if (last && !this.state.misfits.includes(last.id)) return this.set({ space: last, spaceAsked: true });
     const round = this.round;
     const boardId = this.boardId();
     const spaces = this.calls.workSpaces;
     if (boardId !== null && spaces !== undefined) {
       const answer = await ask(() => spaces({ boardId }), this.timers);
       if (round !== this.round) return;
-      if (answer.ok && answer.value.home) return this.set({ space: this.state.space ?? answer.value.home, spaceAsked: true });
+      const home = answer.ok && answer.value.home;
+      if (home && !this.state.misfits.includes(home.id)) return this.set({ space: this.state.space ?? home, spaceAsked: true });
     }
     await this.findTargets('');
   };
@@ -1433,14 +1464,17 @@ export class Flow {
     return own !== undefined && !this.state.misfits.includes(own) ? own : this.state.space?.id;
   }
 
-  /**
-   * Answers a sentence of our backend that says to pick another space: the chosen space takes no work item of ours.
-   * The list opens at once with no space chosen, and that space is never asked again for this result. Any other
-   * sentence is not answered here.
-   */
+  /** A space refused. Open the list with no choice and skip that space for the rest of this page. */
   private otherSpace = (why: string): Promise<void> | undefined => {
     if (!why.endsWith(OTHER_SPACE)) return undefined;
     const id = this.spaceId();
+    if (id && this.lastSpace?.id === id) this.lastSpace = null;
+    // Another tab may have saved a different space since we opened this one.
+    if (id && this.spaceKey && this.storedSpace()?.id === id) {
+      try {
+        localStorage.removeItem(this.spaceKey);
+      } catch { /* The list still rules it out on this page. */ }
+    }
     const { misfits } = this.state;
     this.set({ work: { at: 'refused', why, space: true }, space: null, picking: true, misfits: id === undefined || misfits.includes(id) ? misfits : [...misfits, id] });
     this.say(why);
@@ -1607,6 +1641,8 @@ export class Flow {
     const made = await this.call('work', () => this.calls.approveWork({ proposalId: work.proposalId }), this.approveWork);
     if (!made) return;
     if ('key' in made) {
+      const space = spaceToKeep(work.form?.space ?? this.state.space);
+      if (space) this.rememberSpace(space);
       this.set({ work: { at: 'made', key: made.key, say: made.say, preview: work.preview, form: work.form } });
       this.say(`${HAND.made} ${made.key}. ${made.say}`);
     } else {

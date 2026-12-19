@@ -17,6 +17,8 @@ export type Block =
 export interface WorkForm {
   warning: string | null;
   destination: string;
+  /** The space named in the preview. Older previews only have the text. */
+  space?: { id: string; key: string; name: string };
   title: string;
   /** The exact document sent to Jira. Render content in order, with both expands initially closed. */
   description: { type: 'doc'; version: 1; content: Block[] };

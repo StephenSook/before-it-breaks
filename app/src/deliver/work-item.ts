@@ -154,6 +154,7 @@ async function prepare(env: Delivery, salt: string, input: Input) {
     : undefined;
   const link: ReceiptLink | undefined = receipt && await createsItem(env, operation) ? receipt : undefined;
   const form: WorkForm = {
+    space: project,
     warning: 'proofId' in input && input.proofId ? await warning(tools, data.board, projectId) : null,
     destination: 'Space ' + project.name + ' (' + project.key + '). ' + oneLine(type.name) + '. Assigned to you. ' +
       (due ? 'Due ' + due + ' UTC.' : 'No due date.') + (link ? ' Adds the receipt to the item as a link.' : ''),

@@ -325,8 +325,7 @@ function Spaces({ targets, chosen, off, onSearch, onPick }: { targets: Target[] 
 export function Hand({ state, flow, site }: StepProps) {
   const { work, targets, pending, space, pull } = state;
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
-  // The space the page was opened from, or the one that is chosen: the checked board's own, until the person picks another.
-  // A space that took no work item of ours is left behind, also when the page was opened from it.
+  // Show the picker if the page has no opening space or that space refused.
   const elsewhere = site.project === null || state.misfits.includes(site.project.id);
   const hasSpace = !elsewhere || space !== null;
   // The text of a pull request is open, or one was just opened here. Then that is the whole screen.

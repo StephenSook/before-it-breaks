@@ -1,10 +1,9 @@
-import { spaceDetails } from '../deliver/jira.ts';
+import { DifferentFields, spaceDetails, taskType } from '../deliver/jira.ts';
 import { Plain } from '../plain.ts';
 import type { Person, Tools } from '../proof/check.ts';
 import { asInput, atTheEdge, boardIdIn, onlyFieldIn, searchIn } from './edge.ts';
 
-// Where a work item can go. A maker checks a board, so the space of that board is the first answer. The list of all
-// spaces is only read when the person asks for another one. Both are asked as the person: they see only their own.
+// Ask as the person. They see only their own spaces.
 
 type Row = Parameters<typeof spaceDetails>[0] & { projectTypeKey?: unknown };
 export type WorkSpace = ReturnType<typeof spaceDetails>;
@@ -20,14 +19,25 @@ async function spacesAt(tools: Tools, query: string): Promise<{ space: WorkSpace
   return (values as Row[]).slice(0, 50).map((row) => ({ space: spaceDetails(row), desk: row.projectTypeKey === 'service_desk' }));
 }
 
-/** The space that a board lies in, when this person can make a work item there. Null when we can't tell. */
+/** Offer the board space unless Jira rules it out. Creation checks the fields again with the actual due date. */
 async function homeOf(tools: Tools, boardId: string): Promise<WorkSpace | null> {
   const answer = await tools.ask({ method: 'GET', path: `/rest/agile/1.0/board/${boardId}` });
   if (answer.status !== 200) return null;
   const projectId = (JSON.parse(answer.body) as { location?: { projectId?: unknown } }).location?.projectId;
   if (typeof projectId !== 'number' || !Number.isSafeInteger(projectId) || projectId < 1) return null;
   const found = await spacesAt(tools, `id=${projectId}`);
-  return found?.find(({ space }) => space.id === String(projectId))?.space ?? null;
+  const home = found?.find(({ space }) => space.id === String(projectId))?.space;
+  if (!home) return null;
+  try {
+    await taskType(tools, home.id, false);
+  } catch (error) {
+    // A failed read tells us nothing about the fields.
+    if (error instanceof DifferentFields) {
+      tools.log({ step: 'home', fit: false });
+      return null;
+    }
+  }
+  return home;
 }
 
 export function makeSpaceCalls({ tools: make }: { tools: () => Tools }) {

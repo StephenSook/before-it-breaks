@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalogue } from '@bib/catalogue';
 import type { PageCalls, Which } from '@bib/contracts';
 import { CASES, type CaseName } from '../dev/cases.ts';
@@ -56,6 +56,124 @@ async function toVerdict(play: Case | CaseName): Promise<{ flow: Flow; said: str
   await run.flow.prove();
   return { ...run, state: run.flow.state };
 }
+
+describe('the space for the next work item', () => {
+  const marketing = { id: '10015', key: 'MAR', name: 'Marketing' };
+  const page = (cloudId = 'one', play: Case = CASES['space-refused'], project: typeof site.project | null = null) =>
+    new Flow(pretend(golden, play), { ...site, cloudId, project }, clock().timers);
+
+  async function hand(flow: Flow) {
+    await flow.sample();
+    flow.go('hand');
+    await settle();
+  }
+
+  async function moveToMarketing(flow: Flow) {
+    await hand(flow);
+    expect(flow.state.space?.key).toBe('PT');
+    await flow.proposeWork();
+    expect(flow.state.misfits).toEqual(['10018']);
+    flow.chooseTarget(marketing.id);
+    await flow.proposeWork();
+    expect(flow.state.work?.at).toBe('proposed');
+  }
+
+  function storage() {
+    const data = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+      removeItem: (key: string) => data.delete(key),
+    });
+    return data;
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts the next result in the space that took the item and keeps the refusal', async () => {
+    const flow = page('one', { ...CASES['space-refused'], shapes: CASES['two-calls'].shapes });
+    await moveToMarketing(flow);
+    await flow.approveWork();
+    expect(flow.state.work?.at).toBe('made');
+    const first = flow.state.callId;
+    await flow.nextCall();
+    expect(flow.state.callId).not.toBe(first);
+    flow.go('hand');
+    await settle();
+    expect(flow.state).toMatchObject({ space: marketing, misfits: ['10018'], picking: false, work: null });
+    flow.changeSpace();
+    await flow.findTargets();
+    flow.chooseTarget('10018');
+    expect(flow.state.space).toEqual(marketing);
+    flow.chooseTarget('10016');
+    flow.go('hand');
+    expect(flow.state.space?.name).toBe('Mobile Apps');
+  });
+
+  it('keeps the choice through Start again when storage throws', async () => {
+    const blocked = vi.fn(() => { throw new Error('Blocked'); });
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+    const flow = page();
+    await moveToMarketing(flow);
+    await flow.approveWork();
+    expect(flow.state.work?.at).toBe('made');
+    expect(blocked).toHaveBeenCalled();
+    flow.startAgain();
+    await hand(flow);
+    expect(flow.state).toMatchObject({ space: marketing, misfits: ['10018'] });
+  });
+
+  it('stores only the approved space on its own site and forgets it if it later refuses', async () => {
+    const data = storage();
+    const first = page();
+    await moveToMarketing(first);
+    expect(data.size).toBe(0);
+    await first.approveWork();
+    expect([...data.values()].map(value => JSON.parse(value))).toEqual([marketing]);
+
+    const other = page('two');
+    await hand(other);
+    expect(other.state.space?.key).toBe('PT');
+    const fresh = page('one', { ...CASES['space-refused'], misfits: ['MAR'] });
+    await hand(fresh);
+    expect(fresh.state).toMatchObject({ space: marketing, misfits: [] });
+    await fresh.proposeWork();
+    expect(fresh.state).toMatchObject({ space: null, misfits: [marketing.id], picking: true });
+    expect(data.size).toBe(0);
+    const reload = page();
+    await hand(reload);
+    expect(reload.state.space?.key).toBe('PT');
+  });
+
+  it('remembers the space in the approved preview even when the picker never opened', async () => {
+    const data = storage();
+    const opened = page('one', CASES['space-refused'], { id: marketing.id, key: marketing.key });
+    await hand(opened);
+    expect(opened.state.space).toBeNull();
+    await opened.proposeWork();
+    await opened.approveWork();
+    expect(opened.state.work?.at).toBe('made');
+    expect([...data.values()].map(value => JSON.parse(value))).toEqual([marketing]);
+    const fresh = page();
+    await hand(fresh);
+    expect(fresh.state.space).toEqual(marketing);
+  });
+
+  it('uses the opening space first, then the last success if the opening space refuses', async () => {
+    storage();
+    const first = page();
+    await moveToMarketing(first);
+    await first.approveWork();
+    const opened = page('one', CASES['space-refused'], { id: '10018', key: 'PT' });
+    await hand(opened);
+    expect(opened.state.space).toBeNull();
+    await opened.proposeWork();
+    expect(opened.state.misfits).toEqual(['10018']);
+    opened.startAgain();
+    await hand(opened);
+    expect(opened.state.space).toEqual(marketing);
+  });
+});
 
 it('runs only the two versions of moved code and the independent ID count', async () => {
   const steps: string[] = [];

@@ -15,12 +15,20 @@ const SPACES = [
   { id: '10003', key: 'SUP', name: 'Support Desk', projectTypeKey: 'service_desk' },
 ];
 
-function desk({ board = { location: { projectId: 10001 } } as unknown, spaces = SPACES as unknown[] } = {}) {
+const TYPES = '/rest/api/3/issue/createmeta/10001/issuetypes';
+
+function desk({ board = { location: { projectId: 10001 } } as unknown, spaces = SPACES as unknown[], extra = false, status = 200 } = {}) {
   const tools = bench(rust);
   const asked: string[] = [];
   tools.jira.before = ({ method, path }) => {
     asked.push(`${method} ${path}`);
     if (path.startsWith('/rest/agile/1.0/board/')) return board === null ? reply(404, {}) : reply(200, board);
+    if (path === TYPES) return reply(200, { issueTypes: [{ id: '3', name: 'Task', subtask: false }] });
+    if (path === TYPES + '/3') {
+      const fields = ['summary', 'description', 'assignee'].map(fieldId => ({ fieldId, required: true }));
+      if (extra) fields.push({ fieldId: 'customfield_10001', required: true });
+      return reply(status, { fields });
+    }
     const query = new URLSearchParams(path.split('?')[1]);
     const id = query.get('id');
     const text = (query.get('query') ?? '').toLowerCase();
@@ -41,10 +49,25 @@ async function said(run: () => Promise<unknown>): Promise<string> {
 }
 
 describe('workSpaces', () => {
-  it('names the space of the board that was just checked, and asks Jira for nothing else', async () => {
+  it('names the board space when its fields fit, using only reads', async () => {
     const { calls, asked } = desk();
     expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: { id: '10001', key: 'PT', name: 'Platform Tools' }, spaces: [] });
-    expect(asked).toEqual(['GET /rest/agile/1.0/board/7', 'GET /rest/api/3/project/search?maxResults=1&action=create&id=10001']);
+    expect(asked).toEqual([
+      'GET /rest/agile/1.0/board/7', 'GET /rest/api/3/project/search?maxResults=1&action=create&id=10001',
+      'GET ' + TYPES, 'GET ' + TYPES + '/3',
+    ]);
+  });
+
+  it('offers no default when the board space needs an extra field', async () => {
+    const { calls, tools } = desk({ extra: true });
+    expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: null, spaces: [] });
+    expect(tools.lines).toContainEqual({ step: 'home', fit: false });
+  });
+
+  it.each([403, 429, 503])('keeps the board space when the field read returns %i', async status => {
+    const { calls, asked } = desk({ status });
+    expect((await calls.workSpaces(anna, { boardId: '7' })).home?.key).toBe('PT');
+    expect(asked.at(-1)).toBe('GET ' + TYPES + '/3');
   });
 
   it('names no space when the board has none, can not be read, or lies in a space that takes no work item from this person', async () => {

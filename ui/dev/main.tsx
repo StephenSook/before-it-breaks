@@ -27,6 +27,7 @@ window.pretendSaw = { opened: [], downloads: [], picks: [] };
 // `?now=2027-01-31T00:00:00Z` moves the calendar, to see the page after a date has passed.
 const shift = query.has('now') ? Date.parse(query.get('now') as string) - Date.now() : 0;
 const site: PageSite = {
+  cloudId: 'local',
   project: query.has('no-space') ? null : { id: '10000', key: 'DEMO' },
   entries,
   now: () => Date.now() + shift,
