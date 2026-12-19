@@ -3,7 +3,7 @@ import { badgeUrl } from './badge.ts';
 import { load } from './load.ts';
 import { RECORDED_SET, SHOWCASE } from './recorded.ts';
 import {
-  approximate, changeOne, countedNote, filled, longDay, pullLabel, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
+  approximate, changeOne, countedNote, detailLines, filled, longDay, pullLabel, readReceipt, setProblems, type CheckedReceipt, type Field, type Report,
 } from './verify.ts';
 
 const output = document.querySelector<HTMLElement>('#result')!;
@@ -36,18 +36,10 @@ function showPull(parent: HTMLElement, pull: PullRequest) {
   add(fold, 'p', pull.headSha);
 }
 
-function showDetails(parent: HTMLElement, fields: NonNullable<CheckedReceipt['fields']>, madeAt: number) {
+function showDetails(parent: HTMLElement, fields: NonNullable<CheckedReceipt['fields']>, madeAt: number, scope: Report['scope']) {
   const fold = add(parent, 'details', '', 'item-fold');
   add(fold, 'summary', 'Details');
-  add(fold, 'p', 'Checked ' + longDay(madeAt) + ' ' + new Date(madeAt).toISOString().slice(11, 23) + ' UTC');
-  if (fields.callEnds !== null) add(fold, 'p', 'Call ends ' + longDay(fields.callEnds));
-  for (const [label, bytes] of [['Code', fields.source], ['Patch', fields.patch]] as const) {
-    // An all-zero hash marks a missing fingerprint. Shorten only for display.
-    if (!/[^\0]/.test(bytes)) continue;
-    const short = Array.from(bytes.slice(0, 6), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
-    add(fold, 'p', label + ' fingerprint ' + short);
-  }
-  add(fold, 'p', 'Signing key ' + fields.keyName);
+  for (const line of detailLines(fields, madeAt, scope)) add(fold, 'p', line);
 }
 
 function show(record: Report, fields: CheckedReceipt['fields'], receipt: string, edit?: Field) {
@@ -88,7 +80,7 @@ function show(record: Report, fields: CheckedReceipt['fields'], receipt: string,
     add(notes, 'p', 'You changed one number in a copy. The signature no longer matches.');
     return;
   }
-  showDetails(notes, fields, madeAt);
+  showDetails(notes, fields, madeAt, scope);
   offerBadge(receipt);
   offerAnother();
   const version = record.pullRequest ? "the pull request's version" : 'the repair';
@@ -139,7 +131,7 @@ function showSet(rows: CheckedReceipt[]) {
       const note = [scope, who].filter(Boolean).join(' ');
       if (note) add(row, 'p', note, 'quiet');
       if (!sharedCaution) showCountNotes(row, record);
-      if (fields && madeAt !== undefined) showDetails(row, fields, madeAt);
+      if (fields && madeAt !== undefined) showDetails(row, fields, madeAt, record.scope);
     }
     for (const problem of problems[index]!) add(row, 'p', problem, 'problem');
   });

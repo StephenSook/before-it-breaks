@@ -3,7 +3,7 @@ import { offline } from './offline.ts';
 // The recorded check under the question. It checks its receipt by itself.
 import './proof.ts';
 import type { Finding, Reply } from './scan.ts';
-import { longDay } from './verify.ts';
+import { longDay, noticeDay } from './verify.ts';
 import { wayIn } from './way-in.ts';
 
 declare const ENGINE_BYTES: number;
@@ -103,7 +103,7 @@ function patch(diff: string) {
 const dateSources = {
   changelog: "Atlassian's changelog",
   spec: 'Their API description',
-  header: "Jira's reply header",
+  header: 'The reply header',
 };
 
 function select(row: HTMLElement, finding: Finding) {
@@ -128,14 +128,14 @@ function showList({ findings, issues, builtAt }: Extract<Reply, { kind: 'list' }
     add(row, 'code', finding.address);
     add(row, 'span', finding.day ? 'Plan for ' + longDay(finding.day) : 'No date given');
     for (const { source, date } of finding.notices) {
-      add(row, 'span', dateSources[source] + ': ' + longDay(date), 'quiet');
+      add(row, 'span', dateSources[source] + ': ' + noticeDay(date), 'quiet');
     }
     if (finding.id === null) add(row, 'strong', finding.why ?? '');
     else if (selected === undefined) select(row, finding);
     else row.setAttribute('aria-pressed', 'false');
   }
   for (const issue of issues) add(calls, 'p', issue, 'problem');
-  add(calls, 'p', "This page's copy was read on " + longDay(builtAt) + '.', 'quiet');
+  add(calls, 'p', "This page's copy of Atlassian's dates was read on " + longDay(builtAt) + '.', 'quiet');
 }
 
 function drop() {

@@ -73,6 +73,29 @@ export function longDay(time: number | string) {
   return new Date(time).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 }
 
+/** A date in Atlassian's own words. When they name only a month, it stays a month: no day is made up. */
+export function noticeDay(date: string) {
+  return /^\d{4}-\d{2}$/.test(date)
+    ? new Date(date + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : longDay(date);
+}
+
+/**
+ * The lines of a checked receipt's Details, only from fields the signature covers. A check of the calls alone hashes
+ * our own code with a salt before signing, so those two values match no code and are not shown.
+ */
+export function detailLines(fields: NonNullable<CheckedReceipt['fields']>, madeAt: number, scope: Report['scope']) {
+  const lines = ['The app checked it ' + longDay(madeAt) + ' ' + new Date(madeAt).toISOString().slice(11, 23) + ' UTC'];
+  if (fields.callEnds !== null) lines.push('Call ends ' + longDay(fields.callEnds));
+  for (const [label, bytes] of [['Code', fields.source], ['Patch', fields.patch]] as const) {
+    // An all-zero hash marks a missing fingerprint. Shorten only for display.
+    if (scope === 'call' || !/[^\0]/.test(bytes)) continue;
+    lines.push(label + ' fingerprint ' + Array.from(bytes.slice(0, 6), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+  }
+  lines.push('Signing key ' + fields.keyName);
+  return lines;
+}
+
 // Only read the name after Rust verified the signature and accepted the record. The app's receipt card uses this.
 // In version 1 the two flag bytes follow the key name. Text lengths count bytes.
 export function appName(receipt: string) {
