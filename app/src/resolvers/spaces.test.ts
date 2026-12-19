@@ -17,7 +17,7 @@ const SPACES = [
 
 const TYPES = '/rest/api/3/issue/createmeta/10001/issuetypes';
 
-function desk({ board = { location: { projectId: 10001 } } as unknown, spaces = SPACES as unknown[], extra = false, status = 200 } = {}) {
+function desk({ board = { location: { projectId: 10001 } } as unknown, spaces = SPACES as unknown[], extra = false, status = 200, dueField = true } = {}) {
   const tools = bench(rust);
   const asked: string[] = [];
   tools.jira.before = ({ method, path }) => {
@@ -26,6 +26,7 @@ function desk({ board = { location: { projectId: 10001 } } as unknown, spaces = 
     if (path === TYPES) return reply(200, { issueTypes: [{ id: '3', name: 'Task', subtask: false }] });
     if (path === TYPES + '/3') {
       const fields = ['summary', 'description', 'assignee'].map(fieldId => ({ fieldId, required: true }));
+      if (dueField) fields.push({ fieldId: 'duedate', required: false });
       if (extra) fields.push({ fieldId: 'customfield_10001', required: true });
       return reply(status, { fields });
     }
@@ -60,6 +61,12 @@ describe('workSpaces', () => {
 
   it('offers no default when the board space needs an extra field', async () => {
     const { calls, tools } = desk({ extra: true });
+    expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: null, spaces: [] });
+    expect(tools.lines).toContainEqual({ step: 'home', fit: false });
+  });
+
+  it('offers no default when the board space has no due date field, because a dated work item needs one', async () => {
+    const { calls, tools } = desk({ dueField: false });
     expect(await calls.workSpaces(anna, { boardId: '7' })).toEqual({ home: null, spaces: [] });
     expect(tools.lines).toContainEqual({ step: 'home', fit: false });
   });
