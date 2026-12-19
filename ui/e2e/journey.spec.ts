@@ -1,6 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SIZES, look, open, ourWords, own, press, toFind, toHand, toPick, toReceipt, toVerdict } from './helpers.ts';
 
+test('the watch date ends with a period and no visible gap', async ({ page }) => {
+  await open(page, 'watch-dated', '&now=2026-12-19T12:00:00Z');
+  await press(page, 'What changed at Atlassian');
+  const line = page.locator('.lists-read');
+  await expect(line).toHaveText("8 of Atlassian's lists, read 18 December.");
+  // Text alone misses the space a flex gap can put before the period.
+  const gap = await line.locator('bdi').evaluate((date) => {
+    const period = document.createRange();
+    period.selectNodeContents(date.nextSibling!);
+    return period.getBoundingClientRect().left - date.getBoundingClientRect().right;
+  });
+  expect(Math.abs(gap)).toBeLessThan(1);
+});
+
 /** Tabs until the control with this name has the focus, checks that the focus can be seen, then presses Enter. */
 async function tabTo(page: Page, name: string, enter = true): Promise<void> {
   for (let i = 0; i < 12; i += 1) {

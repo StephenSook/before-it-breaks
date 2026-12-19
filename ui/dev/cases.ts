@@ -153,6 +153,10 @@ export const CASES = {
   'watch-many': { shows: 'The daily read holds more changes than one screen, with long words and a change that has no day', row: film, watch: MANY },
   'watch-nothing-new': { shows: 'The daily read has no change to show, and one list that it could not read', row: film, watch: { sources: SOURCES, since: '2026-12-13T21:56:50Z', changes: [] } },
   'watch-all-read': { shows: 'The daily read has no change to show, and read every list today', row: film, watch: { sources: EVERY_SOURCE, since: '2026-12-13T21:56:50Z', changes: [] } },
+  'watch-dated': {
+    shows: 'All lists read on a previous day', row: film,
+    watch: { ...QUIET, sources: EVERY_SOURCE.map(source => ({ ...source, lastRead: '2026-12-18T04:10:00Z' })) },
+  },
   film: { shows: 'The sample app: three answers, our own count, the same answer', row: film },
   'no-day-sent': { shows: 'A Jira that sends no day with the old answer', row: film, sunset: false },
   'odd-day-sent': { shows: 'A Jira that sends something that is not a day', row: film, sunset: 'soon <b>' },
