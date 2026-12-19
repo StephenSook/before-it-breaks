@@ -1402,6 +1402,8 @@ pub struct RepositoryLimit {
 pub struct RepositoryResultCommit {
     pub commit: String,
     pub count: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moved: Option<u64>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub earliest: Option<String>,
     pub partial: bool,
