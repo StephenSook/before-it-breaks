@@ -1,0 +1,31 @@
+{
+  "name": "before-it-breaks-receipts",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "sync-checker": "node scripts/sync-checker.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "dependencies": {
+    "expo": "~58.1.4",
+    "expo-asset": "~58.0.21",
+    "expo-camera": "~58.0.15",
+    "expo-file-system": "~58.0.18",
+    "expo-font": "~58.0.12",
+    "expo-image-picker": "~58.0.10",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-web": "^0.21.4",
+    "react-native-webview": "14.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "esbuild": "0.28.2",
+    "typescript": "~6.0.3"
+  }
+}
