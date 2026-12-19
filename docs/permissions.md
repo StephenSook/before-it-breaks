@@ -82,4 +82,4 @@ We keep no search text and no filter name.
 - No permission for Confluence or Bitbucket. From Bitbucket we only download public code, with no account. The separate [GitHub App](pull-requests.md) needs access to open a pull request.
 - No permission to manage Jira, its projects, its workflows or its settings.
 - No unsafe permission for scripts or styles on our pages.
-- The six tools for coding agents need no permission of their own. They take facts about code, never the code.
+- The tools for coding agents need no extra permissions. The sample check reads Jira as you and saves the result in the app.
