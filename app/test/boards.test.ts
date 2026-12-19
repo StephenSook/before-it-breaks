@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Patched } from '@bib/contracts';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { bestInput } from '../src/jira/boards.ts';
+import { Plain } from '../src/plain.ts';
 import { engineFor, madeFrom, shape } from './help/app.ts';
 import { authenticationError, pretendJira, type PretendBoard } from './help/jira.ts';
 
@@ -12,7 +13,9 @@ function pick(id: string, boards: PretendBoard[], more: { before?: ReturnType<ty
   jira.before = more.before;
   const known = catalogue.entries.find((entry) => entry.id === made.facts.call.entryId)!;
   const repair = engineFor(made).repair(made.files, 'call-1', 'cheap') as Patched;
-  return { jira, found: bestInput({ ask: jira.ask, clock: more.clock ?? Date.now, wait: async () => {} }, known, made.facts, made.entry, repair) };
+  const lines: Record<string, unknown>[] = [];
+  const tools = { ask: jira.ask, clock: more.clock ?? Date.now, wait: async () => {}, log: (line: Record<string, unknown>) => void lines.push(line) };
+  return { jira, lines, found: bestInput(tools, known, made.facts, made.entry, repair) };
 }
 const board = (id: number, items: PretendBoard['items']): PretendBoard => ({ id, name: `Board ${id}`, items });
 
@@ -85,18 +88,34 @@ describe('which board to ask about', () => {
 });
 
 describe('when no list can be sized', () => {
-  it('logs Jira statuses and the start of its error text, never a board name', async () => {
-    const one = shape('S02');
-    const made = madeFrom(one);
-    const jira = pretendJira({ ...one.mock, boards: [board(1, 'closed'), board(2, 'closed')] });
-    const known = catalogue.entries.find((entry) => entry.id === made.facts.call.entryId)!;
-    const lines: Record<string, unknown>[] = [];
-    const tools = { ask: jira.ask, clock: Date.now, wait: async () => {}, log: (line: Record<string, string | number | boolean>) => void lines.push(line) };
-    await expect(bestInput(tools, known, made.facts, made.entry, engineFor(made).repair(made.files, 'call-1', 'cheap') as Patched)).rejects.toThrow(/could not get the size/);
-    const line = lines.find(({ step }) => step === 'pick-sizes');
-    expect(line).toMatchObject({ lists: 2 });
-    expect(String(line?.failed)).toMatch(/^\d{3}/);
-    expect(JSON.stringify(line)).not.toMatch(/Board 1|Board 2/);
+  it('moves on to practice when neither board supports a backlog', async () => {
+    const { found, lines } = pick('S02', [board(1, 'none'), board(2, 'none')]);
+    expect(await found).toEqual({ none: 'empty-site', passedOver: 2, notAsked: 0 });
+    const why = '400 Backlogs are not supported on this board';
+    expect(lines).toEqual([{ step: 'pick-sizes', lists: 2, failed: `${why} | ${why}` }]);
+  });
+
+  it('passes over closed boards too', async () => {
+    const { found } = pick('S02', [board(1, 'closed'), board(2, 0)], {
+      before: ({ path }) => path.includes('/board/2/') ? { status: 403, headers: {}, body: '{}' } : undefined,
+    });
+    expect(await found).toEqual({ none: 'empty-site', passedOver: 2, notAsked: 0 });
+  });
+
+  it('treats a lost reply as a reason to retry but lets access and budget errors through', async () => {
+    const fail = (error: Error) => pick('S02', [board(1, 0)], {
+      before: ({ path }) => { if (path.includes('/board/1/')) throw error; },
+    }).found;
+    await expect(fail(new Error('No reply'))).rejects.toThrow('We could not get the size of any of these lists. Try again.');
+    for (const error of [authenticationError(), new Plain('Hourly limit')]) await expect(fail(error)).rejects.toBe(error);
+  });
+
+  it.each([429, 503, 0, 200])('asks for a retry when one count fails with status %i and logs no board name', async status => {
+    const { found, lines } = pick('S02', [board(1, 'none'), board(2, 0)], {
+      before: ({ path }) => path.includes('/board/2/') ? { status, headers: {}, body: 'unreadable' } : undefined,
+    });
+    await expect(found).rejects.toThrow('We could not get the size of any of these lists. Try again.');
+    expect(lines).toEqual([{ step: 'pick-sizes', lists: 2, failed: `400 Backlogs are not supported on this board | ${status}` }]);
   });
 });
 
