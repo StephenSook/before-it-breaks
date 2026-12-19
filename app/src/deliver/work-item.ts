@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Level, PageCalls } from '@bib/contracts';
+import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import { loadRepo } from '../input/index.ts';
 import { wantsAccess } from '../jira/ask.ts';
 import { retiring } from '../mcp/facts.ts';
@@ -94,6 +95,7 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
     target: history?.target, args: proof?.pins.argsSha256, proofId, callId, file: facts.file, entryId: entry.id,
   };
   return {
+    moved: atReplacement(facts, entry) ? entry.replacement : undefined,
     entry, file: facts.file, line: facts.line, addsPermission: patch?.addsPermission ?? false, binding, board: history?.board,
     panel: !!(repository && binding.after && binding.target && binding.args),
     ...(compared && { pullRequest: compared.source }),
@@ -116,7 +118,7 @@ async function agentFinding(env: Delivery, salt: string, input: Review) {
   const binding: AgentBinding = {
     source, revision: { kind: 'snapshot', name: source }, file, entryId: entry.id, callId: source, agent,
   };
-  return { entry, file, line, binding, reportedPath: call.path, addsPermission: false, board: undefined, panel: false };
+  return { entry, moved: undefined, file, line, binding, reportedPath: call.path, addsPermission: false, board: undefined, panel: false };
 }
 export interface Saved {
   key: string;
@@ -145,8 +147,9 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   const operation = hashParts(['work', salt, person.site, person.account, projectId, binding.revision.url ?? binding.source, binding.callId]);
   // The receipt also goes on the item as a link, so that Teamwork Graph holds it. The person sees that before approving.
   const summary = 'check' in data ? data.check?.summary : undefined;
+  const { method, path } = data.moved ?? data.entry;
   const receipt = env.graph && summary?.receipt
-    ? receiptLinkOf({ word: summary.word, method: data.entry.method, path: data.entry.path, planFor: data.entry.planFor, url: summary.receipt })
+    ? receiptLinkOf({ word: summary.word, method, path, planFor: data.moved ? null : data.entry.planFor, url: summary.receipt })
     : undefined;
   const link: ReceiptLink | undefined = receipt && await createsItem(env, operation) ? receipt : undefined;
   const form: WorkForm = {

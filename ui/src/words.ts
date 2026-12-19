@@ -180,7 +180,9 @@ export const OPEN = {
 export const REPOSITORIES = {
   title: 'Check all my repositories',
   owner: 'GitHub user or organization',
-  results: 'Retiring Jira calls',
+  results: 'Jira calls to check',
+  retiring: (n: number) => `${number(n)} retiring`,
+  moved: (n: number) => `${number(n)} already moved`,
   find: 'Find calls',
   scope: 'Up to 30 public repositories, latest pushes first. We skip forks and archived repositories.',
   privacy: 'JavaScript and TypeScript only. No Jira reads. No saved results.',

@@ -719,7 +719,7 @@ export class Flow {
 
   checkRepository = async (project: string): Promise<void> => {
     const row = this.state.sweep?.results.get(project);
-    if (row && 'commit' in row && row.count > 0) {
+    if (row && 'commit' in row && (row.count > 0 || row.moved)) {
       await this.scan({ kind: 'repo', url: 'https://github.com/' + project, ref: row.commit });
     }
   };

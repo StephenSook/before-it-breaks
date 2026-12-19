@@ -103,6 +103,20 @@ it('keeps incomplete links plain and catches a card that lost its fragment after
   expect((await verify(tools, key, expected)).say).toBe('Saved but different: description.');
 });
 
+it('fixes paging on a moved search without a retirement or due date in the Jira item', async () => {
+  const { env, input, fields } = await desk(shape('S14').files);
+  const draft = await proposeWork(env, input);
+  expect(draft.form.title).toBe('Fix paging for a Jira call that already moved (src/archive.ts:14)');
+  expect(draft.preview).toContain('GET /rest/api/3/search/jql');
+  expect(draft.preview).toContain('startAt');
+  expect(draft.preview).toContain('nextPageToken');
+  expect(draft.preview).toContain('No due date.');
+  expect(draft.preview).not.toMatch(/stop|retir|May 2025|2025-05|Where the date comes from/i);
+  await approveWork(env, { proposalId: draft.proposalId });
+  expect(fields).toMatchObject({ summary: draft.form.title, description: draft.form.description });
+  expect(fields).not.toHaveProperty('duedate');
+});
+
 it('makes a new permission due today and leaves refused repairs actionable', async () => {
   const { env, tools, input, fields } = await desk(shape('S17').files);
   const draft = await proposeWork(env, { ...input, level: 'cheap' });

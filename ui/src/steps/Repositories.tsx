@@ -4,7 +4,7 @@ import type { Flow, Sweep } from '../flow.ts';
 import { Act, Screen, Yours } from '../parts.tsx';
 import { hasPassed } from '../schedule.ts';
 import type { StepProps } from '../site.ts';
-import { OPEN, REPOSITORIES as words, number } from '../words.ts';
+import { OPEN, REPOSITORIES as words } from '../words.ts';
 
 /** Dated findings first, then undated findings. Keep push order for ties and unread repositories. */
 function group(result?: RepositoryResult) {
@@ -16,7 +16,7 @@ function Results({ sweep, flow, now }: { sweep: Sweep; flow: Flow; now: number }
   const [expanded, setExpanded] = useState(false);
   const { projects, results, problem } = sweep;
   const rows = projects.map((project, index) => ({ project, index, result: results.get(project) }));
-  const clean = rows.filter(({ result }) => result && 'count' in result && !result.count && !result.partial);
+  const clean = rows.filter(({ result }) => result && 'count' in result && !result.count && !result.moved && !result.partial);
   const visible = rows.filter(row => !clean.includes(row));
   visible.sort(({ result: a }, { result: b }) => {
     if (a && 'earliest' in a && a.earliest && b && 'earliest' in b && b.earliest) return a.earliest.localeCompare(b.earliest);
@@ -51,11 +51,12 @@ function Results({ sweep, flow, now }: { sweep: Sweep; flow: Flow; now: number }
                   ) : (
                     <>
                       <td>
-                        <Yours>{number(result.count)}</Yours>
+                        <Yours>{words.retiring(result.count)}</Yours>
+                        {result.moved ? <p><Yours>{words.moved(result.moved)}</Yours></p> : null}
                         {result.partial && <p className="quiet">{words.partial}</p>}
                       </td>
                       <td>{result.earliest ? <Yours>{words.date(result.earliest, hasPassed(result.earliest, now))}</Yours> : result.count ? words.undated : null}</td>
-                      <td>{result.count > 0 && <Act disabled={!problem && results.size < projects.length} onPress={() => void flow.checkRepository(project)}>{words.check}</Act>}</td>
+                      <td>{(result.count > 0 || !!result.moved) && <Act disabled={!problem && results.size < projects.length} onPress={() => void flow.checkRepository(project)}>{words.check}</Act>}</td>
                     </>
                   )}
                 </tr>

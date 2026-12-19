@@ -513,7 +513,7 @@ type RepositoryLimit = { error: 'limited'; retryAt?: string };
 
 /** A finder result has no saved scan id. The ordinary scan opens the exact commit on request. */
 export type RepositoryResult =
-  | { commit: string; count: number; earliest: string | null; partial: boolean }
+  | { commit: string; count: number; moved?: number; earliest: string | null; partial: boolean }
   | RepositoryLimit
   | { error: 'empty-repo' | 'network' | 'not-found' | 'too-big' | 'no-code' | 'timeout' };
 
