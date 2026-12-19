@@ -223,10 +223,11 @@ function unreadLocations(state: StepProps['state']): string[] {
   const skipped = report.skipped.map(({ path }) => path);
   const behind = filesBehind(entry, repair?.files ?? [], skipped);
   const unreadable = state.proof?.watched ? [] : report.unreadable;
-  return [
+  const fallback = [
     ...unreadable.filter(({ file }) => behind.has(file)).map(({ file, line }) => `${file}:${line}`),
     ...skipped.filter((path) => behind.has(path)),
   ];
+  return [...new Set(fallback)];
 }
 
 /** The proof: three answers, our own count, then the verdict. Everything on it comes from a read that really ran. */

@@ -578,6 +578,19 @@ describe('the three answers', () => {
     expect(page).not.toContain(`Review the call at <bdi>${call.file}:${call.line}</bdi>`);
   });
 
+  it('counts two unread calls on the same line as one location', async () => {
+    const run = await reach('not-pinned', 'verdict');
+    const state = structuredClone(run.flow.state);
+    const report = state.scan!.report;
+    const file = report.entries[state.callId!]!.file;
+    report.unreadable = [
+      { file, line: 23, why: 'Unknown address' },
+      { file, line: 23, why: 'Unknown method' },
+    ];
+    const page = renderToStaticMarkup(<View state={state} flow={run.flow} site={run.site} />);
+    expect(page).toContain(`Review <bdi>${file}:23</bdi>.</p>`);
+  });
+
   it('names only unreadable lines and skipped files behind the checked function', async () => {
     const run = await reach('not-pinned', 'verdict');
     const state = structuredClone(run.flow.state);
