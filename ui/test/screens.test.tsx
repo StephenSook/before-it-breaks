@@ -480,11 +480,20 @@ describe('the three answers', () => {
   it('never draws a row count the way it draws a total', async () => {
     const markup = html(await reach('film', 'verdict'));
     const swap = /<figure[^>]*data-which="swap".*?<\/figure>/s.exec(markup)?.[0] ?? '';
+    expect(swap).toContain('<figcaption>New address only</figcaption>');
     expect(swap).toContain('<p class="word">No total</p>');
-    expect(swap).toContain('<p class="sub"><bdi>50 rows</bdi></p>');
+    expect(swap).toContain('<p class="missing"><bdi>Your app would show 50 of 4,641.</bdi></p>');
     expect(swap).not.toContain('class="num"');
     // The other answers are drawn as numbers, so the test would notice a number here.
     expect(/<figure[^>]*data-which="old".*?<\/figure>/s.exec(markup)?.[0]).toContain('<p class="num">4,641</p>');
+  });
+
+  it('compares the rows at the new address with the old total', async () => {
+    const run = await reach('film', 'verdict');
+    const { old, swap } = run.flow.state.proof!.reads;
+    old!.shown = 2345;
+    swap!.run.items = 25;
+    expect(html(run)).toContain('Your app would show 25 of 2,345.');
   });
 
   it('marks as wrong only an answer that is wrong', async () => {
@@ -627,9 +636,9 @@ describe('the three answers', () => {
 
   it('shows the first field that differs, with both values and Check again', async () => {
     const markup = html(await reach('different', 'verdict'));
-    expect(markup).toMatch(/<p class="where">First difference <bdi>[^<]+<\/bdi><\/p>/);
-    expect(markup).toMatch(/<dt>Old<\/dt><dd><bdi>[^<]+<\/bdi>/);
-    expect(markup).toMatch(/<dt>New<\/dt><dd><bdi>[^<]+<\/bdi>/);
+    expect(markup).toMatch(/<p class="where">First difference: <bdi>[^<]+<\/bdi><\/p>/);
+    expect(markup).toMatch(/<dt>Old:<\/dt><dd><bdi>[^<]+<\/bdi>/);
+    expect(markup).toMatch(/<dt>New:<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toContain('>Check again</button>');
     expect(markup).not.toContain('hide one item');
     // The same search finds the test's button on a result that has one.
@@ -641,7 +650,7 @@ describe('the three answers', () => {
   it('shows the missing row first: caught, with the total as it was and its place marked', async () => {
     const run = await reach('film', 'hidden');
     const markup = html(run);
-    expect(markup).toContain('Both totals still match. <bdi>DEMO-1</bdi> is gone.</span> <strong class="mark caught">Caught.</strong>');
+    expect(markup).toContain('We hid <bdi>DEMO-1</bdi>. Both totals stayed at 4,641. The item check noticed.</span> <strong class="mark caught">Caught.</strong>');
     expect(repaired(markup)).toContain('<p class="num">4,641</p>');
     expect(repaired(markup)).toMatch(/data-wrong="true" data-same="true"/);
     // The next test is the main action, and the way back stays beside it.
@@ -667,7 +676,7 @@ describe('the three answers', () => {
     expect(only('count')).not.toContain('hide one item');
     expect(only('item')).toContain('>Test it: hide one item</button>');
     expect(only('none')).not.toContain('Test it:');
-    for (const line of Object.values(TEST)) expect(line).not.toMatch(/Jira/);
+    for (const line of Object.values(TEST)) expect(typeof line === 'function' ? line(12, true) : line).not.toMatch(/Jira/);
   });
 });
 
@@ -844,8 +853,7 @@ describe('the receipt', () => {
 
   it('can be reached from the verdict and from the change, before any patch is saved', async () => {
     const verdict = await reach('film', 'verdict');
-    // On the verdict it is a picture of the square code with its name, because that screen has no word to spare.
-    expect(html(verdict)).toMatch(/>See the change<\/button><button type="button" class="act act-square" aria-label="Show the receipt" title="Show the receipt">/);
+    expect(html(verdict)).toMatch(/>See the change<\/button><button type="button" class="act act-square" aria-label="Show the receipt" title="Show the receipt">Receipt<\/button>/);
     verdict.flow.go('receipt');
     expect(place(verdict)).toBe('receipt');
     expect(verdict.flow.state.patchSaved).toBe(false);
@@ -865,9 +873,20 @@ describe('another answer under totals that match', () => {
     const run = await reach('different-item', 'verdict');
     expect(run.flow.state.proof?.verdict?.firstDifference).toEqual({ path: 'keys[0]', old: '"DEMO-1"', new: '"DEMO-2"' });
     const markup = html(run);
-    expect(markup).toContain('<p class="where">First item</p><dl><dt>Old</dt><dd><bdi>DEMO-1</bdi></dd><dt>New</dt><dd><bdi>DEMO-2</bdi></dd></dl>');
+    expect(markup).toContain('<p class="where">First item</p><dl><dt>Old:</dt><dd><bdi>DEMO-1</bdi></dd><dt>New:</dt><dd><bdi>DEMO-2</bdi></dd></dl>');
     // The place as code names it is not on the screen. It is behind Details.
     expect(markup).not.toContain('keys[0]');
+  });
+
+  it('says a value missing from the new answer is missing, never "undefined"', async () => {
+    const run = await reach('different-item', 'verdict');
+    // What production showed for a pull request that only changed the address: the total was not in the new answer.
+    // Copies, so the shared pretend answers stay as they are for the other tests.
+    const proof = run.flow.state.proof!;
+    run.flow.state.proof = { ...proof, verdict: { ...proof.verdict!, firstDifference: { path: 'waiting', old: '67', new: 'undefined' } } };
+    const markup = html(run);
+    expect(markup).toContain('<dt>Old:</dt><dd><bdi>67</bdi></dd><dt>New:</dt><dd>Not in the new answer</dd>');
+    expect(markup).not.toMatch(/>undefined</);
   });
 
   it('keeps the matching number light and marks only the frame as the wrong one', async () => {
@@ -1359,6 +1378,15 @@ describe('practice items that we left', () => {
 describe('where the result can go', () => {
   const picks = (markup: string): string[] => markup.match(/<button type="button" class="pick".*?<\/button>/gs) ?? [];
 
+  it('shows the verdict of this check on the work item card', async () => {
+    const run = await reach('film', 'hand');
+    const verdict = run.flow.state.proof!.verdict!;
+    for (const result of ['SAME', 'DIFFERENT', 'NOT PROVEN'] as const) {
+      verdict.result = result;
+      expect(picks(html(run))[0]).toContain(`<strong>${result === 'NOT PROVEN' ? result : result + ' ANSWER'}</strong>`);
+    }
+  });
+
   it('draws each way on as a picture of the thing itself, with one name and one press', async () => {
     const run = await reach('film', 'hand');
     const [item = '', patch = '', ...more] = picks(html(run));
@@ -1370,6 +1398,7 @@ describe('where the result can go', () => {
     expect(item).toContain(`<span><b><bdi>${total}</bdi></b>App today</span><span><b><bdi>${total}</bdi></b>Repaired</span><span><b><bdi>${total}</bdi></b>Counted one by one</span>`);
     expect(item).toContain('<span class="art-day">stops 30 January 2027</span>');
     expect(item).toContain('<svg class="square"');
+    expect(item).toContain('</svg>Receipt</span>');
     expect(item).toContain('<span class="act act-main" aria-hidden="true">Make a Jira work item</span>');
     // The patch file: its name and its own first lines, word for word.
     expect(patch).toContain('aria-label="Get the patch"');

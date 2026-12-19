@@ -311,8 +311,9 @@ pre {
 
 /* A button that is a picture: the square code of the receipt. Its name is read out and shown on hover. */
 .act-square {
-  width: var(--target);
-  padding: 0;
+  flex-direction: column;
+  padding: 0 var(--space-2);
+  font-size: var(--size-label);
 }
 
 .act-square::before {
@@ -1280,7 +1281,7 @@ label.call {
 }
 
 @container (min-width: 13rem) {
-  .value:has(.missing) .word {
+  .value:has(.sub + .missing) .word {
     font-size: min(var(--size-word), var(--value-height) - var(--space-4));
   }
 }
@@ -1720,7 +1721,7 @@ label.call {
 
 @container page (max-width: 48rem) {
   /*
-   * The one press is a picture here, like the square of the receipt beside it, and its name is still read out.
+   * The one press is a picture here, and its name is still read out.
    * So the buttons of a result stand in two rows, and the result above them is never pushed off the screen.
    */
   .act-play {
@@ -2190,8 +2191,13 @@ label.call {
   font-size: var(--size-label);
 }
 
+.art-receipt {
+  display: grid;
+  justify-items: center;
+  font-size: var(--size-label);
+}
+
 .art-item .square {
-  flex: none;
   width: var(--pick-square);
 }
 
@@ -2715,6 +2721,15 @@ label.call {
  * through, and the day it has now, set large. Beside that Atlassian's own words with their link, and at the end the
  * day we saw it and the one button. A row that waits has a light frame. One that a person has marked goes quiet.
  */
+[data-place='watch'] .answer {
+  --back-height: calc(var(--space-4) + var(--target-main) + var(--space-5));
+  padding-bottom: var(--back-height);
+}
+
+[data-place='watch'] .shift {
+  scroll-margin-bottom: var(--back-height);
+}
+
 [data-place='watch'] .ask {
   font-size: var(--size-question);
 }

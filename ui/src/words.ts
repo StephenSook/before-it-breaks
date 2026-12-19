@@ -298,6 +298,10 @@ export const PICK = {
   writing: 'Writing the repair.',
 } as const;
 
+/** Only a live read of the person's code can say how it ran. */
+export const runDetails = (scope: Verdict['scope'], origin: Origin, ran: boolean): string =>
+  scope === 'code' && origin === 'live' && ran ? 'Your function ran in a read-only box inside Forge. It read Jira as you.' : PICK.asYou;
+
 /** Things the code does that our checker can't follow. Named in Details before the proof, with what that means. */
 export const USES: Record<OtherUse, string> = {
   storage: 'saved settings',
@@ -412,9 +416,11 @@ export const PROVE = {
   checked: (time: string): string => `Checked ${time}`,
   old: 'App today',
   swap: 'New address, no repair',
+  swapResult: 'New address only',
   fixed: 'Repaired',
   pull: { old: 'Old', swap: 'Address only', fixed: "The pull request's version" },
   noTotal: 'No total',
+  shortPage: (rows: number, total: number): string => `Your app would show ${number(rows)} of ${number(total)}.`,
   outOfSight: (n: number): string => `${number(n)} out of sight`,
   rows: (n: number): string => `${number(n)} ${plural(n, 'row', 'rows')}`,
   noNumber: 'Answered',
@@ -465,7 +471,7 @@ export const TEST = {
   item: 'We hid one item from the repaired code.',
   pull: "We hid one item from the pull request's version.",
   /** The row is gone and the total did not move, so a look at the number alone would have passed. */
-  itemSameTotal: 'Both totals still match. One item is gone.',
+  itemSameTotal: (shown: number, caught: boolean) => `Both totals stayed at ${number(shown)}.${caught ? ' The item check noticed.' : ''}`,
   count: 'We played the count back one lower.',
   counted: 'The code only counted this item.',
   caught: 'Caught.',
@@ -473,20 +479,22 @@ export const TEST = {
   unavailable: 'Could not replay this test.',
 } as const;
 
+type Replay = { what: 'item' | 'count'; sameTotal: boolean; shown: number | null; caught: boolean; key?: string | null };
+
 /** The sentence for one test with its last word, the way it is read out. */
-export const tested = (test: { what: 'item' | 'count'; sameTotal: boolean; caught: boolean; key?: string | null }, picked?: number, pull = false): [string, string] => {
+export const tested = (test: Replay, picked?: number, pull = false): [string, string] => {
   const { what, sameTotal, caught } = test;
   const around = aroundKey(test, pull);
-  const item = sameTotal ? TEST.itemSameTotal : pull ? TEST.pull : TEST.item;
-  return [around ? `${around[0]} ${test.key} ${around[1]}` : what === 'count' ? (picked === undefined ? TEST.count : TEST.counted) : item, caught ? TEST.caught : TEST.notCaught];
+  const item = sameTotal && test.shown !== null ? `We hid one item. ${TEST.itemSameTotal(test.shown, caught)}` : pull ? TEST.pull : TEST.item;
+  return [around ? `${around[0]} ${test.key}${around[1]}` : what === 'count' ? (picked === undefined ? TEST.count : TEST.counted) : item, caught ? TEST.caught : TEST.notCaught];
 };
 
 /**
  * The same sentence about the hidden item, as the words before and after its key. The key is the
  * person's own data, so a screen sets it apart. Null for a test that has no key to name.
  */
-export const aroundKey = ({ what, sameTotal, key }: { what: 'item' | 'count'; sameTotal: boolean; key?: string | null }, pull = false): [string, string] | null =>
-  what !== 'item' || key == null ? null : sameTotal ? ['Both totals still match.', 'is gone.'] : ['We hid', pull ? "from the pull request's version." : 'from the repaired code.'];
+export const aroundKey = ({ what, sameTotal, key, shown, caught }: Replay, pull = false): [string, string] | null =>
+  what !== 'item' || key == null ? null : sameTotal && shown !== null ? ['We hid', `. ${TEST.itemSameTotal(shown, caught)}`] : ['We hid', pull ? " from the pull request's version." : ' from the repaired code.'];
 
 /**
  * A repair that gives the same answer before the day its call stops. The days are counted from today and that day.
@@ -511,6 +519,7 @@ export const CHANGE = {
   get: 'Get the patch',
   saved: 'Patch saved.',
   receipt: 'Show the receipt',
+  receiptLabel: 'Receipt',
   hand: 'Hand it over',
 } as const;
 

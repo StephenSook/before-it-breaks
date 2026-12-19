@@ -192,10 +192,10 @@ test('missing items have empty centres, including in a dense Jira frame', async 
   await page.setViewportSize({ width: 960, height: 737 });
   await toVerdict(page, 'film');
   expect(await holes(page)).toBe(4641 - 50);
-  await expect(page.getByText('4,591 out of sight')).toBeVisible();
+  await expect(page.getByText('Your app would show 50 of 4,641.')).toBeVisible();
   await toVerdict(page, 'small-board');
   expect(await holes(page)).toBe(10);
-  await expect(page.getByText('10 out of sight')).toBeVisible();
+  await expect(page.getByText('Your app would show 50 of 60.')).toBeVisible();
 });
 
 test('one square is one item in all four frames, sharp, at every laptop size', async ({ page }) => {
@@ -280,7 +280,7 @@ test('the missing row is the first square of the first page, and the lower count
       return { x: x / n, y: y / n, n };
     });
   await press(page, 'Test it: hide one item');
-  await expect(page.locator('.verdict')).toContainText('DEMO-1 is gone.');
+  await expect(page.locator('.verdict')).toContainText('We hid DEMO-1.');
   const row = await darkAt();
   expect([1, 4]).toContain(row.n);
   expect(row.x).toBeLessThan(0.1);

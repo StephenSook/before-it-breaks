@@ -1,5 +1,18 @@
 import { expect, test } from 'vitest';
-import { detailLines, noticeDay } from '../verify.ts';
+import { unsignedCaption } from '../recorded.ts';
+import { detailLines, noticeDay, retirementLine } from '../verify.ts';
+
+test('the unsigned page compares the recorded rows with the checked total only when it falls short', () => {
+  expect(unsignedCaption(2345)).toBe('Your app would show 50 of 2,345. Not in the receipt');
+  expect(unsignedCaption(12)).toBe('Not in the receipt');
+  expect(unsignedCaption(null)).toBe('Not in the receipt');
+});
+
+test('the headline follows the number and date of the retiring calls', () => {
+  expect(retirementLine({ count: 3, date: '2028-05-02' })).toBe('Atlassian switches off 3 Jira calls on 2 May 2028. The new call answers 200 OK and leaves the total out.');
+  expect(retirementLine({ count: 1, date: '2028-05-03' })).toContain('1 Jira call on 3 May 2028.');
+  expect(retirementLine(null)).toBe('');
+});
 
 test('a date Atlassian gives as a month stays a month', () => {
   expect(noticeDay('2027-07')).toBe('July 2027');

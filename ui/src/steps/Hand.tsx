@@ -6,7 +6,7 @@ import { callOf, nextCallOf, versionLabels, type Pull, type State, type Work } f
 import { Act, Screen, Yours, soft } from '../parts.tsx';
 import { hasPassed, removalDay } from '../schedule.ts';
 import type { PageSite, StepProps } from '../site.ts';
-import { CHANGE, FIND, HAND, PROVE, STOP, clock, number, stopsOn } from '../words.ts';
+import { CHANGE, FIND, HAND, PROVE, STOP, VERDICT, clock, number, stopsOn } from '../words.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { Item } from './Form.tsx';
 import { Square } from './Receipt.tsx';
@@ -126,6 +126,7 @@ function ItemArt({ state, site }: { state: State; site: PageSite }) {
     <span className="art art-item">
       <span className="art-head">
         <span className="art-title">
+          {proof?.verdict ? <strong>{VERDICT[proof.verdict.result].toUpperCase()}</strong> : null}
           {call ? (
             <>
               <strong>
@@ -137,7 +138,12 @@ function ItemArt({ state, site }: { state: State; site: PageSite }) {
             </>
           ) : null}
         </span>
-        {proof?.receipt ? <Square text={`${CHECKER_URL}${proof.receipt}`} /> : null}
+        {proof?.receipt ? (
+          <span className="art-receipt">
+            <Square text={`${CHECKER_URL}${proof.receipt}`} />
+            {CHANGE.receiptLabel}
+          </span>
+        ) : null}
       </span>
       {shown.length > 0 ? (
         <span className="art-answers">

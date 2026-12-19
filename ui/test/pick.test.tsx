@@ -102,9 +102,9 @@ describe('the item a person picks', () => {
     await flow.hideOne(7);
     expect(asked).toEqual([{ proofId: flow.state.proof?.proofId, which: 'control', position: 7 }]);
     expect(flow.state.proof?.hidden).toEqual({ at: 0, picked: 7, tests: [{ what: 'item', shown: 4641, rows: 49, sameTotal: true, position: 7, caught: true, key: 'DEMO-7' }] });
-    expect(flow.state.said.text).toBe('Both totals still match. DEMO-7 is gone. Caught.');
+    expect(flow.state.said.text).toBe('We hid DEMO-7. Both totals stayed at 4,641. The item check noticed. Caught.');
     const page = html(run);
-    expect(page).toContain('<p class="say"><span class="named">Both totals still match. <bdi>DEMO-7</bdi> is gone.</span> <strong class="mark caught">Caught.</strong></p>');
+    expect(page).toContain('<p class="say"><span class="named">We hid <bdi>DEMO-7</bdi>. Both totals stayed at 4,641. The item check noticed.</span> <strong class="mark caught">Caught.</strong></p>');
     // One test was picked, so no second one waits behind it. The way back is the main action.
     expect(page).toContain('<button type="button" class="act act-main">Put it back</button>');
     expect(page).not.toContain('Test it:');
@@ -212,11 +212,15 @@ describe('the item a person picks', () => {
     expect(picksItem(playing.flow.state)).toBe(false);
   });
 
+  it('names the hidden item and the unchanged total from the replay', () => {
+    expect(tested({ what: 'item', sameTotal: true, shown: 12345, caught: true, key: 'WORK-9' })[0]).toBe('We hid WORK-9. Both totals stayed at 12,345. The item check noticed.');
+  });
+
   it('says the key in the sentence that is read out, between the same words', () => {
-    expect(tested({ what: 'item', sameTotal: true, caught: true, key: 'DEMO-7' })).toEqual(['Both totals still match. DEMO-7 is gone.', 'Caught.']);
-    expect(tested({ what: 'item', sameTotal: false, caught: true, key: 'DEMO-2317' })).toEqual(['We hid DEMO-2317 from the repaired code.', 'Caught.']);
-    expect(tested({ what: 'item', sameTotal: false, caught: false, key: null })).toEqual(['We hid one item from the repaired code.', 'The answer did not change. Not caught.']);
-    expect(tested({ what: 'count', sameTotal: false, caught: true, key: 'DEMO-7' })).toEqual(['We played the count back one lower.', 'Caught.']);
+    expect(tested({ shown: 4641, what: 'item', sameTotal: true, caught: true, key: 'DEMO-7' })).toEqual(['We hid DEMO-7. Both totals stayed at 4,641. The item check noticed.', 'Caught.']);
+    expect(tested({ shown: 4641, what: 'item', sameTotal: false, caught: true, key: 'DEMO-2317' })).toEqual(['We hid DEMO-2317 from the repaired code.', 'Caught.']);
+    expect(tested({ shown: 4641, what: 'item', sameTotal: false, caught: false, key: null })).toEqual(['We hid one item from the repaired code.', 'The answer did not change. Not caught.']);
+    expect(tested({ shown: 4641, what: 'count', sameTotal: false, caught: true, key: 'DEMO-7' })).toEqual(['We played the count back one lower.', 'Caught.']);
   });
 });
 

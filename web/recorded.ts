@@ -36,3 +36,10 @@ export const PULL_REQUEST = 'https://github.com/StephenSook/backlog-brief/pull/3
 
 /** What the new address gives without a repair is not in a receipt. This record of the same board says it. */
 export const RUN_RECORD = 'https://github.com/StephenSook/before-it-breaks/blob/main/docs/runs/README.md';
+
+// docs/runs/README.md records the first page separately from the signed total.
+const recordedRows = 50;
+export function unsignedCaption(total: number | null): string {
+  const short = total !== null && total > recordedRows ? `Your app would show ${recordedRows} of ${total.toLocaleString('en-US')}. ` : '';
+  return short + 'Not in the receipt';
+}

@@ -31,7 +31,8 @@ const movedOf = (page: Page) => page.evaluate(() => (window as unknown as { move
 test('the home page checks the recorded receipt in the browser and shows what it signed', async ({ page, site }) => {
   await page.goto(site.origin);
   await expect(said(page)).toHaveText('SAME ANSWER');
-  // Three numbers are in the receipt. Each one on the page comes out of the checker.
+  await expect(page.locator('#retirement')).toHaveText('Atlassian switches off 8 Jira calls on 30 January 2027. The new call answers 200 OK and leaves the total out.');
+  // The three signed counts come from the checker.
   await expect(signed(page)).toHaveText(['4,641', '4,641', '4,641']);
   await expect(page.locator('#proof figcaption')).toHaveText(['App today', 'New address, no repair', 'Repaired', 'Counted one by one']);
   await expect(proof(page)).toContainText('Recorded');
@@ -39,12 +40,11 @@ test('the home page checks the recorded receipt in the browser and shows what it
   await expect(proof(page).locator('time')).toHaveAttribute('datetime', '2026-12-16');
   await expect(proof(page)).toContainText("A real Jira Cloud site. The items are Atlassian's demo data.");
   await expect(proof(page)).toContainText('Your browser checked the signature.');
-  // The second picture is not in the receipt, and says so. It holds no number.
+  // The second picture compares the recorded page with the signed total.
   const outside = page.locator('#proof figure.unsigned');
   await expect(outside).toHaveCount(1);
   await expect(outside.locator('strong')).toHaveText('No total');
-  await expect(outside).toContainText('Not in the receipt');
-  expect(await outside.evaluate(figure => figure.textContent)).not.toMatch(/\d/);
+  await expect(outside.locator('span')).toHaveText('Your app would show 50 of 4,641. Not in the receipt');
   // The page's own text holds no count. Without the checker there is none to see.
   expect(read('index.html').toString()).not.toMatch(/4,?641/);
   expect(read('home.js').toString()).not.toMatch(/4,?641/);
@@ -77,7 +77,7 @@ test('the home page gives the caution of the recorded receipt under its repaired
   const counted = 'The one-by-one count settles SAME.';
   await page.goto(site.origin);
   await expect(said(page)).toHaveText('SAME ANSWER');
-  await expect(lines).toHaveText(['', 'Not in the receipt', caution, counted]);
+  await expect(lines).toHaveText(['', 'Your app would show 50 of 4,641. Not in the receipt', caution, counted]);
   // The page's own text does not hold it. It is there only after the receipt was checked.
   expect(read('index.html').toString()).not.toContain('approximate');
   for (const [width, height] of sizes) {
@@ -86,9 +86,9 @@ test('the home page gives the caution of the recorded receipt under its repaired
   }
   // A changed copy says that it was changed, and gives no caution for a number that nobody signed.
   await proof(page).getByRole('button').click();
-  await expect(lines).toHaveText(['', 'Not in the receipt', 'Changed', '']);
+  await expect(lines).toHaveText(['', 'Your app would show 50 of 4,641. Not in the receipt', 'Changed', '']);
   await proof(page).getByRole('button').click();
-  await expect(lines).toHaveText(['', 'Not in the receipt', caution, counted]);
+  await expect(lines).toHaveText(['', 'Your app would show 50 of 4,641. Not in the receipt', caution, counted]);
   // The receipt page says the same sentence for the same receipt.
   await page.getByRole('link', { name: 'Open the receipt' }).click();
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');

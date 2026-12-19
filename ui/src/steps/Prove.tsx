@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
 import { filesBehind } from '../../../packages/engine/src/files.ts';
 import { DotField, type Picks } from '../DotField.tsx';
-import { plainOf } from '../difference.ts';
+import { isAbsent, plainOf } from '../difference.ts';
 import { callOf, canPractice, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, versionLabels, versionOf, type Proof, type Test } from '../flow.ts';
 import { Act, Fact, Mark, Screen, Seconds, Yours } from '../parts.tsx';
 import { atReplacement, daysLeft, entryOf, hasPassed } from '../schedule.ts';
@@ -12,7 +12,7 @@ import { CallsOnly } from './CallsOnly.tsx';
 import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
 import { MOVED, SENT } from '../words.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, runDetails, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -173,8 +173,17 @@ function Frame({ name, label, seen, total, joined, proof, now, onScale, note = n
         ) : null}
       </div>
       <div className="value">
-        {seen.value}
-        {missing > 0 ? <p className="missing"><Yours>{PROVE.outOfSight(missing)}</Yours></p> : null}
+        {name === 'swap' && proof.verdict && missing > 0 && seen.lit !== null ? (
+          <>
+            <p className="word">{PROVE.noTotal}</p>
+            <p className="missing"><Yours>{PROVE.shortPage(seen.lit, total)}</Yours></p>
+          </>
+        ) : (
+          <>
+            {seen.value}
+            {missing > 0 ? <p className="missing"><Yours>{PROVE.outOfSight(missing)}</Yours></p> : null}
+          </>
+        )}
       </div>
       {note === null ? null : (
         <p className="sent">
@@ -317,7 +326,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const labels = versionLabels(state);
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
     { name: 'old', label: labels.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
-    { name: 'swap', label: labels.swap, seen: covered },
+    { name: 'swap', label: verdict && !version ? PROVE.swapResult : labels.swap, seen: covered },
     { name: 'new', label: short ? PLANT.filter : labels.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost, false, hidden?.picked ?? null) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
     // calls are compared, because our own function then gives the total back.
@@ -368,7 +377,7 @@ export function Prove({ state, flow, site }: StepProps) {
     const around = test ? aroundKey(test, !!version) : null;
     const did = around ? (
       <span className="named">
-        {around[0]} <Yours>{test?.key}</Yours> {around[1]}
+        {around[0]} <Yours>{test?.key}</Yours>{around[1]}
       </span>
     ) : (
       plain
@@ -441,7 +450,7 @@ export function Prove({ state, flow, site }: StepProps) {
             <p className="where">
               {item === null ? (
                 <>
-                  {PROVE.firstDifference} <Yours>{verdict.firstDifference.path}</Yours>
+                  {PROVE.firstDifference}: <Yours>{verdict.firstDifference.path}</Yours>
                 </>
               ) : lost === null ? (
                 item
@@ -454,14 +463,10 @@ export function Prove({ state, flow, site }: StepProps) {
             {/* The row we lost ourselves is said in one line. Both values are in Details, word for word. */}
             {lost === null ? (
               <dl>
-                <dt>{PROVE.was}</dt>
-                <dd>
-                  <Yours>{plain.old}</Yours>
-                </dd>
-                <dt>{PROVE.is}</dt>
-                <dd>
-                  <Yours>{plain.new}</Yours>
-                </dd>
+                <dt>{PROVE.was}:</dt>
+                <dd>{isAbsent(plain.old) ? SENT.missing : <Yours>{plain.old}</Yours>}</dd>
+                <dt>{PROVE.is}:</dt>
+                <dd>{isAbsent(plain.new) ? SENT.missing : <Yours>{plain.new}</Yours>}</dd>
               </dl>
             ) : null}
           </div>
@@ -499,7 +504,9 @@ export function Prove({ state, flow, site }: StepProps) {
         </Act>
         {/* The receipt is there as soon as the result is signed. It waits for nothing. */}
         {proof.receipt !== null && repair ? (
-          <button type="button" className="act act-square" aria-label={CHANGE.receipt} title={CHANGE.receipt} onClick={() => flow.go('receipt')} />
+          <button type="button" className="act act-square" aria-label={CHANGE.receipt} title={CHANGE.receipt} onClick={() => flow.go('receipt')}>
+            {CHANGE.receiptLabel}
+          </button>
         ) : null}
         {/* The whole proof in one press. The single steps stay beside it, for a person who wants one at a time. */}
         {playsWhole(state) ? (
@@ -656,7 +663,7 @@ export function Prove({ state, flow, site }: StepProps) {
               <p>{DETAILS.countMatch}</p>
             </>
           ) : null}
-          <p>{PICK.asYou}</p>
+          <p>{runDetails(proof.scope, proof.origin, reads.some(({ run }) => run.state === 'ok' && run.requests > 0))}</p>
           {proof.watched ? <p>{DETAILS.watched(proof.watched)}</p> : null}
           {verdict?.control === 'caught' ? <p>{DETAILS.playback}</p> : null}
           {verdict && proof.proofId ? <ProofId id={proof.proofId} /> : null}

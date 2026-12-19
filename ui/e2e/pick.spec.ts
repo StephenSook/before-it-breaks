@@ -53,7 +53,7 @@ test('a small pointer slip while pressing the first square still hides item 1', 
   await page.mouse.down();
   await page.mouse.move(x, y + board.step);
   await page.mouse.up();
-  await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-1 is gone. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('We hid DEMO-1. Both totals stayed at 4,641. The item check noticed. Caught.');
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,641');
 });
 
@@ -70,7 +70,7 @@ test('the first 50 squares name the rows read from a backlog of 4,641', async ({
     await expect(slider).toHaveAttribute('title', `Item ${position}`);
     await page.mouse.click(x, y);
     const read = position <= 50;
-    await expect(page.locator('.verdict')).toHaveText(read ? `Both totals still match. DEMO-${position} is gone. Caught.` : 'The code only counted this item. Caught.');
+    await expect(page.locator('.verdict')).toHaveText(read ? `We hid DEMO-${position}. Both totals stayed at 4,641. The item check noticed. Caught.` : 'The code only counted this item. Caught.');
     await expect(page.locator('[data-which="new"] .num')).toHaveText(read ? '4,641' : '4,640');
     await page.mouse.move(5, 5);
     expect(await (await boardOf(page)).shade(position - 1)).toBeLessThan(200);
@@ -92,7 +92,7 @@ test('a click picks the item to hide: one that the code read is named, one furth
   expect(await start.shade(6)).toBeGreaterThan(600);
   await still(page, 'w3-1-click-any-square');
   await page.mouse.click(seventh.x, seventh.y);
-  await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-7 is gone. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('We hid DEMO-7. Both totals stayed at 4,641. The item check noticed. Caught.');
   await expect(page.locator('[data-which="new"] .num')).toHaveText('4,641');
   await page.mouse.move(5, 5);
   // The square of that item is dark now, and the one before it is still lit.
@@ -135,7 +135,7 @@ test('the arrow keys move over the squares and Enter picks one', async ({ page }
   expect([await drawn.shade(2), await drawn.shade(3)].map((shade) => shade > 400)).toEqual([true, false]);
   await still(page, 'w3-4-keys');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-3 is gone. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('We hid DEMO-3. Both totals stayed at 4,641. The item check noticed. Caught.');
 });
 
 test('the keys go on from the square under the pointer, and Enter hides the one that is marked', async ({ page }) => {
@@ -153,7 +153,7 @@ test('the keys go on from the square under the pointer, and Enter hides the one 
   // The mark went with the keys: the eighth square stands alone and lit, and the seventh is dark beside it.
   await expect.poll(async () => [(await drawn.shade(7)) > 400, (await drawn.shade(6)) > 400]).toEqual([true, false]);
   await page.keyboard.press('Enter');
-  await expect(page.locator('.verdict')).toHaveText('Both totals still match. DEMO-8 is gone. Caught.');
+  await expect(page.locator('.verdict')).toHaveText('We hid DEMO-8. Both totals stayed at 4,641. The item check noticed. Caught.');
 });
 
 // Read pixels in screen order, then assemble the 10 by 5 pages without using the layout code.
@@ -219,7 +219,7 @@ for (const [width, height] of [[205, 205], [300, 300], [157, 92], [960, 737]] as
     for (const position of positions) {
       const { x, y } = picture.squares[position - 1]!;
       await page.mouse.click(x, y);
-      await expect(page.locator('.verdict')).toContainText(position <= 50 ? `DEMO-${position} is gone.` : 'The code only counted this item.');
+      await expect(page.locator('.verdict')).toContainText(position <= 50 ? `We hid DEMO-${position}.` : 'The code only counted this item.');
       await page.mouse.move(0, 0);
       await press(page, 'Put it back');
     }
@@ -231,7 +231,7 @@ for (const [width, height] of [[205, 205], [300, 300], [157, 92], [960, 737]] as
     await expect(slider).toHaveAttribute('aria-valuenow', '2');
     await page.keyboard.press('Home');
     await page.keyboard.press('Enter');
-    await expect(page.locator('.verdict')).toContainText('DEMO-1 is gone.');
+    await expect(page.locator('.verdict')).toContainText('We hid DEMO-1.');
     // At 157 by 92 the first 50 keep their own squares, then ten squares make a page.
     const each = width === 157 ? 5 : 1;
     expect(picture.squares).toHaveLength(50 + Math.ceil((4641 - 50) / each));
