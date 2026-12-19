@@ -372,7 +372,8 @@ export const PRACTICE = {
 export const stopsOn = (isoDay: string, passed: boolean): string => (passed ? `past its date, ${day(isoDay)}` : `stops ${day(isoDay)}`);
 
 export const PROVE = {
-  review: 'Review the call at',
+  review: 'Review',
+  askStopped: 'What stopped this check?',
   /** The day that this person's own Jira sent with the old answer. */
   sent: (on: string): string => `Jira sent: stops ${on}`,
   /** Time left before the catalogue date. */

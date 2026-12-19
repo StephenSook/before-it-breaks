@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StepResult, Which } from '@bib/contracts';
+import { filesBehind } from '../../../packages/engine/src/files.ts';
 import { DotField, type Picks } from '../DotField.tsx';
 import { plainOf } from '../difference.ts';
 import { callOf, canPractice, countsTotal, faultsOf, guessWas, headline, nextCallOf, picksItem, playsWhole, readsOf, reasonOf, testOf, testsOf, versionLabels, versionOf, type Proof, type Test } from '../flow.ts';
@@ -209,6 +210,24 @@ function ProofId({ id }: { id: string }) {
   );
 }
 
+function unreadLocations(state: StepProps['state']): string[] {
+  const call = callOf(state);
+  const report = state.scan?.report;
+  if (!call || !report) return [];
+  const repair = state.repair?.kind === 'patched' ? state.repair : null;
+  // A11 preserves the old answer, so the proof ignores unread fields of that answer.
+  const own = repair?.recipe === 'A11' ? [] : call.unread.filter((value) => /^.+:[1-9]\d*$/.test(value));
+  if (own.length) return [...new Set(own)];
+  const entry = report.entries[call.id];
+  if (!entry) return [];
+  const skipped = report.skipped.map(({ path }) => path);
+  const behind = filesBehind(entry, repair?.files ?? [], skipped);
+  return [
+    ...report.unreadable.filter(({ file }) => behind.has(file)).map(({ file, line }) => `${file}:${line}`),
+    ...skipped.filter((path) => behind.has(path)),
+  ];
+}
+
 /** The proof: three answers, our own count, then the verdict. Everything on it comes from a read that really ran. */
 export function Prove({ state, flow, site }: StepProps) {
   // How many items one square stands for. The board says so itself once it is drawn. Until then nothing is said.
@@ -376,8 +395,9 @@ export function Prove({ state, flow, site }: StepProps) {
     // Missing check records share this reason. Only the verdict sentence distinguishes unread code.
     let explanation: ReactNode = line.say;
     if (verdict && reason === 'not-pinned') {
-      explanation = call && verdict.say.includes('could not read')
-        ? <>{line.say} {PROVE.review} <Yours>{call.file}:{call.line}</Yours>.</>
+      const locations = verdict.say.includes('could not read') ? unreadLocations(state) : [];
+      explanation = locations.length
+        ? <>{line.say} {PROVE.review} <Yours>{locations.join(', ')}</Yours>.</>
         : verdict.say;
     } else if (version && verdict && reason === 'read-failed') explanation = verdict.say;
     result = (
@@ -514,7 +534,7 @@ export function Prove({ state, flow, site }: StepProps) {
   const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
   const done = (verdict !== null || proof.notFinished) && proof.hidden === null;
   const noEpic = call?.call.which === '4';
-  const question = noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
+  const question = reason === 'not-pinned' ? PROVE.askStopped : noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
   const report = state.scan?.report;
   const finding = getting && report && !state.results.size;
 
