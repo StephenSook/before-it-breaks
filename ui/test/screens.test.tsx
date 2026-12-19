@@ -595,6 +595,10 @@ describe('the three answers', () => {
     report.skipped = [{ path: 'src/skipped.js', why: 'Too large' }, { path: 'src/unrelated.js', why: 'Too large' }];
     const draw = () => renderToStaticMarkup(<View state={state} flow={run.flow} site={run.site} />);
     expect(draw()).toContain('Review <bdi>src/helper.ts:23, src/skipped.js</bdi>');
+    // Watching every request resolves the imported address, but never the skipped file.
+    state.proof!.watched = 1;
+    expect(draw()).toContain('Review <bdi>src/skipped.js</bdi>');
+    delete state.proof!.watched;
     state.repair.files = [];
     expect(draw()).toContain(`<p class="say">${state.proof!.verdict!.say}</p>`);
   });

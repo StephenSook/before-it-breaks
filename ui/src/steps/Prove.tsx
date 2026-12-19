@@ -222,8 +222,9 @@ function unreadLocations(state: StepProps['state']): string[] {
   if (!entry) return [];
   const skipped = report.skipped.map(({ path }) => path);
   const behind = filesBehind(entry, repair?.files ?? [], skipped);
+  const unreadable = state.proof?.watched ? [] : report.unreadable;
   return [
-    ...report.unreadable.filter(({ file }) => behind.has(file)).map(({ file, line }) => `${file}:${line}`),
+    ...unreadable.filter(({ file }) => behind.has(file)).map(({ file, line }) => `${file}:${line}`),
     ...skipped.filter((path) => behind.has(path)),
   ];
 }
