@@ -372,10 +372,17 @@ export function Prove({ state, flow, site }: StepProps) {
       </>
     );
   } else if (line) {
+    // Missing check records share this reason. Only the verdict sentence distinguishes unread code.
+    let explanation: ReactNode = line.say;
+    if (verdict && reason === 'not-pinned') {
+      explanation = call && verdict.say.includes('could not read')
+        ? <>{line.say} {PROVE.review} <Yours>{call.file}:{call.line}</Yours>.</>
+        : verdict.say;
+    } else if (version && verdict && reason === 'read-failed') explanation = verdict.say;
     result = (
       <>
         <Mark kind="dashed">{VERDICT['NOT PROVEN']}</Mark>
-        <p className="say">{version && verdict && (reason === 'not-pinned' || reason === 'read-failed') ? verdict.say : line.say}</p>
+        <p className="say">{explanation}</p>
         {/* What was signed before stays true for its own day. It never stands without that day. */}
         {proof.before ? (
           <p className="earlier">

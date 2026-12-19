@@ -551,6 +551,20 @@ describe('the three answers', () => {
     expect(html(await reach('film', 'change'))).toContain('Atlassian calls this count approximate.');
   });
 
+  it('asks the reader to review the selected call when part of its code was unreadable', async () => {
+    const { flow, site } = await reach('not-pinned', 'verdict');
+    const { scan, callId, proof } = flow.state;
+    const call = scan!.report.calls.find(({ id }) => id === callId)!;
+    expect(proof!.verdict!.say).toContain('could not read');
+    expect(renderToStaticMarkup(<View state={flow.state} flow={flow} site={site} />)).toContain(`Some code was unreadable. Review the call at <bdi>${call.file}:${call.line}</bdi>.`);
+    // This reason also covers checks with missing records, even when all the code was readable.
+    const say = 'Something in this check was not written down first. Start a new check.';
+    const state = { ...flow.state, proof: { ...proof!, verdict: { ...proof!.verdict!, say } } };
+    const other = renderToStaticMarkup(<View state={state} flow={flow} site={site} />);
+    expect(other).toContain(say);
+    expect(other).not.toContain('Review the call');
+  });
+
   it('shows both lines for code that asks as the app', async () => {
     const text = ourText(html(await reach('asks-as-app', 'verdict')));
     expect(text.replace(/\s+/g, ' ')).toContain('Asked as you Same answer Asked as the app Not proven');

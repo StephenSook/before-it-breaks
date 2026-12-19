@@ -45,7 +45,7 @@ export type NotProven = Exclude<ReasonId, 'same' | 'different-twice'> | 'not-fin
 
 /** One line on what happened and one next step. A reason with no line fails the type check. */
 export const WHY: Record<NotProven, { say: string; next: Next }> = {
-  'not-pinned': { say: 'We could not read part of this code.', next: 'work' },
+  'not-pinned': { say: 'Some code was unreadable.', next: 'work' },
   'read-missing': { say: 'One read did not finish.', next: 'again' },
   'read-failed': { say: 'A read failed, so there is nothing to compare.', next: 'again' },
   'tried-to-change-jira': { say: 'This code tried to change Jira. We sent none of it.', next: 'work' },
@@ -369,6 +369,7 @@ export const PRACTICE = {
 export const stopsOn = (isoDay: string, passed: boolean): string => (passed ? `past its date, ${day(isoDay)}` : `stops ${day(isoDay)}`);
 
 export const PROVE = {
+  review: 'Review the call at',
   /** The day that this person's own Jira sent with the old answer. */
   sent: (on: string): string => `Jira sent: stops ${on}`,
   /** Time left before the catalogue date. */
