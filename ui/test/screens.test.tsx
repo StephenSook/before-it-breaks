@@ -635,9 +635,9 @@ describe('the three answers', () => {
 
   it('shows the first field that differs, with both values and Check again', async () => {
     const markup = html(await reach('different', 'verdict'));
-    expect(markup).toMatch(/<p class="where">First difference <bdi>[^<]+<\/bdi><\/p>/);
-    expect(markup).toMatch(/<dt>Old<\/dt><dd><bdi>[^<]+<\/bdi>/);
-    expect(markup).toMatch(/<dt>New<\/dt><dd><bdi>[^<]+<\/bdi>/);
+    expect(markup).toMatch(/<p class="where">First difference: <bdi>[^<]+<\/bdi><\/p>/);
+    expect(markup).toMatch(/<dt>Old:<\/dt><dd><bdi>[^<]+<\/bdi>/);
+    expect(markup).toMatch(/<dt>New:<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toContain('>Check again</button>');
     expect(markup).not.toContain('hide one item');
     // The same search finds the test's button on a result that has one.
@@ -872,7 +872,7 @@ describe('another answer under totals that match', () => {
     const run = await reach('different-item', 'verdict');
     expect(run.flow.state.proof?.verdict?.firstDifference).toEqual({ path: 'keys[0]', old: '"DEMO-1"', new: '"DEMO-2"' });
     const markup = html(run);
-    expect(markup).toContain('<p class="where">First item</p><dl><dt>Old</dt><dd><bdi>DEMO-1</bdi></dd><dt>New</dt><dd><bdi>DEMO-2</bdi></dd></dl>');
+    expect(markup).toContain('<p class="where">First item</p><dl><dt>Old:</dt><dd><bdi>DEMO-1</bdi></dd><dt>New:</dt><dd><bdi>DEMO-2</bdi></dd></dl>');
     // The place as code names it is not on the screen. It is behind Details.
     expect(markup).not.toContain('keys[0]');
   });

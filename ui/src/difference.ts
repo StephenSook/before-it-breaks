@@ -21,6 +21,11 @@ function unquoted(value: string): string {
   }
 }
 
+// Group only digits before the decimal point. Keep the exact value, even for large integers.
+function grouped(value: string): string {
+  return /^-?\d+(?:\.\d+)?$/.test(value) ? value.replace(/^-?\d+/, digits => digits.replace(/\B(?=(\d{3})+$)/g, ',')) : value;
+}
+
 /**
  * Nothing is added and nothing is guessed. The quote marks go only when both values have them, because then they say
  * nothing. When one value is text and the other is a number, the marks are the difference, so they stay.
@@ -28,5 +33,5 @@ function unquoted(value: string): string {
 export function plainOf(first: FirstDifference): Plain {
   const index = [...first.path.matchAll(/\[(\d+)\]/g)].at(-1)?.[1];
   const both = isText(first.old) && isText(first.new);
-  return { item: index === undefined ? null : Number(index) + 1, old: both ? unquoted(first.old) : first.old, new: both ? unquoted(first.new) : first.new };
+  return { item: index === undefined ? null : Number(index) + 1, old: both ? unquoted(first.old) : grouped(first.old), new: both ? unquoted(first.new) : grouped(first.new) };
 }

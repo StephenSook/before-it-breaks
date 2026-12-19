@@ -10,12 +10,17 @@ describe('the first difference, read for a person', () => {
   });
 
   it('names no item when the place is not in a list', () => {
-    expect(plainOf({ path: 'total', old: '4641', new: '50' })).toEqual({ item: null, old: '4641', new: '50' });
+    expect(plainOf({ path: 'total', old: '4641', new: '50' })).toEqual({ item: null, old: '4,641', new: '50' });
     expect(plainOf({ path: 'the whole answer', old: 'a list of 2', new: 'not there' }).item).toBeNull();
   });
 
+  it('groups digits on both sides without rounding or changing text', () => {
+    expect(plainOf({ path: 'total', old: '12345', new: '9876543' })).toMatchObject({ old: '12,345', new: '9,876,543' });
+    expect(plainOf({ path: 'key', old: '"12345"', new: '"67890"' })).toMatchObject({ old: '12345', new: '67890' });
+  });
+
   it('keeps the quote marks when they are the difference', () => {
-    expect(plainOf({ path: 'total', old: '4641', new: '"4641"' })).toMatchObject({ old: '4641', new: '"4641"' });
+    expect(plainOf({ path: 'total', old: '4641', new: '"4641"' })).toMatchObject({ old: '4,641', new: '"4641"' });
     expect(plainOf({ path: 'due', old: 'null', new: '"null"' })).toMatchObject({ old: 'null', new: '"null"' });
   });
 

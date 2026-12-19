@@ -450,7 +450,7 @@ export function Prove({ state, flow, site }: StepProps) {
             <p className="where">
               {item === null ? (
                 <>
-                  {PROVE.firstDifference} <Yours>{verdict.firstDifference.path}</Yours>
+                  {PROVE.firstDifference}: <Yours>{verdict.firstDifference.path}</Yours>
                 </>
               ) : lost === null ? (
                 item
@@ -463,11 +463,11 @@ export function Prove({ state, flow, site }: StepProps) {
             {/* The row we lost ourselves is said in one line. Both values are in Details, word for word. */}
             {lost === null ? (
               <dl>
-                <dt>{PROVE.was}</dt>
+                <dt>{PROVE.was}:</dt>
                 <dd>
                   <Yours>{plain.old}</Yours>
                 </dd>
-                <dt>{PROVE.is}</dt>
+                <dt>{PROVE.is}:</dt>
                 <dd>
                   <Yours>{plain.new}</Yours>
                 </dd>
