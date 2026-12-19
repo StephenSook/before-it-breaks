@@ -3,11 +3,14 @@ import { offline } from './offline.ts';
 // The recorded check under the question. It checks its receipt by itself.
 import './proof.ts';
 import type { Finding, Reply } from './scan.ts';
-import { longDay, noticeDay } from './verify.ts';
+import { longDay, noticeDay, retirementLine } from './verify.ts';
 import { wayIn } from './way-in.ts';
 
 declare const ENGINE_BYTES: number;
 declare const SCAN_BYTES: number;
+declare const RETIREMENT: { date: string; count: number } | null;
+
+document.getElementById('retirement')!.textContent = retirementLine(RETIREMENT);
 
 const source = document.querySelector('textarea')!;
 const action = document.querySelector<HTMLButtonElement>('#sample')!;

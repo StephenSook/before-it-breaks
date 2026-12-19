@@ -41,6 +41,11 @@ const sample = ['manifest.yml', 'src/backlog.js'].map(path => ({
   path, text: readFileSync(join(root, 'sample', path), 'utf8'),
 }));
 const scan = await bundle('scan.ts', { SAMPLE: JSON.stringify(sample) });
+// Pass only the backlog retirement group to the home page. The full catalogue stays in the worker.
+const { entries } = JSON.parse(readFileSync(join(root, 'packages/catalogue/data/core.json'), 'utf8'));
+const retiring = entries.filter(entry => entry.product === 'jira-software' && entry.status === 'retiring');
+const date = retiring.find(entry => entry.id === 'GET /rest/agile/1.0/board/{boardId}/backlog')?.planFor;
+const retirement = date ? { date, count: retiring.filter(entry => entry.planFor === date).length } : null;
 const css = await build({
   entryPoints: [join(web, 'style.css')], bundle: true, write: false, minify: true,
   // The shared stylesheet masks one small icon. Inline it, so the site makes no new request and works offline.
@@ -52,7 +57,7 @@ const assets = {
   'check.js': await bundle('check.ts'),
   'first.js': await bundle('first.ts'),
   'fonts.js': await bundle('fonts.ts'),
-  'home.js': await bundle('home.ts', { ENGINE_BYTES: String(engine.length), SCAN_BYTES: String(scan.length) }),
+  'home.js': await bundle('home.ts', { ENGINE_BYTES: String(engine.length), SCAN_BYTES: String(scan.length), RETIREMENT: JSON.stringify(retirement) }),
   'scan.js': scan,
   'engine.bin': engine,
   'app.webmanifest': readFileSync(join(web, 'app.webmanifest')),

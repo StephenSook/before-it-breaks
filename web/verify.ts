@@ -73,6 +73,11 @@ export function longDay(time: number | string) {
   return new Date(time).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 }
 
+export function retirementLine(group: { date: string; count: number } | null): string {
+  if (!group) return '';
+  return `Atlassian switches off ${group.count} Jira ${group.count === 1 ? 'call' : 'calls'} on ${noticeDay(group.date)}. The new call answers 200 OK and leaves the total out.`;
+}
+
 /** A date in Atlassian's own words. When they name only a month, it stays a month: no day is made up. */
 export function noticeDay(date: string) {
   return /^\d{4}-\d{2}$/.test(date)
