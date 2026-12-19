@@ -31,6 +31,8 @@ export function spaceDetails({ id, name, key }: { id: string; name: string; key:
   return { id, name, key };
 }
 
+export class DifferentFields extends Plain {}
+
 export async function taskType(tools: Tools, projectId: string, due: boolean) {
   const path = issue + '/createmeta/' + projectId + '/issuetypes';
   type Type = { id: string; name: string; untranslatedName?: string; subtask: boolean };
@@ -47,7 +49,7 @@ export async function taskType(tools: Tools, projectId: string, due: boolean) {
       return type;
     }
   }
-  throw new Plain('This space needs different fields. Pick another space.');
+  throw new DifferentFields('This space needs different fields. Pick another space.');
 }
 
 export const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
