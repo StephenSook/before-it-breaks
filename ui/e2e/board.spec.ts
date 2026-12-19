@@ -37,6 +37,25 @@ test('a hidden board name leaves the verdict above the buttons on narrow screens
   }
 });
 
+test('unread locations fit above the buttons and stay in full under Details', async ({ page }) => {
+  for (const count of [6, 12] as const) {
+    await toVerdict(page, `unread-${count}`);
+    await page.evaluate(() => document.fonts.ready);
+    const reason = page.locator('.verdict .say');
+    const locations = Array.from({ length: count }, (_, i) => `src/backlog.ts:${30 + i}`);
+    expect.soft(await reason.textContent()).toBe(`Some code was unreadable. Review src/backlog.ts:30, src/backlog.ts:31 and ${count - 2} more.`);
+    for (const [width, height] of [[960, 681], [1120, 714], [1280, 805], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      const sentence = (await reason.boundingBox())!;
+      const actions = (await page.locator('.acts').boundingBox())!;
+      expect.soft(sentence.y + sentence.height, `${count} at ${width}x${height}`).toBeLessThanOrEqual(actions.y);
+    }
+    await press(page, 'Details');
+    const list = page.locator('.more .fact').filter({ hasText: 'Review' }).locator('li');
+    expect.soft(await list.allTextContents()).toEqual(locations);
+  }
+});
+
 test('long board names leave the verdict above the buttons', async ({ page }) => {
   for (const length of [200, 255] as const) {
     await toVerdict(page, `board-${length}`, '&now=2026-12-19T12:00:00Z');

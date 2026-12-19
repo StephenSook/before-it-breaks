@@ -8,6 +8,12 @@ const failedWith = (status: number) => (row: PlayRow): boolean => row.reads.some
 const cut = (why: string) => (row: PlayRow): boolean => row.reads.some(({ run }) => run.cutWhy === why);
 const hasAllReads = (row: PlayRow): boolean => ['old', 'new', 'old2', 'old3'].every((which) => row.reads.some(({ run }) => run.which === which));
 
+const unreadLines = (length: number): Case => ({
+  shows: `${length} unread addresses behind the checked function`,
+  row: because('not-pinned', hasAllReads),
+  scan: { unreadable: Array.from({ length }, (_, i) => ({ file: 'src/backlog.ts', line: 30 + i, why: 'Unknown address' })) },
+});
+
 const REFUSALS = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11', 'X12'] as const satisfies RefusalId[];
 
 /** A daily read with two changes that wait, one that a person has marked, and one page that was not read lately. */
@@ -176,6 +182,8 @@ export const CASES = {
     row: because('different-twice', (row) => /\[0\]/.test(row.verdict.firstDifference?.path ?? '') && row.reads.some(({ run, shown }) => run.which === 'new' && shown !== null)),
   },
 
+  'unread-6': unreadLines(6),
+  'unread-12': unreadLines(12),
   'not-pinned': { shows: 'A part of the code could not be read', row: because('not-pinned', hasAllReads) },
   'read-missing': { shows: 'One read is missing', row: because('read-missing', (row) => hasAllReads(row) && !cut('rate')(row)) },
   'read-failed': { shows: 'A read failed', row: because('read-failed', (row) => hasAllReads(row) && !failedWith(403)(row) && !failedWith(429)(row)) },

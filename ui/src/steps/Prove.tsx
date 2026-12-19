@@ -11,7 +11,7 @@ import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
-import { MOVED } from '../words.ts';
+import { MOVED, SENT } from '../words.ts';
 import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
@@ -341,6 +341,7 @@ export function Prove({ state, flow, site }: StepProps) {
 
   let result = null;
   let next = null;
+  let locations: string[] = [];
   // While it runs, keep the way out beside the guess.
   const running = verdict === null && !proof.notFinished && points > 0;
   if (running) {
@@ -396,10 +397,13 @@ export function Prove({ state, flow, site }: StepProps) {
     // Missing check records share this reason. Only the verdict sentence distinguishes unread code.
     let explanation: ReactNode = line.say;
     if (verdict && reason === 'not-pinned') {
-      const locations = verdict.say.includes('could not read') ? unreadLocations(state) : [];
-      explanation = locations.length
-        ? <>{line.say} {PROVE.review} <Yours>{locations.join(', ')}</Yours>.</>
-        : verdict.say;
+      if (verdict.say.includes('could not read')) locations = unreadLocations(state);
+      explanation = locations.length ? (
+        <>
+          {line.say} {PROVE.review} <Yours>{locations.slice(0, 2).join(', ')}</Yours>
+          {locations.length > 2 ? ' ' + SENT.more(locations.length - 2) : null}.
+        </>
+      ) : verdict.say;
     } else if (version && verdict && reason === 'read-failed') explanation = verdict.say;
     result = (
       <>
@@ -624,6 +628,13 @@ export function Prove({ state, flow, site }: StepProps) {
       details={tour !== null ? undefined : (
         <dl>
           {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}
+          {locations.length > 0 ? (
+            <Fact name={PROVE.review}>
+              <ul>
+                {locations.map((place, i) => <li key={i}><Yours>{place}</Yours></li>)}
+              </ul>
+            </Fact>
+          ) : null}
           {/* Code that our checker can't run: the calls alone can still be compared. Offered here, behind one press. */}
           <CallsOnly state={state} flow={flow} site={site} />
           {plants ? (
