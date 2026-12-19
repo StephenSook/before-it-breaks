@@ -2721,6 +2721,15 @@ label.call {
  * through, and the day it has now, set large. Beside that Atlassian's own words with their link, and at the end the
  * day we saw it and the one button. A row that waits has a light frame. One that a person has marked goes quiet.
  */
+[data-place='watch'] .answer {
+  --back-height: calc(var(--space-4) + var(--target-main) + var(--space-5));
+  padding-bottom: var(--back-height);
+}
+
+[data-place='watch'] .shift {
+  scroll-margin-bottom: var(--back-height);
+}
+
 [data-place='watch'] .ask {
   font-size: var(--size-question);
 }
