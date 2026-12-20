@@ -32,7 +32,7 @@ It uses your latest scan and checks whether your last result belongs to that cal
 
 When asked to check, test or prove the sample on Jira, run `run-check` as the person.
 Omit `boardId` unless the person gives a board id. Send it as a string of digits.
-Repeat the result word, four counts and full receipt link word for word. Keep "no total" as written.
+Repeat the result word, `say` and full receipt link word for word. `say` gives the four counts in plain words. Keep "no total" as written.
 Repeat `say` and stop if the check cannot finish. Never decide a result yourself.
 
 ## Check a work item receipt

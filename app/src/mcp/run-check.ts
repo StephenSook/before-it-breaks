@@ -62,9 +62,14 @@ async function check(env: Delivery, boardId: string | undefined, withinTime: () 
   const { result, word, reason, receipt, at } = saved.summary;
   // Each count is a number or the words the page shows, such as "no total" or "read failed".
   const counts = saved.totals;
-  const say = result === 'SAME' && saved.approximate
+  // The four counts in the words the result page uses. The agent repeats say word for word, so it never shows our
+  // internal names for the reads.
+  const [today, addressOnly, repaired, oneByOne] = saved.row;
+  const about = saved.approximate && typeof counts.new === 'number' ? 'about ' : '';
+  const line = `App today ${today}. New address only: ${addressOnly}. Repaired ${about}${repaired}. Counted one by one ${oneByOne}.`;
+  const say = line + ' ' + (result === 'SAME' && saved.approximate
     ? 'The repaired code used an approximate count that matched our count.'
-    : verdict.say.replace(/\. .+$/, '.');
+    : verdict.say.replace(/\. .+$/, '.'));
   // The board's digits only. Its name is free text from Jira, and the agent repeats what it is given.
   const board = picked.args[0] ?? null;
   return { known: true, complete: true, result, word, reason, counts, boardId: board, proofId, receipt, checkedAt: new Date(at).toISOString(), say };
