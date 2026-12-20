@@ -20,6 +20,18 @@ export interface Reached {
   pass(ms: number): Promise<void>;
 }
 
+/** Every call that reaches the backend, by its name and, for a read, by which read it is. */
+export function listening(asked: string[]): (inner: Backend) => Backend {
+  return (inner) =>
+    new Proxy(inner, {
+      get: (target, name: string) => {
+        const call = target[name as keyof Backend] as ((input: { which?: string }) => unknown) | undefined;
+        if (typeof call !== 'function') return call;
+        return (input: { which?: string }) => (asked.push(input.which === undefined ? name : `${name} ${input.which}`), call(input));
+      },
+    });
+}
+
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 };

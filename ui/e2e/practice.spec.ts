@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { CHECKER_URL } from '@bib/contracts';
+import { SHOWCASE } from '../../web/recorded.ts';
+import { PRACTICE } from '../src/words.ts';
 import { SIZES, look, open, ourWords, press, sample, shoot } from './helpers.ts';
 
 // Count actual painted squares, including the hollow ones. The text alone can't tell us if they filled.
@@ -94,12 +96,11 @@ test('names the space that needs delete permission and explains boards without b
 test('offers the recorded sample when no space can take items', async ({ page }) => {
   await open(page, 'empty-site', '&no-space');
   await sample(page);
-  await press(page, 'Sample receipt');
+  await press(page, 'See a recorded check');
   await press(page, 'Sample pull request');
   const links = await page.evaluate(() => window.pretendSaw.opened);
-  expect(links).toEqual([expect.stringContaining(CHECKER_URL), expect.stringMatching(/\/backlog-brief\/pull\/1$/)]);
-  expect(links[0]!.length).toBeGreaterThan(CHECKER_URL.length + 100);
-  await expect(page.locator('main')).toContainText('14 December 2026');
+  expect(links).toEqual([CHECKER_URL + SHOWCASE, expect.stringMatching(/\/backlog-brief\/pull\/1$/)]);
+  await expect(page.locator('main')).toContainText(PRACTICE.earlier);
   await expect(page.getByRole('button', { name: 'Add 60 practice items' })).toHaveCount(0);
   await shoot(page, 'practice-no-space');
 });

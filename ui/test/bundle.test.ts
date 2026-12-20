@@ -109,9 +109,11 @@ describe('the built page', () => {
     expect(first.length).toBeGreaterThan(0);
     const initial = size(first);
     const all = size(scripts);
-    console.info(`Gzip bytes: first ${initial} / 160000, all scripts ${all} / 180000`);
+    console.info(`Gzip bytes: first ${initial} / 160000, all scripts ${all} / 186000`);
     expect(initial).toBeGreaterThan(10_000);
     expect(initial).toBeLessThan(160_000);
-    expect(all).toBeLessThan(180_000);
+    // Raised from 180 KB on 20 December to make room for the receipts list, the agent button and the after-the-date line.
+    // The first script, which a person waits for, keeps its 160 KB limit.
+    expect(all).toBeLessThan(186_000);
   });
 });

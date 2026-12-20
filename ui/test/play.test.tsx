@@ -1,23 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
-import type { Backend } from '../src/calls.ts';
 import { PLAY_MS, playsWhole } from '../src/flow.ts';
-import { pastAnswers, reach, type Reached } from './states.ts';
+import { listening, pastAnswers, reach, type Reached } from './states.ts';
 
 const html = ({ flow, site }: Reached): string => renderToStaticMarkup(<View state={flow.state} flow={flow} site={site} />);
-
-/** Every call that reaches the backend, by its name and, for a read, by which read it is. */
-function listening(asked: string[]): (inner: Backend) => Backend {
-  return (inner) =>
-    new Proxy(inner, {
-      get: (target, name: string) => {
-        const call = target[name as keyof Backend] as ((input: { which?: string }) => unknown) | undefined;
-        if (typeof call !== 'function') return call;
-        return (input: { which?: string }) => (asked.push(input.which === undefined ? name : `${name} ${input.which}`), call(input));
-      },
-    });
-}
 
 describe('one press plays the whole proof', () => {
   it('lights the answers in their order, shows both tests, and ends on the receipt', async () => {
