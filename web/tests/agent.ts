@@ -276,6 +276,28 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'AW26-11' + itemPath, base + 'AW26-11' + linkPath]);
     });
 
+    test('reads a key from any text part, and from text when the data part names no item', async () => {
+      for (const parts of [
+        [{ text: '@Before It Breaks Receipts Check AW26-11' }, { text: 'Referencing AW26-11: private title' }],
+        [{ text: 'Check AW26-11' }, { data: { invocationType: 'AUTOMATION', automation: { prompt: 'private' } } }],
+      ]) {
+        read.mockReset().mockResolvedValueOnce(item()).mockResolvedValueOnce(Response.json(link(RECORDED_SET.split('~')[0]!)));
+        const { result } = await (await post(message(parts))).json();
+        expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'AW26-11' + itemPath, base + 'AW26-11' + linkPath]);
+        expect(result.task.status.message.parts[0].text).toMatch(/^Work item AW26-11\nSAME ANSWER\n/);
+      }
+    });
+
+    test('logs only the shape of a message with no work item, never its words', async ({ onTestFinished }) => {
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+      onTestFinished(() => info.mockRestore());
+      await post(message([{ text: 'private words AW26-11 and AW26-12' }, { data: { private: 'x' } }]));
+      expect(read).not.toHaveBeenCalled();
+      const logged = String(info.mock.calls[0]?.[0]);
+      expect(JSON.parse(logged)).toEqual({ agent: 'no work item', parts: ['text', 'data'], keysPerPart: [2, 0], followUp: false });
+      expect(logged).not.toMatch(/private|AW26/);
+    });
+
     test('refuses a missing or malformed task key before contacting Jira', async () => {
       for (const value of [undefined, 'short', ' '.repeat(43), 'A'.repeat(43)]) {
         vi.stubEnv('BIB_AGENT_KEY', value);

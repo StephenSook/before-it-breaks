@@ -207,7 +207,7 @@ describe('the manifest', () => {
 
   it('connects the receipt agent to Jira with only the asking person\'s token', () => {
     expect(modules('rovo:agentConnector')).toEqual([{
-      key: 'before-it-breaks-agent', name: 'Before It Breaks', icon: 'resource:icons;icon.svg',
+      key: 'before-it-breaks-agent', name: 'Before It Breaks Receipts', icon: 'resource:icons;icon.svg',
       description: expect.stringContaining('receipt'), productContexts: ['jira'],
       protocols: { agent2Agent: { version: '1.0', jsonRpcTransport: { endpoint: 'receipt-agent-rpc' } } },
     }]);

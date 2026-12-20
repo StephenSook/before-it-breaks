@@ -45,7 +45,7 @@ modules:
       patterns: ['^https:\/\/beforeitbreaks\.vercel\.app\/r(?:#.*)?$']
   rovo:agentConnector:
     - key: before-it-breaks-agent
-      name: Before It Breaks
+      name: Before It Breaks Receipts
       description: Checks the signed receipt on a Jira work item and tells you what to do next.
       icon: resource:icons;icon.svg
       productContexts: [jira]

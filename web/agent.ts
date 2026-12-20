@@ -81,16 +81,15 @@ interface Part {
 }
 
 function workItem(parts: Part[], previous?: string) {
-  // Instructions for an assignment can mention other items. Use only the structured item in that case.
-  const data = parts.find(part => part?.data)?.data;
-  if (data) {
-    const key = data.issue?.fields?.key;
+  // Instructions for an assignment can mention other items. Use only the structured item when there is one.
+  const issue = parts.find(part => part?.data?.issue)?.data?.issue;
+  if (issue) {
+    const key = issue.fields?.key;
     if (typeof key === 'string' && KEY.test(key)) return key;
-    const id = data.issue?.id;
-    return typeof id === 'string' && /^[1-9]\d*$/.test(id) ? id : undefined;
+    return typeof issue.id === 'string' && /^[1-9]\d*$/.test(issue.id) ? issue.id : undefined;
   }
-  const text = parts[0]?.text;
-  if (typeof text !== 'string' || parts.length !== 1) return;
+  // Rovo chat sends text only. Read every text part.
+  const text = parts.map(part => part?.text).filter((value): value is string => typeof value === 'string').join('\n');
   if (/^[1-9]\d*$/.test(text.trim())) return text.trim();
   const keys = new Set(text.match(/\b[A-Z][A-Z0-9_]*-[1-9]\d*\b/g));
   if (!keys.size) return previous;
@@ -142,6 +141,12 @@ export default {
     const prior = typeof context === 'string' ? tasks.readContext(context) : undefined;
     if (context !== undefined && !prior) return error(id, -32602, 'Invalid context');
     const issue = workItem(message.parts, prior?.issue);
+    if (!issue) {
+      // Record only the shape of a message with no work item, never its words, so a new Jira format can be read.
+      const keys = message.parts.map((part: object) => Object.keys(part ?? {}).sort().join('+'));
+      const found = message.parts.map((part: Part) => (typeof part?.text === 'string' ? part.text.match(/\b[A-Z][A-Z0-9_]*-[1-9]\d*\b/g)?.length ?? 0 : 0));
+      console.info(JSON.stringify({ agent: 'no work item', parts: keys, keysPerPart: found, followUp: !!prior }));
+    }
     const contextId = context ?? tasks.context(issue);
     // Every answer ends a task. A follow-up shares the context and gets a new task.
     const reply = issue ? await answer(cloud, issue, user)
