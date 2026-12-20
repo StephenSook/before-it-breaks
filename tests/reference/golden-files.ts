@@ -157,6 +157,7 @@ export const shape = exactly<GoldenShape>({
     params: list(
       exactly<EntryPoint['params'][number]>({
         name: text,
+        field: maybe(text),
         kind: oneOf<EntryPoint['params'][number]['kind']>({ board: true, sprint: true, epic: true, jql: true, text: true, number: true, unknown: true }),
       }),
     ),

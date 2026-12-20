@@ -6,7 +6,48 @@ use oxc::{
     span::GetSpan,
 };
 
-fn input(p: &Parsed<'_>, param: &FormalParameter<'_>) -> Input {
+fn named_kind(name: &str) -> Option<Kind> {
+    match name.to_ascii_lowercase().as_str() {
+        "board" | "boardid" | "rapidviewid" => Some(Kind::Board),
+        "sprint" | "sprintid" => Some(Kind::Sprint),
+        "epic" | "epicid" | "epickey" | "epicidorkey" => Some(Kind::Epic),
+        "jql" => Some(Kind::Jql),
+        _ => None,
+    }
+}
+
+fn object_field(p: &Parsed<'_>, pattern: &BindingPattern<'_>, single: bool) -> Option<String> {
+    match pattern {
+        BindingPattern::ObjectPattern(object) if object.rest.is_none() => {
+            let [property] = object.properties.as_slice() else {
+                return None;
+            };
+            property.value.get_identifier_name()?;
+            Some(property.key.literal_name()?.as_str()?.to_owned())
+        }
+        BindingPattern::BindingIdentifier(id) if single => {
+            let mut field = None;
+            for reference in p.sem.scoping().get_resolved_references(id.symbol_id.get()?) {
+                let AstKind::StaticMemberExpression(member) =
+                    p.sem.nodes().parent_kind(reference.node_id())
+                else {
+                    return None;
+                };
+                let key = member.property.name.as_str();
+                if reference.flags().is_member_write_target()
+                    || field.is_some_and(|name| name != key)
+                {
+                    return None;
+                }
+                field = Some(key);
+            }
+            field.map(str::to_owned)
+        }
+        _ => None,
+    }
+}
+
+fn input(p: &Parsed<'_>, param: &FormalParameter<'_>, single: bool) -> Input {
     let name = param
         .pattern
         .get_identifier_name()
@@ -15,16 +56,24 @@ fn input(p: &Parsed<'_>, param: &FormalParameter<'_>) -> Input {
         .type_annotation
         .as_ref()
         .map(|t| p.src(t.type_annotation.span()));
-    let kind = match name.to_ascii_lowercase().as_str() {
-        "board" | "boardid" | "rapidviewid" => Kind::Board,
-        "sprint" | "sprintid" => Kind::Sprint,
-        "epic" | "epicid" | "epickey" | "epicidorkey" => Kind::Epic,
-        "jql" => Kind::Jql,
-        _ if ty == Some("number") => Kind::Number,
-        _ if ty == Some("string") => Kind::Text,
+    let kind = named_kind(&name).unwrap_or(match ty {
+        Some("number") => Kind::Number,
+        Some("string") => Kind::Text,
         _ => Kind::Unknown,
+    });
+    let mut input = Input {
+        name,
+        kind,
+        field: None,
     };
-    Input { name, kind }
+    if input.kind == Kind::Unknown
+        && let Some(field) = object_field(p, &param.pattern, single)
+        && let Some(kind) = named_kind(&field)
+    {
+        input.kind = kind;
+        input.field = Some(field);
+    }
+    input
 }
 
 #[derive(serde::Serialize)]
@@ -111,7 +160,12 @@ pub(crate) fn find(p: &Parsed<'_>, call: NodeId, recursive: bool) -> EntryPoint 
         _ => None,
     };
     entry.r#fn = binding.or(name).unwrap_or_else(|| "(anonymous)".into());
-    entry.params = params.items.iter().map(|arg| input(p, arg)).collect();
+    let single = params.parameters_count() == 1;
+    entry.params = params
+        .items
+        .iter()
+        .map(|arg| input(p, arg, single))
+        .collect();
     for parent in nodes.ancestor_kinds(id) {
         match parent {
             AstKind::Function(_)
