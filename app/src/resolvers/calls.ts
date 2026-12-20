@@ -73,7 +73,7 @@ export function makeCalls({ tools: make, sample, repo = loadRepo, pull = loadPul
         // The files that the engine never got to see count too, so that nothing is left out without a word.
         const report = { ...read, filesFound: found, skipped: [...skipped, ...read.skipped] };
         const compared = 'head' in loaded ? matchPull(tools.engine, report, loaded) : undefined;
-        const scanId = await tools.store.saveScan({ owner, files, report, ...(compared && { pull: compared }) }, 'page');
+        const scanId = await tools.store.saveScan({ owner, files, report, ...(compared && { pull: compared }) }, source.kind === 'repo' ? 'repo' : 'page');
         await place.keep();
         tools.log({ step: 'scan', from: source.kind, files: files.length, skipped: report.skipped.length, calls: report.calls.length, unreadable: report.unreadable.length, ms: Math.round(tools.clock() - started) });
         return { scanId, report, ...(compared && { pullRequest: { ...compared.source, versions: compared.versions } }) };

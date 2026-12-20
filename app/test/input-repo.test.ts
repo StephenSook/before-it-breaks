@@ -1,6 +1,8 @@
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadPullRequest, loadRepo, manifestFolders, selectApp } from '../src/input/index.ts';
+import { makeCalls } from '../src/resolvers/calls.ts';
+import { ANNA, bench, rust, sample } from './help/app.ts';
 import { githubApp } from './help/github.ts';
 
 const read = vi.hoisted(() => vi.fn<typeof fetch>());
@@ -391,6 +393,19 @@ describe('public repository input', () => {
   it('needs a stream even when the host reports success', async () => {
     read.mockResolvedValueOnce(new Response(null));
     await expect(loadRepo(bit, head)).rejects.toMatchObject({ code: 'broken' });
+  });
+
+  it('saves and reopens a discovered repository above the page upload limit', async () => {
+    const files = [...sample, ...['a.js', 'b.ts', 'c.ts'].map(path => ({ path, text: '//'.padEnd(180_000, 'x') }))];
+    const contents = Object.fromEntries(files.map(({ path, text }) => [path, text]));
+    read.mockResolvedValueOnce(refs()).mockResolvedValueOnce(archive(contents)).mockResolvedValueOnce(archive(contents));
+    const tools = bench(rust);
+    const calls = makeCalls({ tools: () => tools, sample: () => sample });
+    const person = () => ANNA;
+    expect(await calls.scanRepository(person, { project: 'org/dist' })).toMatchObject({ commit: head, count: 2, partial: false });
+    const { scanId, report } = await calls.startScan(person, { source: { kind: 'repo', url: git, ref: head } });
+    expect(await calls.getRepair(person, { scanId, callId: report.calls[0]!.id, level: 'cheap' })).toMatchObject({ kind: 'patched' });
+    await expect(calls.startScan(person, { source: { kind: 'files', files } })).rejects.toThrow('too much code');
   });
 
   it('enforces the archive and source budgets and never returns partial results on failure', async () => {
