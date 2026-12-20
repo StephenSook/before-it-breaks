@@ -12,7 +12,7 @@ You must be a Jira site admin to install. No site? [Make a free one](https://www
 
 1. Press **Install on your Jira** on the front page. The install page lists every permission. The reason for each one is in [permissions.md](permissions.md).
 2. In Jira open **Apps**, then **Before It Breaks**.
-3. Press **Show me on a sample app**. The first time, Jira asks you to allow access. Press **Allow access**.
+3. Press **Show me on a sample app**. If Jira asks you to allow access, press **Allow access**.
 4. Compare the three answers with our count.
 5. Read the result. Look for **SAME ANSWER**, **DIFFERENT ANSWER** or **NOT PROVEN**.
 6. On **SAME ANSWER**, press **Test it: hide one item** to let the app pick.
@@ -20,6 +20,7 @@ You must be a Jira site admin to install. No site? [Make a free one](https://www
 8. Press **Play the proof** to watch the tests and see the receipt.
 
 **Is your Jira empty?** The page offers to add 60 practice items to a space that you choose. One press removes them again.
+Or press **See a recorded check**. It opens a real check that our app made on another Jira site, as its signed receipt.
 Use a Scrum space with a backlog where you can add and delete work items. If you cannot delete them, ask your Jira admin for that permission.
 
 When the sample reaches 20 open pull requests, the app can close its own requests over 24 hours old to make room for yours.
@@ -58,6 +59,8 @@ The app checks up to 30 public repositories, latest pushes first. It skips forks
 
 - **Make a Jira work item** puts the repair, the day and the receipt in front of the person who does the work. You see the exact text first. You approve it once.
 - Paste a receipt link in a Jira comment. It becomes a card that checks itself.
+- Press **Receipts** at the top of the first screen. It lists up to 10 work items on your site that carry one of our receipts, newest first. Each row is read back from Teamwork Graph as you. Its result comes from the signed receipt, not from the link text. A row shows that the work item carries a receipt our app signed. The receipt names what it checked.
+- On a result, press **Ask the agent about this check**. Rovo opens with our agent and the proof id of that check.
 - In Rovo, choose the agent **Before It Breaks** and ask **What breaks next in my app?** A basic question uses 10 Rovo credits of your site. The agent and the weekly rule below need Rovo on your site. Everything else works without it.
 
 ## From an AI assistant (MCP)
@@ -70,7 +73,7 @@ The other tools are **Check calls**, **Get repair**, **Check repair**, **Get pro
 3. Your client opens an Atlassian page. Choose your site and approve.
 4. Ask: **What breaks next in my app?**
 
-We checked the first six tools on 16 December 2026. Our Streamable HTTP client sent `MCP-Protocol-Version: 2025-03-26`. Atlassian's gateway may refuse a newer version ("Protocol or method header mismatch").
+We checked the first six tools on 16 December 2026, and `run-check` on 20 December 2026 with Codex CLI as the client. It gave **SAME ANSWER**, and `get-proof` gave back the same proof id. Our Streamable HTTP client sent `MCP-Protocol-Version: 2025-03-26`. Atlassian's gateway may refuse a newer version ("Protocol or method header mismatch").
 
 For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on the result or to `proofId` from `next-breaks` or `run-check`.
 
