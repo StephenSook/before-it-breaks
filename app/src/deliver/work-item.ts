@@ -139,7 +139,7 @@ export interface Saved {
   proposalId: string;
 }
 
-async function prepare(env: Delivery, salt: string, input: Input) {
+async function prepare(env: Delivery, salt: string, input: Input, proposalId?: string) {
   const { tools, person } = env;
   const data = 'requestId' in input ? await agentFinding(env, salt, input) : await finding(env, salt, input);
   const { projectId } = input;
@@ -161,7 +161,7 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   const receipt = env.graph && summary?.receipt
     ? receiptLinkOf({ word: summary.word, method, path, planFor: data.moved ? null : data.entry.planFor, url: summary.receipt })
     : undefined;
-  const link: ReceiptLink | undefined = receipt && await createsItem(env, operation) ? receipt : undefined;
+  const link: ReceiptLink | undefined = receipt && await createsItem(env, operation, proposalId) ? receipt : undefined;
   const form: WorkForm = {
     space: project,
     warning: 'proofId' in input && input.proofId ? await warning(tools, data.board, projectId) : null,
@@ -179,9 +179,10 @@ async function prepare(env: Delivery, salt: string, input: Input) {
  * keeps what it has. One that was deleted is made again, with the receipt of the check that is approved now. Without a
  * clear answer from Jira, nothing is promised.
  */
-async function createsItem({ kv, tools }: Delivery, operation: string): Promise<boolean> {
+async function createsItem({ kv, tools }: Delivery, operation: string, proposalId?: string): Promise<boolean> {
   const done = await take(kv, 'work:done:' + operation, tools.clock()) as Saved | undefined;
-  if (!done) return true;
+  // A retry must check the same preview, including the link this proposal offered to add.
+  if (!done || done.proposalId === proposalId) return true;
   try {
     return (await tools.ask({ method: 'GET', path: issue + '/' + done.key + '?fields=project' })).status === 404;
   } catch (error) {
@@ -290,6 +291,10 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
   };
   const doneKey = 'work:done:' + operation;
   const done = await take(kv, doneKey, now) as Saved | undefined;
+  // Only the proposal that created the item can recover its key after a lost reply.
+  if (done?.proposalId === id && done.owner === draft.owner) return { key: done.key, say: done.key + ' already covers this call.' };
+  await consume(env, id, draft.until, 'approve');
+  if ('requestId' in draft.input) await consume(env, decisionId(draft.input, id), draft.until, 'approve');
   if (done) {
     const earlier = await tools.ask({ method: 'GET', path: issue + '/' + done.key + '?fields=project' });
     if (earlier.status === 200) {
@@ -354,10 +359,8 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
 export async function approveWork(env: Delivery, raw: unknown) {
   try {
     const { draft, proposalId, salt } = await open(env, raw);
-    const item = await prepare(env, salt, draft.input);
+    const item = await prepare(env, salt, draft.input, proposalId);
     if (draft.seal !== seal(env, salt, proposalId, draft.until, draft.input, item)) throw invalid();
-    await consume(env, proposalId, draft.until, 'approve');
-    if ('requestId' in draft.input) await consume(env, decisionId(draft.input, proposalId), draft.until, 'approve');
     return await send(env, proposalId, draft, item);
   } catch (error) {
     if (wantsAccess(error)) throw error;

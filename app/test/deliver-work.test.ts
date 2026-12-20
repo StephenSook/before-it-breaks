@@ -1,6 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { CHECKER_URL } from '@bib/contracts';
+import { bridgeCalls } from '../../ui/src/calls.ts';
+import { Flow } from '../../ui/src/flow.ts';
 import { verify, type Fields } from '../src/deliver/jira.ts';
 import { receiptLink } from '../src/deliver/document.ts';
 import { approveWork, proposeWork, rejectWork, saveRevision } from '../src/deliver/work-item.ts';
@@ -153,6 +155,35 @@ it('refuses another person, site, space, text, old or cancelled approval and any
   expect(posts).toHaveLength(0);
   const fresh = await proposeWork(env, input);
   expect(await approveWork(env, { proposalId: fresh.proposalId })).toMatchObject({ key });
+  expect(posts).toHaveLength(1);
+});
+
+it('recovers the original key on Try again after a lost approval reply', async () => {
+  const { env, input, posts, tools, as } = await desk();
+  const draft = await proposeWork(env, input);
+  const press = { proposalId: draft.proposalId };
+  const rejected = await proposeWork(env, input);
+  await rejectWork(env, { proposalId: rejected.proposalId });
+  let lost = true;
+  const flow = new Flow(bridgeCalls(async (name, raw) => {
+    if (name !== 'approveWork') throw new Error(name);
+    const result = await approveWork(env, raw);
+    if (lost) {
+      lost = false;
+      throw new Error('Reply lost');
+    }
+    return result;
+  }), { project: null, entries: tools.catalogue.entries });
+  flow.state = { ...flow.state, work: { ...draft, at: 'proposed', by: 'you' } };
+  await flow.approveWork();
+  expect(flow.state.stop?.kind).toBe('failed');
+  expect(posts).toHaveLength(1);
+  tools.later(90_000);
+  expect(await approveWork(env, { proposalId: rejected.proposalId })).toHaveProperty('refused');
+  expect(await approveWork(as(BEN), press)).toHaveProperty('refused');
+  expect(await approveWork({ ...env, version: 'changed' }, press)).toHaveProperty('refused');
+  await flow.retry();
+  expect(flow.state.work).toMatchObject({ at: 'made', key });
   expect(posts).toHaveLength(1);
 });
 
