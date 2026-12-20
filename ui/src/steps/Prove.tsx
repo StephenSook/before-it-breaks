@@ -12,7 +12,7 @@ import { CallsOnly } from './CallsOnly.tsx';
 import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
 import { AGENT, MOVED, SENT } from '../words.ts';
-import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, runDetails, stopsOn, tested, why } from '../words.ts';
+import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, afterSwitchOff, aroundKey, before, callOnly, clock, day, estimate, number, runDetails, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
 const NOT_STARTED: Proof = {
@@ -420,6 +420,12 @@ export function Prove({ state, flow, site }: StepProps) {
       <>
         <Mark kind="dashed">{VERDICT['NOT PROVEN']}</Mark>
         <p className="say">{explanation}</p>
+        {reason === 'old-call-gone' && fresh?.shown != null && proof.countDone && proof.counted === fresh.shown &&
+        verdict?.control === 'caught' && tests.some(({ what, caught }) => what === 'item' && caught) ? (
+          <p className="say">
+            <Yours>{afterSwitchOff(fresh.shown, proof.counted, proof.scope)}</Yours>
+          </p>
+        ) : null}
         {/* What was signed before stays true for its own day. It never stands without that day. */}
         {proof.before ? (
           <p className="earlier">
