@@ -342,6 +342,8 @@ pub enum EntryPointParamsKind {
 pub struct EntryPointParams {
     pub name: String,
     pub kind: EntryPointParamsKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -69,7 +69,7 @@ export interface EntryPoint {
   exported: boolean;
   /** A method or local function can share a name with a callable module binding. */
   nonModule?: boolean;
-  params: { name: string; kind: 'board' | 'sprint' | 'epic' | 'jql' | 'text' | 'number' | 'unknown' }[];
+  params: { name: string; kind: 'board' | 'sprint' | 'epic' | 'jql' | 'text' | 'number' | 'unknown'; field?: string }[];
 }
 
 /** Shown before a proof starts, because the box cannot follow these. */

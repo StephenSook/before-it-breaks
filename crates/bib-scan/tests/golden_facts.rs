@@ -90,6 +90,75 @@ fn entry_points() {
     );
 }
 
+fn check_input(params: &str, body: &str, kind: Kind, field: Option<&str>) {
+    let cat = catalogue();
+    let file = SourceFile {
+        path: "list.ts".into(),
+        text: format!(
+            "export function list({params}) {{ {body} return requestJira('/rest/api/3/search'); }}"
+        ),
+    };
+    let report = scan(&[file], &cat);
+    let input = &report.entries[&report.calls[0].id].params[0];
+    let json = serde_json::to_value(input).unwrap();
+    assert_eq!(input.kind, kind, "{params} {body}");
+    assert_eq!(
+        json.get("field"),
+        field.map(Value::from).as_ref(),
+        "{params} {body}"
+    );
+}
+
+#[test]
+fn object_inputs_use_one_known_field() {
+    check_input("boardId", "", Kind::Board, None);
+    check_input("{ boardId, sprintId }", "", Kind::Unknown, None);
+    check_input("{ boardId, ...rest }", "", Kind::Unknown, None);
+    check_input("{ boardId: { id } }", "", Kind::Unknown, None);
+    check_input("{ boardId }", "", Kind::Board, Some("boardId"));
+    check_input("{ boardId = 1 } = {}", "", Kind::Board, Some("boardId"));
+    check_input("{ sprintId }: Args", "", Kind::Sprint, Some("sprintId"));
+    check_input("{ epicKey: id }", "", Kind::Epic, Some("epicKey"));
+}
+
+#[test]
+fn member_inputs_use_only_one_field_of_the_parameter() {
+    for body in [
+        "read(payload.boardId, payload.sprintId);",
+        "read(payload.boardId, payload.mode);",
+        "read(payload.boardId, payload);",
+        "read(payload[key]);",
+        "payload.boardId = 2;",
+        "function inner(payload) { return payload.boardId; }",
+    ] {
+        check_input("payload", body, Kind::Unknown, None);
+    }
+    check_input(
+        "payload, mode",
+        "read(payload.boardId);",
+        Kind::Unknown,
+        None,
+    );
+    check_input(
+        "payload",
+        "const id = payload.boardId;",
+        Kind::Board,
+        Some("boardId"),
+    );
+    check_input(
+        "payload",
+        "read(payload?.sprintId);",
+        Kind::Sprint,
+        Some("sprintId"),
+    );
+    check_input(
+        "payload",
+        "read(payload.jql, payload.jql);",
+        Kind::Jql,
+        Some("jql"),
+    );
+}
+
 #[test]
 fn follow_a_helper_return_and_ignore_unrelated_names() {
     let file = SourceFile {
