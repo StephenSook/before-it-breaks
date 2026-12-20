@@ -36,6 +36,7 @@ async function main() {
   const refs = pushed.flatMap(([name, , remote]) => ['--ref', name, '--ref', remote]);
   const env = cleanEnv();
   delete env.GITHUB_ACTIONS; // this is never a hosted run, so no check may step aside
+  env.BIB_PUSH_HOOK = '1'; // nor a public copy: a missing private list stops the push
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [gate, 'light', '--exact', '--only', HERE.join(','), ...refs, ...tags], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] });
     child.on('error', () => resolve(1));

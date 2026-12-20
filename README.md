@@ -139,6 +139,8 @@ npm ci
 node scripts/gate.mjs light
 ```
 
+On your own copy, the private word check and the Forge lint say "not run here". They need the maker's computer.
+
 | Folder | What is in it |
 |---|---|
 | `crates/` | The finder, the repairs, the judge and the receipt, in Rust |

@@ -143,7 +143,10 @@ async function main(asked) {
   const config = readConfig(repo.root);
   const folder = path.join(repo.root, '.gate', repo.sha);
   fs.mkdirSync(folder, { recursive: true });
-  const shared = { root: repo.root, repo, folder, hosted, refs: asked.refs, config };
+  // A copy cloned from the public repository has no .private folder and no Forge sign-in to our app, so the two
+  // checks that need them step aside there and say why. The push hook never counts as a copy.
+  const publicCopy = !hosted && process.env.BIB_PUSH_HOOK !== '1' && !fs.existsSync(path.join(repo.root, '.private'));
+  const shared = { root: repo.root, repo, folder, hosted, publicCopy, refs: asked.refs, config };
   const before = await repo.changed();
   const startedAt = new Date().toISOString();
 
