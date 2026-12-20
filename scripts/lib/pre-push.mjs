@@ -35,7 +35,8 @@ async function main() {
 
   const refs = pushed.flatMap(([name, , remote]) => ['--ref', name, '--ref', remote]);
   const env = cleanEnv();
-  delete env.GITHUB_ACTIONS; // this is never a hosted run, so no check may step aside
+  // This is never a hosted run, so no check may step aside. Windows reads names in any case, so drop every spelling.
+  for (const name of Object.keys(env)) if (name.toUpperCase() === 'GITHUB_ACTIONS') delete env[name];
   env.BIB_PUSH_HOOK = '1'; // nor a public copy: a missing private list stops the push
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [gate, 'light', '--exact', '--only', HERE.join(','), ...refs, ...tags], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] });

@@ -437,6 +437,30 @@ describe.concurrent('the check script', () => {
     const push = await runGate(root, ['light', '--only', 'private-words'], { BIB_PUSH_HOOK: '1' });
     expect(line(push.out, 'private-words')).toMatch(/FAIL.*quiet\.txt is missing/);
     expect(push.code).toBe(1);
+    // A hosted flag never lets the push hook step aside.
+    const hostedPush = await runGate(root, ['light', '--only', 'private-words'], { BIB_PUSH_HOOK: '1', GITHUB_ACTIONS: 'true' });
+    expect(line(hostedPush.out, 'private-words')).toMatch(/FAIL.*quiet\.txt is missing/);
+    expect(hostedPush.code).toBe(1);
+  });
+
+  it("treats the maker's worktree without .private as the maker's, not a public copy", { timeout: ROOM }, async () => {
+    const root = fixture();
+    const side = path.join(top, `side-private-${made}`);
+    await git(root, 'worktree', 'add', '-q', '-b', 'work/private', side);
+    fs.symlinkSync(modules, path.join(side, 'node_modules'), 'junction');
+    const run = await runGate(side, ['light', '--only', 'private-words']);
+    expect(line(run.out, 'private-words')).toMatch(/FAIL.*quiet\.txt is missing/);
+    expect(run.code).toBe(1);
+  });
+
+  it('builds the root package too, so the Forge bundle exists after a build', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const build = "node -e \"require('node:fs').writeFileSync('built.txt', '')\"";
+    write(root, 'package.json', `${JSON.stringify({ name: 'tiny', private: true, type: 'module', scripts: { build } })}\n`);
+    write(root, 'package-lock.json', `${JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'tiny' } } })}\n`);
+    const run = await runGate(root, ['heavy', '--only', 'build']);
+    expect(line(run.out, 'build')).toMatch(/ ok /);
+    expect(fs.existsSync(path.join(root, 'built.txt'))).toBe(true);
   });
 
   it('asks for a build before Forge lints a clone with no built app', { timeout: ROOM }, async () => {
@@ -623,6 +647,26 @@ describe.concurrent('the check script', () => {
     }
     expect(line(sent.out, 'unit')).toBe('');
     expect(await git(remote, 'rev-parse', 'work/two')).toBe(await git(side, 'rev-parse', 'HEAD'));
+  });
+
+  it('blocks a push when no private list exists anywhere, even with a hosted flag in any spelling', { timeout: ROOM }, async () => {
+    const root = fixture();
+    write(root, 'scripts/lib/pre-push.mjs', `import ${JSON.stringify(new URL('./lib/pre-push.mjs', import.meta.url).href)};\n`);
+    await commit(root, 'Add the check script');
+    fs.rmSync(path.join(root, '.private'), { recursive: true, force: true });
+    const remote = path.join(top, `remote-bare-${made}.git`);
+    await git(root, 'init', '-q', '--bare', remote);
+    await git(root, 'remote', 'add', 'origin', remote);
+    const side = path.join(top, `side-bare-${made}`);
+    await git(root, 'worktree', 'add', '-q', '-b', 'work/bare', side);
+    fs.symlinkSync(modules, path.join(side, 'node_modules'), 'junction');
+    expect((await run(process.execPath, [path.join(scripts, 'install-hooks.mjs')], side)).code).toBe(0);
+    write(side, 'side.md', 'a, b\n');
+    await commit(side, 'Add a side page');
+    const pushed = await slot(() => run('git', ['push', '-q', 'origin', 'work/bare'], side, { Github_Actions: 'true' }));
+    expect(pushed.out).toMatch(/private-words +FAIL.*quiet\.txt is missing/);
+    expect(pushed.code).not.toBe(0);
+    expect((await run('git', ['rev-parse', '--verify', '-q', 'work/bare'], remote)).code).not.toBe(0);
   });
 });
 

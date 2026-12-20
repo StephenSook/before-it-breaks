@@ -333,6 +333,8 @@ async function build(ctx) {
     if (!readJson(path.join(ctx.root, place, 'package.json')).scripts?.build) continue;
     builds.push([place, () => ctx.node(npmScript(), ['run', 'build', '--workspace', place])]);
   }
+  // The root build makes the app's Forge bundle, which forge-lint reads next.
+  if (readJson(path.join(ctx.root, 'package.json')).scripts?.build) builds.push(['root', () => ctx.node(npmScript(), ['run', 'build'])]);
   if (!builds.length) return absent('nothing to build yet');
   const problems = [];
   for (const [name, start] of builds) problems.push(...exitProblem(await start()).map((text) => `${name}: ${text}`));
