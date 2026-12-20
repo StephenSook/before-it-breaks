@@ -9,6 +9,7 @@ import { Plain } from '../plain.ts';
 import { callVersions, oneCallOf } from '../proof/call-only.ts';
 import { openScan, outOfDate, ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { filesSha256, hashParts } from '../proof/hash.ts';
+import { knownEntry } from '../proof/moved.ts';
 import { pullRepair } from '../proof/pull-request.ts';
 import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn } from '../resolvers/edge.ts';
 import { PROOF_MS, SCAN_MS } from '../store/index.ts';
@@ -64,7 +65,7 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
   const { scanId, callId, proofId } = input;
   const { files, report, pull: compared } = await openScan(tools, salt, person, scanId);
   const facts = report.calls.find(c => c.id === callId);
-  const entry = tools.catalogue.entries.find(e => e.id === facts?.call.entryId);
+  const entry = knownEntry(tools.catalogue, facts);
   if (!facts || !entry || /[\p{Cc}\p{Cf}]/u.test(facts.file)) throw changed();
   const history = proofId ? await historyOf(env, proofId) : undefined;
   if (proofId && !history) throw changed();
