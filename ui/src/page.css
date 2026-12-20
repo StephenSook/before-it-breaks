@@ -136,7 +136,7 @@ pre {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: var(--stop);
+  color: var(--ink-quiet);
 }
 
 .stamp {
@@ -157,13 +157,12 @@ pre {
 }
 
 .ask {
-  color: var(--go);
+  color: var(--ink);
   font-family: var(--font-display);
   font-size: var(--size-ask);
   font-weight: var(--weight-display);
   letter-spacing: var(--track-caps);
   word-spacing: var(--word-gap);
-  text-shadow: var(--halo);
   text-transform: uppercase;
   line-height: var(--line-tight);
   text-wrap: balance;
@@ -281,7 +280,7 @@ pre {
   border: var(--edge) solid currentColor;
   border-radius: var(--corner);
   background: var(--page);
-  color: var(--stop);
+  color: var(--ink);
   font: inherit;
   letter-spacing: inherit;
   font-size: var(--size-body);
@@ -382,7 +381,7 @@ pre {
 .act:disabled {
   cursor: default;
   border-style: dashed;
-  background: var(--field);
+  background: var(--field-plain);
   color: var(--ink-quiet);
 }
 
@@ -410,7 +409,7 @@ pre {
 
 /* A frame holds one thing. */
 .frame {
-  --rail: var(--line);
+  --rail: var(--ink-quiet);
   position: relative;
   padding: var(--space-4) var(--gap);
   border: var(--edge) solid var(--rail);
@@ -486,7 +485,7 @@ pre {
   flex-direction: column;
   gap: var(--space-2);
   padding-block: var(--space-7) var(--space-3);
-  color: var(--stop);
+  color: var(--ink);
 }
 
 [data-place='open']:has(.filters-line) .own {
@@ -632,7 +631,7 @@ pre {
   min-width: 0;
   min-height: var(--target);
   padding: var(--space-2) var(--space-3);
-  border: var(--edge) solid var(--line);
+  border: var(--edge) solid var(--ink-quiet);
   border-radius: var(--corner);
   background: var(--page);
   color: var(--ink);
@@ -734,8 +733,8 @@ pre {
   flex: none;
   min-height: var(--target-main);
   padding: var(--space-2) var(--gap);
-  border-inline-start: var(--space-1) solid var(--go);
-  background: var(--field);
+  border-inline-start: var(--space-1) solid var(--ink);
+  background: var(--field-plain);
 }
 
 .lines-lit bdi {
@@ -828,7 +827,7 @@ label.call {
 }
 
 .call:has(:checked) {
-  color: var(--stop);
+  font-weight: var(--weight-strong);
 }
 
 .call input,
@@ -837,7 +836,7 @@ label.call {
   width: var(--size-lead);
   height: var(--size-lead);
   margin: 0;
-  accent-color: var(--go);
+  accent-color: var(--ink);
 }
 
 .call code {
@@ -861,7 +860,7 @@ label.call {
 
 .option:has(input:checked) {
   --rail: var(--ink);
-  background: var(--field);
+  background: var(--field-plain);
 }
 
 /*
@@ -985,10 +984,6 @@ label.call {
   padding-top: var(--space-4);
 }
 
-[data-place='prove'] .mast {
-  color: var(--ink-quiet);
-}
-
 [data-place='prove'] .stamp {
   fill: var(--ink);
 }
@@ -1041,9 +1036,7 @@ label.call {
 }
 
 [data-place='prove'] .ask {
-  color: var(--ink);
   font-size: var(--size-question);
-  text-shadow: none;
 }
 
 /* Room for the main action from the start, so the verdict above it does not move when the action comes. */
@@ -1226,7 +1219,7 @@ label.call {
   color: var(--go);
 }
 
-.answer-box[data-wrong='true'] :is(.sub, figcaption) {
+.answer-box[data-wrong='true'] figcaption {
   color: var(--stop);
 }
 
@@ -3168,7 +3161,7 @@ label.call {
 .more {
   padding: var(--space-4);
   margin-bottom: var(--space-5);
-  background: var(--field);
+  background: var(--field-plain);
   font-size: var(--size-label);
 }
 
@@ -3266,7 +3259,7 @@ label.call {
   height: 100%;
   display: grid;
   place-items: center;
-  color: var(--stop);
+  color: var(--ink-quiet);
 }
 
 .aperture-track {
@@ -3290,7 +3283,7 @@ label.call {
   position: absolute;
   inset: calc(var(--gutter) + var(--edge) + var(--pin-offset));
   pointer-events: none;
-  --square-ink: linear-gradient(var(--line) 0 0);
+  --square-ink: linear-gradient(var(--ink-quiet) 0 0);
   background: var(--square-ink) top left, var(--square-ink) top right,
     var(--square-ink) bottom left, var(--square-ink) bottom right;
   background-size: var(--pin) var(--pin);
@@ -3322,11 +3315,11 @@ label.call {
 
 .blocks i {
   flex: 1;
-  border: var(--edge) solid var(--line);
+  border: var(--edge) solid var(--ink-quiet);
 }
 
 .blocks [data-done='true'] {
-  background: var(--go);
+  background: var(--ink);
 }
 
 .loader .act {
