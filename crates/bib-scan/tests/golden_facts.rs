@@ -100,7 +100,7 @@ fn check_input(params: &str, body: &str, kind: Kind, field: Option<&str>) {
     };
     let report = scan(&[file], &cat);
     let input = &report.entries[&report.calls[0].id].params[0];
-    let json = serde_json::to_value(input).unwrap();
+    let json = serde_json::to_value(input).expect("an input serializes");
     assert_eq!(input.kind, kind, "{params} {body}");
     assert_eq!(
         json.get("field"),
