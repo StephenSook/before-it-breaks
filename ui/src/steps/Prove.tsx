@@ -323,14 +323,22 @@ export function Prove({ state, flow, site }: StepProps) {
     </p>
   );
 
+  const nextCall = nextCallOf(state);
+  const noEpic = call?.call.which === '4';
+  const extraAction = nextCall !== undefined || (state.sample && noEpic);
+  const removed = state.practice?.removed;
+  const countedBefore = !!removed && state.practice?.removedAfter === proof.proofId;
+  // Shorter captions leave room for the note about the count and the removal totals.
+  const compact = countedBefore && !hidden ? PROVE.afterRemoval : null;
   const labels = versionLabels(state);
+  const countLabel = compact?.count ?? (extraAction ? PROVE.ourCount : PROVE.ours);
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
-    { name: 'old', label: labels.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
-    { name: 'swap', label: verdict && !version ? PROVE.swapResult : labels.swap, seen: covered },
+    { name: 'old', label: compact?.old ?? labels.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
+    { name: 'swap', label: compact?.swap ?? (verdict && !version ? PROVE.swapResult : labels.swap), seen: covered },
     { name: 'new', label: short ? PLANT.filter : labels.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost, false, hidden?.picked ?? null) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
     // calls are compared, because our own function then gives the total back.
-    ...((getting && !repair && !version ? !call || wantsTotal : proof.scope === 'call' || holdsTotal) ? [{ name: 'walk' as const, label: PROVE.ours, seen: countOf(proof) }] : []),
+    ...((getting && !repair && !version ? !call || wantsTotal : proof.scope === 'call' || holdsTotal) ? [{ name: 'walk' as const, label: countLabel, seen: countOf(proof) }] : []),
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
   const moved = call && atReplacement(call, entry);
@@ -348,7 +356,6 @@ export function Prove({ state, flow, site }: StepProps) {
   const joined = frames.map(({ seen }) => agree && seen.right && !seen.wrong);
   const from = joined.indexOf(true);
   const upto = joined.lastIndexOf(true);
-  const nextCall = nextCallOf(state);
 
   let result = null;
   let next = null;
@@ -517,7 +524,7 @@ export function Prove({ state, flow, site }: StepProps) {
         {/* The whole proof in one press. The single steps stay beside it, for a person who wants one at a time. */}
         {playsWhole(state) ? (
           <button type="button" className="act act-play" title={PROVE.play} onClick={() => void flow.playAll()} disabled={proof.hidden === 'asking'}>
-            <span className={nextCall ? 'sr' : undefined}>{PROVE.play}</span>
+            <span>{PROVE.play}</span>
           </button>
         ) : null}
         {verdict.control === 'caught' && coming && proof.testSays === null ? (
@@ -550,11 +557,12 @@ export function Prove({ state, flow, site }: StepProps) {
   // The item to hide can be picked on the board of the repaired answer. One plain SAME ANSWER says so in one line.
   // A result with a sentence of its own, or a screen that points to another way on, has its line of guidance already.
   const pickable = picksItem(state);
-  const hint = pickable && !hidden && playsWhole(state) && !nextCall && !state.practice;
+  const hint = pickable && !hidden && playsWhole(state) && !extraAction && !state.practice;
   const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
   const done = (verdict !== null || proof.notFinished) && proof.hidden === null;
-  const noEpic = call?.call.which === '4';
-  const question = reason === 'not-pinned' ? PROVE.askStopped : noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
+  const question = reason === 'not-pinned' ? PROVE.askStopped
+    : compact ? compact[noEpic ? 'noEpic' : wantsTotal ? 'total' : 'plain']
+    : noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
   const report = state.scan?.report;
   const finding = getting && report && !state.results.size;
 
@@ -630,7 +638,7 @@ export function Prove({ state, flow, site }: StepProps) {
             <Act onPress={() => void flow.next('change')}>{hand}</Act>
           ) : null}
           {done && tour === null && plants && noEpic && proof.planted === null ? (
-            <Act onPress={() => void flow.plant('parent-null')} disabled={state.busy !== null}>{PLANT.break}</Act>
+            <Act onPress={() => void flow.plant('parent-null')} disabled={state.busy !== null}>{PLANT.testParent}</Act>
           ) : null}
           {done && tour === null && nextCall ? (
             <Act onPress={() => void flow.nextCall()} disabled={state.busy !== null}>{FIND.next}</Act>
@@ -751,7 +759,7 @@ export function Prove({ state, flow, site }: StepProps) {
         {result}
         {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
       </div>
-      {verdict && !hidden ? <Cleanup state={state} /> : null}
+      {verdict && !hidden && (!removed?.removed || countedBefore) ? <Cleanup state={state} countedBefore={countedBefore} /> : null}
     </Screen>
   );
 }

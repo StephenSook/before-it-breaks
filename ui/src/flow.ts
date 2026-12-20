@@ -181,6 +181,8 @@ export interface Practice {
   kept?: { key: string; why: string }[];
   note?: string;
   taken?: number;
+  /** Only a step that removed an item can tie this batch to a result. */
+  removedAfter?: string | null;
   removed?: { removed: number; left: number | null };
 }
 
@@ -1617,18 +1619,21 @@ export class Flow {
     const practice = this.state.practice;
     if (!practice || practice.removed || this.state.busy) return;
     const { batchId } = practice;
+    const { proof } = this.state;
     const fromStop = this.state.stop !== null;
     let taken = practice.taken ?? 0;
+    let removedAfter = practice.removedAfter ?? null;
     this.set({ practice: { ...practice, closing: true } });
     for (;;) {
       const gone = await this.call('practice', () => this.calls.removePractice({ batchId }), this.removePractice);
       if (!gone || this.state.practice?.batchId !== batchId) return;
       const { again = false, stop } = gone as More['removePractice'];
       taken += gone.removed;
+      if (gone.removed > 0) removedAfter = proof?.verdict && proof.origin === 'live' ? proof.proofId : null;
       const uncertain = gone.left.some(({ key }) => key.startsWith('before-it-breaks-'));
       const summary = { removed: taken, left: uncertain ? null : gone.left.length };
       const line = stop ?? PRACTICE.removed(taken, summary.left);
-      this.set({ practice: { ...practice, closing: true, taken, kept: gone.left, note: line, ...(again ? {} : { removed: summary }) } });
+      this.set({ practice: { ...practice, closing: true, taken, removedAfter, kept: gone.left, note: line, ...(again ? {} : { removed: summary }) } });
       // Continue a time-limited step, but never spin on a refusal or a stalled removal.
       if (again && !stop && gone.removed > 0) continue;
       if (fromStop) this.set({ stop: { kind: 'cleanup' } });

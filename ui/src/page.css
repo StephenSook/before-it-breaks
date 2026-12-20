@@ -1493,6 +1493,13 @@ label.call {
     row-gap: var(--space-2);
     padding-block: var(--space-1) var(--space-2);
   }
+
+  /* Let the proof and its test share a row so the way to remove practice items stays in view. */
+  [data-place='prove'] .acts:has(.acts-under) > :is(.act-play, .act-play + .act) {
+    max-width: calc((100% - var(--space-2)) / 2);
+    align-self: stretch;
+    padding-block: 0;
+  }
 }
 
 @container page (24rem <= width <= 48rem) {
@@ -1627,15 +1634,6 @@ label.call {
   .board-label {
     flex-basis: 50%;
   }
-
-  /* Keep Details on the button row when another call is waiting. */
-  [data-place='prove'] .acts:has(.act-play .sr) {
-    column-gap: var(--space-2);
-  }
-
-  [data-place='prove'] .acts:has(.act-play .sr) .act-main {
-    padding-inline: var(--space-4);
-  }
 }
 
 @container page (height < 864px) or (48rem < width < 78rem) {
@@ -1714,46 +1712,24 @@ label.call {
     column-gap: var(--space-2);
   }
 
-  [data-place='prove']:has(.early) .act:not(.act-square, .act-play) {
+  [data-place='prove']:has(.early) .act:not(.act-square) {
     padding-inline: var(--space-2);
   }
 }
 
-@container page (max-width: 48rem) {
-  /*
-   * The one press is a picture here, and its name is still read out.
-   * So the buttons of a result stand in two rows, and the result above them is never pushed off the screen.
-   */
-  .act-play {
-    width: var(--target);
-    padding: 0;
+/* Keep the play label beside the icon. Give the buttons less padding before they wrap. */
+@container page (max-width: 78rem) {
+  [data-place='prove'] .acts:has(.act-play) {
+    column-gap: var(--space-2);
   }
 
-  .act-play::before {
-    margin: 0;
+  [data-place='prove'] .acts:has(.act-play) > .act {
+    padding-inline: var(--space-2);
   }
 
-  .act-play span {
-    position: absolute;
-    width: var(--edge);
-    height: var(--edge);
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  [data-place='prove'] .acts:has(.act-play) .act-main::after {
+    margin-left: var(--space-2);
   }
-}
-
-/*
- * A result with one more way on, such as the next call to check, has one button more. Then the one press is that
- * picture on every width, so the buttons keep to one row and nothing under them is pushed off the screen.
- */
-.act-play:has(.sr) {
-  width: var(--target);
-  padding: 0;
-}
-
-.act-play:has(.sr)::before {
-  margin: 0;
 }
 
 .mark-hollow {

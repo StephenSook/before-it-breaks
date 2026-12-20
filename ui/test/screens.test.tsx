@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
+import type { Backend } from '../src/calls.ts';
 import { faultsOf } from '../src/flow.ts';
 import { Act, Screen } from '../src/parts.tsx';
 import { formOf, pairsOf } from '../src/form.ts';
@@ -51,10 +52,112 @@ it('offers the matching fault for each question', async () => {
   expect(found).toContain('How much work has no epic?');
   const proof = renderToStaticMarkup(<View state={selected} flow={run.flow} site={run.site} />);
   expect(proof).toContain('How much work has no epic?');
-  expect(proof).toContain('Break the repair');
+  expect(proof).toContain('Test it: break the repair');
   expect(proof).not.toContain('The short way counts');
   expect(faultsOf(selected)).toEqual(['parent-null']);
   expect(faultsOf(run.flow.state)).toEqual(['lost-row', 'page-length', 'other-board']);
+});
+
+async function sampleResults(removePractice?: Backend['removePractice']) {
+  const run = await reach('practice-two-calls', 'practice', {
+    noSpace: true,
+    calls: inner => removePractice ? { ...inner, removePractice } : inner,
+  });
+  // The test data has no call for work without an epic. Both sample calls read the total.
+  const calls = run.flow.state.scan!.report.calls;
+  const first = calls[0]!;
+  calls[0] = { ...first, file: 'src/backlog.js', line: 5 };
+  calls[1] = { ...first, id: calls[1]!.id, file: 'src/no-epic.js', line: 5, call: { ...first.call, which: '4' } };
+  return run;
+}
+
+it('shows the play label on both sample calls', async () => {
+  const run = await sampleResults();
+  const first = html(run);
+  expect(first).toContain('src/backlog.js:5');
+  expect(first).toContain('>Check the next call</button>');
+  await run.flow.nextCall();
+  const second = html(run);
+  expect(second).toContain('src/no-epic.js:5');
+  expect(second).toContain('How much work has no epic?');
+  for (const page of [first, second]) {
+    const text = ourText(page).trim().replace(/\s+/g, ' ');
+    expect.soft(page.match(/<button[^>]*class="act act-play"[^>]*>.*?<\/button>/)?.[0]).toContain('<span>Play the proof</span>');
+    expect.soft(countWords(text), text).toBeLessThanOrEqual(40);
+  }
+});
+
+it('names the sample tests for the fault each one tries', async () => {
+  const run = await sampleResults();
+  expect(html(run)).toContain('>Test it: hide one item</button>');
+  await run.flow.hideOne();
+  expect(html(run)).toContain('>Test it: lower the count</button>');
+  run.flow.putBack();
+  await run.flow.nextCall();
+  const second = ourText(html(run)).trim().replace(/\s+/g, ' ');
+  expect(second).toContain('Test it: hide one item');
+  expect(second).toContain('Test it: break the repair');
+});
+
+it.each(['backlog', 'no-epic'])('explains the counts only for the %s result open at removal', async file => {
+  const run = await sampleResults(file === 'backlog' ? undefined : async ({ batchId }) => ({ batchId, removed: 60, left: [] }));
+  const { flow } = run;
+  if (file === 'no-epic') await flow.nextCall();
+  const line = 'Counted before the practice items were removed.';
+  const before = html(run);
+  expect(before).toContain(`src/${file}.js:5`);
+  expect(ourText(before)).not.toContain(line);
+  const counts = (page: string) => page.match(/<p class="num">[^<]+<\/p>/g);
+  expect(counts(before)).toHaveLength(3);
+  expect(before).toContain('No total');
+  await flow.removePractice();
+  const after = html(run);
+  const text = ourText(after).trim().replace(/\s+/g, ' ');
+  expect(counts(after)).toEqual(counts(before));
+  expect(after).toContain('No total');
+  expect.soft(text).toContain(line);
+  expect.soft(countWords(text), text).toBeLessThanOrEqual(40);
+  expect(text).toContain(file === 'backlog' ? 'Removed 58. We left 2' : 'Removed 60 practice items.');
+  flow.go('hand');
+  expect(ourText(html(run))).not.toContain(line);
+  flow.go('prove');
+  expect.soft(ourText(html(run))).toContain(line);
+  const id = flow.state.proof!.proofId;
+  await flow.next('again');
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  expect(flow.state.proof?.proofId).not.toBe(id);
+  expect(ourText(html(run))).not.toContain(line);
+  expect(countWords(ourText(html(run)))).toBeLessThanOrEqual(40);
+});
+
+it('waits for a confirmed removal before explaining the counts', async () => {
+  const line = 'Counted before the practice items were removed.';
+  const run = await sampleResults(async ({ batchId }) => ({ batchId, removed: 0, left: [] }));
+  await run.flow.removePractice();
+  expect(run.flow.state.practice?.removed?.removed).toBe(0);
+  expect(ourText(html(run))).not.toContain(line);
+
+  const other = await sampleResults();
+  expect(ourText(html(other))).not.toContain(line);
+  await other.flow.removePractice();
+  expect(ourText(html(other))).toContain(line);
+});
+
+it('keeps a removal from an earlier check off a new result when the retry removes nothing', async () => {
+  let step = 0;
+  const run = await sampleResults(async ({ batchId }) => {
+    step += 1;
+    return { batchId, removed: step === 1 ? 30 : 0, left: [], again: step < 3 };
+  });
+  const { flow } = run;
+  await flow.removePractice();
+  expect(flow.state.practice?.taken).toBe(30);
+  expect(flow.state.practice?.removed).toBeUndefined();
+  await flow.next('again');
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  await flow.removePractice();
+  expect(flow.state.practice?.removed?.removed).toBe(30);
+  expect(ourText(html(run))).not.toContain('Counted before the practice items were removed.');
 });
 
 it('shows the scan headline on the way to the first answer without asking for a choice', async () => {
@@ -781,6 +884,12 @@ describe('the first screen follows the calendar', () => {
 
 describe('the look lives in one file', () => {
   const page = readFileSync(join(src, 'page.css'), 'utf8').replace(/\/\*.*?\*\//gs, '');
+
+  it('keeps the play label visible on narrow screens', () => {
+    expect(page).toContain('.act-play::before');
+    const labels = page.match(/\.act-play span\s*\{[^}]*\}/g) ?? [];
+    expect(labels.join(' ')).not.toMatch(/clip-path|display:\s*none|visibility:\s*hidden/);
+  });
 
   it('keeps every colour and size in tokens.css', () => {
     expect(page).not.toMatch(/#[0-9a-f]{3,8}\b|rgb|hsl/i);
