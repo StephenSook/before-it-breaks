@@ -444,7 +444,7 @@ export const PROVE = {
     const items = plural(each, 'item', 'items');
     return which === '4' ? `${items} with no epic` : which === '2' ? `backlog ${items}` : items;
   },
-  match: (total: number, which: string): string => `Both versions counted ${number(total)} ${PROVE.unit(which, total)}.`,
+  match: (total: number, which: string): string => `${number(total)} ${PROVE.unit(which, total)} in both versions.`,
   agree: 'Both versions agree.',
   askPlain: 'Do the old code and the new code agree?',
   /** The time of the first read, with its label. One status fact, like `50 rows`. */
