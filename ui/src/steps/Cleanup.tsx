@@ -20,12 +20,16 @@ export function Remove({ state, flow, quiet = false }: Props & { quiet?: boolean
   );
 }
 
-export function Cleanup({ state: { practice } }: Pick<Props, 'state'>) {
+export function Cleanup({ state: { practice }, countedBefore = false }: Pick<Props, 'state'> & { countedBefore?: boolean }) {
   if (!practice) return null;
   const { removed, kept, note } = practice;
+  const summary = countedBefore && removed && removed.left !== 0
+    ? PRACTICE.tally(removed.removed, removed.left)
+    : note ?? (removed && PRACTICE.removed(removed.removed, removed.left));
   return (
     <div className="cleanup">
-      {note || removed ? <p className="quiet">{note ?? (removed && PRACTICE.removed(removed.removed, removed.left))}</p> : null}
+      {countedBefore ? <p className="quiet">{PRACTICE.countedBefore}</p> : null}
+      {summary ? <p className="quiet">{summary}</p> : null}
       {kept?.length ? (
         <ul className="frame calls kept">
           {kept.map(({ key, why }) => (

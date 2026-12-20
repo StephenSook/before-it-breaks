@@ -398,6 +398,9 @@ export const PRACTICE = {
   wait: 'Wait again',
   finish: 'Finish the practice items',
   remove: 'Remove the practice items',
+  countedBefore: 'Counted before the practice items were removed.',
+  tally: (removed: number, left: number | null): string =>
+    left === null ? `Removed ${number(removed)}. Check Jira.` : `Removed ${number(removed)}. We left ${number(left)}.`,
   removed: (removed: number, left: number | null): string =>
     left === null ? `Removed ${number(removed)}. Check the label for any other items.` :
     left === 0 ? `Removed ${number(removed)} practice items.` : `Removed ${number(removed)}. We left ${number(left)}, and here is why.`,
@@ -454,6 +457,10 @@ export const PROVE = {
   slow: 'Still asking. Jira can be slow.',
   ours: PROVE_OURS,
   ourCount: 'Our count',
+  afterRemoval: {
+    total: 'How many backlog items?', noEpic: 'Items without epics?', plain: 'Do both agree?',
+    old: 'Old', swap: 'Address only', count: 'Recount',
+  },
   /**
    * The key to the pictures of the board: what one square stands for. A stranger can't read them without it.
    * On the screen it is a drawn square and `scaleMark`, which costs the screen none of its words. This is read out.

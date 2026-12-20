@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { View } from '../src/App.tsx';
+import type { Backend } from '../src/calls.ts';
 import { faultsOf } from '../src/flow.ts';
 import { Act, Screen } from '../src/parts.tsx';
 import { formOf, pairsOf } from '../src/form.ts';
@@ -57,8 +58,11 @@ it('offers the matching fault for each question', async () => {
   expect(faultsOf(run.flow.state)).toEqual(['lost-row', 'page-length', 'other-board']);
 });
 
-async function sampleResults() {
-  const run = await reach('practice-two-calls', 'practice', { noSpace: true });
+async function sampleResults(removePractice?: Backend['removePractice']) {
+  const run = await reach('practice-two-calls', 'practice', {
+    noSpace: true,
+    calls: inner => removePractice ? { ...inner, removePractice } : inner,
+  });
   // The test data has no call for work without an epic. Both sample calls read the total.
   const calls = run.flow.state.scan!.report.calls;
   const first = calls[0]!;
@@ -93,6 +97,67 @@ it('names the sample tests for the fault each one tries', async () => {
   const second = ourText(html(run)).trim().replace(/\s+/g, ' ');
   expect(second).toContain('Test it: hide one item');
   expect(second).toContain('Test it: use parent = null');
+});
+
+it.each(['backlog', 'no-epic'])('explains the counts only for the %s result open at removal', async file => {
+  const run = await sampleResults(file === 'backlog' ? undefined : async ({ batchId }) => ({ batchId, removed: 60, left: [] }));
+  const { flow } = run;
+  if (file === 'no-epic') await flow.nextCall();
+  const line = 'Counted before the practice items were removed.';
+  const before = html(run);
+  expect(before).toContain(`src/${file}.js:5`);
+  expect(ourText(before)).not.toContain(line);
+  const counts = (page: string) => page.match(/<p class="num">[^<]+<\/p>/g);
+  expect(counts(before)).toHaveLength(3);
+  expect(before).toContain('No total');
+  await flow.removePractice();
+  const after = html(run);
+  const text = ourText(after).trim().replace(/\s+/g, ' ');
+  expect(counts(after)).toEqual(counts(before));
+  expect(after).toContain('No total');
+  expect.soft(text).toContain(line);
+  expect.soft(countWords(text), text).toBeLessThanOrEqual(40);
+  expect(text).toContain(file === 'backlog' ? 'Removed 58. We left 2' : 'Removed 60 practice items.');
+  flow.go('hand');
+  expect(ourText(html(run))).not.toContain(line);
+  flow.go('prove');
+  expect.soft(ourText(html(run))).toContain(line);
+  const id = flow.state.proof!.proofId;
+  await flow.next('again');
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  expect(flow.state.proof?.proofId).not.toBe(id);
+  expect(ourText(html(run))).not.toContain(line);
+  expect(countWords(ourText(html(run)))).toBeLessThanOrEqual(40);
+});
+
+it('waits for a confirmed removal before explaining the counts', async () => {
+  const line = 'Counted before the practice items were removed.';
+  const run = await sampleResults(async ({ batchId }) => ({ batchId, removed: 0, left: [] }));
+  await run.flow.removePractice();
+  expect(run.flow.state.practice?.removed?.removed).toBe(0);
+  expect(ourText(html(run))).not.toContain(line);
+
+  const other = await sampleResults();
+  expect(ourText(html(other))).not.toContain(line);
+  await other.flow.removePractice();
+  expect(ourText(html(other))).toContain(line);
+});
+
+it('keeps a removal from an earlier check off a new result when the retry removes nothing', async () => {
+  let step = 0;
+  const run = await sampleResults(async ({ batchId }) => {
+    step += 1;
+    return { batchId, removed: step === 1 ? 30 : 0, left: [], again: step < 3 };
+  });
+  const { flow } = run;
+  await flow.removePractice();
+  expect(flow.state.practice?.taken).toBe(30);
+  expect(flow.state.practice?.removed).toBeUndefined();
+  await flow.next('again');
+  expect(flow.state.proof?.verdict?.result).toBe('SAME');
+  await flow.removePractice();
+  expect(flow.state.practice?.removed?.removed).toBe(30);
+  expect(ourText(html(run))).not.toContain('Counted before the practice items were removed.');
 });
 
 it('shows the scan headline on the way to the first answer without asking for a choice', async () => {

@@ -326,14 +326,19 @@ export function Prove({ state, flow, site }: StepProps) {
   const nextCall = nextCallOf(state);
   const noEpic = call?.call.which === '4';
   const extraAction = nextCall !== undefined || (state.sample && noEpic);
+  const removed = state.practice?.removed;
+  const countedBefore = !!removed && state.practice?.removedAfter === proof.proofId;
+  // Shorter captions leave room for the note about the count and the removal totals.
+  const compact = countedBefore && !hidden ? PROVE.afterRemoval : null;
   const labels = versionLabels(state);
+  const countLabel = compact?.count ?? (extraAction ? PROVE.ourCount : PROVE.ours);
   const frames: { name: Which | 'walk'; label: string; seen: Seen }[] = [
-    { name: 'old', label: labels.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
-    { name: 'swap', label: verdict && !version ? PROVE.swapResult : labels.swap, seen: covered },
+    { name: 'old', label: compact?.old ?? labels.old, seen: seenOf(proof, 'old', wantsTotal, null, null, line?.say === OLD_SILENT) },
+    { name: 'swap', label: compact?.swap ?? (verdict && !version ? PROVE.swapResult : labels.swap), seen: covered },
     { name: 'new', label: short ? PLANT.filter : labels.fixed, seen: seenOf(proof, 'new', wantsTotal, test, lost, false, hidden?.picked ?? null) },
     // Our own count is there whenever the check runs it: for a repair that holds the total, and always when only the
     // calls are compared, because our own function then gives the total back.
-    ...((getting && !repair && !version ? !call || wantsTotal : proof.scope === 'call' || holdsTotal) ? [{ name: 'walk' as const, label: extraAction ? PROVE.ourCount : PROVE.ours, seen: countOf(proof) }] : []),
+    ...((getting && !repair && !version ? !call || wantsTotal : proof.scope === 'call' || holdsTotal) ? [{ name: 'walk' as const, label: countLabel, seen: countOf(proof) }] : []),
   ];
   const sent = proof.sunset === null ? null : PROVE.sent(day(proof.sunset));
   const moved = call && atReplacement(call, entry);
@@ -555,7 +560,9 @@ export function Prove({ state, flow, site }: StepProps) {
   const hint = pickable && !hidden && playsWhole(state) && !extraAction && !state.practice;
   const plants = state.sample && verdict !== null && proof.origin === 'live' && proof.scope === 'code' && repair !== null;
   const done = (verdict !== null || proof.notFinished) && proof.hidden === null;
-  const question = reason === 'not-pinned' ? PROVE.askStopped : noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
+  const question = reason === 'not-pinned' ? PROVE.askStopped
+    : compact ? compact[noEpic ? 'noEpic' : wantsTotal ? 'total' : 'plain']
+    : noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
   const report = state.scan?.report;
   const finding = getting && report && !state.results.size;
 
@@ -752,7 +759,7 @@ export function Prove({ state, flow, site }: StepProps) {
         {result}
         {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
       </div>
-      {verdict && !hidden ? <Cleanup state={state} /> : null}
+      {verdict && !hidden && (!removed?.removed || countedBefore) ? <Cleanup state={state} countedBefore={countedBefore} /> : null}
     </Screen>
   );
 }
