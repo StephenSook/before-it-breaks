@@ -24,7 +24,7 @@ Scan a printed receipt or choose **Read a photo**. The [phone apps](mobile/READM
 
 - Android users can download `bib-receipts-1.0.0.apk` from GitHub release `v3.13.0`.
   Its `SHA-256` is `4b92dec2fab81daaadabad1a64d7b997808f543ec9a66d99ece7e5100a33eee6`.
-- The iPhone app `1.0` is in App Store review.
+- The iPhone app `1.0` went to App Store review on 18 December 2026, after we ran the same build on a real iPhone.
 
 ## Connect an MCP client
 
@@ -95,6 +95,9 @@ We can't say how many of those public apps are still in use.
 
 - It does not repair every call. When it can't, it names the call, the line and the reason, and changes nothing.
 - The finder can miss a Jira call when a helper passes the address to another function.
+- On other people's code it often names the call and the date but cannot run the function when it needs inputs only its maker knows.
+- It names retiring Confluence and Bitbucket calls too, but it repairs and proves Jira calls only.
+- We ran it as site admins and with one outside tester on their own site. We have not watched a regular member with less Jira access use it.
 - It reads JavaScript and TypeScript. It does not read code that builds an address while it runs. It lists those places.
 - A signed receipt records the result and time of one check. It cannot tell you whether the result still holds.
 - A row on the **Receipts** screen shows that the work item carries a receipt our app signed. The receipt names what it checked. It does not prove that the work item is about that check.
@@ -109,10 +112,10 @@ We can't say how many of those public apps are still in use.
 | Full page (`global:fullPage`) | Open the same app in a full page to check your code. |
 | Work item panel (`jira:issuePanel`) | Open **Before It Breaks** on the work item to see the check. |
 | Receipt agent (`rovo:agentConnector`) | In Rovo chat, pick **Before It Breaks Receipts** and send a work item key. It checks that item's signed receipt from our own server. |
-| Rovo agent (`rovo:agent`) | [Assign a work item](docs/try-it.md#assign-a-work-item-to-the-agent) to **Before It Breaks** or mention it: it checks the item's signed receipt. Ask "What breaks next in my app?" to see the next retiring call from your last scan, or "Check the sample app on my Jira" to run the check. On a result, press **Ask the agent about this check**. |
+| Rovo agent (`rovo:agent`) | [On a work item](docs/try-it.md#ask-the-agent-about-a-work-item), open **Agents** and choose **Before It Breaks**: it checks the item's signed receipt. Ask "What breaks next in my app?" to see the next retiring call from your last scan, or "Check the sample app on my Jira" to run the check. On a result, press **Ask the agent about this check**. |
 | Rovo skill (`rovo:skill`) | Give the agent a proof id to read a saved result with `get-proof`. |
-| Actions (`action`) | Run the sample check, check calls, get or check a repair, read a proof, see what breaks next or propose work for approval. |
-| MCP tools (`rovo:mcp`) | Ask Rovo or an MCP client to "check the sample on my Jira" with `run-check`. Approve or reject proposed work in Jira. |
+| Actions (`action`) | Run the sample check, check calls, get or check a repair, read a proof, check a work item's receipt, see what breaks next or propose work for approval. |
+| MCP tools (`rovo:mcp`) | The same eight actions for an MCP client. Ask it to "check the sample on my Jira" with `run-check`, or to check a work item's receipt with `check-receipt`. Approve or reject proposed work in Jira. |
 | Forge functions (`function`) | The page runs your check. Other functions answer tool requests, read lists and make receipt cards. |
 | Teamwork Graph | The panel tells you whether the graph has the same receipt link as the work item. **Receipts** lists the work items on your site that carry one of our receipts, each read back from the graph as you. |
 | Smart link (`graph:smartLink`) | Paste a receipt link into a Jira comment to see a card with the result. |
@@ -125,7 +128,7 @@ The [manifest](app/manifest.yml) lists the modules and permissions. You set up t
 
 ## What it asks for
 
-Every permission, and the part that uses it: [docs/permissions.md](docs/permissions.md). It reads Jira as you, so it can't see more than you can. Connect a repository: [docs/pull-requests.md](docs/pull-requests.md). Use it from a coding agent: [skills/before-it-breaks](skills/before-it-breaks/SKILL.md).
+Every permission, and the part that uses it: [docs/permissions.md](docs/permissions.md). It reads Jira as you, so it can't see more than you can. One exception: when your own code calls Jira as the app (`asApp`), the call-only check replays that call the way your code makes it. Connect a repository: [docs/pull-requests.md](docs/pull-requests.md). Use it from a coding agent: [skills/before-it-breaks](skills/before-it-breaks/SKILL.md).
 
 ## Build and test
 
