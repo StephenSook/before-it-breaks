@@ -1,40 +1,13 @@
-import { CHECKER_URL, MAX_RECEIPT_LENGTH } from '../packages/contracts/src/index.ts';
 import { error, headers, invocation, unauthorized } from './forge.ts';
+import { RECEIPT_GLOBAL_ID as globalId, receiptReply } from './receipt-reply.ts';
 import { taskIds } from './tasks.ts';
-import { approximate, checker, longDay, readReceipt } from './verify.ts';
+import { checker } from './verify.ts';
 
 declare const CHECK_WASM: string;
 declare const PUBLIC_KEYS: Record<string, string>;
 const module = new WebAssembly.Module(Buffer.from(CHECK_WASM, 'base64'));
-const globalId = 'before-it-breaks:receipt';
-const missing = 'This work item has no signed Before It Breaks receipt. Open Before It Breaks on it and run the check.';
 
-function receiptText(links: unknown): string {
-  const link = (Array.isArray(links) ? links : [links]).find(row => row?.globalId === globalId);
-  const url = link?.object?.url;
-  if (link?.relationship !== 'Before It Breaks receipt' || typeof url !== 'string' || !url.startsWith(CHECKER_URL)) return missing;
-  const receipt = url.slice(CHECKER_URL.length);
-  if (receipt.length > MAX_RECEIPT_LENGTH || !/^[A-Za-z0-9_-]+$/.test(receipt)) return missing;
-
-  const check = checker(new WebAssembly.Instance(module), PUBLIC_KEYS);
-  const { record, fields } = readReceipt(check, receipt);
-  const { word, madeAt, shown, scope, cautions } = record;
-  // Rust also says NOT PROVEN for unreadable data. Only a signed result has a date and counts.
-  if (!fields || !shown || madeAt === undefined || !['SAME ANSWER', 'DIFFERENT ANSWER', 'NOT PROVEN'].includes(word)) return missing;
-  const count = (n: number | null) => n?.toLocaleString('en-US') ?? 'no count';
-  const about = approximate(record) && shown.new !== null ? 'about ' : '';
-  return [
-    word,
-    'App today ' + count(shown.old) + '. Repaired ' + about + count(shown.new) + '. Counted one by one ' + count(shown.counted) + '.',
-    'Checked on ' + longDay(madeAt) + '.',
-    fields.callEnds !== null && 'The call stops on ' + longDay(fields.callEnds) + '.',
-    scope === 'call' && 'This check covers one call.',
-    cautions.includes('asked-as-you-not-as-the-app') && 'The check used the access of the person who ran it. The result as the app is not proven.',
-    word === 'SAME ANSWER' ? 'Apply the patch from Before It Breaks, then move this work item to Done.'
-      : 'Open Before It Breaks on this work item and check the fix again.',
-    url,
-  ].filter(Boolean).join('\n');
-}
+const receiptText = (links: unknown) => receiptReply(checker(new WebAssembly.Instance(module), PUBLIC_KEYS), links);
 
 const KEY = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
 
