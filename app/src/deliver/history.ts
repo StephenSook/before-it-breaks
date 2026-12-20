@@ -53,10 +53,11 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
     if (read.run.state !== 'ok' || read.run.failures.length) return 'read failed';
     if (read.shown == null) return 'no total';
     if (!Number.isSafeInteger(read.shown) || read.shown < 0) throw changed();
-    return read.shown.toLocaleString('en-US');
+    return read.shown;
   };
   const counted = !walk ? 'not counted' : walk.failures || walk.uniqueIds !== walk.items ||
-    !['isLast', 'empty-page'].includes(walk.ended) ? 'incomplete' : walk.uniqueIds.toLocaleString('en-US');
+    !['isLast', 'empty-page'].includes(walk.ended) ? 'incomplete' : walk.uniqueIds;
+  const totals = { old: cell('old'), swap: cell('swap'), new: cell('new'), counted };
   const notesOf = (numbers: typeof counts) => [
     flags.includes('asked-as-you-not-as-the-app') && 'Asked as you: ' + word + '\nAsked as the app: NOT PROVEN',
     scope === 'call' && 'Only the call was checked. Your code was not run.',
@@ -69,7 +70,8 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
   // Project into a small public record. In particular, never spread a verdict or a read into a reply.
   return {
     proof, running: false as const, approximate, target: asked?.targetSha256, board: asked?.board ?? undefined,
-    row: [cell('old'), cell('swap'), cell('new'), counted],
+    totals,
+    row: Object.values(totals).map(value => typeof value === 'number' ? value.toLocaleString('en-US') : value),
     forAll: { shown: open, notes: notesOf(open) },
     summary: { proofId: id, result, word, reason, control, scope, cautions: flags, counts, notes: notesOf(counts), at: end.at, receipt: receipt ? CHECKER_URL + receipt : null },
   };

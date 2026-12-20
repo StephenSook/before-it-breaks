@@ -7,6 +7,7 @@ import { liveTools, personOf } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
 import { advice, fieldText, inspect, many, one, pullId, Refusal, uuid } from './facts.ts';
 import { nextAnswer } from './next.ts';
+import { runSample } from './run-check.ts';
 import { requestPull, requestReview } from './pending.ts';
 
 interface Context {
@@ -23,7 +24,7 @@ interface Answer {
 }
 const fields = {
   'check-calls': 'calls_json', 'get-repair': 'facts_json', 'check-repair': 'facts_json',
-  'get-proof': 'proof_id', 'propose-work': 'items_json', 'next-breaks': null,
+  'get-proof': 'proof_id', 'propose-work': 'items_json', 'next-breaks': null, 'run-check': 'boardId',
 } as const;
 
 function deployment() {
@@ -42,7 +43,8 @@ function handler(tool: keyof typeof fields) {
     const field = fields[tool];
     const meta = {
       tool, app: 'Before It Breaks', ...deployment(), commit: COMMIT, site: '',
-      assumed: tool === 'next-breaks' ? 'Only your latest scan and saved check on this site. No new check.' :
+      assumed: tool === 'run-check' ? 'Only the sample app on your Jira, as you.' :
+        tool === 'next-breaks' ? 'Only your latest scan and saved check on this site. No new check.' :
         tool === 'get-proof' ? 'Only your saved run in this install. No new check.' :
         'Only the reported calls and the catalogue. No source or Jira data was read.',
     };
@@ -52,9 +54,12 @@ function handler(tool: keyof typeof fields) {
       const sent = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
       const own = ['context', 'orgId'];
       const extra = Object.keys(sent).filter(key => key !== field && !own.includes(key));
+      if (tool === 'run-check' && (extra.length || (raw !== undefined && sent !== raw))) {
+        throw new Refusal('Send only an optional boardId in digits.');
+      }
       if (extra.length) liveTools().log({ step: 'extra-fields', tool, names: extra.slice(0, 10).map(key => /^[\w.-]{1,40}$/.test(key) ? key : '?').join(' ') });
       if (own.some(key => key in sent)) raw = Object.fromEntries(Object.entries(sent).filter(([key]) => !own.includes(key)));
-      const text = field ? fieldText(raw, field) : '';
+      const text = field && field !== 'boardId' ? fieldText(raw, field) : '';
       const fromCloud = typeof context?.cloudId === 'string' && context.cloudId ? 'ari:cloud:jira::site/' + context.cloudId : undefined;
       const installContext = context?.installContext ?? fromCloud;
       const accountId = context?.accountId ?? context?.principal?.accountId;
@@ -63,6 +68,7 @@ function handler(tool: keyof typeof fields) {
           (context?.principal?.accountId && context.principal.accountId !== accountId) ||
           (fromCloud && fromCloud !== installContext)) throw new Refusal('Sign in to the same Jira site and try again.');
       const person = personOf({ accountId, installContext });
+      if (tool === 'run-check') return answer(await runSample({ kv: forgeKv, person, tools: liveTools(), version: COMMIT }, sent.boardId));
       if (tool === 'next-breaks') return answer(await nextAnswer({ kv: forgeKv, person, tools: liveTools() }));
       if (field === 'calls_json') return answer(inspect(many(text, field)));
       if (field === 'facts_json') return answer(advice(one(text), tool === 'check-repair'));
@@ -100,3 +106,4 @@ export const checkRepair = handler('check-repair');
 export const getProof = handler('get-proof');
 export const proposeWork = handler('propose-work');
 export const nextBreaks = handler('next-breaks');
+export const runCheck = handler('run-check');
