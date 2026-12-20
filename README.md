@@ -24,7 +24,7 @@ Scan a printed receipt or choose **Read a photo**. The [phone apps](mobile/READM
 
 - Android users can download `bib-receipts-1.0.0.apk` from GitHub release `v3.13.0`.
   Its `SHA-256` is `4b92dec2fab81daaadabad1a64d7b997808f543ec9a66d99ece7e5100a33eee6`.
-- The iPhone app `1.0` went to App Store review on 18 December 2026, after we ran the same build on a real iPhone.
+- The iPhone app `1.0` has gone to App Store review. We ran the same build on a real iPhone first.
 
 ## Connect an MCP client
 
