@@ -1,12 +1,12 @@
 {
   "about": "Each check on the product, how it is checked, what was found and where the proof is. docs/gates.md reads it out. Checks about our own process are kept outside the repository, so some numbers are missing from this list.",
-  "commit": "6662c21cfa004657928941327f78b54572ef7df1",
-  "main": "15ace1a908ed0ee0eeaaaea5b3388845627c9701",
-  "production_build": "6662c21-20261219-035935-45ef",
-  "forge_version": "3.16.0",
-  "run": "docs/runs/2026-12-19.md",
-  "run_note": "The 19 December note records the rollback and the first use of the production check. Run 50258544424 covered the earlier commit 15e3243 on 18 December.",
-  "checked_at": "2026-12-19",
+  "commit": "7af88c49b56058c12ead976db6b6f49f872d8ca1",
+  "main": "7af88c49b56058c12ead976db6b6f49f872d8ca1",
+  "production_build": "7af88c4-20261220-214650-86e8",
+  "forge_version": "4.3.0",
+  "run": "docs/runs/2026-12-20-mcp.md",
+  "run_note": "The 20 December evidence came from the installed app at 7af88c4, after the whole-tree review and #124.",
+  "checked_at": "2026-12-20",
   "statuses": {
     "PASS": "Every part of the check has evidence that was looked at.",
     "FAIL": "The evidence shows the check does not hold today.",
@@ -14,9 +14,9 @@
     "CANNOT VERIFY": "Evidence is claimed but could not be looked at."
   },
   "counts": {
-    "PASS": 6,
+    "PASS": 7,
     "FAIL": 1,
-    "NOT YET": 22,
+    "NOT YET": 21,
     "CANNOT VERIFY": 0
   },
   "gates": [
@@ -335,7 +335,8 @@
         "app/test/mcp.test.ts:123 checks the run id, account, verdict, reason and count against the page. It refuses a changed result.",
         "app/test/mcp.test.ts:38, :52 and :76 refuse extra fields, bad inputs and code.",
         "docs/runs/2026-12-16-mcp.md:5-8 records six listed tools. Five answered on d7a16ed. On edfa9cb, get-proof returned SAME ANSWER for the id from next-breaks.",
-        "The client used MCP-Protocol-Version 2025-03-26. The gateway refused a newer header before the app received the request."
+        "The client used MCP-Protocol-Version 2025-03-26. The gateway refused a newer header before the app received the request.",
+        "On 20 December on the installed app, MCP run-check and the page both gave SAME ANSWER with 4,641 on the same board. Ask the agent repeated the page's four counts word for word."
       ],
       "missing": [
         "Compare three fresh chats per path with the page for run id, verdict and reason. Confirm the model cannot award SAME.",
@@ -389,7 +390,8 @@
         "scripts/deploy.mjs:278 runs Forge lint before upload. Hosted run 50258544424 did not run it. scripts/lib/pre-push.mjs:12 leaves it out of the push hook.",
         "The Forge install list on 19 December showed production on three Jira sites. They were one-atlas-tvoe, bib-cleanwalk and stephensookra. Development also ran on one-atlas-tvoe.",
         "docs/runs/2026-12-19.md records next-breaks reporting version 6.13.0, DEVELOPMENT and commit 6662c21. Before the fix it always reported 0.1.0. app/test/mcp.test.ts:277 checks the version and environment.",
-        "forge lint -e production on main f9609c6, the build Forge labelled 3.17.0, said \"No issues found\" and exited 0 on 19 December."
+        "forge lint -e production on main f9609c6, the build Forge labelled 3.17.0, said \"No issues found\" and exited 0 on 19 December.",
+        "On 20 December on the installed app (4.3.0): the Jira page, the eight MCP tools, the Rovo agent, the receipt agent (both copies listed, DESIGN-11 answered), a smart link card in a comment, the work item panel and the workflow gate (EO-14 refused, EO-16 closed) were each seen working."
       ],
       "missing": [
         "Match every installed module, handler, permission, schedule and tool to its use. Open each panel and run each action."
@@ -431,7 +433,7 @@
         "scripts/deploy.mjs",
         "docs/runs/2026-12-19.md"
       ],
-      "status": "NOT YET",
+      "status": "PASS",
       "evidence": [
         "GitHub listed four successful checks on main after #88 at [15e3243](https://github.com/StephenSook/before-it-breaks/commit/15e3243466fe85ae984479306ed651c353091a3d). Push run [50258544424](https://github.com/StephenSook/before-it-breaks/actions/runs/50258544424) finished at 08:55 UTC on 18 December.",
         "The three jobs were [heavy checks 155011134611](https://github.com/StephenSook/before-it-breaks/actions/runs/50258544424/job/155011134611), [browser tests 155011134290](https://github.com/StephenSook/before-it-breaks/actions/runs/50258544424/job/155011134290) and [gate 155019780165](https://github.com/StephenSook/before-it-breaks/actions/runs/50258544424/job/155019780165).",
@@ -443,11 +445,11 @@
         "scripts/gate.test.mjs:159-183, :495 and :513 cover missing or skipped tests, a failed browser test and a partial run.",
         "scripts/deploy.mjs:156-191 and :252-258 read GitHub's check runs for the exact production commit. At least four must finish successfully, including gate, heavy checks and browser tests. The daily monitor and manual phone simulator run do not count.",
         "scripts/deploy.test.mjs:145-195 checks that deployment stops for missing, failed, unfinished or mismatched checks and read errors. Lines 254 and 283 test a changed commit and the uploaded tag.",
-        "docs/runs/2026-12-19.md records the first production use. Four checks passed for 6662c21. All seven production commits on 18 December passed four of four checks before their builds."
+        "docs/runs/2026-12-19.md records the first production use. Four checks passed for 6662c21. All seven production commits on 18 December passed four of four checks before their builds.",
+        "An independent review of the whole tree at a8d424b on 20 December reported 13 problems, each with a reproduction. 11 were fixed in [#124](https://github.com/StephenSook/before-it-breaks/pull/124), each with a test that failed first. One was by design. One, a rare wrong address-only column, waits on branch task/review-verdict.",
+        "GitHub listed four successful checks on main at [7af88c4](https://github.com/StephenSook/before-it-breaks/commit/7af88c4) after #124: gate, heavy checks, browser tests and the Socket report. Production build 7af88c4-20261220-214650-86e8 (4.3.0) and the public pages were deployed from that commit."
       ],
-      "missing": [
-        "An independent review of the whole tree before the freeze."
-      ]
+      "missing": []
     },
     {
       "id": "G-22",
@@ -593,7 +595,8 @@
         "docs/permissions.md:22 gives the storage limits. Files are usable for 24 hours and due for deletion within three days.",
         "app/test/next-breaks.test.ts:47-108 first finds a marker in the temporary scan. It stays out of logs, Jira, receipts, tool answers and the records left after expiry.",
         "app/test/check.test.ts:296, app/test/practice.test.ts:1064 and app/test/deliver-work.test.ts:15 check logs for private text.",
-        "app/test/deliver-document.test.ts:46 keeps repository text inert in document nodes."
+        "app/test/deliver-document.test.ts:46 keeps repository text inert in document nodes.",
+        "On 20 December at 20:23 UTC a folder of 9 files went through Pick a folder on the installed app and was read. The three-day deletion falls after the deadline."
       ],
       "missing": [
         "Observe deletion on the installed app within the stated time."
@@ -616,8 +619,10 @@
         "app/test/deliver-work.test.ts:15, :120 and :144 check the exact destination and preview, reject changed or cancelled approvals and recompute the repair.",
         "tests/faults/repairs.test.ts:144 shows no writes from two expired attempts and one write after fresh approval.",
         "app/test/pull.test.ts:116, :137 and :292 check the revision, approved bytes and owner. Two presses produce one request.",
-        "app/test/pull.test.ts:844 and app/test/mcp.test.ts:158 leave approval to the owner on the page.",
-        "ui/test/screens.test.tsx:1355 checks Cancel. app/test/deliver-close.test.ts:15 requires a separate Close press."
+        "app/test/pull.test.ts:844 refuses a pull request from the agent and sends the person to the page. app/test/mcp.test.ts:158 leaves approval to the owner on the page.",
+        "ui/test/screens.test.tsx:1355 checks Cancel. app/test/deliver-close.test.ts:15 requires a separate Close press.",
+        "On 20 December on the installed app (4.3.0), an MCP client called propose-work. The page listed it as \"From your agent. Not approved.\", showed the exact preview, and made EO-17 only after Approve.",
+        "The same day propose-work refused a pull request from the agent and named the page instead."
       ],
       "missing": [
         "Edit a proposal before approval and show that only the new preview can be approved.",
@@ -738,7 +743,8 @@
         "ui/e2e/journey.spec.ts:23, :37, :83 and :194 cover keyboard use, announcement order and focus return.",
         "ui/e2e/journey.spec.ts:241 doubles the text size on one result. ui/e2e/interaction.spec.ts:17 checks scrolling in short frames.",
         "ui/e2e/colour.spec.ts:111 checks contrast on the proof board and catches deliberately faint text.",
-        "web/e2e/receipt.spec.ts:257 and :326 check a cross beside a wrong count and outcomes at phone and desktop widths."
+        "web/e2e/receipt.spec.ts:257 and :326 check a cross beside a wrong count and outcomes at phone and desktop widths.",
+        "On 20 December the installed page worked at 200 percent zoom with the keyboard only: the focus ring showed, tabbing followed reading order, and the verdict, four counts and actions fit one screen."
       ],
       "missing": [
         "Check every installed state at 200 percent browser zoom and narrow widths with the keyboard. Verify focus, contrast and text cues for colour.",

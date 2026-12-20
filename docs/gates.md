@@ -1,22 +1,22 @@
 # What each check covers
 
-## 19 December 2026
+## 20 December 2026
 
-- **6 proven end to end.** Paging, verdicts, fresh approval, receipt integrity, a live run traced to Jira and date checks passed.
+- **7 proven end to end.** Paging, verdicts, fresh approval, receipt integrity, a live run traced to Jira, date checks and the release checks on the deployed commit passed.
 - **1 check with known misses.** The finder missed real requests on 11 of 40 sampled lines it did not report.
-- **22 open.** They need installed runs, people to try the app, more data, a scheduled run or build and review checks.
+- **21 open.** They need installed runs, people to try the app, more data, a scheduled run or build and review checks.
 
-The [19 December run](runs/2026-12-19.md) records the rollback, proof, deploy checks, MCP version and watch reading, then the second production build `f9609c6` (`3.17.0`) and its evidence.
-The evidence commit was `6662c21`. Forge labelled that production build `3.16.0`. Main was at `15ace1a`.
+The [20 December MCP run](runs/2026-12-20-mcp.md) records the MCP tools on the installed app. The [19 December run](runs/2026-12-19.md) records the rollback, proof, deploy checks and watch reading.
+The evidence commit was `7af88c4`. Forge labelled that production build `4.3.0`. Main was at `7af88c4`.
 The [release details](gates.json) give the full main commit and production build tag.
-[Push run 50258544424](https://github.com/StephenSook/before-it-breaks/actions/runs/50258544424) covered the earlier commit `15e3243` on 18 December.
+[Push run 50682269886](https://github.com/StephenSook/before-it-breaks/actions/runs/50682269886) covered `7af88c4` on 20 December.
 
 A check passes only when every part has evidence and nothing is missing.
 FAIL means the evidence shows a miss. NOT YET means evidence is still missing.
 CANNOT VERIFY means we could not inspect the claimed evidence.
 Some check numbers are absent because they cover our own process.
 
-**Counts** PASS 6, FAIL 1, NOT YET 22, CANNOT VERIFY 0.
+**Counts** PASS 7, FAIL 1, NOT YET 21, CANNOT VERIFY 0.
 
 **Parts in / open** counts evidence entries and missing items for each check. Select a check to read both lists.
 
@@ -32,19 +32,19 @@ Some check numbers are absent because they cover our own process.
 | **Installed Jira** | | | | |
 | [G-10](#g-10) | Reopen and close approved work | NOT YET | 5 / 2 | Close a real item and read back its status. Keep unrelated, dismissed and unshipped work open. |
 | [G-13](#g-13) | Explain an empty or blocked site | NOT YET | 8 / 2 | See the reason, retry and signed example when live checks fail. |
-| [G-16](#g-16) | Jira, Rovo and MCP agree | NOT YET | 5 / 2 | Compare fresh chats with Jira. Check who decides SAME. Try Jira without Rovo or credits. |
-| [G-19](#g-19) | The manifest matches the install | NOT YET | 7 / 1 | Use every module, handler, scope, schedule and tool. |
+| [G-16](#g-16) | Jira, Rovo and MCP agree | NOT YET | 6 / 2 | Compare fresh chats with Jira. Check who decides SAME. Try Jira without Rovo or credits. |
+| [G-19](#g-19) | The manifest matches the install | NOT YET | 8 / 1 | Use every module, handler, scope, schedule and tool. |
 | [G-22](#g-22) | A large check finishes on time | NOT YET | 6 / 1 | Measure peak memory and compare the longest step with the Forge limit. |
 | [G-23](#g-23) | Retries make one change | NOT YET | 5 / 1 | Interrupt a real write and read it back. |
-| [G-27](#g-27) | Uploaded code stays private | NOT YET | 4 / 1 | Observe file deletion within the stated time. |
-| [G-28](#g-28) | A person approves each write | NOT YET | 5 / 2 | Change a preview. Check refusals through Rovo and MCP. |
+| [G-27](#g-27) | Uploaded code stays private | NOT YET | 5 / 1 | Observe file deletion within the stated time. |
+| [G-28](#g-28) | A person approves each write | NOT YET | 7 / 2 | Change a preview. Check refusals through Rovo and MCP. |
 | [G-32](#g-32) | Each view explains its result | NOT YET | 5 / 1 | Compare dates, revisions and coverage for all states across views. |
 | [G-34](#g-34) | Recovery keeps completed work | NOT YET | 5 / 2 | Force read and write failures. Check the explanation and retry only unfinished work. |
 | **People and access** | | | | |
 | [G-26](#g-26) | Jira permissions apply everywhere | NOT YET | 5 / 1 | Remove a member's board access. Check Jira, Rovo and MCP. |
 | [G-29](#g-29) | Practice items are safe to remove | NOT YET | 7 / 2 | Use two people. Check cleanup by run, notifications and counts of real use. |
 | [G-31](#g-31) | A new user can decide | NOT YET | 4 / 2 | Watch a new user find the change and tell advice from completed work on a laptop. |
-| [G-33](#g-33) | Every view is accessible | NOT YET | 4 / 2 | Test keyboard, narrow layout, zoom, contrast, focus and screen reader output. |
+| [G-33](#g-33) | Every view is accessible | NOT YET | 5 / 2 | Test keyboard, narrow layout, zoom, contrast, focus and screen reader output. |
 | **More apps, data and sources** | | | | |
 | [G-01](#g-01) | A real repair applies and matches | NOT YET | 5 / 2 | Test both versions and compare a second app on Jira. |
 | [G-03](#g-03) | Each retirement has a source | NOT YET | 7 / 2 | Trace dates and replacements. Check the other headers and a failed read. |
@@ -54,7 +54,7 @@ Some check numbers are absent because they cover our own process.
 | [G-24](#g-24) | The daily read works unattended | NOT YET | 8 / 1 | Observe the metric, alert and recovery. |
 | **Build and review** | | | | |
 | [G-18](#g-18) | A clean build runs every suite | NOT YET | 5 / 2 | Build on Windows. Run omitted checks, compare outputs and remove an input. |
-| [G-21](#g-21) | Only a checked commit can ship | NOT YET | 11 / 1 | Get an independent review of the whole tree before the freeze. |
+| [G-21](#g-21) | Only a checked commit can ship | PASS | 13 / 0 | None |
 | [G-30](#g-30) | Each push is safe to publish | NOT YET | 5 / 2 | Check dependency licences and private words on every push. |
 
 ## G-01
@@ -294,6 +294,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - app/test/mcp.test.ts:38, :52 and :76 refuse extra fields, bad inputs and code.
 - docs/runs/2026-12-16-mcp.md:5-8 records six listed tools. Five answered on d7a16ed. On edfa9cb, get-proof returned SAME ANSWER for the id from next-breaks.
 - The client used MCP-Protocol-Version 2025-03-26. The gateway refused a newer header before the app received the request.
+- On 20 December on the installed app, MCP run-check and the page both gave SAME ANSWER with 4,641 on the same board. Ask the agent repeated the page's four counts word for word.
 
 **Still missing**
 
@@ -335,6 +336,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - docs/runs/2026-12-19.md records next-breaks reporting version 6.13.0, DEVELOPMENT and commit 6662c21. Before the fix it always reported 0.1.0. app/test/mcp.test.ts:277 checks the version and environment.
 
 - `forge lint -e production` on main `f9609c6`, the build Forge labelled `3.17.0`, said "No issues found" and exited 0 on 19 December.
+- On 20 December on the installed app (4.3.0): the Jira page, the eight MCP tools, the Rovo agent, the receipt agent (both copies listed, DESIGN-11 answered), a smart link card in a comment, the work item panel and the workflow gate (EO-14 refused, EO-16 closed) were each seen working.
 
 **Still missing**
 
@@ -359,7 +361,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 
 ## G-21
 
-**NOT YET.** GitHub shows every required check passed on the exact commit merged and deployed. A missing test, a wrong commit or a failed job stops the release.
+**PASS.** GitHub shows every required check passed on the exact commit merged and deployed. A missing test, a wrong commit or a failed job stops the release.
 
 **Sources** `gh api repos/StephenSook/before-it-breaks/commits/15e3243466fe85ae984479306ed651c353091a3d/check-runs`, `.github/workflows/checks.yml`, `scripts/gate.test.mjs`, `scripts/deploy.test.mjs`, `docs/runs/2026-12-18.md`, `scripts/deploy.mjs`, `docs/runs/2026-12-19.md`.
 
@@ -376,10 +378,8 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - scripts/deploy.mjs:156-191 and :252-258 read GitHub's check runs for the exact production commit. At least four must finish successfully, including gate, heavy checks and browser tests. The daily monitor and manual phone simulator run do not count.
 - scripts/deploy.test.mjs:145-195 checks that deployment stops for missing, failed, unfinished or mismatched checks and read errors. Lines 254 and 283 test a changed commit and the uploaded tag.
 - docs/runs/2026-12-19.md records the first production use. Four checks passed for 6662c21. All seven production commits on 18 December passed four of four checks before their builds.
-
-**Still missing**
-
-- An independent review of the whole tree before the freeze.
+- An independent review of the whole tree at a8d424b on 20 December reported 13 problems, each with a reproduction. 11 were fixed in [#124](https://github.com/StephenSook/before-it-breaks/pull/124), each with a test that failed first. One was by design. One, a rare wrong address-only column, waits on branch task/review-verdict.
+- GitHub listed four successful checks on main at [7af88c4](https://github.com/StephenSook/before-it-breaks/commit/7af88c4) after #124: gate, heavy checks, browser tests and the Socket report. Production build 7af88c4-20261220-214650-86e8 (4.3.0) and the public pages were deployed from that commit.
 
 ## G-22
 
@@ -488,6 +488,7 @@ Changed on 15 December: two read-only POST requests are allowed, because Jira's 
 - app/test/next-breaks.test.ts:47-108 first finds a marker in the temporary scan. It stays out of logs, Jira, receipts, tool answers and the records left after expiry.
 - app/test/check.test.ts:296, app/test/practice.test.ts:1064 and app/test/deliver-work.test.ts:15 check logs for private text.
 - app/test/deliver-document.test.ts:46 keeps repository text inert in document nodes.
+- On 20 December at 20:23 UTC a folder of 9 files went through Pick a folder on the installed app and was read. The three-day deletion falls after the deadline.
 
 **Still missing**
 
@@ -506,8 +507,10 @@ Changed on 15 December: code from a folder is read in Atlassian's cloud for the 
 - app/test/deliver-work.test.ts:15, :120 and :144 check the exact destination and preview, reject changed or cancelled approvals and recompute the repair.
 - tests/faults/repairs.test.ts:144 shows no writes from two expired attempts and one write after fresh approval.
 - app/test/pull.test.ts:116, :137 and :292 check the revision, approved bytes and owner. Two presses produce one request.
-- app/test/pull.test.ts:844 and app/test/mcp.test.ts:158 leave approval to the owner on the page.
+- app/test/pull.test.ts:844 refuses a pull request from the agent and sends the person to the page. app/test/mcp.test.ts:158 leaves approval to the owner on the page.
 - ui/test/screens.test.tsx:1355 checks Cancel. app/test/deliver-close.test.ts:15 requires a separate Close press.
+- On 20 December on the installed app (4.3.0), an MCP client called propose-work. The page listed it as "From your agent. Not approved.", showed the exact preview, and made EO-17 only after Approve.
+- The same day propose-work refused a pull request from the agent and named the page instead.
 
 **Still missing**
 
@@ -604,6 +607,7 @@ The 15 December change calls for scans on every push because the repository is p
 - ui/e2e/journey.spec.ts:241 doubles the text size on one result. ui/e2e/interaction.spec.ts:17 checks scrolling in short frames.
 - ui/e2e/colour.spec.ts:111 checks contrast on the proof board and catches deliberately faint text.
 - web/e2e/receipt.spec.ts:257 and :326 check a cross beside a wrong count and outcomes at phone and desktop widths.
+- On 20 December the installed page worked at 200 percent zoom with the keyboard only: the focus ring showed, tabbing followed reading order, and the verdict, four counts and actions fit one screen.
 
 **Still missing**
 
