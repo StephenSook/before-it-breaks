@@ -205,10 +205,31 @@ describe('the manifest', () => {
     expect(modules('action').map((a) => a.key)).toEqual(modules('rovo:mcp')[0]?.tools);
   });
 
+  it('connects the receipt agent to Jira with only the asking person\'s token', () => {
+    expect(modules('rovo:agentConnector')).toEqual([{
+      key: 'before-it-breaks-agent', name: 'Before It Breaks', icon: 'resource:icons;icon.svg',
+      description: expect.stringContaining('receipt'), productContexts: ['jira'],
+      protocols: { agent2Agent: { version: '1.0', jsonRpcTransport: { endpoint: 'receipt-agent-rpc' } } },
+    }]);
+    expect(modules('endpoint')).toEqual([
+      { key: 'receipt-agent-rpc', remote: 'receipt-agent', route: { path: '/a2a/json-rpc' },
+        auth: { appUserToken: { enabled: true } } },
+      { key: 'receipt-agent-installed', remote: 'receipt-agent', route: { path: '/atlassian/installed' } },
+    ]);
+    expect(modules('trigger')).toEqual([{
+      key: 'receipt-agent-install', endpoint: 'receipt-agent-installed', events: ['avi:forge:installed:app'],
+    }]);
+    expect(manifest).toMatchObject({
+      remotes: [{ key: 'receipt-agent', baseUrl: 'https://beforeitbreaks.vercel.app', operations: ['compute'] }],
+    });
+    expect(manifest.permissions.scopes).toContain('read:jira-work');
+    expect(manifest.permissions.scopes.filter(name => name.endsWith('-token'))).toEqual(['read:app-user-token']);
+  });
+
   it('shares the sample check with the Jira agent, its skill and MCP', () => {
     expect(Object.keys(manifest.modules).sort()).toEqual(
       ['action', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel', 'jira:workflowValidator',
-        'rovo:mcp', 'rovo:agent', 'rovo:skill', 'scheduledTrigger'].sort(),
+        'rovo:mcp', 'rovo:agent', 'rovo:skill', 'scheduledTrigger', 'rovo:agentConnector', 'trigger', 'endpoint'].sort(),
     );
     expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work', 'next-breaks', 'run-check']);
     const tools = ['next-breaks', 'get-proof', 'run-check'];
