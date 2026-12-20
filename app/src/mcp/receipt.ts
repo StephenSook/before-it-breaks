@@ -23,7 +23,13 @@ export async function itemReceipt(ask: AskJira, text: string, check: () => Retur
   if (item.status === 404) return { known: false, complete: true, say: 'I could not find work item ' + key + ', or you cannot open it.' };
   if (item.status !== 200) return { known: false, complete: false, say: 'Could not read work item ' + key + '. Try again.' };
   const links = await ask({ method: 'GET', path: issue + '/' + key + '/remotelink?globalId=' + encodeURIComponent(RECEIPT_GLOBAL_ID) });
-  if (links.status === 404) return { known: true, complete: true, key, say: 'Work item ' + key + '\n' + NO_RECEIPT };
+  if (links.status === 404) {
+    // Jira also answers 404 here when the item was removed or hidden after the first read. Ask once more before saying "no receipt".
+    const again = await ask({ method: 'GET', path: issue + '/' + key + '?fields=issuetype' });
+    if (again.status === 404) return { known: false, complete: true, say: 'I could not find work item ' + key + ', or you cannot open it.' };
+    if (again.status !== 200) return { known: false, complete: false, say: 'Could not read work item ' + key + '. Try again.' };
+    return { known: true, complete: true, key, say: 'Work item ' + key + '\n' + NO_RECEIPT };
+  }
   if (links.status !== 200) return { known: false, complete: false, say: 'Could not read the receipt on ' + key + '. Try again.' };
   let found: unknown;
   try {

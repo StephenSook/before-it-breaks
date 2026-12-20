@@ -55,8 +55,16 @@ describe('the work item receipt action', () => {
   });
 
   it('says no receipt only when the item exists and has none', async () => {
-    const { ask } = jira({ status: 200 }, { status: 404 });
+    const { ask, calls } = jira({ status: 200 }, { status: 404 }, { status: 200 });
     expect(await itemReceipt(ask, 'DESIGN-9', check)).toEqual({ known: true, complete: true, key: 'DESIGN-9', say: 'Work item DESIGN-9\n' + none });
+    expect(calls).toEqual(['GET ' + item, 'GET ' + linkPath, 'GET ' + item]);
+  });
+
+  it('does not call an item that disappears between reads a missing receipt', async () => {
+    const gone = jira({ status: 200 }, { status: 404 }, { status: 404 });
+    expect(await itemReceipt(gone.ask, 'DESIGN-9', check)).toEqual({ known: false, complete: true, say: 'I could not find work item DESIGN-9, or you cannot open it.' });
+    const lost = jira({ status: 200 }, { status: 404 }, { status: 503 });
+    expect(await itemReceipt(lost.ask, 'DESIGN-9', check)).toEqual({ known: false, complete: false, say: 'Could not read work item DESIGN-9. Try again.' });
   });
 
   it('never calls a missing or hidden item a missing receipt', async () => {
