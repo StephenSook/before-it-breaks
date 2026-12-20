@@ -123,7 +123,7 @@ it.each([['film', 'SAME'], ['different', 'DIFFERENT'], ['data-moved', 'NOT PROVE
     expect(proof.proofId).toMatch(/^[0-9a-f-]{36}$/);
     await show(run);
     await click(check);
-    const prompt = `Explain the check with proof id ${proof.proofId}. Repeat the result word, the four counts and the receipt link.`;
+    const prompt = `Explain the check with proof id ${proof.proofId}. Repeat the say field and the receipt link word for word.`;
     expect(open.mock.calls).toEqual([[{ ...target, prompt }]]);
   },
 );

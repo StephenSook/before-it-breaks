@@ -17,6 +17,16 @@ const reasons: Record<ReasonId, Result> = {
 const cautions: CautionId[] = ['asked-as-you-not-as-the-app', 'count-is-approximate', 'call-only'];
 export const changed = () => new Plain('This check changed. Start a new check.');
 
+/**
+ * The four counts in the words the result page uses, for an agent to repeat word for word. `row` is the page's own
+ * order and format: app today, new address only, repaired, counted one by one.
+ */
+export function countsLine(saved: { row: string[]; approximate: boolean; totals: { new: unknown } }): string {
+  const [today, addressOnly, repaired, oneByOne] = saved.row;
+  const about = saved.approximate && typeof saved.totals.new === 'number' ? 'about ' : '';
+  return `App today ${today}. New address only: ${addressOnly}. Repaired ${about}${repaired}. Counted one by one ${oneByOne}.`;
+}
+
 export const who = (salt: string, person: Person) =>
   hashParts(['who', salt, person.site, person.account, ...[...person.scopes].sort()]);
 

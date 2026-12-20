@@ -1,4 +1,4 @@
-import { historyOf } from '../deliver/history.ts';
+import { countsLine, historyOf } from '../deliver/history.ts';
 import { startScan } from '../deliver/page.ts';
 import type { Delivery } from '../deliver/work-item.ts';
 import { wantsAccess } from '../jira/ask.ts';
@@ -64,10 +64,7 @@ async function check(env: Delivery, boardId: string | undefined, withinTime: () 
   const counts = saved.totals;
   // The four counts in the words the result page uses. The agent repeats say word for word, so it never shows our
   // internal names for the reads.
-  const [today, addressOnly, repaired, oneByOne] = saved.row;
-  const about = saved.approximate && typeof counts.new === 'number' ? 'about ' : '';
-  const line = `App today ${today}. New address only: ${addressOnly}. Repaired ${about}${repaired}. Counted one by one ${oneByOne}.`;
-  const say = line + ' ' + (result === 'SAME' && saved.approximate
+  const say = countsLine(saved) + ' ' + (result === 'SAME' && saved.approximate
     ? 'The repaired code used an approximate count that matched our count.'
     : verdict.say.replace(/\. .+$/, '.'));
   // The board's digits only. Its name is free text from Jira, and the agent repeats what it is given.

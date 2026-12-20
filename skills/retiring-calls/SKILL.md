@@ -7,7 +7,7 @@ allowed-tools: next-breaks get-proof run-check check-receipt
 # Retiring Jira calls
 
 1. For "What breaks next in my app?", run `next-breaks` with no inputs. Return only its `say` text, word for word.
-2. If the person asks about a saved check, run `get-proof`. Use the id from **Details** for `proof_id`. You can also use the `proofId` from `next-breaks` or `run-check` for that check. Repeat `say`, then `notes` and the receipt URL when present.
+2. If the person asks about a saved check, run `get-proof`. Use the id from **Details** for `proof_id`. You can also use the `proofId` from `next-breaks` or `run-check` for that check. Repeat `say`, then only the warning lines in `notes` (an approximate count, a simulation, asked as you), then the receipt URL when present. `say` already gives the four counts, so do not repeat the Before, After or Counted lines from `notes`.
 3. Keep every date, result, warning and link exactly as returned. Keep the warning for a simulation or a deliberate fault.
 4. If a reply is incomplete or unknown, repeat its `say` text and stop. If the tool fails, say "Open Before It Breaks in Jira and try again."
 

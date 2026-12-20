@@ -114,7 +114,7 @@ export const AGENT = {
   check: 'Ask the agent about this check',
   sample: 'Check the sample app on my Jira and give me the receipt.',
   own: 'What breaks next in my app?',
-  explain: (id: string) => `Explain the check with proof id ${id}. Repeat the result word, the four counts and the receipt link.`,
+  explain: (id: string) => `Explain the check with proof id ${id}. Repeat the say field and the receipt link word for word.`,
   failed: 'Rovo did not open. Try Ask Rovo in the top bar.',
 } as const;
 

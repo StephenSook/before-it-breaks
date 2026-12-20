@@ -1,5 +1,5 @@
 import { getAppContext } from '@forge/api';
-import { historyOf } from '../deliver/history.ts';
+import { countsLine, historyOf } from '../deliver/history.ts';
 import { COMMIT } from '../engine.ts';
 import { PLANTED } from '../proof/planted.ts';
 import { SIMULATED } from '../proof/retired.ts';
@@ -96,7 +96,9 @@ function handler(tool: keyof typeof fields) {
         history.summary.scope === 'code' && history.summary.result === 'SAME';
       return answer({ known: true, complete: true, ...history.summary, origin, ...(planted ? { planted } : {}),
         ...(canAsk ? { proposePull: { tool: 'propose-work', items_json: JSON.stringify({ pull: id }) } } : {}),
-        say: told(history.summary.word) });
+        // A live check also says its four counts in the page's words. A simulated one keeps only its word: its first
+        // read is the switched-off call, which the page shows as OFF, not as a count.
+        say: told(origin === 'live' ? `${history.summary.word}. ${countsLine(history)}` : history.summary.word) });
     } catch (error) {
       return answer({ known: false, complete: false, say: error instanceof Refusal ? error.message :
         (field ?? tool) + '. Could not check this request. Use the app page to check it before trying again.' });
