@@ -21,7 +21,7 @@ claude mcp add --transport http before-it-breaks https://mcp.atlassian.com/forge
 
 6. Start `claude`. Enter `/mcp`, select **before-it-breaks**, then **Authenticate**.
 7. Use the browser to sign in. Check the Jira account, site and requested access. Select **Allow** if you agree.
-8. Return to `/mcp`. Check that all seven tools appear. If they do not, stop and ask the admin to check the site and client settings.
+8. Return to `/mcp`. Check that all eight tools appear. If they do not, stop and ask the admin to check the site and client settings.
 
 ## What breaks next in my app?
 
@@ -34,6 +34,13 @@ When asked to check, test or prove the sample on Jira, run `run-check` as the pe
 Omit `boardId` unless the person gives a board id. Send it as a string of digits.
 Repeat the result word, four counts and full receipt link word for word. Keep "no total" as written.
 Repeat `say` and stop if the check cannot finish. Never decide a result yourself.
+
+## Check a work item receipt
+
+Run `check-receipt` with `issue_key` set to the work item key, like DESIGN-9.
+It reads that work item and its receipt link as the person and runs no new check.
+Repeat `say` word for word: the work item, the signed result, the counts, the dates, the next step and the receipt link.
+A missing or hidden work item, or a receipt that is not signed by us, never gives a result.
 
 ## Send facts only
 
