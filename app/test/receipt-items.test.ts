@@ -20,6 +20,10 @@ const found = (title = link.title, relationship = graph.RELATIONSHIP, webUrl = l
 };
 const failed = (code: string) => reply(200, { errors: [{ message: 'private', extensions: { code } }] });
 const issue = (n: number) => ({ id: '99' + n, key: 'WORK-' + n });
+const ourPath = (key: string) => `/rest/api/3/issue/${key}/remotelink?globalId=before-it-breaks%3Areceipt`;
+/** Jira's answer for our global id: one link, ours unless a test changes it. */
+const held = (title = link.title, { relationship = graph.RELATIONSHIP, url = link.url, globalId = graph.GLOBAL_ID } = {}) =>
+  reply(200, { id: 1, globalId, relationship, object: { url, title } });
 
 function setup(numbers = [1]) {
   const tools = bench(rust);
@@ -27,21 +31,33 @@ function setup(numbers = [1]) {
   vi.spyOn(live, 'liveTools').mockReturnValue(tools);
   const ask = vi.fn<graph.Graph['ask']>().mockResolvedValue(found());
   const site = vi.spyOn(graph, 'liveGraph').mockReturnValue({ cloudId: 'cloud', queryKey: 'registered', ask });
-  const jira = vi.spyOn(tools, 'ask').mockResolvedValue(reply(200, { issues: numbers.map(issue), isLast: true }));
+  /** The link Jira holds under our global id, by work item key. Missing means the default link. */
+  const links = new Map<string, ReturnType<typeof held>>();
+  const jira = vi.spyOn(tools, 'ask').mockImplementation(async ({ path }) => {
+    const key = /\/issue\/([^/]+)\/remotelink/.exec(path)?.[1];
+    if (key) return links.get(key) ?? held();
+    return reply(200, { issues: numbers.map(issue), isLast: true });
+  });
   const run = (payload = {}) => page({ call: { functionKey: 'receiptItems', payload }, context: { cloudId: 'cloud' } } as never,
     { principal: { accountId: ANNA.account }, installContext: ANNA.site } as never);
-  return { tools, run, ask, jira, site, person };
+  return { tools, run, ask, jira, site, person, links };
 }
 
 it('searches Jira once as the person and keeps the order Jira gave the graph reads', async () => {
-  const { run, tools, ask, jira, site, person } = setup([3, 1, 2]);
+  const { run, tools, ask, jira, site, person, links } = setup([3, 1, 2]);
   ask.mockResolvedValueOnce(found('DIFFERENT ANSWER: GET /private')).mockResolvedValueOnce(found('NOT PROVEN: GET /private'));
+  links.set('WORK-3', held('DIFFERENT ANSWER: GET /private'));
+  links.set('WORK-1', held('NOT PROVEN: GET /private'));
   await expect(run({ accountId: 'other' })).rejects.toThrow('accountId');
   expect(jira).not.toHaveBeenCalled();
   const result = await run();
   expect(person).toHaveBeenCalledWith(expect.objectContaining({ accountId: ANNA.account }));
   expect(site).toHaveBeenCalledWith(expect.objectContaining({ cloudId: 'cloud' }));
-  expect(jira).toHaveBeenCalledExactlyOnceWith({ method: 'POST', path: '/rest/api/3/search/jql', body: expect.any(String) });
+  const searches = jira.mock.calls.filter(([{ path }]) => path === '/rest/api/3/search/jql');
+  expect(searches).toEqual([[{ method: 'POST', path: '/rest/api/3/search/jql', body: expect.any(String) }]]);
+  expect(jira.mock.calls.slice(1).map(([request]) => request)).toEqual(
+    ['WORK-3', 'WORK-1', 'WORK-2'].map(key => ({ method: 'GET', path: ourPath(key) })),
+  );
   expect(JSON.parse(jira.mock.calls[0]![0].body!)).toEqual({
     jql: 'issue in issuesWithRemoteLinksByGlobalId("before-it-breaks:receipt") ORDER BY created DESC',
     fields: ['id', 'key'], maxResults: 10,
@@ -63,11 +79,48 @@ it('drops a work item as soon as Jira hides it and never asks the graph for it a
   expect(ask).toHaveBeenCalledTimes(1);
 });
 
-it('takes the verdict only from the graph, even when Jira gives another title', async () => {
-  const { run, jira, ask } = setup();
-  jira.mockResolvedValueOnce(reply(200, { issues: [{ ...issue(1), fields: { summary: link.title } }] }));
-  ask.mockResolvedValueOnce(found('DIFFERENT ANSWER: GET /private'));
+it('shows the verdict of our own link, past another link with the same words that the graph gives first', async () => {
+  const { run, ask, links } = setup();
+  links.set('WORK-1', held('DIFFERENT ANSWER: GET /private'));
+  ask.mockResolvedValueOnce(found('SAME ANSWER: GET /private', graph.RELATIONSHIP, link.url, 'next'))
+    .mockResolvedValueOnce(found('DIFFERENT ANSWER: GET /private'));
   expect(await run()).toEqual({ rows: [{ key: 'WORK-1', word: 'DIFFERENT ANSWER' }], left: 0 });
+});
+
+it('shows no row when the graph does not hold the link that Jira holds', async () => {
+  const { run, ask } = setup();
+  ask.mockResolvedValueOnce(found('DIFFERENT ANSWER: GET /private'));
+  expect(await run()).toEqual({ rows: [], left: 1 });
+});
+
+it.each([
+  ['no link', reply(404, {})],
+  ['unreadable answer', { status: 200, body: 'not json', headers: {} }],
+  ['another global id', held(link.title, { globalId: 'someone:else' })],
+  ['another relationship', held(link.title, { relationship: 'mentioned in' })],
+  ['another address', held(link.title, { url: 'https://example.com/r#x' })],
+  ['no verdict word', held('Edited: ' + link.title)],
+] as const)('counts an item whose own link Jira does not hold as ours, without asking the graph: %s', async (_, answer) => {
+  const { run, ask, links } = setup([2, 1]);
+  links.set('WORK-2', answer as ReturnType<typeof held>);
+  expect(await run()).toEqual({ rows: [{ key: 'WORK-1', word: 'SAME ANSWER' }], left: 1 });
+  expect(ask).toHaveBeenCalledTimes(1);
+});
+
+it('counts an item whose own link read was lost and passes a request for access through', async () => {
+  const { run, jira, tools } = setup([2, 1]);
+  const routed = jira.getMockImplementation()!;
+  jira.mockImplementation(async (request) => {
+    if (request.path === ourPath('WORK-2')) throw new Error('private');
+    return routed(request);
+  });
+  expect(await run()).toEqual({ rows: [{ key: 'WORK-1', word: 'SAME ANSWER' }], left: 1 });
+  expect(JSON.stringify(tools.lines)).not.toContain('private');
+  jira.mockImplementation(async (request) => {
+    if (request.path === ourPath('WORK-2')) throw authenticationError();
+    return routed(request);
+  });
+  await expect(run()).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' });
 });
 
 it.each([
@@ -127,8 +180,7 @@ it('does not report a failed or unreadable search as an empty list', async () =>
 
 it('reads at most ten items with three workers and gives each graph read a time limit', async () => {
   vi.useFakeTimers();
-  const { run, ask, jira } = setup();
-  jira.mockResolvedValue(reply(200, { issues: Array.from({ length: 11 }, (_, i) => issue(i + 1)), isLast: false, nextPageToken: 'more' }));
+  const { run, ask, jira } = setup(Array.from({ length: 11 }, (_, i) => i + 1));
   ask.mockImplementation(() => new Promise(() => {}));
   const result = run();
   await vi.advanceTimersByTimeAsync(1);
@@ -136,7 +188,8 @@ it('reads at most ten items with three workers and gives each graph read a time 
   await vi.advanceTimersByTimeAsync(4 * graph.GRAPH_MS);
   expect(await result).toEqual({ rows: [], left: 10 });
   expect(ask).toHaveBeenCalledTimes(10);
-  expect(jira).toHaveBeenCalledTimes(1);
+  // One search and one read of our own link for each of the ten items.
+  expect(jira).toHaveBeenCalledTimes(11);
   expect(vi.getTimerCount()).toBe(0);
 });
 

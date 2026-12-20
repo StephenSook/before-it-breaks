@@ -1,4 +1,3 @@
-import { CHECKER_URL } from '@bib/contracts';
 import api, { getAppContext } from '@forge/api';
 import { wantsAccess } from '../jira/ask.ts';
 import type { Tools } from '../proof/check.ts';
@@ -220,22 +219,11 @@ function pageOf({ status, body }: { status: number; body: string }): Page | Fail
 export const GRAPH_MS = 4_000;
 const LATE = Symbol('late');
 
-/** The work item panel compares the graph link with the one we added. */
+/** The graph has exactly this link: the one we added (panel) or the one Jira holds under our global id (list). */
 export function graphCopy(
   graph: Graph, issueId: string, link: Pick<ReceiptLink, 'title' | 'url'>, log?: (line: LogLine) => void, limitMs = GRAPH_MS,
 ): Promise<GraphState> {
   return readLinks(graph, issueId, found => found.webUrl === link.url && found.title === link.title, limitMs, log);
-}
-
-/** The list has no saved copy to compare. Only the verdict at the start of a graph title goes to the page. */
-export async function graphVerdict(graph: Graph, issueId: string, limitMs: number) {
-  let word: string | undefined;
-  const state = await readLinks(graph, issueId, ({ webUrl, title }) => {
-    if (!webUrl.startsWith(CHECKER_URL)) return false;
-    word = /^(SAME ANSWER|DIFFERENT ANSWER|NOT PROVEN)\b/.exec(title)?.[1];
-    return word !== undefined;
-  }, limitMs);
-  return { state, word };
 }
 
 /** Read as the person until a receipt matches. All pages share one deadline. Drop any late answer. */

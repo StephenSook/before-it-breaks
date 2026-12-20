@@ -1,6 +1,7 @@
+import { CHECKER_URL } from '@bib/contracts';
 import { wantsAccess } from '../jira/ask.ts';
-import { GLOBAL_ID, GRAPH_MS, GRAPH_SAY, graphVerdict } from './graph.ts';
-import { issueKey } from './jira.ts';
+import { GLOBAL_ID, GRAPH_MS, GRAPH_SAY, RELATIONSHIP, graphCopy, type GraphState } from './graph.ts';
+import { issue, issueKey } from './jira.ts';
 import type { ReceiptItems } from './work-calls.ts';
 import { just, type Delivery } from './work-item.ts';
 
@@ -8,11 +9,42 @@ const LIMIT = 10;
 const BUDGET_MS = 22_000;
 const READERS = 3;
 const JQL = `issue in issuesWithRemoteLinksByGlobalId("${GLOBAL_ID}") ORDER BY created DESC`;
+const VERDICT = /^(SAME ANSWER|DIFFERENT ANSWER|NOT PROVEN)\b/;
 
 interface Candidate {
   key: string;
   id: string;
-  result?: Awaited<ReturnType<typeof graphVerdict>>;
+  result?: { state: GraphState; word?: string };
+}
+
+interface OurLink {
+  title: string;
+  url: string;
+  word: string;
+}
+
+const objectOf = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+
+/**
+ * Our own link on the item, read from Jira as the person by its global id. An item can hold other links with the same
+ * words, so only this one may name a verdict, and only when the graph returns it exactly.
+ */
+async function ourLink(tools: Delivery['tools'], key: string): Promise<OurLink | undefined> {
+  const answer = await tools.ask({ method: 'GET', path: issue + '/' + key + '/remotelink?globalId=' + encodeURIComponent(GLOBAL_ID) });
+  if (answer.status !== 200) return;
+  let found: unknown;
+  try {
+    found = JSON.parse(answer.body);
+  } catch {
+    return;
+  }
+  const ours = (Array.isArray(found) ? found : [found]).map(objectOf).find(one => one?.globalId === GLOBAL_ID);
+  const object = objectOf(ours?.object);
+  if (ours?.relationship !== RELATIONSHIP || typeof object?.url !== 'string' || typeof object.title !== 'string') return;
+  if (!object.url.startsWith(CHECKER_URL)) return;
+  const word = VERDICT.exec(object.title)?.[1];
+  return word ? { title: object.title, url: object.url, word } : undefined;
 }
 
 /** Jira searches across copies of the app and returns only items this person can open. */
@@ -47,8 +79,17 @@ async function read({ tools, graph }: Delivery): Promise<ReceiptItems> {
     const worker = async () => {
       while (next < items.length && remaining() > 0) {
         const item = items[next++]!;
-        const result = await graphVerdict(graph, item.id, Math.min(GRAPH_MS, remaining()));
-        if (remaining() > 0) item.result = result;
+        let link: OurLink | undefined;
+        try {
+          link = await ourLink(tools, item.key);
+        } catch (error) {
+          // One lost answer costs one row, not the list.
+          if (wantsAccess(error)) throw error;
+          continue;
+        }
+        if (!link || remaining() <= 0) continue;
+        const state = await graphCopy(graph, item.id, link, undefined, Math.min(GRAPH_MS, remaining()));
+        if (remaining() > 0) item.result = state === 'same' ? { state, word: link.word } : { state };
       }
     };
     await Promise.all(Array.from({ length: READERS }, worker));
