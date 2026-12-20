@@ -150,7 +150,7 @@ export const PLANT = {
   go: { 'lost-row': 'Lose one row', 'page-length': 'Show the page length as the total', 'other-board': 'Ask another board', 'parent-null': 'Use parent = null' },
   /** After the name of the item that the broken repair lost. */
   missing: 'is missing',
-  break: 'Break the repair',
+  testParent: 'Test it: use parent = null',
   filter: 'parent = null',
   short: (n: number) => `The short way counts ${number(n)}.`,
   noWork: 'This repair was broken on purpose. No work item is made from it.',
@@ -453,6 +453,7 @@ export const PROVE = {
   asking: 'Asking your Jira',
   slow: 'Still asking. Jira can be slow.',
   ours: PROVE_OURS,
+  ourCount: 'Our count',
   /**
    * The key to the pictures of the board: what one square stands for. A stranger can't read them without it.
    * On the screen it is a drawn square and `scaleMark`, which costs the screen none of its words. This is read out.

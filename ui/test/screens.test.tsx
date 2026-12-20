@@ -51,10 +51,48 @@ it('offers the matching fault for each question', async () => {
   expect(found).toContain('How much work has no epic?');
   const proof = renderToStaticMarkup(<View state={selected} flow={run.flow} site={run.site} />);
   expect(proof).toContain('How much work has no epic?');
-  expect(proof).toContain('Break the repair');
+  expect(proof).toContain('Test it: use parent = null');
   expect(proof).not.toContain('The short way counts');
   expect(faultsOf(selected)).toEqual(['parent-null']);
   expect(faultsOf(run.flow.state)).toEqual(['lost-row', 'page-length', 'other-board']);
+});
+
+async function sampleResults() {
+  const run = await reach('practice-two-calls', 'practice', { noSpace: true });
+  // The test data has no call for work without an epic. Both sample calls read the total.
+  const calls = run.flow.state.scan!.report.calls;
+  const first = calls[0]!;
+  calls[0] = { ...first, file: 'src/backlog.js', line: 5 };
+  calls[1] = { ...first, id: calls[1]!.id, file: 'src/no-epic.js', line: 5, call: { ...first.call, which: '4' } };
+  return run;
+}
+
+it('shows the play label on both sample calls', async () => {
+  const run = await sampleResults();
+  const first = html(run);
+  expect(first).toContain('src/backlog.js:5');
+  expect(first).toContain('>Check the next call</button>');
+  await run.flow.nextCall();
+  const second = html(run);
+  expect(second).toContain('src/no-epic.js:5');
+  expect(second).toContain('How much work has no epic?');
+  for (const page of [first, second]) {
+    const text = ourText(page).trim().replace(/\s+/g, ' ');
+    expect.soft(page.match(/<button[^>]*class="act act-play"[^>]*>.*?<\/button>/)?.[0]).toContain('<span>Play the proof</span>');
+    expect.soft(countWords(text), text).toBeLessThanOrEqual(40);
+  }
+});
+
+it('names the sample tests for the fault each one tries', async () => {
+  const run = await sampleResults();
+  expect(html(run)).toContain('>Test it: hide one item</button>');
+  await run.flow.hideOne();
+  expect(html(run)).toContain('>Test it: lower the count</button>');
+  run.flow.putBack();
+  await run.flow.nextCall();
+  const second = ourText(html(run)).trim().replace(/\s+/g, ' ');
+  expect(second).toContain('Test it: hide one item');
+  expect(second).toContain('Test it: use parent = null');
 });
 
 it('shows the scan headline on the way to the first answer without asking for a choice', async () => {
@@ -781,6 +819,12 @@ describe('the first screen follows the calendar', () => {
 
 describe('the look lives in one file', () => {
   const page = readFileSync(join(src, 'page.css'), 'utf8').replace(/\/\*.*?\*\//gs, '');
+
+  it('keeps the play label visible on narrow screens', () => {
+    expect(page).toContain('.act-play::before');
+    const labels = page.match(/\.act-play span\s*\{[^}]*\}/g) ?? [];
+    expect(labels.join(' ')).not.toMatch(/clip-path|display:\s*none|visibility:\s*hidden/);
+  });
 
   it('keeps every colour and size in tokens.css', () => {
     expect(page).not.toMatch(/#[0-9a-f]{3,8}\b|rgb|hsl/i);
