@@ -3,7 +3,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { samples } from '../../web/tests/samples.ts';
-import { makeResolver } from '../src/deliver/receipt-card.ts';
+import { makeResolver, makeWordCheck } from '../src/deliver/receipt-card.ts';
 
 const wasm = readFileSync(new URL('../assets/bib.wasm', import.meta.url));
 const { signed, cases, keys } = samples();
@@ -96,4 +96,19 @@ it('matches only the public receipt route, including a missing fragment', () => 
   for (const other of others) expect(pattern.test(other)).toBe(false);
   expect(resolve(request(others)).entities.every(c => !c.entity && c.meta.access === 'not_found')).toBe(true);
   expect(resolve({ type: 'wrong', payload: { urls: [url] } }).entities).toEqual([]);
+});
+
+it('gives the list only the result word of a receipt that our key signed', () => {
+  const word = makeWordCheck(wasm, keys);
+  // A receipt that fails its own checks (edited, another key, a conflict) gives no word, so it shows no row.
+  const expected: Record<string, string | undefined> = {
+    good: 'SAME ANSWER', edited: undefined, other: undefined, old: 'SAME ANSWER', conflict: undefined,
+    different: 'DIFFERENT ANSWER', partial: 'NOT PROVEN', cautions: 'SAME ANSWER', call: 'SAME ANSWER',
+  };
+  expect(Object.fromEntries(cases.map(([name, receipt]) => [name, word(CHECKER_URL + receipt)]))).toEqual(expected);
+  expect(word(CHECKER_URL + original)).toBe('SAME ANSWER');
+  expect(word(CHECKER_URL + changed)).toBeUndefined();
+  for (const other of [CHECKER_URL, CHECKER_URL + 'garbage', 'https://example.com/r#' + original, base]) {
+    expect(word(other)).toBeUndefined();
+  }
 });

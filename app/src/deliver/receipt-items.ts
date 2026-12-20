@@ -2,6 +2,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { wantsAccess } from '../jira/ask.ts';
 import { GLOBAL_ID, GRAPH_MS, GRAPH_SAY, RELATIONSHIP, graphCopy, type GraphState } from './graph.ts';
 import { issue, issueKey } from './jira.ts';
+import { receiptWord } from './receipt-card.ts';
 import type { ReceiptItems } from './work-calls.ts';
 import { just, type Delivery } from './work-item.ts';
 
@@ -44,7 +45,9 @@ async function ourLink(tools: Delivery['tools'], key: string): Promise<OurLink |
   if (ours?.relationship !== RELATIONSHIP || typeof object?.url !== 'string' || typeof object.title !== 'string') return;
   if (!object.url.startsWith(CHECKER_URL)) return;
   const word = VERDICT.exec(object.title)?.[1];
-  return word ? { title: object.title, url: object.url, word } : undefined;
+  // Anyone who can link work items can rewrite this link, title included. The word must be the signed one.
+  if (!word || receiptWord(object.url) !== word) return;
+  return { title: object.title, url: object.url, word };
 }
 
 /** Jira searches across copies of the app and returns only items this person can open. */
