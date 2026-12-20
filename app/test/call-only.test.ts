@@ -1,11 +1,15 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { CallFacts, Entry, Verdict } from '@bib/contracts';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { refusals, verdicts } from '../../tests/reference/golden-files.ts';
+import { approveWork, proposeWork } from '../src/deliver/work-item.ts';
 import { callVersions, NOT_RUN, oneCallOf } from '../src/proof/call-only.ts';
 import { finishProof, startProof, tell, type ForReceipt } from '../src/proof/check.ts';
 import { filesSha256 } from '../src/proof/hash.ts';
+import { receiptWriter } from '../src/receipt.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
+import { desk, key } from './deliver-help.ts';
 import { ANNA, bench, carryOn, prove, rust, sample, saveApp, type Bench, type Walked } from './help/app.ts';
 import type { Pretend } from './help/jira.ts';
 import { openedTexts } from './help/open.ts';
@@ -290,6 +294,35 @@ describe('other forms of the call', () => {
 });
 
 describe('through the page calls', () => {
+  it('makes a work item from a signed call-only check and keeps its limits', async () => {
+    const { env, tools, input, owner, posts } = await desk(app(call(`${BACKLOG}?fields=summary`)));
+    const pkcs8 = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+    tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8 }))!;
+    const check = async (scope: 'code' | 'call') => {
+      const started = await startProof(tools, ANNA, { ...input, scope, args: ['1'], level: 'cheap', app: 'Backlog' });
+      if ('refused' in started) throw new Error(started.refused);
+      return carryOn(tools, started.proofId);
+    };
+    const whole = await check('code');
+    expect(whole.verdict.result).toBe('NOT PROVEN');
+    expect(whole.steps.old?.run.refusals).toContainEqual(expect.objectContaining({ reason: 'missing-part' }));
+    const { proofId, ended } = await check('call');
+    expect(ended).toMatchObject({ receipt: expect.any(String), verdict: { scope: 'call', result: 'SAME' } });
+    const { preview, proposalId } = await proposeWork(env, { ...input, proofId });
+    expect(preview).toContain(ended.receipt!);
+    expect(preview).toContain('The new call gives the same answer on this Jira.');
+    expect(preview).toContain('Only the call was checked. Your code was not run.');
+
+    const proof = (await tools.store.openProof(owner, proofId))!;
+    for (const pin of ['sourceSha256', 'patchSha256', 'oldExecutedSha256', 'newExecutedSha256']) {
+      vi.spyOn(tools.store, 'openProof').mockResolvedValueOnce({ ...proof, pins: { ...proof.pins, [pin]: 'changed' } });
+      await expect(proposeWork(env, { ...input, proofId })).rejects.toThrow('This check changed.');
+    }
+    expect(posts).toHaveLength(0);
+    expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+    expect(posts).toHaveLength(1);
+  });
+
   it('picks a board for our own function, checks it, and gives back the last result later', async () => {
     const tools: Bench = { ...on({ boards: [{ id: 1, name: 'Board one', items: 4641 }, { id: 2, name: 'Board two', items: 7 }] }) };
     tools.receipt = async () => 'a receipt';

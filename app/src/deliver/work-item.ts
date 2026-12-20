@@ -6,6 +6,7 @@ import { wantsAccess } from '../jira/ask.ts';
 import { retiring } from '../mcp/facts.ts';
 import { pendingCall } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
+import { callVersions, oneCallOf } from '../proof/call-only.ts';
 import { openScan, outOfDate, ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { filesSha256, hashParts } from '../proof/hash.ts';
 import { pullRepair } from '../proof/pull-request.ts';
@@ -80,10 +81,17 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
   const revision: Source = compared ? { kind: 'commit', name: compared.baseSha } : await revisionOf(env, scanId, source);
   const patch = repair.kind === 'pull-request' ? { patchSha256: repair.patchSha256, addsPermission: false }
     : repair.kind === 'patched' ? patchFile(files, repair, { ...revision, name: oneLine(revision.name) }) : undefined;
-  if (proof && (proof.scanId !== scanId || proof.callId !== callId || input.level && input.level !== level ||
-      !patch || outOfDate(proof, { files, patchSha256: patch.patchSha256, args: proof.args, who: who(salt, person) }) ||
-      filesSha256(engine.toJs(files)) !== proof.pins.oldExecutedSha256 ||
-      repair.kind === 'refused' || filesSha256(engine.toJs(repair.files)) !== proof.pins.newExecutedSha256)) throw changed();
+  if (proof) {
+    const { pins, args } = proof;
+    if (proof.scanId !== scanId || proof.callId !== callId || input.level && input.level !== level ||
+        pins.scope !== history?.summary.scope || !patch || repair.kind === 'refused') throw changed();
+    // A call-only proof pins the generated functions. Approval still binds the app and its patch.
+    const call = pins.scope === 'call' ? callVersions(oneCallOf(facts, entry), entry, args, level) : undefined;
+    const now = { files: call?.source ?? files, patchSha256: call?.repair.patchSha256 ?? patch.patchSha256, args, who: who(salt, person) };
+    if (outOfDate(proof, now) ||
+        filesSha256(call?.old ?? engine.toJs(files)) !== pins.oldExecutedSha256 ||
+        filesSha256(call?.new ?? engine.toJs(repair.files)) !== pins.newExecutedSha256) throw changed();
+  }
   const repository = revision.sample ? 'https://github.com/' + sampleRepo : revision.url;
   const saved = proofId && patch ? await savedPull(env, ownerOf(salt, person), proofId) : undefined;
   const pull = saved && saved.record.patchSha256 === patch?.patchSha256 &&
