@@ -17,8 +17,8 @@ describe('the first line follows the clock by itself', () => {
     else process.env.TZ = zone;
   });
 
-  const waits = '8 Jira calls stop working on 30 January 2027.';
-  const past = '8 Jira calls are past their date.';
+  const waits = '8 calls stop working on 30 January 2027.';
+  const past = '8 calls are past their date.';
   // Local times, the way a person there reads the clock. The day starts in UTC, so in New York it starts the evening before.
   const rows: [string, string, string][] = [
     ['UTC', '2026-12-31T23:59:59', waits],
@@ -69,7 +69,7 @@ describe('the first line follows the clock by itself', () => {
     const { site } = await reach('film', 'open');
     const entries = site.entries.filter(entry => entry.planFor === '2027-01-30').map(entry => ({ ...entry, planFor: '2027-01-01' }));
     const at = (local: string) => schedule(nextRetirement(entries, Date.parse(local)));
-    expect(at('2026-12-31T15:59:59')).toBe('8 Jira calls stop working on 1 January 2027.');
+    expect(at('2026-12-31T15:59:59')).toBe('8 calls stop working on 1 January 2027.');
     expect(at('2026-12-31T16:00:00')).toBe(past);
   });
 

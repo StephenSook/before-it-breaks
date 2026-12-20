@@ -2,6 +2,7 @@
 // and Jira's request for access is never mistaken for a failure.
 import type { PageCalls } from '@bib/contracts';
 import type { PullCalls } from '../../app/src/deliver/pull-calls.ts';
+import type { WorkCalls } from '../../app/src/deliver/work-calls.ts';
 import type { Sent } from '../../app/src/proof/sent.ts';
 
 /** A Forge step can die with no reply. After this long the page ends the wait itself. */
@@ -82,6 +83,7 @@ const NAMES = {
   getPatch: true,
   listSpaces: true,
   pendingWork: true,
+  receiptItems: true,
   reviewWork: true,
   proposeWork: true,
   approveWork: true,
@@ -187,7 +189,7 @@ export interface Target {
   key: string;
 }
 
-export type Backend = PageCalls & Partial<PullCalls> & {
+export type Backend = PageCalls & Partial<PullCalls & Pick<WorkCalls, 'receiptItems'>> & {
   /**
    * Where a work item can go. With `boardId`: the space of that board as `home`, when this person can make a work item
    * there. With `search`: the spaces that take one, with every service desk after the others. It only reads.

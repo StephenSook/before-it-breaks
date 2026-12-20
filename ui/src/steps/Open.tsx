@@ -46,10 +46,13 @@ export function Open({ state, flow, site }: StepProps) {
     void flow.scan({ kind: 'files', files: read.files }, read.left, read.held);
   };
 
+  const full = mode === 'address' && state.watch && state.saved.list?.hits.length;
   return (
     <Screen
       place="open"
-      status={mode === 'address' && state.watch && state.saved.list?.hits.length ? undefined : 'Before It Breaks'}
+      status={mode === 'address' && flow.readsReceipts() ? (
+        <button type="button" className="link" onClick={() => void flow.toReceipts()}>{OPEN.receipts}</button>
+      ) : full ? undefined : OPEN.name}
       ask={pull ? OPEN.pullAsk : OPEN.ask}
       actions={mode === 'address' && (
         <>
