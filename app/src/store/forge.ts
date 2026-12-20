@@ -1,9 +1,13 @@
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 import type { Kv } from './kv.ts';
 
 /** Forge's own storage. Every value gets an end time, so nothing of a person stays for ever. */
 export const forgeKv: Kv = {
   get: (key) => kvs.get(key),
+  async list(prefix, limit) {
+    const page = await kvs.query().where('key', WhereConditions.beginsWith(prefix)).limit(limit).getMany();
+    return page.results.map(row => row.key);
+  },
   async set(key, value, { ttlMs, once = false }) {
     const ttl = { value: Math.ceil(ttlMs / 1000), unit: 'SECONDS' as const };
     if (!once) {

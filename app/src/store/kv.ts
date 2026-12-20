@@ -3,6 +3,8 @@
 export interface Kv {
   /** The value, or undefined. Forge can still give a value for a while after its time is up, so the caller checks the time. */
   get(key: string): Promise<unknown>;
+  /** One bounded page of names. The caller still checks each value and its end time. */
+  list(prefix: string, limit: number): Promise<string[]>;
   /** With `once`, a key that is there already stays as it is and the answer is false. */
   set(key: string, value: unknown, options: { ttlMs: number; once?: boolean }): Promise<boolean>;
   delete(key: string): Promise<void>;
@@ -33,6 +35,14 @@ export function memoryKv(clock: () => number = () => 0, after: AfterEnd = 'kept'
     async get(key) {
       const text = after !== 'kept' && ended(key) ? undefined : values.get(checked(key));
       return text === undefined ? undefined : (JSON.parse(text) as unknown);
+    },
+    async list(prefix, limit) {
+      const keys: string[] = [];
+      for (const key of values.keys()) {
+        if (keys.length >= limit) break;
+        if (key.startsWith(prefix) && (after === 'kept' || !ended(key))) keys.push(key);
+      }
+      return keys;
     },
     async set(key, value, { ttlMs, once = false }) {
       if (!(ttlMs > 0)) throw new Error('A value needs a time to live.');

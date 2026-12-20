@@ -24,7 +24,16 @@ export interface WorkForm {
   description: { type: 'doc'; version: 1; content: Block[] };
 }
 
+export interface ReceiptItems {
+  rows: { key: string; word: string }[];
+  /** Unconfirmed or unfinished reads. A work item Jira hid from the person never counts. */
+  left: number;
+  say?: string;
+}
+
 export type WorkCalls = {
   [K in 'proposeWork' | 'reviewWork']: (input: Parameters<PageCalls[K]>[0]) =>
     Promise<Awaited<ReturnType<PageCalls[K]>> & { form: WorkForm }>;
+} & {
+  receiptItems(input: Record<string, never>): Promise<ReceiptItems>;
 };

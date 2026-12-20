@@ -22,6 +22,7 @@ import { panelOf, placeOf, type PanelCalls } from './panel.ts';
 import { patchFile } from './patch.ts';
 import { openPull, previewPull, pullState } from './pull.ts';
 import type { PullCalls } from './pull-calls.ts';
+import { receiptItems } from './receipt-items.ts';
 import type { WorkCalls } from './work-calls.ts';
 import { approveWork, just, proposeWork, rejectWork, reviewWork, revisionOf, saveRevision, type Delivery, type Source } from './work-item.ts';
 
@@ -112,6 +113,7 @@ const calls = {
   listSpaces: pageCall(listSpaces), pendingWork: pageCall(pendingWork), reviewWork: pageCall(reviewWork),
   proposeWork: pageCall(proposeWork), approveWork: pageCall(approveWork), rejectWork: pageCall(rejectWork),
   openWork: pageCall(openWork), checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
+  receiptItems: pageCall(receiptItems),
   // The panel asks about the work item it stands on. Forge names that item in the context.
   panel: (request: Request<unknown>) => pageCall((env, input) => panelOf(env, input, placeOf(request.context)))(request),
 } satisfies { [K in Exclude<keyof Backend, keyof Calls> | 'startScan' | 'finishProof']: (request: Request<Parameters<Backend[K]>[0]>) => ReturnType<Backend[K]> };
