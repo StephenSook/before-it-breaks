@@ -7,6 +7,7 @@ import { factsOf, receiptWriter } from '../src/receipt.ts';
 import { callVersions, oneCallOf } from '../src/proof/call-only.ts';
 import { argsSha256, filesSha256, hashParts, sha256 } from '../src/proof/hash.ts';
 import { finishProof, startProof } from '../src/proof/check.ts';
+import { historyOf } from '../src/deliver/history.ts';
 import { ANNA, bench, carryOn, engineFor, prove, rust, sample, saveApp, start } from './help/app.ts';
 import { openedTexts } from './help/open.ts';
 import { app, COUNT, good, GOOD_NEW, GOOD_OLD, NEW, OLD, type Change } from './help/small.ts';
@@ -143,6 +144,22 @@ describe('the receipt of a check', () => {
     const everything = [Buffer.from(receipt, 'base64url').toString('latin1'), JSON.stringify(factsOf(ended, 'test-1')), JSON.stringify(tools.lines), ...openedTexts(tools.kv.dump())].join('\n');
     for (const word of [ANNA.account, ANNA.site, pkcs8, pkcs8.slice(-40)]) expect(everything).not.toContain(word);
     expect(everything).toContain(ended.siteHash);
+  });
+
+  it('signs and reports no count of ours when our own count did not finish', async () => {
+    const write = receiptWriter(rust, secret)!;
+    const tools = { ...bench(rust), receipt: (facts: ForReceipt) => write(facts) };
+    // Jira refuses only the pages of our own count: the three versions read fine, our count stops on page one.
+    const done = await prove(tools, { files: sample, args: ['1'], before: (now) => tools.jira.set(now === 'walk' ? 'forbidden' : 'normal') });
+    const kept = await tools.store.openEnd(done.proofId);
+    expect(done.verdict.result).toBe('NOT PROVEN');
+    expect(check(kept!.receipt!).shown?.counted ?? null).toBeNull();
+    const told = await historyOf({ kv: tools.kv, tools, person: ANNA }, done.proofId);
+    expect(told?.running).toBe(false);
+    if (told && !told.running) {
+      expect(told.summary.counts.counted).toBeNull();
+      expect(told.summary.notes).not.toContain('Counted one by one');
+    }
   });
 
   it('shows no count of ours beside an answer that has no number', async () => {

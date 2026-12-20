@@ -23,7 +23,7 @@ import { metricsOf, type MetricName } from './metrics.ts';
 import { compareMoved, knownEntry, movedTotalAt, noComparison, type MovedResult } from './moved.ts';
 import { askCount, sizeRequest } from './size.ts';
 import { showedAll, unreadFor } from './unread.ts';
-import { countOn, startCounting, walkOf } from './walk.ts';
+import { countOn, finishedCount, startCounting, walkOf } from './walk.ts';
 
 // One check from start to end: what is written down first, each read, our own count, and the two verdicts.
 
@@ -738,7 +738,7 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
     if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');
     const found = { verdict: tell(judged.verdict, about), swap: tell(judged.swap, { oldCall, origin }) };
     const madeAt = tools.clock();
-    const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: walk?.uniqueIds ?? null };
+    const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: finishedCount(walk) };
     // The one place where a receipt is made: after the verdict, before anything is saved or given back.
     const held = proof.pins.holdsTotal && walk !== undefined && asked !== undefined && asked.totalAt !== null;
     const pins = { ...settled, targetSha256: asked?.targetSha256 ?? NO_TARGET };

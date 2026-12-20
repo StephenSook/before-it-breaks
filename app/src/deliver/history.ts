@@ -2,6 +2,7 @@ import { CHECKER_URL, MAX_RECEIPT_LENGTH, type CautionId, type ReasonId, type Re
 import { Plain } from '../plain.ts';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { nextStep } from '../proof/choose.ts';
+import { finishedCount } from '../proof/walk.ts';
 import { argsSha256, hashParts } from '../proof/hash.ts';
 import { ANSWER_MS, runsOf } from '../store/index.ts';
 import type { Kv } from '../store/kv.ts';
@@ -53,7 +54,7 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
       !/^[A-Za-z0-9_-]{390,}$/.test(receipt) || Buffer.from(receipt, 'base64url')[0] !== 1)) throw changed();
   const approximate = flags.includes('count-is-approximate') || kept.new?.run.usedCount === true;
   const word = result === 'NOT PROVEN' ? result : result + ' ANSWER';
-  const counts = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: kept.old?.shown == null ? null : walk?.uniqueIds ?? null };
+  const counts = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: kept.old?.shown == null ? null : finishedCount(walk) };
   if (!Number.isSafeInteger(end.at) || Object.values(counts).some(n => n !== null && (!Number.isSafeInteger(n) || n < 0))) throw changed();
   const held = end.held === true;
   // The work item also needs the address-only read. Never send a failed read as a missing total.

@@ -123,6 +123,14 @@ export async function countOn(before: Counting, { ask, clock, wait, endsAt, poin
   return now;
 }
 
+/**
+ * Our own count, as a number only when it read every page without a failure and reached the end. A count that stopped
+ * part way is no count: it is never signed or said as a number.
+ */
+export function finishedCount(walk: Walk | null | undefined): number | null {
+  return walk && !walk.failures && (walk.ended === 'isLast' || walk.ended === 'empty-page') ? walk.uniqueIds : null;
+}
+
 export function walkOf({ attemptId, who, targetSha256, failures, ids, pages, ended, startedAt }: Counting): Walk {
   const unique = [...new Set(ids)].sort();
   return {
