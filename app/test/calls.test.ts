@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PageCalls } from '@bib/contracts';
 import { InputError } from '../src/input/index.ts';
+import { ownerOf } from '../src/proof/check.ts';
+import { argsSha256 } from '../src/proof/hash.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
-import { ANNA, bench, BEN, rust, sample } from './help/app.ts';
+import { ANNA, bench, BEN, carryOn, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 import { pretendSpaces } from './help/spaces.ts';
 
@@ -94,6 +96,48 @@ describe('where the code comes from', () => {
 });
 
 describe('what the page gets', () => {
+  const withBoard = (param: string, setup = '') => sample.map(({ path, text }) => ({
+    path,
+    text: text.replace('backlogBrief(boardId) {', `backlogBrief(${param}) {${setup}`),
+  }));
+  const firstPage = withBoard('payload').map(({ path, text }) => ({
+    path,
+    text: text.replace('${boardId}', '${payload.boardId}').replace('waiting: page.total,', ''),
+  }));
+
+  it.each([
+    ['a field in the parameter', withBoard('{ boardId }')],
+    ['a local id', withBoard('payload', '\n  const boardId = payload.boardId;')],
+    ['a field in the address', firstPage],
+  ] as const)('checks the picked board with %s and hashes the object', async (_, files) => {
+    const { tools, calls } = page(bench(rust, { boards: [{ id: 7, name: 'Pine', items: 101 }] }));
+    tools.receipt = async ({ pins }) => pins.argsSha256;
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const callId = report.calls[0]!.id;
+    const picked = await calls.bestInput(anna, { scanId, callId });
+    if ('none' in picked) throw new Error(picked.none);
+    expect(picked).toMatchObject({ args: ['7'], items: 101 });
+    const started = await calls.startProof(anna, { scanId, callId, args: picked.args, level: 'cheap', app: 'Pine' });
+    if ('refused' in started) throw new Error(started.refused);
+    const proof = await tools.store.openProof(ownerOf(await tools.store.salt(), ANNA), started.proofId);
+    const args = [{ boardId: '7' }];
+    expect(proof?.args).toEqual(args);
+    expect(proof?.list?.items).toBe(101);
+    const done = await carryOn(tools, started.proofId);
+    expect(done.verdict.result).toBe('SAME');
+    expect(done.ended.receipt).toBe(argsSha256(args));
+  });
+
+  it('asks for a board only when the object has one field', async () => {
+    const { calls } = page();
+    const pick = async (param: string) => {
+      const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files: withBoard(param) } });
+      return calls.bestInput(anna, { scanId, callId: report.calls[0]!.id });
+    };
+    expect(await said(() => pick('{ boardId, sprintId }'))).toBe('We can not choose what to ask for this function. It needs inputs that only you know.');
+    expect(await pick('{ boardId }')).toMatchObject({ args: ['1'] });
+  });
+
   it('the same sentence for something that is not there and for something of another person', async () => {
     const { calls } = page();
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'sample' } });

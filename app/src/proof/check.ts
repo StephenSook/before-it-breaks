@@ -231,7 +231,12 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   if (planted !== undefined && (input.play410 || one)) throw new Plain('Pick one test at a time.');
   const origin: Origin = input.play410 ? 'simulated' : 'live';
   const tools: Tools = { ...live, ask: askerOf(live, { origin, facts }) };
-  const args = origin === 'simulated' && input.args.length === 0 ? playedArgs(entry) : input.args;
+  const picked = origin === 'simulated' && input.args.length === 0 ? playedArgs(entry) : input.args;
+  // Size the list with the picked value. Save and hash the arguments that the box will use.
+  const args = picked.map((value, i) => {
+    const field = entry.params[i]?.field;
+    return field && (typeof value === 'string' || typeof value === 'number') ? { [field]: value } : value;
+  });
   const versions = one ? callVersions(one, known, args, input.level) : versionsOf(live, scan, input.callId, input.level, planted);
   if ('refused' in versions) throw new Plain(versions.refused);
   const { repair } = versions;
@@ -247,7 +252,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   try {
     // The first question to Jira. A person who has not allowed the app gets Jira's own button from here.
     await mustBeAPerson(tools);
-    const counted = sizeRequest(known, facts, entry, args);
+    const counted = sizeRequest(known, facts, entry, picked);
     const size = counted && await askCount(tools, counted);
     const items = size?.count ?? null;
     // A 410 must still reach the check so it can explain why the old answer is gone.
