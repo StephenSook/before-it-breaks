@@ -261,8 +261,8 @@ function main(words) {
 
   const short = git('rev-parse', '--short=7', commit);
   const folder = listing ? listingCopy(app, manifest) : app;
-  // Only lint and deploy take the environment and its permission approval.
-  const flags = `--non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE' : ''}`;
+  // Only lint and deploy take the environment and its approvals: a new major version and the agent's system user change.
+  const flags = `--non-interactive --environment ${environment}${approve ? ' --approve MAJOR_VERSION_RULE SYSTEM_USER_CHANGE_RULE' : ''}`;
   const tag = buildTag(short);
   const lint = `forge lint ${flags}`;
   const build = `forge build --tag ${tag} --non-interactive`;

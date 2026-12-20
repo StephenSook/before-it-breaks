@@ -1,4 +1,4 @@
-// Build the static pages and three self-contained Vercel functions. No credentials are needed.
+// Build the static pages and self-contained Vercel functions. No credentials are needed.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -93,11 +93,12 @@ assets['sw.js'] = await bundle('sw.js', {
 // Vercel discovers every function in this folder, including any left by an older build.
 const api = join(out, 'api');
 rmSync(api, { recursive: true, force: true });
-for (const name of ['badge', 'p', 'old-call']) {
+for (const name of ['badge', 'p', 'old-call', 'agent', 'installed']) {
+  const file = name === 'badge' || name === 'p' ? 'share.ts' : name + '.ts';
   await build({
-    entryPoints: [join(web, name === 'old-call' ? 'old-call.ts' : 'share.ts')], outfile: join(api, name + '.mjs'),
+    entryPoints: [join(web, file)], outfile: join(api, name + '.mjs'),
     bundle: true, platform: 'node', format: 'esm', target: 'node22', minify: true,
-    define: name === 'old-call' ? {} : {
+    define: name === 'old-call' || name === 'installed' ? {} : {
       CHECK_WASM: JSON.stringify(wasm.toString('base64')), PUBLIC_KEYS: JSON.stringify(keys),
       PREVIEW: String(name === 'p'),
     },

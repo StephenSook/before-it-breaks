@@ -318,7 +318,7 @@ describe('scripts/deploy.mjs', () => {
 
   it('approves new permissions only when told to', () => {
     expect(deploy('--env', 'development', '--approve-new-permissions').code).toBe(0);
-    expect(said()).toEqual(expectedCalls('development', ' --approve MAJOR_VERSION_RULE'));
+    expect(said()).toEqual(expectedCalls('development', ' --approve MAJOR_VERSION_RULE SYSTEM_USER_CHANGE_RULE'));
   });
 
   it.each(['staging', 'production'])('never approves new permissions on %s, because a person has to read them first', (environment) => {

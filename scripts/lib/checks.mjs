@@ -306,8 +306,8 @@ async function forgeLint(ctx) {
   if (!has(ctx, 'app/manifest.yml')) return absent('no app/manifest.yml yet');
   if (ctx.hosted) return { notHere: 'needs a Forge sign-in, so it runs before each push instead' };
   const where = { cwd: path.join(ctx.root, 'app'), env: await forgeSignIn(ctx) };
-  // A changed permission makes the next deploy a new major version. That needs a yes at deploy time, not here.
-  const result = await ctx.node(forgeScript(), ['lint', '--non-interactive', '--approve', 'MAJOR_VERSION_RULE'], where);
+  // A changed permission or the agent's system user change needs a yes at deploy time, not here.
+  const result = await ctx.node(forgeScript(), ['lint', '--non-interactive', '--approve', 'MAJOR_VERSION_RULE', 'SYSTEM_USER_CHANGE_RULE'], where);
   const log = ctx.readLog();
   const found = Array.from(log.matchAll(/^\d+:\d+\s+(?:error|warning|approval)\s+(.*)$/gm), (match) => match[1].trim());
   const problems = [];

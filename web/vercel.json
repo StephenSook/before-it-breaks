@@ -6,7 +6,9 @@
     { "source": "/terms", "destination": "/terms.html" },
     { "source": "/badge.svg", "destination": "/api/badge" },
     { "source": "/p", "destination": "/api/p" },
-    { "source": "/old-call", "destination": "/api/old-call" }
+    { "source": "/old-call", "destination": "/api/old-call" },
+    { "source": "/a2a/json-rpc", "destination": "/api/agent" },
+    { "source": "/atlassian/installed", "destination": "/api/installed" }
   ],
   "headers": [
     {
