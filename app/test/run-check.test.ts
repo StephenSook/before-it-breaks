@@ -143,6 +143,14 @@ it('uses the page sentence when no board has a backlog', async () => {
   expect(await runCheck({}, context)).toMatchObject({ word: 'NOT PROVEN', say: 'This Jira has no backlog with work in it.' });
 });
 
+it('asks for a retry when only the smaller backlog could be counted', async () => {
+  const { tools } = setup({ boards: [{ id: 1, name: 'Small', items: 7 }, { id: 2, name: 'Large', items: 101 }] });
+  tools.jira.before = ({ path }) => path.endsWith('/board/2/backlog/approximate-count') ? { status: 503, headers: {}, body: '' } : undefined;
+  expect(await runCheck({}, context)).toMatchObject({
+    complete: false, word: 'NOT PROVEN', reason: 'failed', say: 'We could not get the size of any of these lists. Try again.',
+  });
+});
+
 it('uses the same hourly allowance as the page before asking about boards', async () => {
   const { tools } = setup();
   const who = ownerOf(await tools.store.salt(), ANNA);

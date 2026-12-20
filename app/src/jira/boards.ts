@@ -132,8 +132,8 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   const none = (why: 'empty-site' | 'too-big' | 'too-slow'): Picked => ({ none: why, ...rest });
   // A small approximate count must not decide whether the moved code is correct.
   const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
-  if (all.length > 0 && sized.length === 0) {
-    tools.log?.({ step: 'pick-sizes', lists: all.length, failed: failed.slice(0, 5).join(' | ') });
+  if (all.length > 0 && long.length === 0) {
+    if (sized.length === 0) tools.log?.({ step: 'pick-sizes', lists: all.length, failed: failed.slice(0, 5).join(' | ') });
     if (moving) throw new Plain(RESTRICTED);
     if (retry || asked === 0) throw new Plain('We could not get the size of any of these lists. Try again.');
   }
