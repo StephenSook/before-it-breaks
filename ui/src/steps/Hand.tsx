@@ -1,5 +1,5 @@
 import { CHECKER_URL } from '@bib/contracts';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Target } from '../calls.ts';
 import { changedLines } from '../diff.ts';
 import { callOf, nextCallOf, versionLabels, type Pull, type State, type Work } from '../flow.ts';
@@ -57,7 +57,7 @@ function Draft({ preview }: { preview: string }) {
 
 /**
  * The end of the story for a work item: its key, large, as the link to it. Beside it what Jira confirmed, word for
- * word, and what happens next. Under it the text that is in the item. Only "Saved as approved." is a plain success.
+ * word, and what happens next. The approved text stays in Details. Only "Saved as approved." is a plain success.
  */
 function Made({ work, open }: { work: Extract<Work, { at: 'made' }>; open: (url: string) => void }) {
   const tone = work.say === 'Saved as approved.' ? 'ok' : 'look';
@@ -79,9 +79,6 @@ function Made({ work, open }: { work: Extract<Work, { at: 'made' }>; open: (url:
         {/* Without our own note of the item, a check can't close it, so then this line would not be true. */}
         {work.say.startsWith('Saved') ? <p className="lead">{HAND.next}</p> : null}
       </div>
-      <div className="frame preview made-holds" data-form={work.form !== null}>
-        {work.form === null ? <Draft preview={work.preview} /> : <Item form={work.form} open={open} />}
-      </div>
     </div>
   );
 }
@@ -92,16 +89,12 @@ const SEARCH_WAIT_MS = 250;
 /** No more lines of the patch than this are drawn. The picture shows how the file starts, not all of it. */
 const PATCH_LINES = 14;
 
-/**
- * One way on, drawn as the thing itself in a frame, with its name under it. The whole picture is one button, and its
- * name is the button's name, so a screen reader hears one action and not the drawing.
- */
+/* Keep the action name short. Its explanation is also read with the button. */
 function Way({ name, main = false, off = false, onPress, children }: { name: string; main?: boolean; off?: boolean; onPress: () => void; children: ReactNode }) {
+  const id = useId();
   return (
-    <button type="button" className="pick" aria-label={name} onClick={onPress} disabled={off}>
-      <span className="frame pick-art" aria-hidden="true">
-        {children}
-      </span>
+    <button type="button" className="pick" aria-label={name} aria-describedby={id} onClick={onPress} disabled={off}>
+      <span className="pick-art" id={id}>{children}</span>
       <span className={main && !off ? 'act act-main' : 'act'} aria-hidden="true">
         {name}
       </span>
@@ -327,6 +320,27 @@ function Spaces({ targets, chosen, off, onSearch, onPick }: { targets: Target[] 
   );
 }
 
+/* The pictures explain the choices in detail. After approval only the approved item belongs here. */
+export function HandDetails({ state, site }: Pick<StepProps, 'state' | 'site'>) {
+  const { work, pull } = state;
+  const diff = state.repair?.kind === 'patched' ? state.repair.diff : null;
+  if (work?.at === 'made') {
+    return (
+      <div className="frame preview made-holds" data-form={work.form !== null}>
+        {work.form === null ? <Draft preview={work.preview} /> : <Item form={work.form} open={site.open} />}
+      </div>
+    );
+  }
+  return (
+    <div className="previews">
+      <div className="frame"><ItemArt state={state} site={site} /></div>
+      {diff !== null ? <div className="frame"><PatchArt diff={diff} /></div> : null}
+      {pull?.at === 'offered' ? <div className="frame"><PullArt pull={pull} diff={diff} /></div> : null}
+      {pull?.at === 'open' ? <div className="frame"><OpenArt pull={pull} diff={diff} /></div> : null}
+    </div>
+  );
+}
+
 /** Where the result goes next: a Jira work item that a person approves, and the patch file. */
 export function Hand({ state, flow, site }: StepProps) {
   const { work, targets, pending, space, pull } = state;
@@ -350,6 +364,7 @@ export function Hand({ state, flow, site }: StepProps) {
     <Screen
       place={`hand:${reviewing ? 'pull' : opened ? 'opened' : (work?.at ?? 'start')}`}
       status={<Yours>{state.appName}</Yours>}
+      details={choosing || made ? <HandDetails state={state} site={site} /> : null}
       ask={opened ? HAND.pulled : made ? HAND.made : HAND.ask}
       actions={
         <>
@@ -388,28 +403,27 @@ export function Hand({ state, flow, site }: StepProps) {
         </>
       }
     >
-      {/* The ways on, each drawn as the thing itself. One press on a picture goes on. */}
       {choosing ? (
         <div className="picks">
           <Way name={HAND.work} main off={!hasSpace || work?.at === 'refused' || state.busy !== null} onPress={() => void flow.proposeWork()}>
-            <ItemArt state={state} site={site} />
+            {HAND.track}
           </Way>
           {repair ? (
             <Way name={HAND.patch} onPress={save}>
-              <PatchArt diff={repair.diff} />
+              {HAND.save}
             </Way>
           ) : null}
           {/* The third way is drawn only once our backend has answered that it can open one. Its place waits for it. */}
           {pull?.at === 'asking' ? <span className="frame pick-wait" aria-hidden="true" /> : null}
           {pull?.at === 'offered' ? (
             <Way name={HAND.pull} off={state.busy !== null} onPress={() => void flow.reviewPull()}>
-              <PullArt pull={pull} diff={diff} />
+              {HAND.propose} <Yours>{pull.repo}</Yours>.
             </Way>
           ) : null}
           {/* One that is open already is no fault. It is shown as it is, and a press goes to it. */}
           {pull?.at === 'open' ? (
             <Way name={HAND.seePull} onPress={() => site.open(pull.url)}>
-              <OpenArt pull={pull} diff={diff} />
+              {HAND.see} <Yours>#{pull.number}</Yours> (<Yours>{pull.state}</Yours>).
             </Way>
           ) : null}
           {pull?.at === 'no' ? (

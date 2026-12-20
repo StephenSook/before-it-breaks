@@ -8,6 +8,7 @@ import { faultsOf } from '../src/flow.ts';
 import { Act, Screen } from '../src/parts.tsx';
 import { formOf, pairsOf } from '../src/form.ts';
 import { loadSquare } from '../src/square.ts';
+import { HandDetails } from '../src/steps/Hand.tsx';
 import { Lists } from '../src/steps/Watch.tsx';
 import { FIND, NEVER, TEST, WHY, countWords, filtersLeft, filtersSay, number } from '../src/words.ts';
 import type { CaseName } from '../dev/cases.ts';
@@ -50,8 +51,14 @@ it('offers the matching fault for each question', async () => {
   const selected = { ...run.flow.state, scan: both, callId: extra.id };
   const found = renderToStaticMarkup(<View state={{ ...selected, stage: 'find' }} flow={run.flow} site={run.site} />);
   expect(found).toContain('How much work has no epic?');
+  expect(found).toContain('Call 2 of 2.');
+  expect(found).toContain(FIND.epic);
   const proof = renderToStaticMarkup(<View state={selected} flow={run.flow} site={run.site} />);
   expect(proof).toContain('How much work has no epic?');
+  expect(proof).toContain('Call 2 of 2.');
+  expect(proof).toContain(FIND.epic);
+  expect(proof).toContain('4,641 items with no epic');
+  expect(html(run)).toContain('4,641 backlog items');
   expect(proof).toContain('Test it: break the repair');
   expect(proof).not.toContain('The short way counts');
   expect(faultsOf(selected)).toEqual(['parent-null']);
@@ -1500,6 +1507,8 @@ describe('practice items that we left', () => {
   });
 });
 
+const handDetails = ({ flow, site }: Reached): string => renderToStaticMarkup(<HandDetails state={flow.state} site={site} />);
+
 describe('where the result can go', () => {
   const picks = (markup: string): string[] => markup.match(/<button type="button" class="pick".*?<\/button>/gs) ?? [];
 
@@ -1508,22 +1517,27 @@ describe('where the result can go', () => {
     const verdict = run.flow.state.proof!.verdict!;
     for (const result of ['SAME', 'DIFFERENT', 'NOT PROVEN'] as const) {
       verdict.result = result;
-      expect(picks(html(run))[0]).toContain(`<strong>${result === 'NOT PROVEN' ? result : result + ' ANSWER'}</strong>`);
+      expect(handDetails(run)).toContain(`<strong>${result === 'NOT PROVEN' ? result : result + ' ANSWER'}</strong>`);
     }
   });
 
-  it('draws each way on as a picture of the thing itself, with one name and one press', async () => {
+  it('names each choice in one line and keeps its picture in Details', async () => {
     const run = await reach('film', 'hand');
     const [item = '', patch = '', ...more] = picks(html(run));
     expect(more).toEqual([]);
     // The work item: the call, where it stands, the three answers of the check, the day it stops and the receipt's square.
     expect(item).toContain('aria-label="Make a Jira work item"');
-    expect(item.replace(/<wbr\/>/g, '')).toContain('<strong><bdi>GET /rest/agile/1.0/board/{boardId}/backlog</bdi></strong><bdi>src/backlog.ts:21</bdi>');
+    expect(item).toContain('Track the fix in Jira.');
+    expect(patch).toContain('Download the code changes.');
+    expect(html(run)).not.toMatch(/art-item|art-patch/);
+    expect(html(run)).toContain('act-more');
+    const details = handDetails(run);
+    expect(details.replace(/<wbr\/>/g, '')).toContain('<strong><bdi>GET /rest/agile/1.0/board/{boardId}/backlog</bdi></strong><bdi>src/backlog.ts:21</bdi>');
     const total = number(run.flow.state.proof!.reads.old!.shown!);
-    expect(item).toContain(`<span><b><bdi>${total}</bdi></b>App today</span><span><b><bdi>${total}</bdi></b>Repaired</span><span><b><bdi>${total}</bdi></b>Counted one by one</span>`);
-    expect(item).toContain('<span class="art-day">stops 30 January 2027</span>');
-    expect(item).toContain('<svg class="square"');
-    expect(item).toContain('</svg>Receipt</span>');
+    expect(details).toContain(`<span><b><bdi>${total}</bdi></b>App today</span><span><b><bdi>${total}</bdi></b>Repaired</span><span><b><bdi>${total}</bdi></b>Counted one by one</span>`);
+    expect(details).toContain('<span class="art-day">stops 30 January 2027</span>');
+    expect(details).toContain('<svg class="square"');
+    expect(details).toContain('</svg>Receipt</span>');
     expect(item).toContain('<span class="act act-main" aria-hidden="true">Make a Jira work item</span>');
     // The patch file: its name and its own first lines, word for word.
     expect(patch).toContain('aria-label="Get the patch"');
@@ -1531,11 +1545,10 @@ describe('where the result can go', () => {
     if (repair?.kind !== 'patched') throw new Error('The film has a repair.');
     const first = repair.diff.split('\n').slice(0, 3);
     expect(first[0]).toMatch(/^(diff|---) /);
-    const drawn = /<code>(.*?)<\/code>/s.exec(patch)?.[1]?.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&') ?? '';
+    const drawn = /<code>(.*?)<\/code>/s.exec(details)?.[1]?.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&') ?? '';
     expect(drawn.split('\n').slice(0, 3)).toEqual(first);
     expect(patch).toContain('<span class="act" aria-hidden="true">Get the patch</span>');
-    // The picture is a drawing. A screen reader gets the name of the button and nothing else.
-    for (const one of [item, patch]) expect(one).toMatch(/^<button[^>]*><span class="frame pick-art" aria-hidden="true">/);
+    for (const one of [item, patch]) expect(one).toMatch(/aria-describedby="([^"]+)"><span class="pick-art" id="\1">/);
   });
 
   it('gives the patch from its picture, in one press', async () => {
@@ -1555,11 +1568,11 @@ describe('where the result can go', () => {
     const [item = '', ...more] = picks(html(refused));
     expect(more).toEqual([]);
     expect(item).toContain('aria-label="Make a Jira work item"');
-    expect(item).not.toMatch(/art-answers|class="square"/);
+    expect(handDetails(refused)).not.toMatch(/art-answers|class="square"/);
     const run = await reach('film', 'hand');
-    const gone = renderToStaticMarkup(<View state={{ ...run.flow.state, gone: true }} flow={run.flow} site={run.site} />);
+    const gone = renderToStaticMarkup(<HandDetails state={{ ...run.flow.state, gone: true }} site={run.site} />);
     expect(gone).not.toContain('art-day');
-    expect(html(run)).toContain('art-day');
+    expect(handDetails(run)).toContain('art-day');
   });
 
   it('closes the way to a work item for a result that was only played, and says why', async () => {
@@ -1568,11 +1581,11 @@ describe('where the result can go', () => {
     run.flow.go('hand');
     await run.flow.proposeWork();
     const markup = html(run);
-    expect(markup).toContain('<button type="button" class="pick" aria-label="Make a Jira work item" disabled="">');
+    expect(markup).toMatch(/<button type="button" class="pick" aria-label="Make a Jira work item" aria-describedby="[^"]+" disabled="">/);
     expect(markup).toContain('This was only played. No work item is made from it.');
     expect(markup).not.toContain('act act-main');
     // The same picture on a live result is open.
-    expect(html(await reach('film', 'hand'))).toContain('<button type="button" class="pick" aria-label="Make a Jira work item">');
+    expect(html(await reach('film', 'hand'))).toMatch(/<button type="button" class="pick" aria-label="Make a Jira work item" aria-describedby="[^"]+">/);
   });
 });
 
@@ -1603,14 +1616,14 @@ describe('a pull request', () => {
     const [, , third = '', ...more] = picks(html(run));
     expect(more).toEqual([]);
     expect(third).toContain('aria-label="Open a pull request"');
-    expect(third.replace(/<wbr\/>/g, '')).toContain('<strong><bdi>example/backlog-brief</bdi></strong><span class="art-branch"><bdi>main</bdi><i class="into"></i><bdi>bib/821b8c7e6906-7960</bdi></span>');
+    expect(handDetails(run).replace(/<wbr\/>/g, '')).toContain('<strong><bdi>example/backlog-brief</bdi></strong><span class="art-branch"><bdi>main</bdi><i class="into"></i><bdi>bib/821b8c7e6906-7960</bdi></span>');
     // The two numbers are counted from the patch itself.
     const repair = run.flow.state.repair;
     if (repair?.kind !== 'patched') throw new Error('The film has a repair.');
     const lines = repair.diff.split('\n');
     const [plus, minus] = ['+', '-'].map((sign) => lines.filter((line) => line.startsWith(sign) && !line.startsWith(sign.repeat(3))).length);
     expect(plus).toBeGreaterThan(minus as number);
-    expect(third).toContain(`<span class="art-lines"><b><bdi>+${plus}</bdi></b><b data-sign="-"><bdi>-${minus}</bdi></b></span>`);
+    expect(handDetails(run)).toContain(`<span class="art-lines"><b><bdi>+${plus}</bdi></b><b data-sign="-"><bdi>-${minus}</bdi></b></span>`);
     expect(third).toContain('<span class="act" aria-hidden="true">Open a pull request</span>');
     // Still one main way, and nothing was opened by asking.
     expect(html(run).split('act act-main').length - 1).toBe(1);
@@ -1672,7 +1685,7 @@ describe('a pull request', () => {
     const markup = html(run);
     const [, , third = ''] = picks(markup);
     expect(third).toContain('aria-label="See the pull request"');
-    expect(third).toContain('<span class="art-number"><b><bdi>#12</bdi></b><bdi>open</bdi></span>');
+    expect(handDetails(run)).toContain('<span class="art-number"><b><bdi>#12</bdi></b><bdi>open</bdi></span>');
     expect(markup).toContain('data-place="hand:start"');
     expect(markup).not.toMatch(/Open a pull request|pick-no|data-tone="look"/);
   });
@@ -1844,14 +1857,16 @@ describe('the work item', () => {
     expect(made).toContain('<button type="button" class="link made-key"><bdi>DEMO-4642</bdi></button>');
     expect(made).toContain('<p class="outcome lead" data-tone="ok"><bdi>Saved as approved.</bdi></p><p class="lead">Close it after a new check.</p>');
     // What is in it: the item that the person approved, without the warning that was only for the moment before.
-    expect(made).toContain('<div class="frame preview made-holds" data-form="true"><div class="item"><p class="item-goes"><bdi>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</bdi></p>');
-    expect(item(made)).toBe(item(html(await reach('film', 'proposed'))));
+    expect(made).not.toContain('made-holds');
+    expect(made).toContain('act-more');
+    expect(handDetails(run)).toContain('<div class="frame preview made-holds" data-form="true"><div class="item"><p class="item-goes"><bdi>Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.</bdi></p>');
+    expect(item(handDetails(run))).toBe(item(html(await reach('film', 'proposed'))));
     expect(made).not.toContain('You just counted this space');
     expect(made).toContain('<button type="button" class="act act-main">Start again</button>');
     expect(made).not.toContain('class="picks"');
     expect(run.flow.state.said.text).toBe('Made DEMO-4642. Saved as approved.');
     // Without a form the same place holds the plain text.
-    const holds = /<div class="frame preview made-holds" data-form="false">(.*?)<\/div>/s.exec(html(await reach('work-no-form', 'made')))?.[1] ?? '';
+    const holds = /<div class="frame preview made-holds" data-form="false">(.*?)<\/div>/s.exec(handDetails(await reach('work-no-form', 'made')))?.[1] ?? '';
     expect(text(holds)).toBe('Space Demo (DEMO). Task. Assigned to you. Due 2027-01-23 UTC.\nReplace GET /rest/agile/1.0/board/{boardId}/backlog\nsrc/backlog.ts:21\nGET /rest/agile/1.0/board/{boardId}/backlog\nPlan for 2027-01-30 UTC.\nSAME ANSWER on 14 Dec 2026 UTC for snapshot 0a1b2c3d4e5f.\nShip this to each version your customers still use.');
   });
 
@@ -1898,7 +1913,7 @@ describe('the space a work item goes to', () => {
     const markup = html(run);
     expect(markup).toContain(line('Platform Tools'));
     expect(markup).not.toMatch(/type="radio"|type="search"|Account Help/);
-    expect(markup).toContain('<button type="button" class="pick" aria-label="Make a Jira work item">');
+    expect(markup).toMatch(/<button type="button" class="pick" aria-label="Make a Jira work item" aria-describedby="[^"]+">/);
     // A page that was opened from a space has its space already and shows no line.
     expect(html(await reach('many-spaces', 'hand'))).not.toContain('class="quiet goes"');
   });
@@ -1967,7 +1982,7 @@ describe('the space a work item goes to', () => {
     const run = await reach('film', 'hand', { noSpace: true });
     const none = renderToStaticMarkup(<View state={{ ...run.flow.state, work: null, targets: [], space: null }} flow={run.flow} site={run.site} />);
     expect(none).toContain('<p>You can make work items in no space here.</p>');
-    expect(none).toContain('aria-label="Make a Jira work item" disabled=""');
+    expect(none).toMatch(/aria-label="Make a Jira work item" aria-describedby="[^"]+" disabled=""/);
     expect(none).not.toContain('act act-main');
     // While we have not asked yet, the page says nothing about spaces.
     const early = renderToStaticMarkup(<View state={{ ...run.flow.state, work: null, targets: null, space: null, spaceAsked: false }} flow={run.flow} site={run.site} />);
