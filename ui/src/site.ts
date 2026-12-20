@@ -2,6 +2,7 @@
 import type { Flow, Site, State } from './flow.ts';
 
 export interface PageSite extends Site {
+  agent?: Promise<((prompt: string) => Promise<void>) | null>;
   now(): number;
   /** Opens a link the way Jira allows from inside its frame. */
   open(url: string): void;

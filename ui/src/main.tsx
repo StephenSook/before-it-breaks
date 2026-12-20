@@ -1,4 +1,5 @@
 import { invoke, router, view } from '@forge/bridge';
+import { agentForPage } from './agent.ts';
 import { bridgeCalls } from './calls.ts';
 import { entries } from './catalogue.ts';
 import { startPage } from './start.tsx';
@@ -23,6 +24,7 @@ async function project(): Promise<PageSite['project']> {
 
 const site: PageSite = {
   project: null,
+  agent: agentForPage(),
   entries,
   now: () => Date.now(),
   open: (url) => void router.open(url),

@@ -5,7 +5,7 @@ import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import { missed } from '../sendable.ts';
 import type { StepProps } from '../site.ts';
-import { DETAILS, FIND, MOVED, OPEN, STOP, VERDICT, clock, counted, day, notSent } from '../words.ts';
+import { AGENT, DETAILS, FIND, MOVED, OPEN, STOP, VERDICT, clock, counted, day, notSent } from '../words.ts';
 
 /** No more lines than this are drawn above the call. A longer file fades out at the top. */
 const LINES_MOST = 48;
@@ -105,6 +105,7 @@ function Found({ state, flow, site }: StepProps) {
   return (
     <Screen
       place="find:found"
+      agent={site.agent && { ready: site.agent, label: AGENT.scan, prompt: state.sample ? AGENT.sample : AGENT.own }}
       status={<Yours>{state.appName}</Yours>}
       ask={headline(report, site.entries, site.now(), state.gone, held)}
       actions={

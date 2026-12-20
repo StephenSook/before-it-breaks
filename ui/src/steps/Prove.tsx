@@ -11,7 +11,7 @@ import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Early } from './Early.tsx';
 import { Sent } from './Sent.tsx';
-import { MOVED, SENT } from '../words.ts';
+import { AGENT, MOVED, SENT } from '../words.ts';
 import { ASKED, CHANGE, DETAILS, DIFFERENT, FIND, GUESS, NEXT, OLD_SILENT, PICK, PLANT, PLAY, PROVE, STOP, TEST, VERDICT, aroundKey, before, callOnly, clock, day, estimate, number, runDetails, stopsOn, tested, why } from '../words.ts';
 
 /** The board before its check has started: every frame waits. Only the sample app shows it, on its way to the check. */
@@ -634,6 +634,9 @@ export function Prove({ state, flow, site }: StepProps) {
       // Under the buttons, as plain text: the row of buttons is full, and this one must never fall off the screen.
       // Its row is there for the whole check of a site with practice items, so nothing moves when it comes.
       under={state.practice ? verdict && !hidden && tour === null ? <Remove quiet state={state} flow={flow} /> : <></> : null}
+      agent={site.agent && done && verdict && proof.proofId && tour === null
+        ? { ready: site.agent, label: AGENT.check, prompt: AGENT.explain(proof.proofId) }
+        : undefined}
       details={tour !== null ? undefined : (
         <dl>
           {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}
