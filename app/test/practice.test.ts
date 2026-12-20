@@ -244,6 +244,8 @@ describe('the practice items', () => {
     const remove = () => removePractice(tools, ANNA, { batchId: mine!.batchId });
     tools.later(DIED_MS);
     expect(await remove()).toMatchObject({ again: true, stop: 'Jira is still counting. Try again in a minute.' });
+    tools.later(121_000 - DIED_MS);
+    expect(await remove()).toMatchObject({ removed: 0, again: true });
     tools.later(5 * WAIT_MS);
     expect(await remove()).toMatchObject({ removed: 30, again: false });
     expect(tools.spaces.made.size).toBe(0);
@@ -681,14 +683,18 @@ describe('a setup that stopped in the middle', () => {
     expect(tools.spaces.made.size).toBe(60);
   });
 
-  it('adds them once more when none of them ever arrived', async () => {
+  it('allows a fresh start after cleanup when none of them ever arrived', async () => {
     const tools = world();
     tools.spaces.before = ({ method }) => {
       if (method === 'POST') throw new Error('The line was dead.');
     };
     await expect(makePractice(tools, ANNA, { projectId: SHOP.id })).rejects.toThrow('The line was dead.');
     tools.spaces.before = undefined;
-    tools.later(DIED_MS);
+    tools.later(WAIT_MS + 1);
+    const stopped = last(await setUp(tools));
+    expect(stopped.stop).toMatch(/remove/i);
+    expect(posts(tools)).toHaveLength(0);
+    expect(await removePractice(tools, ANNA, stopped)).toMatchObject({ removed: 0, again: false });
     expect(last(await setUp(tools))).toMatchObject({ ready: true, made: 60 });
     expect(tools.spaces.made.size).toBe(60);
   });
@@ -901,6 +907,31 @@ describe('an answer that says less than it should', () => {
       return request.method === 'POST' ? change(answer) : answer;
     };
   };
+
+  it('does not repeat accepted batches after three 504s while search and counts lag together', async () => {
+    const tools = world();
+    Object.assign(tools.spaces.late, { old: 140_000, new: 140_000, count: 140_000, search: 140_000 });
+    let replies = 0;
+    bulk(tools, answer => ++replies <= 3 ? { status: 504, headers: {}, body: '' } : answer);
+    const press = () => makePractice(tools, ANNA, { projectId: SHOP.id });
+    expect(await press()).toMatchObject({ made: 0, ready: false, pending: true });
+    expect(tools.spaces.made.size).toBe(30);
+
+    tools.later(121_000);
+    const waiting = await press();
+    await press();
+    expect.soft(posts(tools)).toHaveLength(3);
+    expect.soft(waiting).toMatchObject({ ready: false, pending: true, stop: expect.stringMatching(/try again|wait/i) });
+
+    tools.later(20_000);
+    const ready = last(await setUp(tools));
+    expect(ready).toMatchObject({ made: 60, ready: true });
+    expect.soft(posts(tools)).toHaveLength(6);
+    expect.soft(tools.spaces.made.size).toBe(60);
+    expect(new Set([...tools.spaces.made.values()].map(item => item.fields.summary)).size).toBe(60);
+    expect(await removePractice(tools, ANNA, ready)).toMatchObject({ removed: 60, again: false });
+    expect(tools.spaces.made.size).toBe(0);
+  });
 
   it.each([
     ['201 with a text that nobody can read', 201, '<html>'],
