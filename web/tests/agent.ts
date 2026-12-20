@@ -12,7 +12,9 @@ const issuer = 'forge/invocation-token';
 const jwks = 'https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json';
 const base = 'https://api.atlassian.com/ex/jira/' + cloudId + '/rest/api/3/issue/';
 const linkPath = '/remotelink?globalId=before-it-breaks%3Areceipt';
-const propertyPath = '/properties/before-it-breaks-receipt';
+const itemPath = '?fields=issuetype';
+const item = (key = 'AW26-11') => Response.json({ id: '21930', key, fields: { issuetype: { name: 'private type' } } });
+const named = (text: string, key = 'AW26-11') => 'Work item ' + key + '\n' + text;
 const rpc = '/a2a/json-rpc';
 const installed = '/atlassian/installed';
 const none = 'This work item has no signed Before It Breaks receipt. Open Before It Breaks on it and run the check.';
@@ -69,8 +71,7 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       vi.stubGlobal('CHECK_WASM', readFileSync('web/dist/check.wasm').toString('base64'));
       vi.stubGlobal('PUBLIC_KEYS', data().keys);
       token = await fit();
-      read.mockReset().mockResolvedValueOnce(Response.json(link(RECORDED_SET.split('~')[0]!)))
-        .mockResolvedValueOnce(Response.json({ value: { result: 'DIFFERENT', proofId: 'private', checkedAt: 0 } }));
+      read.mockReset().mockResolvedValueOnce(item()).mockResolvedValueOnce(Response.json(link(RECORDED_SET.split('~')[0]!)));
       vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) => String(url) === jwks
         ? Promise.resolve(Response.json({ keys: [{ ...keys.publicKey.export({ format: 'jwk' }), kid: 'local', alg: 'RS256' }] }))
         : read(url, init));
@@ -97,7 +98,7 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(read).not.toHaveBeenCalled();
     });
 
-    test('reads both fields as the person and reports the published receipt without printing the item', async ({ onTestFinished }) => {
+    test('reads the item and its link as the person and reports the receipt without the private fields', async ({ onTestFinished }) => {
       const logs = (['log', 'info', 'error', 'warn', 'debug'] as const).map(name => vi.spyOn(console, name).mockImplementation(() => {}));
       onTestFinished(() => { for (const log of logs) log.mockRestore(); });
       const reply = await post(assign);
@@ -109,8 +110,9 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(task.status.message.parts[0].text).toContain('SAME ANSWER');
       expect(task.status.message.parts[0].text).toContain('Repaired about 4,641');
       expect(task.status.message.parts[0].text).toContain(CHECKER_URL + RECORDED_SET.split('~')[0]);
-      expect(task.status.message.parts[0].text).not.toMatch(/private|AW26|DIFFERENT/);
-      expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'AW26-11' + linkPath, base + 'AW26-11' + propertyPath]);
+      expect(task.status.message.parts[0].text).toMatch(/^Work item AW26-11\nSAME ANSWER\n/);
+      expect(task.status.message.parts[0].text).not.toMatch(/private|DIFFERENT/);
+      expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'AW26-11' + itemPath, base + 'AW26-11' + linkPath]);
       for (const [, init] of read.mock.calls) {
         expect(init).toMatchObject({ method: 'GET', redirect: 'error' });
         expect(new Headers(init?.headers).get('authorization')).toBe('Bearer person-token');
@@ -123,11 +125,11 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       ['edited', '', ''], ['other', '', ''], ['conflict', '', ''], ['missing', '', ''],
     ])('answers from the signed fields for %s', async (name, word, step) => {
       const receipt = data().cases.find(([label]) => label === name)?.[1] ?? '';
-      read.mockReset().mockResolvedValueOnce(receipt ? Response.json(link(receipt)) : new Response(null, { status: 404 }))
-        .mockResolvedValueOnce(Response.json({ value: { result: 'SAME' } }));
+      read.mockReset().mockResolvedValueOnce(item())
+        .mockResolvedValueOnce(receipt ? Response.json(link(receipt)) : new Response(null, { status: 404 }));
       const reply = await post(assign, rpc, token, 'as-user', true);
-      const text = word ? [word, 'App today 4,641. Repaired 4,641. Counted one by one 4,641.',
-        'Checked on 16 December 2026.', step, CHECKER_URL + receipt].join('\n') : none;
+      const text = named(word ? [word, 'App today 4,641. Repaired 4,641. Counted one by one 4,641.',
+        'Checked on 16 December 2026.', step, CHECKER_URL + receipt].join('\n') : none);
       const { result: { task } } = await reply.json();
       expect(task).toEqual({
         id: expect.any(String), contextId: expect.any(String),
@@ -139,7 +141,7 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
 
     test('does not claim the reader ran the original check', async () => {
       const receipt = data().cases.find(([label]) => label === 'cautions')![1];
-      read.mockReset().mockResolvedValueOnce(Response.json(link(receipt))).mockResolvedValueOnce(new Response(null, { status: 404 }));
+      read.mockReset().mockResolvedValueOnce(item()).mockResolvedValueOnce(Response.json(link(receipt)));
       const { result: { task } } = await (await post(assign, rpc, token, 'as-user', true)).json();
       const text = task.status.message.parts[0].text;
       expect(text).toContain('This check covers one call.');
@@ -151,10 +153,12 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       const receipt = data().signed({
         result: 'NOT PROVEN', reason: 'read-failed', callEnds: '2027-01-30', shown: { old: 0, new: null, counted: 0 },
       });
-      read.mockReset().mockResolvedValueOnce(Response.json([link(receipt)])).mockResolvedValueOnce(new Response(null, { status: 404 }));
+      read.mockReset().mockResolvedValueOnce(item()).mockResolvedValueOnce(Response.json([link(receipt)]));
       const body = message([{ text: 'Check this.' }, { data: { invocationType: 'ISSUE_COMMENT_MENTION', issue: { id: '21930' } } }]);
       const { result: { task } } = await (await post(body, rpc, token, 'as-user', true)).json();
-      expect(read.mock.calls[0]?.[0]).toBe(base + '21930' + linkPath);
+      expect(read.mock.calls.map(([url]) => url)).toEqual([base + '21930' + itemPath, base + '21930' + linkPath]);
+      // The reply names the key Jira returned for the ID.
+      expect(task.status.message.parts[0].text).toMatch(/^Work item AW26-11\n/);
       expect(task.status.message.parts[0].text).toContain('App today 0. Repaired no count. Counted one by one 0.');
       expect(task.status.message.parts[0].text).toContain('The call stops on 30 January 2027.');
     });
@@ -177,29 +181,73 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       const response = await post(assign, rpc, auth);
       expect(response.status).toBe(200);
       const { result: { task } } = await response.json();
-      expect(read.mock.calls[0]?.[0]).toBe(base + 'AW26-11' + linkPath);
+      expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'AW26-11' + itemPath, base + 'AW26-11' + linkPath]);
       const other = await post(getTask(task.id), rpc, await fit({ ...claims, sub: 'other' }));
       expect(await other.json()).toMatchObject({ error: { code: -32001 } });
     });
 
-    test('requires the same user token if the invocation lacks a signed user ID', async () => {
+    test('without a signed user ID, binds tasks to the account Jira names, so a new token still opens them', async () => {
       const auth = await fit({ principal: undefined });
+      read.mockReset().mockImplementation(async (url, init) => {
+        const address = String(url);
+        const bearer = new Headers(init?.headers).get('authorization');
+        if (address.endsWith('/myself')) return Response.json({ accountId: bearer === 'Bearer stranger' ? 'acc-2' : 'acc-1' });
+        return address.endsWith(itemPath) ? item() : Response.json(link(RECORDED_SET.split('~')[0]!));
+      });
       const { result: { task } } = await (await post(assign, rpc, auth)).json();
-      const same = await post(getTask(task.id), rpc, auth);
-      expect(await same.json()).toEqual({ jsonrpc: '2.0', id: 2, result: task });
-      const other = await post(getTask(task.id), rpc, auth, 'other-token');
-      expect(await other.json()).toMatchObject({ error: { code: -32001 } });
+      expect(read.mock.calls[0]?.[0]).toBe('https://api.atlassian.com/ex/jira/' + cloudId + '/rest/api/3/myself');
+      expect(await (await post(getTask(task.id), rpc, auth, 'rotated-token')).json()).toEqual({ jsonrpc: '2.0', id: 2, result: task });
+      const follow = await post(message([{ text: 'Check again.' }], task.contextId), rpc, auth, 'rotated-token');
+      expect((await follow.json()).result.task.contextId).toBe(task.contextId);
+      expect(await (await post(getTask(task.id), rpc, auth, 'stranger')).json()).toMatchObject({ error: { code: -32001 } });
+    });
+
+    test('falls back to the user token when neither Forge nor Jira names the user', async () => {
+      const auth = await fit({ principal: undefined });
+      read.mockReset().mockImplementation(async url => String(url).endsWith('/myself') ? new Response(null, { status: 500 })
+        : String(url).endsWith(itemPath) ? item() : Response.json(link(RECORDED_SET.split('~')[0]!)));
+      const { result: { task } } = await (await post(assign, rpc, auth)).json();
+      expect(await (await post(getTask(task.id), rpc, auth)).json()).toEqual({ jsonrpc: '2.0', id: 2, result: task });
+      expect(await (await post(getTask(task.id), rpc, auth, 'other-token')).json()).toMatchObject({ error: { code: -32001 } });
     });
 
     test('keeps the item in a follow-up and starts a fresh task', async () => {
       const { result: { task } } = await (await post(assign)).json();
-      read.mockReset().mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(new Response(null, { status: 404 }));
+      read.mockReset().mockResolvedValueOnce(item()).mockResolvedValueOnce(Response.json([]));
       const more = message([{ text: 'Check again.' }], task.contextId);
       const { result } = await (await post(more)).json();
       expect(result.task.contextId).toBe(task.contextId);
       expect(result.task.id).not.toBe(task.id);
-      expect(read.mock.calls[0]?.[0]).toBe(base + 'AW26-11' + linkPath);
-      expect(result.task.status.message.parts).toEqual([{ text: none }]);
+      expect(read.mock.calls[1]?.[0]).toBe(base + 'AW26-11' + linkPath);
+      expect(result.task.status.message.parts).toEqual([{ text: named(none) }]);
+    });
+
+    test('says when it cannot find or open an item, and never calls that a missing receipt', async () => {
+      const { result: { task } } = await (await post(assign)).json();
+      // A word shaped like a key in a follow-up is checked as an item, and the reply names it.
+      read.mockReset().mockResolvedValueOnce(new Response(null, { status: 404 }));
+      const { result } = await (await post(message([{ text: 'Is the fix UTF-8 safe?' }], task.contextId))).json();
+      expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'UTF-8' + itemPath]);
+      expect(result.task.status).toMatchObject({ state: 'TASK_STATE_COMPLETED' });
+      expect(result.task.status.message.parts[0].text).toContain('I could not find work item UTF-8, or you cannot open it.');
+      expect(result.task.status.message.parts[0].text).not.toContain('no signed');
+    });
+
+    test('treats an empty context as a first message', async () => {
+      for (const contextId of [null, '']) {
+        read.mockReset().mockResolvedValueOnce(item()).mockResolvedValueOnce(Response.json(link(RECORDED_SET.split('~')[0]!)));
+        const body = message([{ text: 'Check AW26-11.' }]);
+        (body.params.message as { contextId?: unknown }).contextId = contextId;
+        const { result } = await (await post(body)).json();
+        expect(result.task.contextId).toEqual(expect.any(String));
+        expect(result.task.contextId).not.toBe('');
+      }
+    });
+
+    test('allows a few seconds of clock difference on the signed invocation', async () => {
+      const now = Math.floor(new Date().getTime() / 1000);
+      expect((await post(assign, rpc, await fit({ nbf: now + 2 }))).status).toBe(200);
+      expect((await post(assign, rpc, await fit({ nbf: now + 60 }))).status).toBe(401);
     });
 
     test('asks for a key in chat and reads only an unambiguous item', async () => {
@@ -208,7 +256,7 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(read).not.toHaveBeenCalled();
       const { result } = await (await post(message([{ text: 'Check AW26-11.' }], task.contextId))).json();
       expect(result.task.contextId).toBe(task.contextId);
-      expect(read.mock.calls[0]?.[0]).toBe(base + 'AW26-11' + linkPath);
+      expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'AW26-11' + itemPath, base + 'AW26-11' + linkPath]);
     });
 
     test('refuses a missing or malformed task key before contacting Jira', async () => {

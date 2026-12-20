@@ -36,21 +36,40 @@ function receiptText(links: unknown): string {
   ].filter(Boolean).join('\n');
 }
 
-async function answer(cloud: string, issue: string, user: string) {
-  const base = 'https://api.atlassian.com/ex/jira/' + cloud + '/rest/api/3/issue/' + issue;
-  const read = async (path: string) => {
-    const response = await fetch(base + path, {
-      method: 'GET', headers: { Authorization: 'Bearer ' + user }, redirect: 'error', signal: AbortSignal.timeout(10_000),
-    });
-    if (response.status === 404) return null;
-    if (response.status !== 200) throw Error();
-    return response.json();
-  };
+const KEY = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
+
+// Reads Jira as the person. A 404 comes back as null; any other failure throws.
+async function jira(cloud: string, user: string, path: string) {
+  const response = await fetch('https://api.atlassian.com/ex/jira/' + cloud + '/rest/api/3/' + path, {
+    method: 'GET', headers: { Authorization: 'Bearer ' + user }, redirect: 'error', signal: AbortSignal.timeout(10_000),
+  });
+  if (response.status === 404) return null;
+  if (response.status !== 200) throw Error();
+  return response.json();
+}
+
+// Forge documents the signed user ID for UI modules only. Without it, ask Jira whose token this is,
+// so a follow-up still opens after the token rotates.
+async function accountOf(cloud: string, user: string) {
   try {
-    const links = await read('/remotelink?globalId=' + encodeURIComponent(globalId));
-    // The workflow property is optional and unsigned. It cannot supply or override any part of the reply.
-    await read('/properties/before-it-breaks-receipt').catch(() => null);
-    return { state: 'TASK_STATE_COMPLETED', text: receiptText(links) } as const;
+    const me = await jira(cloud, user, 'myself');
+    return typeof me?.accountId === 'string' && /^[\w:-]{1,128}$/.test(me.accountId) ? me.accountId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function answer(cloud: string, issue: string, user: string) {
+  try {
+    // Jira answers 404 for a missing item, a hidden item and a missing link alike, so ask about the item first.
+    const item = await jira(cloud, user, 'issue/' + issue + '?fields=issuetype');
+    if (!item) {
+      return { state: 'TASK_STATE_COMPLETED', text: 'I could not find work item ' + issue + ', or you cannot open it. Send the key of a work item you can open.' } as const;
+    }
+    const key = typeof item.key === 'string' && KEY.test(item.key) ? item.key : issue;
+    const links = await jira(cloud, user, 'issue/' + issue + '/remotelink?globalId=' + encodeURIComponent(globalId));
+    // Name the item, so a person can see which one was checked.
+    return { state: 'TASK_STATE_COMPLETED', text: 'Work item ' + key + '\n' + receiptText(links) } as const;
   } catch {
     return { state: 'TASK_STATE_FAILED', text: 'I could not check this work item. Check your Jira access and try again.' } as const;
   }
@@ -66,7 +85,7 @@ function workItem(parts: Part[], previous?: string) {
   const data = parts.find(part => part?.data)?.data;
   if (data) {
     const key = data.issue?.fields?.key;
-    if (typeof key === 'string' && /^[A-Z][A-Z0-9_]*-[1-9]\d*$/.test(key)) return key;
+    if (typeof key === 'string' && KEY.test(key)) return key;
     const id = data.issue?.id;
     return typeof id === 'string' && /^[1-9]\d*$/.test(id) ? id : undefined;
   }
@@ -97,8 +116,8 @@ export default {
     if (body?.jsonrpc !== '2.0' || (typeof id !== 'string' && typeof id !== 'number') || typeof method !== 'string') {
       return error(null, -32600, 'Invalid request');
     }
-    // If Forge omits the user ID, a different user token must not open the task.
-    const caller = fit.principal || fit.sub;
+    // If neither Forge nor Jira names the user, a different user token must not open the task.
+    const caller = fit.principal || fit.sub || await accountOf(cloud, user);
     const tasks = taskIds(fit.app.installationId, cloud, caller ? ['account', caller] : ['token', user]);
     if (!tasks) return error(id, -32603, 'The agent is not configured.', 500);
     const result = (result: object) => Response.json({ jsonrpc: '2.0', id, result }, { headers });
@@ -116,7 +135,8 @@ export default {
     if (message?.role !== 'ROLE_USER' || !Array.isArray(message.parts) || !message.parts.length) {
       return error(id, -32602, 'Invalid params');
     }
-    const context = message.contextId;
+    // Jira leaves the context out of a first message. Treat an empty one the same way.
+    const context = message.contextId === null || message.contextId === '' ? undefined : message.contextId;
     const prior = typeof context === 'string' ? tasks.readContext(context) : undefined;
     if (context !== undefined && !prior) return error(id, -32602, 'Invalid context');
     const issue = workItem(message.parts, prior?.issue);

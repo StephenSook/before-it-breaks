@@ -25,7 +25,8 @@ export async function invocation(request: Request) {
   if (!token) return unauthorized();
   try {
     const { payload } = await jwtVerify<Invocation>(token, keys, {
-      audience, issuer: 'forge/invocation-token', requiredClaims: ['exp'],
+      // Forge tokens live about 25 seconds, so allow a few seconds of clock difference.
+      audience, issuer: 'forge/invocation-token', requiredClaims: ['exp'], clockTolerance: 5,
     });
     if (payload.app?.id !== audience) return unauthorized();
     return payload;

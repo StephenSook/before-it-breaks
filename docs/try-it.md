@@ -62,7 +62,7 @@ The app checks up to 30 public repositories, latest pushes first. It skips forks
 3. Read the reply. The agent checks the receipt with your Jira access. It gives the signed result, counts, dates, receipt link and next step.
 
 For **SAME ANSWER**, apply the patch and move the item to **Done**. For **DIFFERENT ANSWER** or **NOT PROVEN**, check the fix again.
-If the receipt is missing or fails verification, the agent asks you to run the check. It never edits your code.
+If the receipt is missing or fails verification, the agent asks you to run the check. It never edits your code. If it cannot find or open the work item, it says so and names the key it tried.
 
 ## Close only with a SAME receipt
 

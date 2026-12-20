@@ -45,7 +45,7 @@ The functions neither save nor log receipts and return `Cache-Control: private, 
    Set `BIB_AGENT_KEY` in Vercel for the receipt agent. Use 32 random bytes encoded as base64url without padding.
    Changing this key invalidates earlier task and chat IDs.
    Keep these IDs private. They carry the work item reference and the reply, including the receipt link.
-   If Forge sends no signed user ID, the same user token must accompany a later read.
+   If Forge sends no signed user ID, the agent asks Jira whose token it is and binds the IDs to that account. If Jira does not say, a later read needs the same user token.
 4. Check that the Vercel project owns the host in `CHECKER_URL`. Run `vercel deploy --prod` from **only** `web/dist`.
    Include `vercel.json` and the `api` folder. The rewrites send `/badge.svg` to `/api/badge`, `/p` to `/api/p` and `/old-call` to `/api/old-call`.
    Jira posts to `/a2a/json-rpc` and `/atlassian/installed`. These routes use `/api/agent` and `/api/installed`.
