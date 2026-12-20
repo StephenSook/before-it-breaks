@@ -50,8 +50,14 @@ it('offers the matching fault for each question', async () => {
   const selected = { ...run.flow.state, scan: both, callId: extra.id };
   const found = renderToStaticMarkup(<View state={{ ...selected, stage: 'find' }} flow={run.flow} site={run.site} />);
   expect(found).toContain('How much work has no epic?');
+  expect(found).toContain('Call 2 of 2.');
+  expect(found).toContain(FIND.epic);
   const proof = renderToStaticMarkup(<View state={selected} flow={run.flow} site={run.site} />);
   expect(proof).toContain('How much work has no epic?');
+  expect(proof).toContain('Call 2 of 2.');
+  expect(proof).toContain(FIND.epic);
+  expect(proof).toContain('4,641 items with no epic');
+  expect(html(run)).toContain('4,641 backlog items');
   expect(proof).toContain('Test it: break the repair');
   expect(proof).not.toContain('The short way counts');
   expect(faultsOf(selected)).toEqual(['parent-null']);

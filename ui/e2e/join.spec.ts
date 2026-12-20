@@ -31,9 +31,9 @@ test('one light line runs under the three answers that agree and into the verdic
   const fresh = await boxOf(page, '[data-which="new"]');
   const walk = await boxOf(page, '[data-which="walk"]');
   const mark = await boxOf(page, '.verdict .mark');
-  // Under the numbers and above the verdict.
+  // The verdict leads. The pins still sit under the answers.
   expect(join.y).toBeGreaterThanOrEqual(old.y + old.height);
-  expect(join.y + join.height).toBeLessThanOrEqual(mark.y);
+  expect(mark.y + mark.height).toBeLessThanOrEqual(old.y);
   // A pin under each answer that agrees, and none under the wrong one.
   const pin = (box: { x: number }) => ({ x: box.x - 4, y: join.y, width: 10, height: 8 });
   for (const box of [old, fresh, walk]) expect(await lightIn(page, pin(box))).toBeGreaterThan(0.5);
@@ -42,8 +42,8 @@ test('one light line runs under the three answers that agree and into the verdic
   const rail = { x: old.x, y: join.y + join.height - 2, width: walk.x - old.x, height: 2 };
   expect(await lightIn(page, rail)).toBeGreaterThan(0.99);
   expect(await lightIn(page, { ...rail, x: walk.x + 8, width: walk.width - 16 })).toBe(0);
-  // Down into the verdict: light all the way from the line to just above the word.
-  const drop = { x: old.x, y: join.y + join.height, width: 2, height: mark.y - (join.y + join.height) - 10 };
+  // The line now runs up the side of the answers toward the verdict.
+  const drop = { x: old.x - 9, y: old.y, width: 2, height: join.y + join.height - old.y };
   expect(drop.height).toBeGreaterThan(0);
   expect(await lightIn(page, drop)).toBeGreaterThan(0.99);
 

@@ -350,7 +350,7 @@ export function Prove({ state, flow, site }: StepProps) {
   // in room that is always there, so no frame moves.
   const below = proof.asking !== null && !frames.some(({ name, seen }) => name === proof.asking && seen.state === 'asking');
 
-  // The answers that agree are joined by one line that runs into the verdict. It skips an answer that is wrong,
+  // One line joins the answers that agree. It skips an answer that is wrong,
   // and there is no line at all unless the verdict is that they agree.
   const agree = verdict?.result === 'SAME' && !hidden && !line;
   const joined = frames.map(({ seen }) => agree && seen.right && !seen.wrong);
@@ -506,6 +506,12 @@ export function Prove({ state, flow, site }: StepProps) {
     ) : (
       <>
         <Mark kind="solid">{VERDICT.SAME}</Mark>
+        {verdict.scope === 'code' ? (
+          <p className="meaning">
+            {baseline !== null && baseline === fresh?.shown && call
+              ? <Yours>{PROVE.match(baseline, call.call.which)}</Yours> : PROVE.agree}
+          </p>
+        ) : null}
         {/* How early that is, and the day for the calendar. It steps aside while the one press plays. */}
         {state.tour === null ? <Early state={state} site={site} /> : null}
       </>
@@ -564,6 +570,9 @@ export function Prove({ state, flow, site }: StepProps) {
     : compact ? compact[noEpic ? 'noEpic' : wantsTotal ? 'total' : 'plain']
     : noEpic ? FIND.noEpic : wantsTotal ? PROVE.askTotal : PROVE.askPlain;
   const report = state.scan?.report;
+  const position = noEpic && report ? FIND.position(report.calls.indexOf(call) + 1, report.calls.length) : null;
+  // Practice results need room for cleanup. The definition stays in Details after the check.
+  const defineEpic = position && !hidden && !(state.practice && verdict);
   const finding = getting && report && !state.results.size;
 
   return (
@@ -591,7 +600,7 @@ export function Prove({ state, flow, site }: StepProps) {
             </span>
           )}
           {points > 0 && proof.origin === 'live' && stops && !passed && !state.gone ? (
-            <span className="weight"><Yours>{PROVE.left(daysLeft(stops, now))}</Yours></span>
+            <Yours>{PROVE.left(daysLeft(stops, now))}</Yours>
           ) : null}
           {/* The board and the time are in Details too, so a narrow window leaves them there. */}
           {state.input ? (
@@ -608,8 +617,9 @@ export function Prove({ state, flow, site }: StepProps) {
       }
       ask={asked ? GUESS.ask : finding ? headline(report, site.entries, site.now(), state.gone) : getting && !call ? FIND.reading : question}
       aside={
-        each > 0 || tour !== null || hint ? (
+        each > 0 || tour !== null || hint || position ? (
           <>
+            {position ? <span className="epic"><Yours>{position}</Yours>{defineEpic ? ' ' + FIND.epic : null}</span> : null}
             {hint ? <span className="hint">{PROVE.pick}</span> : null}
             {tour === null ? null : (
               <span className="beats" aria-hidden="true">
@@ -624,6 +634,7 @@ export function Prove({ state, flow, site }: StepProps) {
                 <span className="key" aria-hidden="true">
                   {PROVE.scaleMark(each)}
                 </span>
+                {call ? <Yours> {PROVE.unit(call.call.which, each)}</Yours> : null}
               </>
             ) : null}
           </>
@@ -654,6 +665,7 @@ export function Prove({ state, flow, site }: StepProps) {
       details={tour !== null ? undefined : (
         <dl>
           {done && report && report.calls.length > 1 ? <Act onPress={() => flow.go('find')} disabled={state.busy !== null}>{FIND.list}</Act> : null}
+          {position && !defineEpic ? <p>{FIND.epic}</p> : null}
           {locations.length > 0 ? (
             <Fact name={PROVE.review}>
               <ul>
@@ -741,6 +753,14 @@ export function Prove({ state, flow, site }: StepProps) {
         </dl>
       )}
     >
+      <div className="verdict" data-joined={from === 0}>
+        {getting && call ? <p className="wait">{state.repair === null && !version ? PICK.writing : PICK.looking}</p> : null}
+        {getting && state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}
+        {below ? <Asking proof={proof} now={site.now} /> : null}
+        {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}
+        {result}
+        {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
+      </div>
       <div className="answers" key={proof.attempt} data-pull={version ? true : undefined} data-tour={tour?.at === 'answers' ? 'answers' : undefined}>
         {frames.map(({ name, label, seen }, i) => (
           <Frame key={name} name={name} label={label} seen={seen} total={total} joined={joined[i] ?? false} proof={proof} now={site.now} onScale={setEach} note={name === 'old' ? sent : null} lit={tour?.at === 'answers' && tour.frame === name} picks={name === 'new' && pickable ? picks : undefined} under={name === 'swap' ? guessed : null} />
@@ -750,14 +770,6 @@ export function Prove({ state, flow, site }: StepProps) {
         {frames.map(({ name }, i) => (
           <i key={name} data-pin={from === 0 && joined[i]} data-rail={from === 0 && i < upto} />
         ))}
-      </div>
-      <div className="verdict" data-joined={from === 0}>
-        {getting && call ? <p className="wait">{state.repair === null && !version ? PICK.writing : PICK.looking}</p> : null}
-        {getting && state.busy?.slow ? <p className="quiet">{STOP.slow}</p> : null}
-        {below ? <Asking proof={proof} now={site.now} /> : null}
-        {proof.slow ? <p className="quiet">{PROVE.slow}</p> : null}
-        {result}
-        {verdict && verdict.scope === 'call' && !hidden ? <p className="say">{callOnly(verdict)}</p> : null}
       </div>
       {verdict && !hidden && (!removed?.removed || countedBefore) ? <Cleanup state={state} countedBefore={countedBefore} /> : null}
     </Screen>

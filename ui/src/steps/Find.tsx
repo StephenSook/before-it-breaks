@@ -188,6 +188,9 @@ function Found({ state, flow, site }: StepProps) {
         </dl>
       }
     >
+      {chosen?.call.which === '4' ? (
+        <p><Yours>{FIND.position(report.calls.indexOf(chosen) + 1, report.calls.length)}</Yours> {FIND.epic}</p>
+      ) : null}
       {sections.map(({ calls, legend, title }) => calls.length === 0 ? null : (
         <Fragment key={legend}>
           {title ? <p className="named-why">{legend}</p> : null}

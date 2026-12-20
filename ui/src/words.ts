@@ -281,6 +281,8 @@ export const FIND = {
   list: 'All calls',
   backlog: 'How much work is in the backlog?',
   noEpic: 'How much work has no epic?',
+  epic: 'An epic groups smaller tasks.',
+  position: (at: number, total: number) => `Call ${number(at)} of ${number(total)}.`,
   noRepair: ['We have no repair for this one yet.', 'We have no repair for these yet.'],
 } as const;
 
@@ -438,6 +440,12 @@ export const PROVE = {
   left: (days: number): string => `${number(days)} ${plural(days, 'day', 'days')} left`,
   stop: 'Stop',
   askTotal: 'How many items are in this backlog?',
+  unit: (which: string, each: number) => {
+    const items = plural(each, 'item', 'items');
+    return which === '4' ? `${items} with no epic` : which === '2' ? `backlog ${items}` : items;
+  },
+  match: (total: number, which: string): string => `Both versions counted ${number(total)} ${PROVE.unit(which, total)}.`,
+  agree: 'Both versions agree.',
   askPlain: 'Do the old code and the new code agree?',
   /** The time of the first read, with its label. One status fact, like `50 rows`. */
   checked: (time: string): string => `Checked ${time}`,

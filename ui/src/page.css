@@ -1024,9 +1024,14 @@ label.call {
   overflow: hidden;
 }
 
-.weight {
-  color: var(--ink);
-  font-weight: var(--weight-strong);
+.epic {
+  margin-inline-end: var(--space-4);
+  white-space: normal;
+}
+
+[data-place='prove'] .status,
+.sent {
+  font-size: var(--size-rows);
 }
 
 .cost {
@@ -1095,7 +1100,7 @@ label.call {
   min-height: calc(var(--size-caption) * var(--line-text));
   margin-bottom: var(--space-2);
   font-size: var(--size-caption);
-  font-weight: var(--weight-strong);
+  color: var(--ink-quiet);
   line-height: var(--line-text);
 }
 
@@ -1233,7 +1238,6 @@ label.call {
   height: 0;
   padding-inline-start: var(--space-4);
   color: var(--ink-quiet);
-  font-size: var(--size-label);
   line-height: 1;
   white-space: nowrap;
 }
@@ -1372,8 +1376,7 @@ label.call {
 }
 
 /*
- * The answers that agree are joined. One light line runs under them, with a pin under each, and goes down
- * into the verdict, so the verdict says what is the same. It has no pin under an answer that is wrong.
+ * One light line runs under the answers that agree, with a pin under each. It skips any wrong answer.
  * Its room is always there, so nothing moves when the line comes.
  */
 .join {
@@ -1385,6 +1388,24 @@ label.call {
   height: var(--join);
   margin-top: var(--space-2);
   color: var(--ink);
+}
+
+/* On a laptop the line reaches up the left edge to the verdict above the board. */
+@container page (width > 48rem) {
+  .verdict[data-joined='true'] + .answers {
+    position: relative;
+  }
+
+  .verdict[data-joined='true'] + .answers::before {
+    content: '';
+    position: absolute;
+    left: var(--join-out);
+    top: 0;
+    bottom: calc(-1 * (var(--space-2) + var(--join)));
+    width: var(--join-reach);
+    border-left: var(--edge-strong) solid var(--ink);
+    border-bottom: var(--edge-strong) solid var(--ink);
+  }
 }
 
 .join i {
@@ -1487,8 +1508,9 @@ label.call {
     padding-block: var(--space-1) var(--space-2);
   }
 
-  /* Let the proof and its test share a row so the way to remove practice items stays in view. */
-  [data-place='prove'] .acts:has(.acts-under) > :is(.act-play, .act-play + .act) {
+  /* Pair the secondary actions so the next call and cleanup stay in view. */
+  [data-place='prove'] .acts:has(.act-play) > .act:not(.act-main, .act-square, .act-more) {
+    font-size: var(--size-label);
     max-width: calc((100% - var(--space-2)) / 2);
     align-self: stretch;
     padding-block: 0;
@@ -1496,7 +1518,7 @@ label.call {
 }
 
 @container page (24rem <= width <= 48rem) {
-  .answer-box:nth-child(n+3) figcaption {
+  .answer-box figcaption {
     min-height: var(--space-5);
   }
 }
@@ -1506,30 +1528,24 @@ label.call {
   min-height: calc(2 * var(--size-caption) * var(--line-text));
 }
 
-/* The verdict: a word and a shape, never colour alone. It stands at the foot of its room, where the line comes down to it. */
+/* Keep room for the result above the counts while each answer comes in. */
 .verdict {
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
   align-items: flex-start;
   gap: var(--space-2);
+  padding-block: var(--space-2);
 }
 
-.verdict::before {
-  content: '';
-  flex: 1;
-  min-height: var(--space-2);
-  width: var(--edge-strong);
-}
-
-.verdict[data-joined='true']::before {
-  background: var(--ink);
+.meaning {
+  font-size: var(--size-lead);
 }
 
 .mark {
   display: inline-block;
-  font-size: var(--size-verdict);
+  font-size: var(--size-dispute);
   font-weight: var(--weight-display);
   line-height: var(--line-tight);
   letter-spacing: var(--track-caps);
@@ -1569,11 +1585,6 @@ label.call {
   }
 }
 
-/* A verdict that needs a sentence under it gives the sentence its room. */
-.verdict > .mark-solid:has(+ .say) {
-  font-size: var(--size-dispute);
-}
-
 .caught {
   display: block;
   margin-top: var(--space-2);
@@ -1591,9 +1602,9 @@ label.call {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink);
+  color: var(--ink-quiet);
   font: inherit;
-  font-size: var(--size-said);
+  font-size: var(--size-label);
   letter-spacing: inherit;
   text-align: start;
   cursor: pointer;
@@ -1614,11 +1625,11 @@ label.call {
   display: grid;
   place-items: center;
   flex: none;
-  width: var(--target);
-  height: var(--target);
+  width: var(--space-5);
+  height: var(--space-5);
   border: var(--edge) solid currentColor;
-  border-top-width: var(--space-2);
-  font-size: var(--size-lead);
+  border-top-width: var(--space-1);
+  font-size: var(--size-label);
   font-weight: var(--weight-strong);
   line-height: 1;
 }
@@ -1651,52 +1662,59 @@ label.call {
   }
 }
 
-/* On short laptops the calendar takes the place of the decorative bars. */
+/* Give the calendar less weight than the result. */
+.verdict:has(> .early) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  align-items: center;
+}
+
+.verdict:has(> .early) .mark-solid {
+  grid-column: 1 / -1;
+}
+
 @container page (width > 48rem) and (height < 800px) {
-  .verdict:has(> .early) {
-    display: grid;
-    /* A second line of small calendar text costs less height than wrapping the verdict. */
-    grid-template-columns: max-content 1fr;
-    grid-template-rows: 1fr auto;
-    align-items: center;
+  .verdict:has(> .early) .mark-solid {
+    grid-column: 1;
   }
 
-  .verdict:has(> .early)::before {
-    grid-column: 1 / -1;
-    align-self: stretch;
-  }
-
-  .mark-solid:has(+ .early)::after {
+  .mark-solid:has(~ .early)::after {
     display: none;
   }
 
   .early {
-    justify-self: end;
-    font-size: var(--size-body);
+    grid-column: 2;
+    grid-row: 1;
   }
 }
 
-/* On a narrow screen the calendar keeps a full touch target in the space around the line. */
 @container page (max-width: 48rem) {
-  .early {
-    font-size: var(--size-lead);
+  .verdict:has(> .early) {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-1);
   }
 
-  .early-day {
-    width: var(--space-5);
-    height: var(--space-5);
-    border-top-width: var(--space-1);
+  .meaning {
     font-size: var(--size-label);
+  }
+
+  [data-place='prove'] .status {
+    gap: 0 var(--space-2);
+  }
+
+  [data-place='prove'] .aside {
+    white-space: normal;
+  }
+
+  [data-place='prove'] .aside .key {
+    white-space: nowrap;
   }
 
   /* Leave room for the calendar or the reason the check stopped. */
   [data-place='prove']:has(.early, .mark-dashed) {
     --plot-narrow: var(--practice-narrow);
-  }
-
-  /* Let the line above Not proven shrink when the reason wraps. */
-  .verdict:has(> .mark-dashed)::before {
-    min-height: var(--space-1);
   }
 
   /* Keep Details in the first row when all five actions fit. */
@@ -1827,10 +1845,6 @@ label.call {
     grid-column: 2;
   }
 
-  .verdict:is(:has(.difference), :has(> .mark-dashed))::before {
-    display: none;
-  }
-
   .difference {
     grid-column: 2;
     grid-row: 1 / 3;
@@ -1840,7 +1854,7 @@ label.call {
 
 @container page (max-width: 48rem) {
   .verdict {
-    --size-verdict: var(--size-verdict-narrow);
+    padding-block: var(--space-1);
     --size-dispute: var(--size-dispute-narrow);
   }
 
@@ -3372,22 +3386,13 @@ label.call {
     animation: reveal var(--time-state) var(--ease-in);
   }
 
-  /* The line is drawn the way it is read: along under the answers, down, and then the verdict it leads to. */
+  /* Join the counts after the result appears. */
   .join[data-on='true'] {
     animation: reveal var(--time-state) var(--ease-in);
   }
 
   .answer-box[data-joined='true']:first-child::after {
     animation: descend var(--time-state) var(--ease-in);
-  }
-
-  .verdict[data-joined='true']::before {
-    animation: descend var(--time-tick) var(--ease-in) calc(var(--time-state) - var(--time-pause)) backwards;
-  }
-
-  .verdict[data-joined='true'] .mark {
-    animation-delay: calc(var(--time-state) + var(--time-pause));
-    animation-fill-mode: backwards;
   }
 
   /* The answer that the one press shows now is drawn once more, the way it first came. */
