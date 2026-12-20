@@ -58,8 +58,10 @@ The app checks up to 30 public repositories, latest pushes first. It skips forks
 ## Assign a work item to the agent
 
 1. Ask a Jira admin to install or upgrade **Before It Breaks** and approve the new permission.
-2. Assign a work item to **Before It Breaks Receipts**, or @mention it in a comment. In chat, send the work item key.
-3. Read the reply. The agent checks the receipt with your Jira access. It gives the signed result, counts, dates, receipt link and next step.
+2. Assign a work item to **Before It Breaks**, or @mention it in a comment.
+3. Read the reply. The agent checks the work item's signed receipt with your Jira access. It gives the signed result, counts, dates, receipt link and next step. It runs no new check.
+
+In Rovo chat you can also pick **Before It Breaks Receipts** and send a work item key. That agent runs on our own server and gives the same answer. On our test sites Jira offered it in chat only, not for assigning work.
 
 For **SAME ANSWER**, apply the patch and move the item to **Done**. For **DIFFERENT ANSWER** or **NOT PROVEN**, check the fix again.
 If the receipt is missing or fails verification, the agent asks you to run the check. It never edits your code. If it cannot find or open the work item, it says so and names the key it tried.

@@ -108,8 +108,8 @@ We can't say how many of those public apps are still in use.
 | Jira page (`jira:globalPage`) | Open **Apps**, then **Before It Breaks**. Press **Show me on a sample app**. |
 | Full page (`global:fullPage`) | Open the same app in a full page to check your code. |
 | Work item panel (`jira:issuePanel`) | Open **Before It Breaks** on the work item to see the check. |
-| Receipt agent (`rovo:agentConnector`) | [Assign a work item](docs/try-it.md#assign-a-work-item-to-the-agent) or mention **Before It Breaks** to check its signed receipt. |
-| Rovo agent (`rovo:agent`) | Ask "What breaks next in my app?" to see the next retiring call from your last scan, or "Check the sample app on my Jira" to run the check. On a result, press **Ask the agent about this check**. |
+| Receipt agent (`rovo:agentConnector`) | In Rovo chat, pick **Before It Breaks Receipts** and send a work item key. It checks that item's signed receipt from our own server. |
+| Rovo agent (`rovo:agent`) | [Assign a work item](docs/try-it.md#assign-a-work-item-to-the-agent) to **Before It Breaks** or mention it: it checks the item's signed receipt. Ask "What breaks next in my app?" to see the next retiring call from your last scan, or "Check the sample app on my Jira" to run the check. On a result, press **Ask the agent about this check**. |
 | Rovo skill (`rovo:skill`) | Give the agent a proof id to read a saved result with `get-proof`. |
 | Actions (`action`) | Run the sample check, check calls, get or check a repair, read a proof, see what breaks next or propose work for approval. |
 | MCP tools (`rovo:mcp`) | Ask Rovo or an MCP client to "check the sample on my Jira" with `run-check`. Approve or reject proposed work in Jira. |

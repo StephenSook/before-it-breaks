@@ -231,8 +231,13 @@ describe('the manifest', () => {
       ['action', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel', 'jira:workflowValidator',
         'rovo:mcp', 'rovo:agent', 'rovo:skill', 'scheduledTrigger', 'rovo:agentConnector', 'trigger', 'endpoint'].sort(),
     );
-    expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work', 'next-breaks', 'run-check']);
-    const tools = ['next-breaks', 'get-proof', 'run-check'];
+    expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work', 'next-breaks', 'run-check', 'check-receipt']);
+    const tools = ['next-breaks', 'get-proof', 'run-check', 'check-receipt'];
+    expect(modules('action').find(a => a.key === 'check-receipt')).toMatchObject({
+      name: 'Check a work item receipt', function: 'mcp-check-receipt', actionVerb: 'GET',
+      inputs: { issue_key: { type: 'string', required: true } },
+    });
+    expect(modules('function').find(f => f.key === 'mcp-check-receipt')).toMatchObject({ handler: 'dist/index.checkReceipt' });
     expect(modules('action').find(a => a.key === 'run-check')).toMatchObject({
       name: 'Run the sample check', function: 'mcp-run-check', actionVerb: 'GET',
       inputs: { boardId: { type: 'string', required: false } },

@@ -74,6 +74,16 @@ export function makeWordCheck(bytes: Uint8Array, keys: Record<string, string>) {
   };
 }
 
+/** The Rust receipt check with the given public keys. */
+export const makeReceiptCheck = (bytes: Uint8Array, keys: Record<string, string>) => checkerOf(bytes, keys);
+
+let shared: ReturnType<typeof checkerOf> | undefined;
+/** The Rust receipt check with our public keys, made once. */
+export function receiptCheck() {
+  shared ??= checkerOf(readFileSync('assets/bib.wasm'), publicKeys);
+  return shared;
+}
+
 let signedWord: ReturnType<typeof makeWordCheck> | undefined;
 export function receiptWord(url: string): string | undefined {
   signedWord ??= makeWordCheck(readFileSync('assets/bib.wasm'), publicKeys);

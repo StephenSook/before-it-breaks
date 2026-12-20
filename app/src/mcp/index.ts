@@ -7,6 +7,7 @@ import { liveTools, personOf } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
 import { advice, fieldText, inspect, many, one, pullId, Refusal, uuid } from './facts.ts';
 import { nextAnswer } from './next.ts';
+import { itemReceipt } from './receipt.ts';
 import { runSample } from './run-check.ts';
 import { requestPull, requestReview } from './pending.ts';
 
@@ -25,6 +26,7 @@ interface Answer {
 const fields = {
   'check-calls': 'calls_json', 'get-repair': 'facts_json', 'check-repair': 'facts_json',
   'get-proof': 'proof_id', 'propose-work': 'items_json', 'next-breaks': null, 'run-check': 'boardId',
+  'check-receipt': 'issue_key',
 } as const;
 
 function deployment() {
@@ -46,6 +48,7 @@ function handler(tool: keyof typeof fields) {
       assumed: tool === 'run-check' ? 'Only the sample app on your Jira, as you.' :
         tool === 'next-breaks' ? 'Only your latest scan and saved check on this site. No new check.' :
         tool === 'get-proof' ? 'Only your saved run in this install. No new check.' :
+        tool === 'check-receipt' ? 'Only this work item and its receipt link, read as you. No new check.' :
         'Only the reported calls and the catalogue. No source or Jira data was read.',
     };
     const answer = (data: Answer) => ({ ...meta, ...data });
@@ -70,6 +73,7 @@ function handler(tool: keyof typeof fields) {
       const person = personOf({ accountId, installContext });
       if (tool === 'run-check') return answer(await runSample({ kv: forgeKv, person, tools: liveTools(), version: COMMIT }, sent.boardId));
       if (tool === 'next-breaks') return answer(await nextAnswer({ kv: forgeKv, person, tools: liveTools() }));
+      if (tool === 'check-receipt') return answer(await itemReceipt(liveTools().ask, text));
       if (field === 'calls_json') return answer(inspect(many(text, field)));
       if (field === 'facts_json') return answer(advice(one(text), tool === 'check-repair'));
       if (field === 'items_json') {
@@ -107,3 +111,4 @@ export const getProof = handler('get-proof');
 export const proposeWork = handler('propose-work');
 export const nextBreaks = handler('next-breaks');
 export const runCheck = handler('run-check');
+export const checkReceipt = handler('check-receipt');

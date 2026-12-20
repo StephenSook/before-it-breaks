@@ -1,7 +1,7 @@
 ---
 name: retiring-calls
-description: Run the sample check on Jira, read a saved check or show which call breaks next.
-allowed-tools: next-breaks get-proof run-check
+description: Run the sample check on Jira, read a saved check, check a work item receipt or show which call breaks next.
+allowed-tools: next-breaks get-proof run-check check-receipt
 ---
 
 # Retiring Jira calls
@@ -21,4 +21,10 @@ Repeat the result word (`word`), all four counts and the full receipt link (`rec
 Keep "no total" as written. Repeat `say`. Never decide the result yourself.
 If the check stops, repeat only `word` and `say` when present.
 
-Do not fetch a receipt, inspect a work item, run any other new check or propose a change.
+In this flow, do not fetch a receipt, inspect a work item, run any other new check or propose a change.
+
+## Check a work item receipt
+
+When you are assigned a work item, mentioned on one, or asked about its receipt, call `check-receipt` with its key as `issue_key`.
+Repeat `say` word for word. It names the work item, the signed result, the counts, the dates, the next step and the receipt link.
+It runs no new check. Never decide the result yourself, and never close or move the work item.
