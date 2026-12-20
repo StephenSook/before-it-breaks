@@ -149,6 +149,30 @@ it.each([
   const claim = /switched this call off here|no longer answers/;
   expect(claim.exec(proof.verdict!.say)?.[0]).toBe(claim.exec(say)?.[0]);
   expect(flow.state.gone).toBe(status === 410);
+  if (status === 410) {
+    expect(proof).toMatchObject({ countDone: true, counted: 4641, reads: { new: { shown: 4641 } }, verdict: { control: 'caught' } });
+    expect(proof.controls.map(({ run }) => run.hid?.what)).toContain('item');
+  }
+});
+
+it('keeps a partial count separate even when it matches the repair after a 410', async () => {
+  const { tools, flow } = open();
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  tools.jira.before = ({ path }) => path.startsWith('/rest/agile/1.0/board/1/') ? { status: 410, headers: {}, body: '{}' } : undefined;
+  const ask = tools.ask;
+  tools.ask = async (request) => {
+    const answer = await ask(request);
+    if (!request.path.includes('fields=id')) return answer;
+    // All the ids arrived, but Jira says there is another page and gave no way to read it.
+    return { ...answer, body: JSON.stringify({ ...JSON.parse(answer.body), isLast: false }) };
+  };
+  await flow.prove();
+  const proof = flow.state.proof!;
+  expect(proof.verdict).toMatchObject({ result: 'NOT PROVEN', reason: 'old-call-gone', control: 'caught' });
+  expect(proof.reads.new?.shown).toBeGreaterThan(0);
+  expect(proof.counted).toBe(proof.reads.new?.shown);
+  expect(proof.countDone).toBe(false);
 });
 
 it('plays the day of the switch-off: labelled on every step, no work item, and the page never believes it', async () => {
@@ -161,6 +185,8 @@ it('plays the day of the switch-off: labelled on every step, no work item, and t
   expect(tools.jira.log).toEqual([]);
   expect([proof.origin, proof.verdict?.result, proof.verdict?.reason, proof.receipt]).toEqual(['simulated', 'NOT PROVEN', 'old-call-gone', null]);
   expect([proof.reads.old?.shown, proof.reads.new?.shown, proof.counted, proof.countDone]).toEqual([null, 120, 120, true]);
+  expect(proof.verdict?.control).toBe('caught');
+  expect(proof.controls.map(({ run }) => run.hid?.what)).toContain('item');
   expect(flow.state.gone).toBe(false);
   expect(why('old-call-gone', readsOf(proof))).toEqual({ say: PLAY.say, next: 'change' });
   expect(flow.state.said.text).toBe('Simulated. No live request. Not proven.');

@@ -36,7 +36,7 @@ describe('the same step, asked for many times at once', () => {
     const before = asked();
     const answers = await many(() => walkStep(tools, ANNA, { proofId }));
     expect(asked() - before).toBe(1);
-    expect(answers).toEqual(Array.from({ length: 8 }, () => ({ done: true, items: 4641, origin: 'live' })));
+    expect(answers).toEqual(Array.from({ length: 8 }, () => ({ done: true, complete: true, items: 4641, origin: 'live' })));
   });
 
   it('a count of many steps goes on from page to page, and no page is read twice', async () => {

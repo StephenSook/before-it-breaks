@@ -543,7 +543,8 @@ export interface PageCalls {
    * counted from 1, it hides that one item, or plays the count one lower when the code never read that item.
    */
   runStep(input: { proofId: string; which: Which; position?: number }): Promise<StepResult & { controls?: StepResult[] }>;
-  walkStep(input: { proofId: string }): Promise<{ done: boolean; items: number }>;
+  /** Stop asking for pages at `done`. Only `complete` means we counted the whole list. */
+  walkStep(input: { proofId: string }): Promise<{ done: boolean; complete: boolean; items: number }>;
   finishProof(input: { proofId: string }): Promise<{
     verdict: Verdict;
     swap: Verdict;

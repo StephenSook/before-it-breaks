@@ -149,8 +149,8 @@ it('our own count stops when its booking is used up, and goes on only with a new
     return { first, second, pages };
   };
   // The hour is full, so the pages after the first one have to wait. What was counted stays.
-  expect(await run(false)).toEqual({ first: { done: false, items: 5_000, origin: 'live' }, second: expect.stringMatching(MINE), pages: 1 });
-  expect(await run(true)).toMatchObject({ first: { done: false, items: 5_000 }, second: { done: true, items: 15_000 }, pages: 3 });
+  expect(await run(false)).toEqual({ first: { done: false, complete: false, items: 5_000, origin: 'live' }, second: expect.stringMatching(MINE), pages: 1 });
+  expect(await run(true)).toMatchObject({ first: { done: false, items: 5_000 }, second: { done: true, complete: true, items: 15_000 }, pages: 3 });
 });
 
 it('the pages of a list as long as Jira said use what the check booked, and book nothing more', async () => {
