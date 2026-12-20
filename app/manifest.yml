@@ -25,6 +25,13 @@ modules:
       render: native
       resolver:
         function: page
+  jira:workflowValidator:
+    - key: same-receipt-gate
+      name: Needs a SAME ANSWER receipt
+      description: Check the receipt on this work item before it can close.
+      projectTypes: ['company-managed', 'team-managed']
+      expression: "issue.properties['before-it-breaks-receipt']?.result == 'SAME'"
+      errorMessage: This work item needs a SAME ANSWER receipt from Before It Breaks before it can close.
   scheduledTrigger:
     - key: daily-watch
       function: watch

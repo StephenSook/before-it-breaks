@@ -178,6 +178,17 @@ describe('what one use costs', () => {
 });
 
 describe('the manifest', () => {
+  it('requires a SAME receipt with one expression as the person who closes the item', () => {
+    expect(modules('jira:workflowValidator')).toEqual([{
+      key: 'same-receipt-gate',
+      name: 'Needs a SAME ANSWER receipt',
+      description: 'Check the receipt on this work item before it can close.',
+      projectTypes: ['company-managed', 'team-managed'],
+      expression: "issue.properties['before-it-breaks-receipt']?.result == 'SAME'",
+      errorMessage: 'This work item needs a SAME ANSWER receipt from Before It Breaks before it can close.',
+    }]);
+  });
+
   it('points only at functions, resources and tools that exist', () => {
     const functions = new Set(modules('function').map((f) => f.key));
     const resources = new Set(manifest.resources.map((r) => r.key));
@@ -196,7 +207,7 @@ describe('the manifest', () => {
 
   it('shares the sample check with the Jira agent, its skill and MCP', () => {
     expect(Object.keys(manifest.modules).sort()).toEqual(
-      ['action', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel',
+      ['action', 'function', 'global:fullPage', 'graph:smartLink', 'jira:globalPage', 'jira:issuePanel', 'jira:workflowValidator',
         'rovo:mcp', 'rovo:agent', 'rovo:skill', 'scheduledTrigger'].sort(),
     );
     expect(modules('rovo:mcp')[0]?.tools).toEqual(['check-calls', 'get-repair', 'check-repair', 'get-proof', 'propose-work', 'next-breaks', 'run-check']);

@@ -10,7 +10,7 @@ import { filesSha256, hashParts, newestName } from '../proof/hash.ts';
 import { ANSWER_MS, PROOF_MS } from '../store/index.ts';
 import { lock, put, take } from '../store/pack.ts';
 import { historyOf, who } from './history.ts';
-import { issue, issueKey, read, uncertain } from './jira.ts';
+import { issue, issueKey, read, uncertain, writeReceiptProperty } from './jira.ts';
 import { sampleRepo } from './pull-check.ts';
 import { invalid, just, PREVIEW_MS, type Delivery, type Saved } from './work-item.ts';
 
@@ -118,7 +118,7 @@ async function check(env: Delivery, asked: Asked, fetchCommit: boolean) {
   const body = JSON.stringify({ transition: { id: transition.id } });
   const seal = hashParts(['close', actor, env.version, JSON.stringify(input), JSON.stringify(saved), JSON.stringify(current.fields),
     JSON.stringify(history.summary), path, body, transition.to.id]);
-  return { key, path, body, seal, input, target: transition.to.id };
+  return { key, path, body, seal, input, target: transition.to.id, summary: history.summary };
 }
 
 export async function checkShipped(env: Delivery, raw: unknown) {
@@ -152,7 +152,10 @@ export async function closeWork(env: Delivery, raw: unknown) {
     const checked = await check(env, draft.input, false);
     if (checked.seal !== draft.seal || tools.clock() >= draft.until ||
         !await put(kv, used, closeId, { now, ttlMs: PROOF_MS, once: true })) throw again();
-    return await transition(env, draft.input, checked);
+    // Jira reads the property when it validates the transition to Done.
+    const note = await writeReceiptProperty(tools, checked.key, checked.summary);
+    const result = await transition(env, draft.input, checked);
+    return { ...result, say: result.say + note };
   } finally {
     await handBack();
   }
