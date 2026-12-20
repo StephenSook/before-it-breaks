@@ -155,3 +155,21 @@ it('never returns a signed success if making the receipt fails', async () => {
   expect(answer).toMatchObject({ word: 'NOT PROVEN', complete: false, say: expect.stringContaining('receipt') });
   expect(JSON.stringify(answer)).not.toContain('private text');
 });
+
+it('never calls a check that reached its finish out of time', async () => {
+  const { tools } = setup({ items: 75 });
+  const sign = tools.receipt!;
+  // The clock passes the deadline while the receipt is signed, then the last save fails.
+  tools.receipt = async (...args: Parameters<NonNullable<typeof tools.receipt>>) => {
+    tools.later(46_000);
+    return sign(...args);
+  };
+  const save = tools.store.saveOwn.bind(tools.store);
+  vi.spyOn(tools.store, 'saveOwn').mockImplementation(async (owner, key, value) => {
+    if (key === 'last-check') throw new Error('storage');
+    return save(owner, key, value);
+  });
+  const answer = await runCheck({}, context);
+  expect(answer).not.toMatchObject({ reason: 'deadline' });
+  expect(JSON.stringify(answer)).not.toMatch(/ran out of time/);
+});

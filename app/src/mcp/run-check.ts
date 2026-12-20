@@ -128,7 +128,8 @@ export async function runSample(env: Delivery, boardId: unknown) {
     return await Promise.race([check({ ...env, tools }, wanted, withinTime, finishing), deadline]);
   } catch (error) {
     if (stop === consent || wantsAccess(error)) return { known: false, complete: false, say: ALLOW };
-    if (stop === timeout || live.clock() >= endsAt) return stopped('deadline', timeout.message);
+    // A check that reached its finish did not run out of time, whatever the clock says now.
+    if (stop === timeout || (!finished && live.clock() >= endsAt)) return stopped('deadline', timeout.message);
     return stopped('failed', error instanceof Plain ? error.message : 'We could not finish the sample check.');
   } finally {
     clearTimeout(timer);
