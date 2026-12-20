@@ -42,14 +42,46 @@ function describe(receipt: string, { word, message, madeAt, shown, scope, cautio
 
 interface Request { type?: string; payload?: { urls?: string[] } }
 
-export function makeResolver(bytes: Uint8Array, keys: Record<string, string>) {
-  // The app module exports the same Rust check as the small public module. It needs no host calls.
+/** The app module exports the same Rust check as the small public module. It needs no host calls. */
+function checkerOf(bytes: Uint8Array, keys: Record<string, string>) {
   const module = new WebAssembly.Module(new Uint8Array(bytes));
   const imports: WebAssembly.Imports = Object.create(null);
   for (const { module: space, name } of WebAssembly.Module.imports(module)) {
     (imports[space] ??= Object.create(null))[name] = () => { throw Error('Unexpected host call.'); };
   }
-  const check = checker(new WebAssembly.Instance(module, imports), keys);
+  return checker(new WebAssembly.Instance(module, imports), keys);
+}
+
+const VERDICTS = new Set(['SAME ANSWER', 'DIFFERENT ANSWER', 'NOT PROVEN']);
+
+/**
+ * The result word that a receipt link carries, only when its signature matches one of our keys. A title in Jira is
+ * free text that anyone who can link work items can write. The signed receipt is not.
+ */
+export function makeWordCheck(bytes: Uint8Array, keys: Record<string, string>) {
+  const check = checkerOf(bytes, keys);
+  return (url: string): string | undefined => {
+    if (!url.startsWith(CHECKER_URL)) return undefined;
+    const receipt = url.slice(CHECKER_URL.length);
+    if (!receipt) return undefined;
+    try {
+      // A receipt that can not be read is also called NOT PROVEN, but it has no signed day and no counts.
+      const { word, madeAt, shown } = check(receipt, false);
+      return VERDICTS.has(word) && madeAt !== undefined && shown ? word : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+let signedWord: ReturnType<typeof makeWordCheck> | undefined;
+export function receiptWord(url: string): string | undefined {
+  signedWord ??= makeWordCheck(readFileSync('assets/bib.wasm'), publicKeys);
+  return signedWord(url);
+}
+
+export function makeResolver(bytes: Uint8Array, keys: Record<string, string>) {
+  const check = checkerOf(bytes, keys);
   return (request: Request) => {
     const urls = request?.type === 'resolve' && request.payload?.urls;
     if (!Array.isArray(urls)) return { entities: [] };

@@ -2,6 +2,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as graph from '../src/deliver/graph.ts';
 import { page } from '../src/deliver/page.ts';
+import * as card from '../src/deliver/receipt-card.ts';
 import * as live from '../src/resolvers/live.ts';
 import { ANNA, bench, rust } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
@@ -12,7 +13,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const link = graph.receiptLinkOf({ word: 'SAME ANSWER', method: 'GET', path: '/private', planFor: null, url: CHECKER_URL + 'private' });
+/** A stand-in for a signed receipt: the stubbed check reads the word back out of it. receipt-card tests sign real ones. */
+const signedUrl = (word: string) => CHECKER_URL + 'signed-' + word.replace(/ /g, '-');
+const titleOf = (word: string) => word + ': GET /private';
+const link = graph.receiptLinkOf({ word: 'SAME ANSWER', method: 'GET', path: '/private', planFor: null, url: signedUrl('SAME ANSWER') });
 const found = (title = link.title, relationship = graph.RELATIONSHIP, webUrl = link.url, next?: string) => {
   const data = { __typename: 'JiraWorkItemRemoteLink', title, webUrl, relationship };
   const edges = [{ node: { columns: [{ key: 'link', value: { data } }] } }];
@@ -31,6 +35,7 @@ function setup(numbers = [1]) {
   vi.spyOn(live, 'liveTools').mockReturnValue(tools);
   const ask = vi.fn<graph.Graph['ask']>().mockResolvedValue(found());
   const site = vi.spyOn(graph, 'liveGraph').mockReturnValue({ cloudId: 'cloud', queryKey: 'registered', ask });
+  const signed = vi.spyOn(card, 'receiptWord').mockImplementation(url => /signed-([A-Z-]+)$/.exec(url)?.[1]!.replace(/-/g, ' '));
   /** The link Jira holds under our global id, by work item key. Missing means the default link. */
   const links = new Map<string, ReturnType<typeof held>>();
   const jira = vi.spyOn(tools, 'ask').mockImplementation(async ({ path }) => {
@@ -40,14 +45,16 @@ function setup(numbers = [1]) {
   });
   const run = (payload = {}) => page({ call: { functionKey: 'receiptItems', payload }, context: { cloudId: 'cloud' } } as never,
     { principal: { accountId: ANNA.account }, installContext: ANNA.site } as never);
-  return { tools, run, ask, jira, site, person, links };
+  return { tools, run, ask, jira, site, person, links, signed };
 }
 
 it('searches Jira once as the person and keeps the order Jira gave the graph reads', async () => {
   const { run, tools, ask, jira, site, person, links } = setup([3, 1, 2]);
-  ask.mockResolvedValueOnce(found('DIFFERENT ANSWER: GET /private')).mockResolvedValueOnce(found('NOT PROVEN: GET /private'));
-  links.set('WORK-3', held('DIFFERENT ANSWER: GET /private'));
-  links.set('WORK-1', held('NOT PROVEN: GET /private'));
+  const [different, unproven] = ['DIFFERENT ANSWER', 'NOT PROVEN'];
+  ask.mockResolvedValueOnce(found(titleOf(different), graph.RELATIONSHIP, signedUrl(different)))
+    .mockResolvedValueOnce(found(titleOf(unproven), graph.RELATIONSHIP, signedUrl(unproven)));
+  links.set('WORK-3', held(titleOf(different), { url: signedUrl(different) }));
+  links.set('WORK-1', held(titleOf(unproven), { url: signedUrl(unproven) }));
   await expect(run({ accountId: 'other' })).rejects.toThrow('accountId');
   expect(jira).not.toHaveBeenCalled();
   const result = await run();
@@ -81,10 +88,29 @@ it('drops a work item as soon as Jira hides it and never asks the graph for it a
 
 it('shows the verdict of our own link, past another link with the same words that the graph gives first', async () => {
   const { run, ask, links } = setup();
-  links.set('WORK-1', held('DIFFERENT ANSWER: GET /private'));
-  ask.mockResolvedValueOnce(found('SAME ANSWER: GET /private', graph.RELATIONSHIP, link.url, 'next'))
-    .mockResolvedValueOnce(found('DIFFERENT ANSWER: GET /private'));
+  const different = 'DIFFERENT ANSWER';
+  links.set('WORK-1', held(titleOf(different), { url: signedUrl(different) }));
+  ask.mockResolvedValueOnce(found(link.title, graph.RELATIONSHIP, link.url, 'next'))
+    .mockResolvedValueOnce(found(titleOf(different), graph.RELATIONSHIP, signedUrl(different)));
   expect(await run()).toEqual({ rows: [{ key: 'WORK-1', word: 'DIFFERENT ANSWER' }], left: 0 });
+});
+
+it('shows no row for a link rewritten to say SAME ANSWER over a receipt we did not sign', async () => {
+  const { run, ask, links, signed } = setup();
+  const forged = CHECKER_URL + 'forged';
+  links.set('WORK-1', held(link.title, { url: forged }));
+  ask.mockResolvedValue(found(link.title, graph.RELATIONSHIP, forged));
+  expect(await run()).toEqual({ rows: [], left: 1 });
+  expect(signed).toHaveBeenCalledWith(forged);
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('shows no row when the title word and the signed word disagree', async () => {
+  const { run, ask, links } = setup();
+  const url = signedUrl('NOT PROVEN');
+  links.set('WORK-1', held(link.title, { url }));
+  ask.mockResolvedValue(found(link.title, graph.RELATIONSHIP, url));
+  expect(await run()).toEqual({ rows: [], left: 1 });
 });
 
 it('shows no row when the graph does not hold the link that Jira holds', async () => {
