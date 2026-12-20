@@ -109,6 +109,15 @@ export function why(reason: NotProven, reads: (StepResult & { origin?: Origin })
   return line;
 }
 
+export const AGENT = {
+  scan: 'Ask the agent',
+  check: 'Ask the agent about this check',
+  sample: 'Check the sample app on my Jira and give me the receipt.',
+  own: 'What breaks next in my app?',
+  explain: (id: string) => `Explain the check with proof id ${id}. Repeat the result word, the four counts and the receipt link.`,
+  failed: 'Rovo did not open. Try Ask Rovo in the top bar.',
+} as const;
+
 export const VERDICT = { SAME: 'Same answer', DIFFERENT: 'Different answer', 'NOT PROVEN': 'Not proven' } as const;
 
 /** The two lines for code that asks as the app. We can only ask as the person. */

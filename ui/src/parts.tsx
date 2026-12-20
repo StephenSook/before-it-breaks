@@ -1,6 +1,7 @@
 // The few pieces every screen is made of. One question, one answer, one action, and the rest behind one click.
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { DETAILS } from './words.ts';
+import type { PageSite } from './site.ts';
+import { AGENT, DETAILS } from './words.ts';
 
 /**
  * Text that is the person's own: a file name, a board, code from their repo. It is always drawn as plain letters,
@@ -18,6 +19,33 @@ export const soft = (text: string): ReactNode[] =>
       {piece}
     </Fragment>
   ));
+
+interface AgentProps {
+  ready: NonNullable<PageSite['agent']>;
+  label: string;
+  prompt: string;
+}
+
+function AskAgent({ ready, label, prompt }: AgentProps) {
+  const [ask, setAsk] = useState<Awaited<typeof ready>>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    void ready.then(open => setAsk(() => open));
+  }, [ready]);
+  if (!ask) return null;
+  const press = () => {
+    setFailed(false);
+    void ask(prompt).catch(() => setFailed(true));
+  };
+  return (
+    <>
+      <div className="acts-under">
+        <button type="button" className="act act-quiet" onClick={press}>{label}</button>
+      </div>
+      {failed ? <p className="quiet" role="alert">{AGENT.failed}</p> : null}
+    </>
+  );
+}
 
 interface ScreenProps {
   /** Changes when the person lands somewhere new. The heading then takes the focus, so a keyboard starts at the top. */
@@ -37,14 +65,12 @@ interface ScreenProps {
   details?: ReactNode;
   /** A quiet second way, under the main action. Only the first screen has one. */
   after?: ReactNode;
-  /**
-   * The place under Details for one more quiet way, such as a question to an assistant. It stands in a row of its
-   * own at the end of the actions, so nothing beside it moves. No screen fills it yet, and an empty one draws nothing.
-   */
+  /** A quiet action in its own row under Details. */
   under?: ReactNode;
+  agent?: AgentProps | undefined;
 }
 
-export function Screen({ place, turn = 0, status, ask, aside, children, actions, details, after, under }: ScreenProps) {
+export function Screen({ place, turn = 0, status, ask, aside, children, actions, details, after, under, agent }: ScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -83,7 +109,7 @@ export function Screen({ place, turn = 0, status, ask, aside, children, actions,
         </div>
       )}
       {children ? <div className="answer">{children}</div> : null}
-      {actions || details || under ? (
+      {actions || details || under || agent ? (
         <div className={after ? 'acts acts-inline' : 'acts'}>
           {actions}
           {details ? (
@@ -92,6 +118,7 @@ export function Screen({ place, turn = 0, status, ask, aside, children, actions,
             </button>
           ) : null}
           {under ? <div className="acts-under">{under}</div> : null}
+          {agent ? <AskAgent key={agent.prompt} {...agent} /> : null}
         </div>
       ) : null}
       {after}
