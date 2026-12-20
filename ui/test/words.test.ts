@@ -107,9 +107,9 @@ describe('dates and times', () => {
   });
 
   it('never promise a date that has passed', () => {
-    expect(schedule({ count: 8, date: '2027-01-30', passed: false })).toBe('8 Jira calls stop working on 30 January 2027.');
-    expect(schedule({ count: 8, date: '2027-01-30', passed: true })).toBe('8 Jira calls are past their date.');
-    expect(schedule({ count: 1, date: '2027-01-30', passed: true })).toBe('1 Jira call is past its date.');
+    expect(schedule({ count: 8, date: '2027-01-30', passed: false })).toBe('8 calls stop working on 30 January 2027.');
+    expect(schedule({ count: 8, date: '2027-01-30', passed: true })).toBe('8 calls are past their date.');
+    expect(schedule({ count: 1, date: '2027-01-30', passed: true })).toBe('1 call is past its date.');
     expect(schedule(null)).toBe('');
   });
 });

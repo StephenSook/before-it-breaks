@@ -10,11 +10,12 @@ const start = (invoke: () => Promise<unknown>) => reach('film', 'open', { wrap: 
 it('opens the list on request and shows each work item as a link with its verdict', async () => {
   const invoke = vi.fn().mockResolvedValue({ rows: [{ key: 'WORK-3', word: 'SAME ANSWER' }, { key: 'WORK-2', word: 'DIFFERENT ANSWER' }], left: 1 });
   const run = await start(invoke);
-  expect(draw(run)).toContain('Your receipts in Jira');
+  expect(draw(run)).toContain('class="link">Receipts</button>');
   expect(invoke).not.toHaveBeenCalled();
   await run.flow.toReceipts();
   expect(invoke).toHaveBeenCalledExactlyOnceWith('receiptItems', {});
   const html = draw(run);
+  expect(html).toContain('Your receipts in Jira');
   expect(html).toContain('From Teamwork Graph, read as you.');
   expect(html).toMatch(/<button[^>]*class="link[^"]*"[^>]*>.*?WORK-3.*?<\/button>.*?SAME ANSWER.*?WORK-2.*?DIFFERENT ANSWER/);
   expect(html).toContain('1 not shown yet.');

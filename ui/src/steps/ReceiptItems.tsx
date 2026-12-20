@@ -1,14 +1,14 @@
 import { Act, Screen, Yours } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
-import { OPEN } from '../words.ts';
+import { OPEN, RECEIPTS } from '../words.ts';
 
 export function ReceiptItems({ state: { receipts }, flow, site }: StepProps) {
-  const { rows, left, say } = receipts ?? { rows: [], left: 0, say: 'Reading receipts...' };
+  const { rows, left, say } = receipts ?? { rows: [], left: 0, say: RECEIPTS.reading };
   return (
     <Screen
       place="receipts"
-      ask={OPEN.receipts}
-      status="From Teamwork Graph, read as you."
+      ask={RECEIPTS.title}
+      status={RECEIPTS.source}
       actions={<Act onPress={flow.startAgain}>{OPEN.back}</Act>}
     >
       {rows.length ? (
@@ -20,8 +20,8 @@ export function ReceiptItems({ state: { receipts }, flow, site }: StepProps) {
             </li>
           ))}
         </ul>
-      ) : left ? null : <p className="none-new" role="status">{say ?? 'No work item has one of our receipts yet.'}</p>}
-      {left ? <p className="unread">{left} not shown yet.</p> : null}
+      ) : left ? null : <p className="none-new" role="status">{say ?? RECEIPTS.empty}</p>}
+      {left ? <p className="unread">{RECEIPTS.left(left)}</p> : null}
     </Screen>
   );
 }
