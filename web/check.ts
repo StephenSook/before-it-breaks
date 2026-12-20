@@ -63,7 +63,8 @@ function show(record: Report, fields: CheckedReceipt['fields'], receipt: string,
   for (const field of Object.keys(labels) as Field[]) {
     const figure = add(board, 'figure');
     const value = shown[field];
-    const wrong = edit === field || (word === 'DIFFERENT ANSWER' && field === 'new');
+    const wrong = edit === field || (word === 'DIFFERENT ANSWER' && field === 'new'
+      && value !== null && shown.old !== null && value !== shown.old);
     figure.classList.toggle('wrong', wrong);
     figure.classList.toggle('absent', value === null);
     if (field === edit) figure.dataset.edited = '';

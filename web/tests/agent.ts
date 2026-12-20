@@ -239,6 +239,17 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(result.task.status.message.parts).toEqual([{ text: named(none) }]);
     });
 
+    test('a follow-up checks the most recently named work item', async () => {
+      let contextId: string | undefined;
+      for (const [text, key] of [['Check APP-1', 'APP-1'], ['Check APP-2', 'APP-2'], ['Check again', 'APP-2']] as const) {
+        read.mockReset().mockResolvedValueOnce(item(key)).mockResolvedValueOnce(Response.json([]));
+        const { result: { task } } = await (await post(message([{ text }], contextId))).json();
+        expect(read.mock.calls.map(([url]) => url), text).toEqual([base + key + itemPath, base + key + linkPath]);
+        expect(task.status.message.parts).toEqual([{ text: named(none, key) }]);
+        contextId = task.contextId;
+      }
+    });
+
     test('says when it cannot find or open an item, and never calls that a missing receipt', async () => {
       const { result: { task } } = await (await post(assign)).json();
       // A word shaped like a key in a follow-up is checked as an item, and the reply names it.
@@ -272,7 +283,9 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(task.status.message.parts[0].text).toContain('work item key');
       expect(read).not.toHaveBeenCalled();
       const { result } = await (await post(message([{ text: 'Check AW26-11.' }], task.contextId))).json();
-      expect(result.task.contextId).toBe(task.contextId);
+      expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'AW26-11' + itemPath, base + 'AW26-11' + linkPath]);
+      read.mockReset().mockResolvedValueOnce(item()).mockResolvedValueOnce(Response.json([]));
+      await post(message([{ text: 'Check again' }], result.task.contextId));
       expect(read.mock.calls.map(([url]) => url)).toEqual([base + 'AW26-11' + itemPath, base + 'AW26-11' + linkPath]);
     });
 

@@ -55,10 +55,10 @@ You can also [check pull requests without Jira](use-in-ci.md).
 
 The app checks up to 30 public repositories, latest pushes first. It skips forks and archived repositories.
 
-## Assign a work item to the agent
+## Ask the agent about a work item
 
 1. Ask a Jira admin to install or upgrade **Before It Breaks** and approve the new permission.
-2. Assign a work item to **Before It Breaks**, or @mention it in a comment.
+2. Open the work item. Open **Agents** and choose **Before It Breaks**. Ask it to check this work item's receipt.
 3. Read the reply. The agent checks the work item's signed receipt with your Jira access. It gives the signed result, counts, dates, receipt link and next step. It runs no new check.
 
 In Rovo chat you can also pick **Before It Breaks Receipts** and send a work item key. That agent runs on our own server and gives the same answer. On our test sites Jira offered it in chat only, not for assigning work.
@@ -93,7 +93,7 @@ Anyone who can edit the item can change its properties, so this reminder cannot 
 ## From an AI assistant (MCP)
 
 Ask Rovo or an MCP client to **check the sample on my Jira**. The `run-check` tool returns the result, four counts and a receipt link.
-The other tools are **Check calls**, **Get repair**, **Check repair**, **Get proof**, **Propose work** and **What breaks next**. Each tool reads Jira as you, so it sees only what you see. **Propose work** shows a person the work items first and writes nothing until they approve.
+The other tools are **Check calls**, **Get repair**, **Check repair**, **Get proof**, **Check a work item receipt**, **Propose work** and **What breaks next**. Each tool reads Jira as you, so it sees only what you see. **Propose work** shows a person the work items first and writes nothing until they approve.
 
 1. An admin turns the tools on once per site. In Atlassian Administration open **Apps**, then **Sites**, your site, then **Connected apps**. Choose **Before It Breaks**, then **Details** and **Tools**. Select **Expose tools to MCP-compatible apps**, then **Enable tools**.
 2. Add this address to your client as a remote MCP server: `https://mcp.atlassian.com/forge/19d68ee0-6bcf-4267-b66d-f8e806285716`

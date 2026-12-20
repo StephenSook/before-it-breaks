@@ -271,7 +271,10 @@ it('says that a simulated check was simulated, while it runs and after it ends',
   const { proofId } = await prove(tools, { files: sample, args: ['1'], play410: true });
   expect(await ask(proofId)).toMatchObject({ known: true, complete: true, origin: 'simulated', say: 'Simulated. No live request. NOT PROVEN' });
   const live = await prove(tools, { files: sample, args: ['1'] });
-  expect(await ask(live.proofId)).toMatchObject({ known: true, complete: true, origin: 'live', say: 'SAME ANSWER' });
+  // A live check repeats its four counts in the page's words, never our names for the reads.
+  const said = await ask(live.proofId);
+  expect(said).toMatchObject({ known: true, complete: true, origin: 'live' });
+  expect(said.say).toMatch(/^SAME ANSWER\. App today [\d,]+\. New address only: [^.]+\. Repaired (about )?[\d,]+\. Counted one by one [\d,]+\.$/);
 });
 
 it('reads the Forge version and environment for each answer', async () => {

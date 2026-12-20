@@ -1673,7 +1673,8 @@ export class Flow {
       const space = spaceToKeep(work.form?.space ?? this.state.space);
       if (space) this.rememberSpace(space);
       this.set({ work: { at: 'made', key: made.key, say: made.say, preview: work.preview, form: work.form } });
-      this.say(`${HAND.made} ${made.key}. ${made.say}`);
+      // An item that was there already was not made now: its own sentence says so, without "Made" in front.
+      this.say(made.say === `${made.key} already covers this call.` ? made.say : `${HAND.made} ${made.key}. ${made.say}`);
     } else {
       // Jira can say no to the space at the last step too. Then the list opens, as it does before a preview.
       const left = this.otherSpace(made.refused);

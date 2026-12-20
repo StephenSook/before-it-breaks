@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { approveWork, proposeWork } from '../src/deliver/work-item.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
-import { ANNA, bench, rust } from './help/app.ts';
+import { desk, key, projectId } from './deliver-help.ts';
+import { ANNA } from './help/app.ts';
 
-it('checks the moved fixture through the folder reader, repair and proof', async () => {
+it.each([true, false])('checks the moved fixture and makes a work item (include proof id %s)', async withProof => {
   const files = ['manifest.yml', 'src/index.js'].map((path) => ({
     path, text: readFileSync(new URL('../../tests/fixtures/moved/' + path, import.meta.url), 'utf8'),
   }));
-  const tools = bench(rust, { items: 75 });
+  const { env, tools, fields } = await desk(files);
+  tools.jira.set({ items: 75 });
   const calls = makeCalls({ tools: () => tools, sample: () => [] });
   const person = () => ANNA;
   const { scanId, report } = await calls.startScan(person, { source: { kind: 'files', files } });
@@ -27,4 +30,11 @@ it('checks the moved fixture through the folder reader, repair and proof', async
   const done = await calls.finishProof(person, { proofId });
   expect(done.moved).toEqual({ result: 'differs', app: 25, repaired: 75, counted: 75 });
   expect(done.receipt).toBeUndefined();
+
+  const { preview, proposalId } = await proposeWork(env, { ...target, projectId, ...(withProof ? { proofId } : {}) });
+  expect(preview).toContain('This call already moved to GET /rest/software/1.0/board/{boardId}/backlog.');
+  expect(preview).toContain(withProof ? '25 | not checked | 75 | 75' : 'Nothing was checked.');
+  expect(preview).not.toMatch(/retiring|Atlassian stops|Where the date comes from/);
+  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
+  expect(fields).not.toHaveProperty('duedate');
 });

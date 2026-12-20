@@ -4,6 +4,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { kvs } from '@forge/kvs';
 import { page, startScan } from '../src/deliver/page.ts';
 import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
+import { requestPull } from '../src/mcp/pending.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
 import { remember, type Attempt } from '../src/deliver/pull-record.ts';
@@ -841,8 +842,8 @@ it('shares the final sample place across two independent Forge stores', async ()
   expect(first.pulls).toHaveLength(20);
 });
 
-it('takes only a proof id from the agent and leaves approval to the owner on the page', async () => {
-  const { tools, input, writes, pulls } = await setup();
+it('refuses a pull request from the agent, sends the person to the page and hides an old request', async () => {
+  const { tools, input, writes } = await setup();
   const context = { accountId: ANNA.account, installContext: ANNA.site };
   vi.spyOn(live, 'personOf').mockImplementation(({ accountId }) => accountId === ANNA.account ? ANNA : BEN);
   vi.spyOn(live, 'liveTools').mockReturnValue(tools);
@@ -857,30 +858,18 @@ it('takes only a proof id from the agent and leaves approval to the owner on the
     page({ call: { functionKey, payload }, context: {} } as Parameters<typeof page>[0],
       { principal: { accountId }, installContext: ANNA.site } as Parameters<typeof page>[1]);
   const ask = (extra = {}) => ({ items_json: JSON.stringify({ pull: input.proofId, ...extra }) });
-  for (const extra of [{ approved: true }, { head: 'main' }, { patch: 'code' }]) {
-    expect(await agent(ask(extra), context)).toHaveProperty('known', false);
+  // The page cannot review a pull request an agent asked for, so the tool never saves one and says where to go.
+  for (const extra of [{}, { approved: true }, { head: 'main' }, { patch: 'code' }]) {
+    expect(await agent(ask(extra), context)).toMatchObject({ known: false, say: expect.stringContaining('Open a pull request') });
   }
-  expect(await agent(ask(), { ...context, accountId: BEN.account })).toHaveProperty('known', false);
+  expect(await getProof({ proof_id: input.proofId }, context)).not.toHaveProperty('proposePull');
   expect(await invoke('pendingWork', {})).toEqual([]);
-  expect(await getProof({ proof_id: input.proofId }, context)).toMatchObject({ proposePull: { tool: 'propose-work', ...ask() } });
-  const proposal = await agent(ask(), context);
-  expect(proposal).toMatchObject({ known: true, requestId: expect.any(String), say: expect.stringMatching(/pull request/i) });
-  expect(proposal).not.toHaveProperty('proposalId');
-  const requestId = proposal.requestId;
-  expect(await invoke('pendingWork', {}, BEN.account)).toEqual([]);
-  expect(await invoke('pendingWork', {})).toMatchObject([{ requestId, pull: input }]);
-  await expect(invoke('reviewWork', { requestId, index: 0, projectId })).rejects.toThrow();
-  expect(await invoke('previewPull', { ...input, requestId, callId: 'other' })).toHaveProperty('refused');
+  // A request saved before this change is not listed, so nobody presses a Review that cannot work.
+  await requestPull({ kv: forgeKv, person: ANNA, tools, version: 'test' } as Parameters<typeof requestPull>[0], input.proofId);
+  expect(tools.kv.keys().some((key) => key.startsWith('work:pending:'))).toBe(true);
+  expect(await invoke('pendingWork', {})).toEqual([]);
   expect(fetch).not.toHaveBeenCalled();
-  const approval = press(await invoke('previewPull', { ...input, requestId }) as Preview);
-  expect(await invoke('openPull', { ...approval, proposalId: requestId })).toHaveProperty('refused');
   expect(writes).toEqual([]);
-  expect(await invoke('openPull', approval)).toHaveProperty('number', 1);
-  expect(await invoke('pullState', { proofId: input.proofId })).toHaveProperty('state', 'open');
-  expect(await invoke('pendingWork', {})).toEqual([]);
-  pulls[0]!.state = 'closed';
-  expect(await invoke('previewPull', { ...input, requestId })).toHaveProperty('refused');
-  expect(pulls).toHaveLength(1);
 });
 
 it('writes a count with its separator and a time as a day and a clock in UTC', () => {

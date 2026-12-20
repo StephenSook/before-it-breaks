@@ -320,11 +320,18 @@ function Spaces({ targets, chosen, off, onSearch, onPick }: { targets: Target[] 
   );
 }
 
+/**
+ * The backend's exact answer when this call already had an item in the space (deliver/work-item.ts). Then nothing was
+ * written: Jira kept that item's own text, and the text approved here is not what the item holds.
+ */
+const keptBefore = (work: Work | null): boolean => work?.at === 'made' && work.say === `${work.key} already covers this call.`;
+
 /* The pictures explain the choices in detail. After approval only the approved item belongs here. */
 export function HandDetails({ state, site }: Pick<StepProps, 'state' | 'site'>) {
   const { work, pull } = state;
   const diff = state.repair?.kind === 'patched' ? state.repair.diff : null;
   if (work?.at === 'made') {
+    if (keptBefore(work)) return null;
     return (
       <div className="frame preview made-holds" data-form={work.form !== null}>
         {work.form === null ? <Draft preview={work.preview} /> : <Item form={work.form} open={site.open} />}
@@ -364,8 +371,8 @@ export function Hand({ state, flow, site }: StepProps) {
     <Screen
       place={`hand:${reviewing ? 'pull' : opened ? 'opened' : (work?.at ?? 'start')}`}
       status={<Yours>{state.appName}</Yours>}
-      details={choosing || made ? <HandDetails state={state} site={site} /> : null}
-      ask={opened ? HAND.pulled : made ? HAND.made : HAND.ask}
+      details={choosing || (made && !keptBefore(work)) ? <HandDetails state={state} site={site} /> : null}
+      ask={opened ? HAND.pulled : made ? (keptBefore(work) ? HAND.kept : HAND.made) : HAND.ask}
       actions={
         <>
           {reviewing ? (

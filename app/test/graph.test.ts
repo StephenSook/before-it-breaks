@@ -422,7 +422,7 @@ async function approved(withGraph: boolean, jira: LinkJira = taken()) {
   tools.later(1000); // The receipt time must come from the check, not from approval.
   const { proposalId, preview } = await proposeWork(run, { ...input, scanId, proofId: proof.proofId });
   const made = await approveWork(run, { proposalId });
-  return { ...d, run, made, preview, links, reads, graph, jira, proof, scanId };
+  return { ...d, run, made, proposalId, preview, links, reads, graph, jira, proof, scanId };
 }
 
 describe('a work item made with a receipt', () => {
@@ -550,6 +550,14 @@ describe('a work item made with a receipt', () => {
 describe('a second approval of the same call', () => {
   const linkPosts = (tools: Awaited<ReturnType<typeof approved>>['tools']) =>
     tools.jira.log.filter(r => r.method === 'POST' && r.path.endsWith('/remotelink'));
+
+  it('recovers the original key without writing the receipt link or property twice', async () => {
+    const { run, proposalId, tools } = await approved(true);
+    const writes = () => tools.jira.log.filter(r => r.method !== 'GET');
+    const first = writes();
+    expect(await approveWork(run, { proposalId })).toMatchObject({ key });
+    expect(writes()).toEqual(first);
+  });
 
   it('writes no link on the item that the first approval made, and promises none, even when that one lost its link', async () => {
     const first = await approved(true, { keep: false, status: 403 });

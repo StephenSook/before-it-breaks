@@ -260,6 +260,17 @@ it('compares the calls only, for code that needs a package we do not have, and s
   expect(offersCalls(flow.state)).toBe(false);
 });
 
+it('offers a retry instead of practice when only the smaller backlog could be counted', async () => {
+  const { tools, flow } = open();
+  tools.jira.before = ({ path }) => path.endsWith('/board/1/backlog/approximate-count') ? { status: 503, headers: {}, body: '' } : undefined;
+  await flow.sample();
+  expect(flow.state.stop).toEqual({ kind: 'failed', say: 'We could not get the size of any of these lists. Try again.' });
+  expect(flow.state.spaces).toBeNull();
+  tools.jira.before = undefined;
+  await flow.retry();
+  expect(flow.state.input?.items).toBe(4641);
+});
+
 it('shows the spaces first, adds only after the press, and takes the items away again', async () => {
   const { tools, shops, flow } = open({ spaces: [{ id: '10001', name: 'Shop', boards: [{ id: 1, name: 'Shop board', items: 3 }] }, { id: '10002', name: 'Help', type: 'service_desk', boards: [{ id: 2, name: 'Desk', items: 0 }] }] });
   const writes = () => shops!.log.filter(({ method }) => method !== 'GET').length;

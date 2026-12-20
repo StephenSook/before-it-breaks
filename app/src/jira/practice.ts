@@ -22,8 +22,8 @@ const PARTS = Array.from({ length: Math.ceil(TITLES.length / SIZE) }, (_, n) => 
 const slots = (batch: Batch): number[] => batch.small ? PARTS : [0, 1];
 /** A list that is longer already needs no practice items, and waiting on it would cost too much. */
 const MOST_THERE = 200;
-/** After this we stop waiting by ourselves and say what is late. */
-export const WAIT_MS = 120_000;
+/** Give unanswered creates time to appear well past Jira's indexing delay before allowing cleanup to finish. */
+export const WAIT_MS = 300_000;
 /** How long we wait for Jira's own counts. On a free Jira where items had just been removed it took 2 minutes and 20 seconds. */
 export const COUNT_MS = 180_000;
 const PAUSE_MS = 2_000;
@@ -394,7 +394,7 @@ const CLEAN_UP = 'We could not confirm every item. Remove the practice items, th
 
 type Progress = Pick<PracticeStep, 'stop' | 'pending' | 'retryMs'>;
 
-/** Reconcile all missing replies against one search. Never repeat a write on search evidence alone. */
+/** Search and every backlog count can lag together. Only matching items can settle an unanswered create. */
 async function recover(tools: Tools, person: Person, owner: string, batch: Batch, parts: Part[], endsAt: number): Promise<Progress> {
   const { clock, store } = tools;
   const missing = parts.filter(unresolved);
@@ -403,10 +403,8 @@ async function recover(tools: Tools, person: Person, owner: string, batch: Batch
     return {};
   }
   const found = await withLabel(tools, batch, endsAt);
-  const saved = parts.flatMap(part => part.items ?? []);
-  const ids = new Set(saved.map(item => item.id));
-  const expired = missing.every(part => clock() - part.askedAt >= WAIT_MS);
   if (found) {
+    const ids = new Set(parts.flatMap(part => part.items ?? []).map(item => item.id));
     for (const part of missing) {
       const matches = surelyOurs(found, ids, [part], person);
       if (matches.length === 0) continue;
@@ -415,17 +413,8 @@ async function recover(tools: Tools, person: Person, owner: string, batch: Batch
       await store.saveOwn(owner, partName(batch.id, part.n), part);
     }
     if (!parts.some(unresolved)) return {};
-    if (missing.every(part => !part.items && !part.matches) && found.every(item => ids.has(item.id))) {
-      const count = await countAll(tools, batch.boardId, saved, endsAt);
-      if (count.agreed && count.seen.walk === batch.items + saved.length) {
-        if (expired) {
-          for (const part of missing) await store.dropOwn(owner, partName(batch.id, part.n));
-        } else await tools.wait(PAUSE_MS);
-        return {};
-      }
-    }
   }
-  if (expired) return { stop: CLEAN_UP };
+  if (missing.every(part => clock() - part.askedAt >= WAIT_MS)) return { stop: CLEAN_UP };
   return { stop: COUNTING, pending: true, retryMs: PAUSE_MS };
 }
 
