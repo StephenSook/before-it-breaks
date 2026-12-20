@@ -62,16 +62,17 @@ The app checks up to 30 public repositories, latest pushes first. It skips forks
 
 ## From an AI assistant (MCP)
 
-The app gives six tools to any MCP client: **Check calls**, **Get repair**, **Check repair**, **Get proof**, **Propose work** and **What breaks next**. Each tool reads Jira as you, so it sees only what you see. **Propose work** shows a person the work items first and writes nothing until they approve.
+Ask Rovo or an MCP client to **check the sample on my Jira**. The `run-check` tool returns the result, four counts and a receipt link.
+The other tools are **Check calls**, **Get repair**, **Check repair**, **Get proof**, **Propose work** and **What breaks next**. Each tool reads Jira as you, so it sees only what you see. **Propose work** shows a person the work items first and writes nothing until they approve.
 
 1. An admin turns the tools on once per site. In Atlassian Administration open **Apps**, then **Sites**, your site, then **Connected apps**. Choose **Before It Breaks**, then **Details** and **Tools**. Select **Expose tools to MCP-compatible apps**, then **Enable tools**.
 2. Add this address to your client as a remote MCP server: `https://mcp.atlassian.com/forge/19d68ee0-6bcf-4267-b66d-f8e806285716`
 3. Your client opens an Atlassian page. Choose your site and approve.
 4. Ask: **What breaks next in my app?**
 
-We checked the tools on 16 December 2026 with a Streamable HTTP client sending `MCP-Protocol-Version: 2025-03-26`, but Atlassian's gateway may refuse clients that send a newer version ("Protocol or method header mismatch").
+We checked the first six tools on 16 December 2026. Our Streamable HTTP client sent `MCP-Protocol-Version: 2025-03-26`. Atlassian's gateway may refuse a newer version ("Protocol or method header mismatch").
 
-For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on the result or to `proofId` from `next-breaks`.
+For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on the result or to `proofId` from `next-breaks` or `run-check`.
 
 ## Every Monday, by itself (Jira Automation)
 

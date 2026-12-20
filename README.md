@@ -109,7 +109,7 @@ We can't say how many of those public apps are still in use.
 | Rovo agent (`rovo:agent`) | Ask "What breaks next in my app?" to see the next retiring call from your last scan. |
 | Rovo skill (`rovo:skill`) | Give the agent a proof id to read a saved result with `get-proof`. |
 | Actions (`action`) | Check calls, get or check a repair, read a proof, see what breaks next or propose work for approval. |
-| MCP tools (`rovo:mcp`) | Use the six actions from a connected client. Approve or reject proposed work in Jira. |
+| MCP tools (`rovo:mcp`) | Ask Rovo or an MCP client to "check the sample on my Jira" with `run-check`. Approve or reject proposed work in Jira. |
 | Forge functions (`function`) | The page runs your check. Other functions answer tool requests, read lists and make receipt cards. |
 | Teamwork Graph | The panel tells you whether the graph has the same receipt link as the work item. |
 | Smart link (`graph:smartLink`) | Paste a receipt link into a Jira comment to see a card with the result. |
