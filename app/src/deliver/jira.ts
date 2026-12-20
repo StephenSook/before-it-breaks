@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { Result } from '@bib/contracts';
 import type { WorkForm } from './work-calls.ts';
 import type { Tools } from '../proof/check.ts';
 import { Plain } from '../plain.ts';
@@ -7,6 +8,22 @@ import { wantsAccess } from '../jira/ask.ts';
 export const issue = '/rest/api/3/issue';
 export const issueKey = /^[A-Z][A-Z0-9_]*-[1-9]\d*$/;
 export const uncertain = 'Could not check. Look in Jira before you try again.';
+
+type CheckSummary = { receipt: string | null; result: Result; proofId: string; at: number };
+
+/** Only a finished check with a signed receipt can set the workflow result. */
+export async function writeReceiptProperty(tools: Tools, key: string, summary: CheckSummary | undefined): Promise<string> {
+  if (!summary?.receipt) return '';
+  const path = issue + '/' + key + '/properties/before-it-breaks-receipt';
+  const { result, proofId, at: checkedAt } = summary;
+  try {
+    const reply = await tools.ask({ method: 'PUT', path, body: JSON.stringify({ result, proofId, checkedAt }) });
+    if (reply.status === 200 || reply.status === 201) return '';
+  } catch {
+    // Jira may have saved the property even if we lost the reply.
+  }
+  return ' Jira did not confirm the receipt for the workflow.';
+}
 
 export const refusedCreate: Readonly<Partial<Record<number, string>>> = {
   400: 'Jira did not take it. Pick another space.',

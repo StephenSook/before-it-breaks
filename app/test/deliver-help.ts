@@ -27,6 +27,10 @@ export async function desk(files = sample, after?: AfterEnd) {
       ? { issueTypes: [{ name: 'Task', id: '9', subtask: false }] }
       : { fields: ['summary', 'description', 'assignee', 'duedate'].map(fieldId => ({ fieldId })) });
     if (path === '/rest/agile/1.0/board/1') return reply(200, { location: { projectId: Number(projectId) } });
+    if (method === 'PUT' && path === '/rest/api/3/issue/' + key + '/properties/before-it-breaks-receipt') {
+      const updated = tools.jira.log.some(r => r.method === 'PUT' && r.path === path);
+      return reply(updated ? 200 : 201, {});
+    }
     if (method === 'POST') {
       posts.push(body!);
       events.push('post');

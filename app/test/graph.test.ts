@@ -362,7 +362,11 @@ const ours = (view: PanelView): Ours => {
  * How the pretend Jira takes the link: whether it keeps it, what it answers, and whether a read of the link fails.
  * `verify` is what Jira says when the app reads the new item back: that it is in another space, or nothing clear.
  */
-interface LinkJira { keep: boolean; status: number; lost?: boolean; readFails?: boolean; verify?: 'moved' | 'failed'; noteFails?: boolean }
+interface LinkJira {
+  keep: boolean; status: number; lost?: boolean; readFails?: boolean; verify?: 'moved' | 'failed'; noteFails?: boolean;
+  mode?: 'normal' | 'late-count' | 'lost-item';
+  propertyFailure?: 'refused' | 'lost';
+}
 const taken = (): LinkJira => ({ keep: true, status: 201 });
 
 /** A work item approved for a finished live check with a receipt, with or without the graph. */
@@ -371,6 +375,7 @@ async function approved(withGraph: boolean, jira: LinkJira = taken()) {
   const { tools, env, input, owner } = d;
   const { privateKey } = generateKeyPairSync('ed25519');
   tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
+  if (jira.mode) tools.jira.set(jira.mode);
   const proof = await prove(tools, { files: sample, args: ['1'] });
   const scanId = (await tools.store.openProof(owner, proof.proofId))!.scanId;
   await saveRevision(env, scanId, { kind: 'commit', name: 'b'.repeat(40), url: 'https://github.com/example/sample' });
@@ -379,6 +384,10 @@ async function approved(withGraph: boolean, jira: LinkJira = taken()) {
   const reads: string[] = [];
   const base = tools.jira.before!;
   tools.jira.before = (request, n) => {
+    if (request.method === 'PUT' && jira.propertyFailure) {
+      if (jira.propertyFailure === 'lost') throw new Error('Lost reply');
+      return reply(403, {});
+    }
     if (request.path.split('?')[0]!.endsWith('/remotelink')) {
       if (request.method === 'POST') {
         const sent = { path: request.path, body: JSON.parse(request.body!) as Record<string, unknown> };
@@ -410,12 +419,37 @@ async function approved(withGraph: boolean, jira: LinkJira = taken()) {
     delete: name => env.kv.delete(name),
   } : env.kv;
   const run: Delivery = withGraph ? { ...env, kv, graph: graph.graph } : env;
+  tools.later(1000); // The receipt time must come from the check, not from approval.
   const { proposalId, preview } = await proposeWork(run, { ...input, scanId, proofId: proof.proofId });
   const made = await approveWork(run, { proposalId });
   return { ...d, run, made, preview, links, reads, graph, jira, proof, scanId };
 }
 
 describe('a work item made with a receipt', () => {
+  it.each([
+    ['normal', 'SAME'], ['late-count', 'DIFFERENT'], ['lost-item', 'NOT PROVEN'],
+  ] as const)('writes the signed result after the receipt link for %s', async (mode, result) => {
+    const { tools, proof, made } = await approved(true, { ...taken(), mode });
+    const end = await tools.store.openEnd(proof.proofId);
+    expect(end?.receipt).toBeTruthy();
+    expect(end?.verdict.result).toBe(result);
+    expect(made).toEqual({ key, say: 'Saved as approved.' });
+    const writes = tools.jira.log.filter(r => r.method !== 'GET');
+    expect(writes.map(r => [r.method, r.path])).toEqual([
+      ['POST', '/rest/api/3/issue'],
+      ['POST', '/rest/api/3/issue/' + key + '/remotelink'],
+      ['PUT', '/rest/api/3/issue/' + key + '/properties/before-it-breaks-receipt'],
+    ]);
+    expect(JSON.parse(writes[2]!.body!)).toEqual({ result, proofId: proof.proofId, checkedAt: end!.at });
+  });
+
+  it.each(['refused', 'lost'] as const)('keeps the item and link when the property write is %s', async propertyFailure => {
+    const { made, links, posts } = await approved(true, { ...taken(), propertyFailure });
+    expect(posts).toHaveLength(1);
+    expect(links).toHaveLength(1);
+    expect(made).toEqual({ key, say: 'Saved as approved. Jira did not confirm the receipt for the workflow.' });
+  });
+
   it('gets the receipt as a link after the item is made, and the panel reads the same link back from the graph', async () => {
     const { run, made, preview, links, graph, tools } = await approved(true);
     expect(made).toEqual({ key, say: 'Saved as approved.' });
@@ -499,6 +533,7 @@ describe('a work item made with a receipt', () => {
     const unclear = await approved(true, { ...taken(), verify: 'failed' });
     expect(unclear.made).toEqual({ key, say: 'Could not check. Look in Jira before you try again. The receipt link was not added.' });
     expect(linkPosts(unclear.tools)).toHaveLength(0);
+    for (const { tools } of [moved, unclear]) expect(tools.jira.log.filter(r => r.method === 'PUT')).toHaveLength(0);
   });
 
   it('without the graph, adds no link, says nothing about one and shows no graph line', async () => {
@@ -507,6 +542,7 @@ describe('a work item made with a receipt', () => {
     expect(preview).not.toContain('as a link');
     expect(links).toHaveLength(0);
     expect(tools.jira.log.filter(r => r.method === 'POST').map(r => r.path)).toEqual(['/rest/api/3/issue']);
+    expect(tools.jira.log.filter(r => r.method === 'PUT')).toHaveLength(1);
     expect(ours(await panelOf(run, {}, { key, page: null }))).not.toHaveProperty('graph');
   });
 });

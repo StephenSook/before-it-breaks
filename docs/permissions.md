@@ -18,7 +18,7 @@ Every Jira read and write is made as the signed-in person. The app can never see
 | `read:project:jira` | Goes with the list of boards, which names the project of each board |
 | `read:jira-work` | Searches and counts work items, reads one work item, lists projects, and reads your saved filters. When Jira's answer to adding a receipt link is lost, it reads that link back once |
 | `read:jira-user` | Reads who is signed in, so that a result belongs to one person |
-| `write:jira-work` | Makes or updates a work item, and only after you press the button. On a work item for a check with a receipt, it also adds the receipt as a link. Also adds and removes practice items, when you ask for them |
+| `write:jira-work` | Makes or updates a work item after you approve it. Adds a receipt link to new items with a signed check. Saves the result, proof ID and check time on the item for the workflow. Adds and removes practice items when you ask |
 | `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. The files of a scan can be used for 24 hours and are gone within 3 days. A short summary of your latest scan, without any code, stays for 90 days, like your results. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares. A count of a saved filter that you asked for stays for 90 days |
 
 The [14 December checks](runs/README.md) read a real Jira backlog.

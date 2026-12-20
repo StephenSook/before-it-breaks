@@ -16,7 +16,7 @@ import { lock, put, take } from '../store/pack.ts';
 import { changed, historyOf, who } from './history.ts';
 import { itemDocument, previewText } from './document.ts';
 import { addReceiptLink, receiptLinkOf, type Graph, type LinkNote, type ReceiptLink } from './graph.ts';
-import { issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, type Fields } from './jira.ts';
+import { issue, issueKey, oneLine, read, refusedCreate, spaceDetails, taskType, uncertain, verify, writeReceiptProperty, type Fields } from './jira.ts';
 import { patchFile, type Revision } from './patch.ts';
 import { sampleRepo } from './pull-check.ts';
 import type { WorkForm } from './work-calls.ts';
@@ -162,7 +162,7 @@ async function prepare(env: Delivery, salt: string, input: Input) {
   };
   // Bind approval to the exact path. Different boards share a catalogue entry and the same text in Jira.
   const reportedPath = 'reportedPath' in data ? data.reportedPath : undefined;
-  return { fields, form, preview: previewText(form), body: JSON.stringify({ fields }), operation, binding, reportedPath, ...(link ? { link } : {}) };
+  return { fields, form, preview: previewText(form), body: JSON.stringify({ fields }), operation, binding, reportedPath, summary, ...(link ? { link } : {}) };
 }
 
 /**
@@ -335,10 +335,11 @@ async function send(env: Delivery, id: string, draft: Proposal, item: Prepared) 
     return { key, say: 'Created ' + key + ', but we could not save our note of it. Keep this key.' };
   }
   const { say, inPlace } = await verify(tools, key, fields);
-  if (!item.link) return { key, say };
-  // Never on an item that is in another space than the one approved, or when Jira gave no clear answer about it.
-  if (!inPlace) return { key, say: say + ' The receipt link was not added.' };
-  return { key, say: say + await addLink(key, item.link) };
+  // Write only after Jira confirms the item is in the approved space.
+  if (!inPlace) return { key, say: say + (item.link ? ' The receipt link was not added.' : '') };
+  const linkNote = item.link ? await addLink(key, item.link) : '';
+  const propertyNote = await writeReceiptProperty(tools, key, item.summary);
+  return { key, say: say + linkNote + propertyNote };
 }
 
 export async function approveWork(env: Delivery, raw: unknown) {

@@ -67,6 +67,8 @@ it('requires an open item, a fresh proof of the same change, shipped bytes and a
   expect(two.filter(one => one.status === 'fulfilled')).toEqual([{ status: 'fulfilled', value: { key, say: 'Saved as approved.' } }]);
   expect(posts).toHaveLength(2);
   expect(await openWork(env, press)).toMatchObject({ checked: true, proofId: fresh.proofId, commit });
+  expect(fresh.ended.receipt).toBeUndefined();
+  expect(tools.jira.log.filter(r => r.method === 'PUT')).toHaveLength(0);
   mode.updated = '2026-12-14T12:01:00Z';
   expect(await openWork(env, press)).toMatchObject({ checked: false });
 });
@@ -88,6 +90,28 @@ async function closable(revision: Source = { kind: 'commit', name: 'b'.repeat(40
   const request = async () => ({ openId, commit, proofId: await proveAgain() });
   return { ...d, request, originalProofId: proofId };
 }
+
+it('skips an unsigned check and writes the fresh signed result only on Close', { timeout: 90_000 }, async () => {
+  const { env, tools, request, originalProofId } = await closable();
+  expect((await tools.store.openEnd(originalProofId))!.receipt).toBeUndefined();
+  const pkcs8 = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+  tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'test-1', pkcs8 }))!;
+  const fresh = await request();
+  const end = await tools.store.openEnd(fresh.proofId);
+  expect(end?.receipt).toBeTruthy();
+  tools.later(1000);
+  const { closeId } = await checkShipped(env, fresh);
+  const writes = () => tools.jira.log.filter(r => r.method !== 'GET');
+  expect(writes().map(r => r.path)).toEqual(['/rest/api/3/issue']);
+  expect(await closeWork(env, { closeId })).toEqual({ key, say: 'Saved as approved.' });
+  await closeWork(env, { closeId });
+  expect(writes().map(r => [r.method, r.path])).toEqual([
+    ['POST', '/rest/api/3/issue'],
+    ['PUT', '/rest/api/3/issue/' + key + '/properties/before-it-breaks-receipt'],
+    ['POST', '/rest/api/3/issue/' + key + '/transitions'],
+  ]);
+  expect(JSON.parse(writes()[1]!.body!)).toEqual({ result: 'SAME', proofId: fresh.proofId, checkedAt: end!.at });
+});
 
 it('treats each changed binding as historical and keeps both receipts after a fresh check', { timeout: 90_000 }, async () => {
   const pkcs8 = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
@@ -141,6 +165,8 @@ it('treats each changed binding as historical and keeps both receipts after a fr
   const renewed = await checkShipped(env, fresh);
   expect(await closeWork(env, { closeId: renewed.closeId })).toMatchObject({ say: 'Saved as approved.' });
   expect(await openWork(env, press)).toMatchObject({ checked: true, originalProofId, proofId: fresh.proofId });
+  const writes = tools.jira.log.filter(r => r.method === 'PUT');
+  expect(writes.map(r => [r.status, JSON.parse(r.body!).proofId])).toEqual([[201, originalProofId], [200, fresh.proofId]]);
   expect((await tools.store.openEnd(originalProofId))!.receipt).toBe(original);
   expect((await tools.store.openEnd(fresh.proofId))!.receipt).toBe(receipt);
 });
