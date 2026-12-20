@@ -42,8 +42,9 @@ Sign in through Atlassian in the browser and choose your Jira site.
 Ask "What breaks next in my app?"
 
 We checked the tools on 16 December 2026 with a Streamable HTTP client sending `MCP-Protocol-Version: 2025-03-26`, but Atlassian's gateway may refuse clients that send a newer version ("Protocol or method header mismatch").
+On 20 December 2026, Codex CLI called `run-check` and got **SAME ANSWER**, and `get-proof` gave back the same proof id.
 
-`get-proof` takes the proof id shown under **Details** on the result or returned as `proofId` by `next-breaks`.
+`get-proof` takes the proof id shown under **Details** on the result or returned as `proofId` by `next-breaks` or `run-check`.
 
 ## How one check works
 
@@ -96,6 +97,7 @@ We can't say how many of those public apps are still in use.
 - The finder can miss a Jira call when a helper passes the address to another function.
 - It reads JavaScript and TypeScript. It does not read code that builds an address while it runs. It lists those places.
 - A signed receipt records the result and time of one check. It cannot tell you whether the result still holds.
+- A row on the **Receipts** screen shows that the work item carries a receipt our app signed. The receipt names what it checked. It does not prove that the work item is about that check.
 - Version 1 code receipts, call-only receipts and pull request receipts omit the Jira call addresses.
 - It never changes your code by itself and never merges. A person approves every work item and every pull request.
 
@@ -106,12 +108,12 @@ We can't say how many of those public apps are still in use.
 | Jira page (`jira:globalPage`) | Open **Apps**, then **Before It Breaks**. Press **Show me on a sample app**. |
 | Full page (`global:fullPage`) | Open the same app in a full page to check your code. |
 | Work item panel (`jira:issuePanel`) | Open **Before It Breaks** on the work item to see the check. |
-| Rovo agent (`rovo:agent`) | Ask "What breaks next in my app?" to see the next retiring call from your last scan. |
+| Rovo agent (`rovo:agent`) | Ask "What breaks next in my app?" to see the next retiring call from your last scan, or "Check the sample app on my Jira" to run the check. On a result, press **Ask the agent about this check**. |
 | Rovo skill (`rovo:skill`) | Give the agent a proof id to read a saved result with `get-proof`. |
-| Actions (`action`) | Check calls, get or check a repair, read a proof, see what breaks next or propose work for approval. |
+| Actions (`action`) | Run the sample check, check calls, get or check a repair, read a proof, see what breaks next or propose work for approval. |
 | MCP tools (`rovo:mcp`) | Ask Rovo or an MCP client to "check the sample on my Jira" with `run-check`. Approve or reject proposed work in Jira. |
 | Forge functions (`function`) | The page runs your check. Other functions answer tool requests, read lists and make receipt cards. |
-| Teamwork Graph | The panel tells you whether the graph has the same receipt link as the work item. |
+| Teamwork Graph | The panel tells you whether the graph has the same receipt link as the work item. **Receipts** lists the work items on your site that carry one of our receipts, each read back from the graph as you. |
 | Smart link (`graph:smartLink`) | Paste a receipt link into a Jira comment to see a card with the result. |
 | Daily trigger (`scheduledTrigger`) | Open the watch page to see changes in Atlassian's lists. |
 | Jira Automation | Set up a [weekly rule](docs/try-it.md) with **Use agent** to put the answer in a comment. |
