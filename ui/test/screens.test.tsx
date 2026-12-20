@@ -1255,7 +1255,7 @@ describe('a stop', () => {
     expect(markup).toContain('ask your Jira admin');
     expect(markup).not.toContain('create a Scrum space');
     expect(countWords(ourText(markup))).toBeLessThanOrEqual(40);
-    expect(markup).toContain('Sample receipt');
+    expect(markup).toContain('See a recorded check');
     expect(markup).toContain('Sample pull request');
     expect(markup).not.toContain('Add 60 practice items');
   });
@@ -1281,7 +1281,7 @@ describe('a stop', () => {
     const run = await reach('empty-site', 'pick', { noSpace: true });
     const markup = html(run);
     expect(markup).toContain('To try this here, create a Scrum space');
-    expect(markup).toContain('Sample receipt');
+    expect(markup).toContain('See a recorded check');
     expect(markup).toContain('Sample pull request');
     expect(markup).not.toContain('Add 60 practice items');
     expect(markup).toContain('>Check another app</button>');

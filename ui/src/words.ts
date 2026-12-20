@@ -372,9 +372,9 @@ export const PRACTICE = {
   removing: 'Removing unchanged practice items.',
   cleanup: 'Practice items',
   change: 'Change',
-  receipt: 'Sample receipt',
+  receipt: 'See a recorded check',
   pull: 'Sample pull request',
-  earlier: 'Sample run on 14 December 2026',
+  earlier: 'Sample, 16 December 2026',
   pick: 'Which space gets the 60 practice items?',
   /** Stands beside the button, before the press. */
   notices: 'People in this space may get notices.',

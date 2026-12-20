@@ -408,6 +408,13 @@ export interface Verdict {
 export const CHECKER_URL = 'https://beforeitbreaks.vercel.app/r#';
 export const MAX_RECEIPT_LENGTH = 800;
 
+/** The named sample on the home page, from the first site's receipt square. */
+export const SHOWCASE =
+  'AQRiaWIxAE0Kc2FtcGxlIGFwcIgVp18gtER1Q7Lb94J4OB21DU1C_hD0wPQGv6JJVwYkghuMfmkGeT6Ja0jmSA4-ESjOI2fPKdifeTHH5WH6GZL2TU9SPvmK' +
+  'dnap2-TvuXVtvdz_P7ina1IOGl-UTNwHk7vf28ddLDqWUHKt8orf6jybPSRjS-ZDryrkDSUknM-xArN2m6LfTMVHw118-zU02k2g67URI1lvzppsayIunuVa' +
+  'd9hx3sYNxIiz3stad9hx3sYNxIiz3stad9hx3sYNxIiz3ssAEiEAEiEAEiGHhgl_fLR5HAF1A-WWwXEyAaJ8zLMsNj4uY5ZPDXDx8MOhZowapMWAGNWWVs6i' +
+  '_kqyevklrz06IyeaRcf_b_jEYFVDjAKrgKnNq-A48K8ZdG1oM76nkzUN';
+
 export interface PullRequest {
   url: string;
   headSha: string;

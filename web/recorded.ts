@@ -1,3 +1,7 @@
+import { SHOWCASE } from '../packages/contracts/src/index.ts';
+
+export { SHOWCASE };
+
 /**
  * One check that our app made on a real Jira Cloud site, as the signed receipt it gave. The app put this receipt in
  * the public pull request below, and it is copied from there, character for character. The pages check its signature
@@ -8,13 +12,6 @@ export const RECORDED =
   '3P8_uKdrUg4aX5RM3AeTu9_bx10sOpZQcq3yit_qPJs9JGNL5kOvKuQNJSScz7ECs3abot9MxUfDXXz7NTTaTaDrtREjWW_OmmxrIi6e5Vp32HHexg3EiLPe' +
   'y1p32HHexg3EiLPey1p32HHexg3EiLPeywASIQASIQASIYeGCX98tHkcAXUD5ZbBcTIBonzMs0U2PsyhqByeYFkcPgRlVm3qcGw1-mWv3ad55No4op1B12R8' +
   'Am8SqpsaWDEoaerHQJsBa1N0yN-oDdZJOP_puEAVNg0';
-
-/** The named sample on the home page, from the first site's receipt square. */
-export const SHOWCASE =
-  'AQRiaWIxAE0Kc2FtcGxlIGFwcIgVp18gtER1Q7Lb94J4OB21DU1C_hD0wPQGv6JJVwYkghuMfmkGeT6Ja0jmSA4-ESjOI2fPKdifeTHH5WH6GZL2TU9SPvmK' +
-  'dnap2-TvuXVtvdz_P7ina1IOGl-UTNwHk7vf28ddLDqWUHKt8orf6jybPSRjS-ZDryrkDSUknM-xArN2m6LfTMVHw118-zU02k2g67URI1lvzppsayIunuVa' +
-  'd9hx3sYNxIiz3stad9hx3sYNxIiz3stad9hx3sYNxIiz3ssAEiEAEiEAEiGHhgl_fLR5HAF1A-WWwXEyAaJ8zLMsNj4uY5ZPDXDx8MOhZowapMWAGNWWVs6i' +
-  '_kqyevklrz06IyeaRcf_b_jEYFVDjAKrgKnNq-A48K8ZdG1oM76nkzUN';
 
 /** Production app, 16 and 18 December 2026. Three sites, in link order. */
 export const RECORDED_SET = [
