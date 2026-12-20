@@ -14,9 +14,9 @@
     "CANNOT VERIFY": "Evidence is claimed but could not be looked at."
   },
   "counts": {
-    "PASS": 7,
+    "PASS": 8,
     "FAIL": 1,
-    "NOT YET": 21,
+    "NOT YET": 20,
     "CANNOT VERIFY": 0
   },
   "gates": [
@@ -289,7 +289,8 @@
         "ui/test/flow.test.ts:330 makes nothing before the press. app/test/practice.test.ts:735 removes the batch by id.",
         "docs/runs/2026-12-18.md:7-14 and :44-49 record practice setup and removal on free sites.",
         "docs/runs/2026-12-18.md:51-58 records the filtered board that never finished and the fix in #85.",
-        "app/test/practice.test.ts:285, :305 and :378 cover a visible board, a replacement count and a stop with cleanup. Lines 393 and 403 cover slow counts in #87."
+        "app/test/practice.test.ts:285, :305 and :378 cover a visible board, a replacement count and a stop with cleanup. Lines 393 and 403 cover slow counts in #87.",
+        "On 20 December a new free Jira site with only the default Kanban space installed the app from the README link. Show me on a sample app said \"YOUR BOARDS HERE HAVE NO BACKLOG. To try this here, create a Scrum space.\" and offered a recorded check. After a Scrum space was added, it offered to add 60 practice items."
       ],
       "missing": [
         "See the reason and retry on the installed app for no board, no matches, denied access, failed source, restricted site and retired call.",
@@ -313,7 +314,8 @@
         "Pull request #83 lists public repositories by latest push in app/test/repositories.test.ts:34. Line 105 checks the earliest date and commit.",
         "docs/runs/2026-12-18.md:39-40 records 30 repositories listed, 7 forks or archives skipped and two retiring calls in each of the two named results.",
         "docs/runs/2026-12-18.md:22-32 compares #4 and #5 on one 67-item board. Only the version that pages matched.",
-        "web/e2e/proof-set.spec.ts:5-33 checks one repair on three sites with 4,641, 60 and 63 items."
+        "web/e2e/proof-set.spec.ts:5-33 checks one repair on three sites with 4,641, 60 and 63 items.",
+        "On 20 December one-atlas held six boards. Two have backlogs with items, PLAT with 4,641 and MOBL Cowboys with 67, and both are in the evidence above. MOBL Baltimore and Tally Dev have empty backlogs. MP and MSD are Kanban boards with no backlog, and Jira answers 400. No third non-empty board that we did not set up exists on our sites."
       ],
       "missing": [
         "Three rounds on each of three more non-empty boards we did not set up. List empty and failed boards separately.",
@@ -362,11 +364,13 @@
         "gate.config.json:6-24 sets the minimum counts. The hosted run did not run private-words or forge-lint.",
         "README.md lists Node 24. It matches .github/workflows/checks.yml:37 and :129 and app/manifest.yml:209. package.json:8 sets the minimum at 22.23.4.",
         "scripts/study.test.mjs:134-138 checks the error and exit code for missing input. It does not compare an earlier output file.",
-        "On Windows, 649 tests in 16 files passed with one worker in scripts and tests. The selected numbers, private-words, banned-characters and commit-messages checks passed."
+        "On Windows, 649 tests in 16 files passed with one worker in scripts and tests. The selected numbers, private-words, banned-characters and commit-messages checks passed.",
+        "On 20 December a clean Windows clone at dd930a1 ran npm ci and the heavy gate, and two builds gave the same bytes. Three checks failed: private-words and forge-lint needed the maker's computer, and forge-lint ran before the build. [#126](https://github.com/StephenSook/before-it-breaks/pull/126) makes a public copy report those two as not run here, keeps the push hook and the maker's worktrees strict, builds the Forge bundle in the build check, runs forge-lint after it, and names Gitleaks in the README. Its tests include a real push with no private list, which is blocked.",
+        "The same clone failed one browser test on Windows only: web/e2e/proof.spec.ts:267 measured a layout shift of 0.014 to 0.062 against 0.01, in 4 of 4 runs. Hosted Linux runs pass it. The shift shows on a second load in the same tab, not on a first visit."
       ],
       "missing": [
-        "Build every package and run the full suite from a clean Windows checkout. Verify the checks left out of the hosted run.",
-        "Compare two builds and show that missing input fails without changing existing output."
+        "Make web/e2e/proof.spec.ts:267 pass on Windows, then run the full suite from a clean Windows checkout again.",
+        "Show that missing input fails without changing existing output."
       ]
     },
     {
@@ -391,7 +395,8 @@
         "The Forge install list on 19 December showed production on three Jira sites. They were one-atlas-tvoe, bib-cleanwalk and stephensookra. Development also ran on one-atlas-tvoe.",
         "docs/runs/2026-12-19.md records next-breaks reporting version 6.13.0, DEVELOPMENT and commit 6662c21. Before the fix it always reported 0.1.0. app/test/mcp.test.ts:277 checks the version and environment.",
         "forge lint -e production on main f9609c6, the build Forge labelled 3.17.0, said \"No issues found\" and exited 0 on 19 December.",
-        "On 20 December on the installed app (4.3.0): the Jira page, the eight MCP tools, the Rovo agent, the receipt agent (both copies listed, DESIGN-11 answered), a smart link card in a comment, the work item panel and the workflow gate (EO-14 refused, EO-16 closed) were each seen working."
+        "On 20 December on the installed app (4.3.0): the Jira page, the eight MCP tools, the Rovo agent, the receipt agent (both copies listed, DESIGN-11 answered), a smart link card in a comment, the work item panel and the workflow gate (EO-14 refused, EO-16 closed) were each seen working.",
+        "On 20 December the README install link installed the app on a new site with no other setup. Atlassian said \"Installation successful\"."
       ],
       "missing": [
         "Match every installed module, handler, permission, schedule and tool to its use. Open each panel and run each action."
@@ -488,17 +493,17 @@
         "app/test/practice.test.ts",
         "ui/test/flow.test.ts"
       ],
-      "status": "NOT YET",
+      "status": "PASS",
       "evidence": [
         "app/test/deliver-work.test.ts:168, :212, :259 and :337 cover a crash, uncertain replies and a lost save without another create.",
         "app/test/deliver-close.test.ts:148 and :173 serialize two presses and read Jira after a lost reply.",
         "app/test/pull.test.ts:188 and :203 recover by branch. Line 292 allows only one request after two presses. Line 551 checks for an existing comment before retrying.",
         "app/test/practice.test.ts:608, :623, :682 and :689 recover a partial batch and prevent two windows making a second batch.",
-        "ui/test/flow.test.ts:380 and :402 retry a failed step once and keep the batch."
+        "ui/test/flow.test.ts:380 and :402 retry a failed step once and keep the batch.",
+        "On 20 December on the new site, the page was reloaded at \"MADE 30 OF 60\". The next press ran the check on 60 items. Jira held 60 items with 60 different titles under one run label.",
+        "Three fast presses of Add 60 practice items made one run: 60 items under one run label."
       ],
-      "missing": [
-        "Interrupt a real Jira write and confirm by read-back that only one change was made."
-      ]
+      "missing": []
     },
     {
       "id": "G-24",
@@ -649,7 +654,8 @@
         "docs/runs/2026-12-18.md:8-14 and :44-49 record one-press removal on both free sites.",
         "app/test/practice.test.ts:285 and :378 cover the filtered board fix in #85. ui/test/screens.test.tsx:226 and :260 cover later removal and retry limits in #87.",
         "ui/src/flow.ts:1528 starts the normal sample path after setup. app/src/proof/check.ts:232 and :753 count live checks without a separate practice flag.",
-        "app/test/metrics.test.ts:55-74 excludes simulated and deliberately broken runs. The owner's finished-check counter includes live sample checks."
+        "app/test/metrics.test.ts:55-74 excludes simulated and deliberately broken runs. The owner's finished-check counter includes live sample checks.",
+        "On 20 December on the new site, Remove the practice items left 0 of 60. In a second run one item was edited first. The page said \"Removed 59. We left 1.\" and \"ST-61 Somebody changed it.\" Jira kept ST-61 with the edit."
       ],
       "missing": [
         "Preview cleanup by run id and repeat with two people on the installed app. Check that nobody gets a notification.",

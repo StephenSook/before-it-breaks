@@ -2,9 +2,9 @@
 
 ## 20 December 2026
 
-- **7 proven end to end.** Paging, verdicts, fresh approval, receipt integrity, a live run traced to Jira, date checks and the release checks on the deployed commit passed.
+- **8 proven end to end.** Paging, verdicts, fresh approval, one change per retry, receipt integrity, a live run traced to Jira, date checks and the release checks on the deployed commit passed.
 - **1 check with known misses.** The finder missed real requests on 11 of 40 sampled lines it did not report.
-- **21 open.** They need installed runs, people to try the app, more data, a scheduled run or build and review checks.
+- **20 open.** They need installed runs, people to try the app, more data, a scheduled run or build and review checks.
 
 The [20 December MCP run](runs/2026-12-20-mcp.md) records the MCP tools on the installed app. The [19 December run](runs/2026-12-19.md) records the rollback, proof, deploy checks and watch reading.
 The evidence commit was `7af88c4`. Forge labelled that production build `4.3.0`. Main was at `7af88c4`.
@@ -16,7 +16,7 @@ FAIL means the evidence shows a miss. NOT YET means evidence is still missing.
 CANNOT VERIFY means we could not inspect the claimed evidence.
 Some check numbers are absent because they cover our own process.
 
-**Counts** PASS 7, FAIL 1, NOT YET 21, CANNOT VERIFY 0.
+**Counts** PASS 8, FAIL 1, NOT YET 20, CANNOT VERIFY 0.
 
 **Parts in / open** counts evidence entries and missing items for each check. Select a check to read both lists.
 
@@ -31,29 +31,29 @@ Some check numbers are absent because they cover our own process.
 | [G-02](#g-02) | The finder accounts for every call | FAIL | 7 / 2 | Fix missed requests and compare all files with an independent list. |
 | **Installed Jira** | | | | |
 | [G-10](#g-10) | Reopen and close approved work | NOT YET | 5 / 2 | Close a real item and read back its status. Keep unrelated, dismissed and unshipped work open. |
-| [G-13](#g-13) | Explain an empty or blocked site | NOT YET | 8 / 2 | See the reason, retry and signed example when live checks fail. |
+| [G-13](#g-13) | Explain an empty or blocked site | NOT YET | 9 / 2 | See the reason, retry and signed example when live checks fail. |
 | [G-16](#g-16) | Jira, Rovo and MCP agree | NOT YET | 6 / 2 | Compare fresh chats with Jira. Check who decides SAME. Try Jira without Rovo or credits. |
-| [G-19](#g-19) | The manifest matches the install | NOT YET | 8 / 1 | Use every module, handler, scope, schedule and tool. |
+| [G-19](#g-19) | The manifest matches the install | NOT YET | 9 / 1 | Use every module, handler, scope, schedule and tool. |
 | [G-22](#g-22) | A large check finishes on time | NOT YET | 6 / 1 | Measure peak memory and compare the longest step with the Forge limit. |
-| [G-23](#g-23) | Retries make one change | NOT YET | 5 / 1 | Interrupt a real write and read it back. |
+| [G-23](#g-23) | Retries make one change | PASS | 7 / 0 | None |
 | [G-27](#g-27) | Uploaded code stays private | NOT YET | 5 / 1 | Observe file deletion within the stated time. |
 | [G-28](#g-28) | A person approves each write | NOT YET | 7 / 2 | Change a preview. Check refusals through Rovo and MCP. |
 | [G-32](#g-32) | Each view explains its result | NOT YET | 5 / 1 | Compare dates, revisions and coverage for all states across views. |
 | [G-34](#g-34) | Recovery keeps completed work | NOT YET | 5 / 2 | Force read and write failures. Check the explanation and retry only unfinished work. |
 | **People and access** | | | | |
 | [G-26](#g-26) | Jira permissions apply everywhere | NOT YET | 5 / 1 | Remove a member's board access. Check Jira, Rovo and MCP. |
-| [G-29](#g-29) | Practice items are safe to remove | NOT YET | 7 / 2 | Use two people. Check cleanup by run, notifications and counts of real use. |
+| [G-29](#g-29) | Practice items are safe to remove | NOT YET | 8 / 2 | Use two people. Check cleanup by run, notifications and counts of real use. |
 | [G-31](#g-31) | A new user can decide | NOT YET | 4 / 2 | Watch a new user find the change and tell advice from completed work on a laptop. |
 | [G-33](#g-33) | Every view is accessible | NOT YET | 5 / 2 | Test keyboard, narrow layout, zoom, contrast, focus and screen reader output. |
 | **More apps, data and sources** | | | | |
 | [G-01](#g-01) | A real repair applies and matches | NOT YET | 5 / 2 | Test both versions and compare a second app on Jira. |
 | [G-03](#g-03) | Each retirement has a source | NOT YET | 7 / 2 | Trace dates and replacements. Check the other headers and a failed read. |
 | [G-08](#g-08) | Measure the finder and repairs | NOT YET | 7 / 2 | Use fresh files, an independent reader and live Jira comparisons. |
-| [G-14](#g-14) | The answer follows the inputs | NOT YET | 5 / 2 | Repeat on three more boards and another site's repository. |
+| [G-14](#g-14) | The answer follows the inputs | NOT YET | 6 / 2 | Repeat on three more boards and another site's repository. |
 | **Scheduled runs and alerts** | | | | |
 | [G-24](#g-24) | The daily read works unattended | NOT YET | 8 / 1 | Observe the metric, alert and recovery. |
 | **Build and review** | | | | |
-| [G-18](#g-18) | A clean build runs every suite | NOT YET | 5 / 2 | Build on Windows. Run omitted checks, compare outputs and remove an input. |
+| [G-18](#g-18) | A clean build runs every suite | NOT YET | 7 / 2 | Build on Windows. Run omitted checks, compare outputs and remove an input. |
 | [G-21](#g-21) | Only a checked commit can ship | PASS | 13 / 0 | None |
 | [G-30](#g-30) | Each push is safe to publish | NOT YET | 5 / 2 | Check dependency licences and private words on every push. |
 
@@ -256,6 +256,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - docs/runs/2026-12-18.md:7-14 and :44-49 record practice setup and removal on free sites.
 - docs/runs/2026-12-18.md:51-58 records the filtered board that never finished and the fix in #85.
 - app/test/practice.test.ts:285, :305 and :378 cover a visible board, a replacement count and a stop with cleanup. Lines 393 and 403 cover slow counts in #87.
+- On 20 December a new free Jira site with only the default Kanban space installed the app from the README link. Show me on a sample app said "YOUR BOARDS HERE HAVE NO BACKLOG. To try this here, create a Scrum space." and offered a recorded check. After a Scrum space was added, it offered to add 60 practice items.
 
 **Still missing**
 
@@ -275,6 +276,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - docs/runs/2026-12-18.md:39-40 records 30 repositories listed, 7 forks or archives skipped and two retiring calls in each of the two named results.
 - docs/runs/2026-12-18.md:22-32 compares #4 and #5 on one 67-item board. Only the version that pages matched.
 - web/e2e/proof-set.spec.ts:5-33 checks one repair on three sites with 4,641, 60 and 63 items.
+- On 20 December one-atlas held six boards. Two have backlogs with items, PLAT with 4,641 and MOBL Cowboys with 67, and both are in the evidence above. MOBL Baltimore and Tally Dev have empty backlogs. MP and MSD are Kanban boards with no backlog, and Jira answers 400. No third non-empty board that we did not set up exists on our sites.
 
 **Still missing**
 
@@ -314,11 +316,13 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - README.md lists Node 24. It matches .github/workflows/checks.yml:37 and :129 and app/manifest.yml:209. package.json:8 sets the minimum at 22.23.4.
 - scripts/study.test.mjs:134-138 checks the error and exit code for missing input. It does not compare an earlier output file.
 - On Windows, 649 tests in 16 files passed with one worker in scripts and tests. The selected numbers, private-words, banned-characters and commit-messages checks passed.
+- On 20 December a clean Windows clone at dd930a1 ran npm ci and the heavy gate, and two builds gave the same bytes. Three checks failed: private-words and forge-lint needed the maker's computer, and forge-lint ran before the build. [#126](https://github.com/StephenSook/before-it-breaks/pull/126) makes a public copy report those two as not run here, keeps the push hook and the maker's worktrees strict, builds the Forge bundle in the build check, runs forge-lint after it, and names Gitleaks in the README. Its tests include a real push with no private list, which is blocked.
+- The same clone failed one browser test on Windows only: web/e2e/proof.spec.ts:267 measured a layout shift of 0.014 to 0.062 against 0.01, in 4 of 4 runs. Hosted Linux runs pass it. The shift shows on a second load in the same tab, not on a first visit.
 
 **Still missing**
 
-- Build every package and run the full suite from a clean Windows checkout. Verify the checks left out of the hosted run.
-- Compare two builds and show that missing input fails without changing existing output.
+- Make web/e2e/proof.spec.ts:267 pass on Windows, then run the full suite from a clean Windows checkout again.
+- Show that missing input fails without changing existing output.
 
 ## G-19
 
@@ -337,6 +341,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 
 - `forge lint -e production` on main `f9609c6`, the build Forge labelled `3.17.0`, said "No issues found" and exited 0 on 19 December.
 - On 20 December on the installed app (4.3.0): the Jira page, the eight MCP tools, the Rovo agent, the receipt agent (both copies listed, DESIGN-11 answered), a smart link card in a comment, the work item panel and the workflow gate (EO-14 refused, EO-16 closed) were each seen working.
+- On 20 December the README install link installed the app on a new site with no other setup. Atlassian said "Installation successful".
 
 **Still missing**
 
@@ -402,7 +407,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 
 ## G-23
 
-**NOT YET.** Retries make exactly one change: two presses, a lost reply, a crash between steps or an uncertain answer never make a second item or pull request, and Jira is read back to settle what happened.
+**PASS.** Retries make exactly one change: two presses, a lost reply, a crash between steps or an uncertain answer never make a second item or pull request, and Jira is read back to settle what happened.
 
 **Sources** `app/test/deliver-work.test.ts`, `app/test/deliver-close.test.ts`, `app/test/pull.test.ts`, `app/test/practice.test.ts`, `ui/test/flow.test.ts`.
 
@@ -413,10 +418,8 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - app/test/pull.test.ts:188 and :203 recover by branch. Line 292 allows only one request after two presses. Line 551 checks for an existing comment before retrying.
 - app/test/practice.test.ts:608, :623, :682 and :689 recover a partial batch and prevent two windows making a second batch.
 - ui/test/flow.test.ts:380 and :402 retry a failed step once and keep the batch.
-
-**Still missing**
-
-- Interrupt a real Jira write and confirm by read-back that only one change was made.
+- On 20 December on the new site, the page was reloaded at "MADE 30 OF 60". The next press ran the check on 60 items. Jira held 60 items with 60 different titles under one run label.
+- Three fast presses of Add 60 practice items made one run: 60 items under one run label.
 
 ## G-24
 
@@ -532,6 +535,7 @@ Changed on 15 December: code from a folder is read in Atlassian's cloud for the 
 - app/test/practice.test.ts:285 and :378 cover the filtered board fix in #85. ui/test/screens.test.tsx:226 and :260 cover later removal and retry limits in #87.
 - ui/src/flow.ts:1528 starts the normal sample path after setup. app/src/proof/check.ts:232 and :753 count live checks without a separate practice flag.
 - app/test/metrics.test.ts:55-74 excludes simulated and deliberately broken runs. The owner's finished-check counter includes live sample checks.
+- On 20 December on the new site, Remove the practice items left 0 of 60. In a second run one item was edited first. The page said "Removed 59. We left 1." and "ST-61 Somebody changed it." Jira kept ST-61 with the edit.
 
 **Still missing**
 
