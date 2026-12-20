@@ -354,6 +354,9 @@ export const tooManyPoints = (estimate: number, limit: number): string =>
 
 const PROVE_OURS = 'Counted one by one';
 
+// Only the backend sends this message. Keep it out of the page bundle.
+export const PRACTICE_FILTERED = "None of this space's boards shows new items. Its boards filter by team or label.";
+
 export const PRACTICE = {
   making: (made: number): string => `Made ${number(made)} of 60.`,
   noSpace: 'To try this here, create a Scrum space.',
@@ -365,7 +368,6 @@ export const PRACTICE = {
   slow: 'Waiting for Jira to confirm the next items.',
   stalled: 'Jira has not confirmed any more items. Try again or remove the practice items.',
   late: 'Jira is still counting. Wait again, or remove the practice items.',
-  filtered: "None of this space's boards shows new items. Its boards filter by team or label.",
   counting: 'Jira can need two minutes after many changes.',
   removing: 'Removing unchanged practice items.',
   cleanup: 'Practice items',

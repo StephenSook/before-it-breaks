@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { bridgeCalls } from '../../ui/src/calls.ts';
 import { Flow, labelsOf, offersCalls, readsOf, typedInputs } from '../../ui/src/flow.ts';
-import { PLAY, PRACTICE, why } from '../../ui/src/words.ts';
+import { PLAY, PRACTICE_FILTERED, why } from '../../ui/src/words.ts';
 import { COUNT_MS } from '../src/jira/practice.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
 import { ANNA, bench, rust, sample } from './help/app.ts';
@@ -281,7 +281,7 @@ it('gets the board filter answer on the first press after the server count windo
     expect(flow.state.busy?.what).toBe('practice');
     await vi.advanceTimersByTimeAsync(15_000);
     await done;
-    expect(flow.state.stop).toEqual({ kind: 'failed', say: PRACTICE.filtered });
+    expect(flow.state.stop).toEqual({ kind: 'failed', say: PRACTICE_FILTERED });
     expect(shops!.made.size).toBe(60);
   } finally {
     vi.useRealTimers();
