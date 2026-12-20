@@ -324,6 +324,16 @@ test('paste another link and copy the set without sending either receipt', async
   for (const fragment of [first, second]) expect(JSON.stringify(site.log)).not.toContain(fragment);
 });
 
+test('matching counts stay unmarked when the answers differ', async ({ page, site }) => {
+  await page.goto(site.prefix + site.signed({
+    result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12), shown: { old: 101, new: 101, counted: 101 },
+  }));
+  await expect(page.locator('#word')).toHaveText('DIFFERENT ANSWER');
+  await expect(page.locator('.counts strong')).toHaveText(['101', '101', '101']);
+  await expect(page.locator('.counts .wrong')).toHaveCount(0);
+  await expect(page.getByText('Different', { exact: true })).toHaveCount(0);
+});
+
 test('a wrong count is marked with a cross, not by red alone', async ({ page, site }) => {
   // The page is red on black, so a red number alone does not say "wrong". A cross lies over the picture of that
   // count and stands before its name.
