@@ -202,13 +202,23 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(await (await post(getTask(task.id), rpc, auth, 'stranger')).json()).toMatchObject({ error: { code: -32001 } });
     });
 
-    test('falls back to the user token when neither Forge nor Jira names the user', async () => {
+    test('reads nothing and makes no ID while nobody can name the user, and old IDs open again after', async () => {
       const auth = await fit({ principal: undefined });
-      read.mockReset().mockImplementation(async url => String(url).endsWith('/myself') ? new Response(null, { status: 500 })
+      let down = false;
+      read.mockReset().mockImplementation(async url => String(url).endsWith('/myself')
+        ? (down ? new Response(null, { status: 500 }) : Response.json({ accountId: 'acc-1' }))
         : String(url).endsWith(itemPath) ? item() : Response.json(link(RECORDED_SET.split('~')[0]!)));
       const { result: { task } } = await (await post(assign, rpc, auth)).json();
-      expect(await (await post(getTask(task.id), rpc, auth)).json()).toEqual({ jsonrpc: '2.0', id: 2, result: task });
-      expect(await (await post(getTask(task.id), rpc, auth, 'other-token')).json()).toMatchObject({ error: { code: -32001 } });
+      down = true;
+      read.mockClear();
+      for (const body of [assign, getTask(task.id), message([{ text: 'Check again.' }], task.contextId)]) {
+        const reply = await (await post(body, rpc, auth)).json();
+        expect(reply).toMatchObject({ error: { code: -32603, message: 'I could not confirm who you are in Jira. Try again in a moment.' } });
+        expect(reply.result).toBeUndefined();
+      }
+      expect(read.mock.calls.every(([url]) => String(url).endsWith('/myself'))).toBe(true);
+      down = false;
+      expect(await (await post(getTask(task.id), rpc, auth, 'rotated-token')).json()).toEqual({ jsonrpc: '2.0', id: 2, result: task });
     });
 
     test('keeps the item in a follow-up and starts a fresh task', async () => {

@@ -116,9 +116,11 @@ export default {
     if (body?.jsonrpc !== '2.0' || (typeof id !== 'string' && typeof id !== 'number') || typeof method !== 'string') {
       return error(null, -32600, 'Invalid request');
     }
-    // If neither Forge nor Jira names the user, a different user token must not open the task.
+    // Every task and chat is bound to one Jira account. If neither Forge nor Jira names the account,
+    // read nothing and make no ID, so a passing Jira hiccup can never leave an ID that will not open later.
     const caller = fit.principal || fit.sub || await accountOf(cloud, user);
-    const tasks = taskIds(fit.app.installationId, cloud, caller ? ['account', caller] : ['token', user]);
+    if (!caller) return error(id, -32603, 'I could not confirm who you are in Jira. Try again in a moment.');
+    const tasks = taskIds(fit.app.installationId, cloud, ['account', caller]);
     if (!tasks) return error(id, -32603, 'The agent is not configured.', 500);
     const result = (result: object) => Response.json({ jsonrpc: '2.0', id, result }, { headers });
 
