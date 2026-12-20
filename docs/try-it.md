@@ -55,6 +55,22 @@ You can also [check pull requests without Jira](use-in-ci.md).
 
 The app checks up to 30 public repositories, latest pushes first. It skips forks and archived repositories.
 
+## Close only with a SAME receipt
+
+The rule applies to every item that uses this transition. Use it for work items about retiring calls.
+
+1. As a Jira admin, open the workflow editor.
+2. Select the transition to **Done**.
+3. Under **Rules**, select **Add**.
+4. Under **Validate details**, choose **Needs a SAME ANSWER receipt**.
+5. Add the rule and save the workflow.
+
+If the result is missing or differs from **SAME**, Jira keeps the item open and shows this message.
+
+> This work item needs a SAME ANSWER receipt from Before It Breaks before it can close.
+
+Anyone who can edit the item can change its properties, so this reminder cannot prove the result.
+
 ## With a colleague
 
 - **Make a Jira work item** puts the repair, the day and the receipt in front of the person who does the work. You see the exact text first. You approve it once.
