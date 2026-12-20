@@ -60,9 +60,14 @@ test('the frames are in the same place for every kind of result', async ({ page 
   await press(page, 'Test it: hide one item');
   await expect(page.locator('.verdict')).toContainText('Caught.');
   expect(await placesOf(page), 'hidden').toEqual(same);
+  // After the old call stops, the verdict box holds one more line: what the same run still proved. It may grow down.
+  // Every frame and the verdict's top, left and width stay where they are.
+  const top = (places: string[]) => places.map((place) => place.startsWith('verdict ') ? place.split(' ').slice(0, 4).join(' ') : place);
   for (const play of ['different', 'data-moved', 'our-count-disagrees', 'asks-as-app', 'old-call-gone'] as const) {
     await toVerdict(page, play);
     await expect(page.locator('.answer-box')).toHaveCount(4);
-    expect(await placesOf(page), play).toEqual(same);
+    const places = await placesOf(page);
+    if (play === 'old-call-gone') expect(top(places), play).toEqual(top(same));
+    else expect(places, play).toEqual(same);
   }
 });

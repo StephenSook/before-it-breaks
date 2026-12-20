@@ -51,6 +51,64 @@ describe('what stands on every screen', () => {
   });
 });
 
+describe('what this check can still show after a 410', () => {
+  const line = 'Your repair answered 4,641. We counted 4,641 one by one and caught the hidden item.';
+
+  it('keeps the verdict, the time of the 410 and the earlier signed result', async () => {
+    const seen = await reach('old-call-gone', 'verdict');
+    const proof = seen.flow.state.proof!;
+    const signed = { receipt: 'earlier', result: 'DIFFERENT' as const, madeAt: Date.parse('2027-01-05T12:00:00Z') };
+    const markup = html(seen, { proof: { ...proof, before: signed } });
+    expect(proof.verdict).toMatchObject({ result: 'NOT PROVEN', reason: 'old-call-gone' });
+    expect(markup).toContain('Not proven');
+    expect(markup).toContain('This site answered 410 at 15:00 UTC. Atlassian has switched this call off here.');
+    expect(markup).toContain(line);
+    expect(markup).toContain('Signed on 5 January 2027: different answer.');
+    expect(ourWords(markup)).toBeLessThanOrEqual(40);
+  });
+
+  it('keeps the simulated label and uses the totals from the played check', async () => {
+    const seen = await reach('film', 'verdict');
+    await seen.flow.playSwitchOff();
+    const proof = seen.flow.state.proof!;
+    const markup = html(seen);
+    expect(proof.verdict).toMatchObject({ result: 'NOT PROVEN', reason: 'old-call-gone' });
+    expect(markup).toContain(ORIGIN.simulated);
+    expect(markup).toContain('Not proven');
+    expect(markup).toContain('On that day the old call answers 410.');
+    expect(markup).toContain(line);
+    expect(markup).not.toContain('This site');
+    const reads = { ...proof.reads, new: { ...proof.reads.new!, shown: 120 } };
+    const other = html(seen, { proof: { ...proof, reads, counted: 120 } });
+    expect(other).toContain('Your repair answered 120. We counted 120 one by one and caught the hidden item.');
+  });
+
+  it('needs the total, a complete matching count and a caught item in this check', async () => {
+    const seen = await reach('old-call-gone', 'verdict');
+    const proof = seen.flow.state.proof!;
+    const fresh = proof.reads.new!;
+    const verdict = proof.verdict!;
+    expect(html(seen)).toContain(line);
+    expect(html(seen, { proof: { ...proof, scope: 'call' } })).toContain('The new call answered 4,641.');
+    const changes: Partial<Proof>[] = [
+      { counted: proof.counted! - 1 },
+      { counted: null },
+      { countDone: false },
+      { reads: {} },
+      { reads: { ...proof.reads, new: { ...fresh, shown: null } } },
+      { reads: { ...proof.reads, new: { ...fresh, run: { ...fresh.run, state: 'cut' } } } },
+      { controls: [] },
+      { controls: proof.controls.filter(({ run }) => run.hid?.what === 'count') },
+      { verdict: { ...verdict, control: 'not-caught' } },
+      { verdict: { ...verdict, control: 'not-run' } },
+      { verdict: { ...verdict, reason: 'read-failed' } },
+    ];
+    for (const change of changes) {
+      expect(html(seen, { proof: { ...proof, ...change } })).not.toContain('caught the hidden item');
+    }
+  });
+});
+
 describe('the sentences', () => {
   it('for the calls only are three, and end the same way', () => {
     const lines = (['SAME', 'DIFFERENT', 'NOT PROVEN'] as const).map((result) => callOnly({ result }));

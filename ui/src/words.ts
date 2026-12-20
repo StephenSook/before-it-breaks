@@ -163,6 +163,9 @@ export const CALLS = {
   id: 'Type the number of the board, sprint or epic.',
 } as const;
 
+export const afterSwitchOff = (answer: number, counted: number, scope: Verdict['scope']): string =>
+  `${scope === 'call' ? 'The new call' : 'Your repair'} answered ${number(answer)}. We counted ${number(counted)} one by one and caught the hidden item.`;
+
 /** A signed result from an earlier day. It never stands without its date. */
 export const before = ({ result, madeAt }: { result: 'SAME' | 'DIFFERENT'; madeAt: number }): string =>
   `Signed on ${day(new Date(madeAt).toISOString())}: ${VERDICT[result].toLowerCase()}.`;

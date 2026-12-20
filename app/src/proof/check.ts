@@ -571,7 +571,7 @@ function statusesOf(statuses: readonly number[]): string {
 
 // --- our own count -----------------------------------------------------------------------------------------------------
 
-export async function walkStep(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<{ done: boolean; items: number; origin: Origin }> {
+export async function walkStep(tools: Tools, person: Person, { proofId }: { proofId: string }): Promise<{ done: boolean; complete: boolean; items: number; origin: Origin }> {
   const { store, clock } = tools;
   const started = clock();
   const { proof } = await openProof(tools, person, proofId);
@@ -583,7 +583,13 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
     store.openEnd(proofId),
   ]);
   const reads = runsOf(kept);
-  if (done) return { done: true, items: done.uniqueIds, origin: proof.origin };
+  const told = (walk: Walk, stopped: boolean) => ({
+    done: stopped,
+    complete: stopped && walk.pages > 0 && walk.failures === 0 && walk.items === walk.uniqueIds && (walk.ended === 'isLast' || walk.ended === 'empty-page'),
+    items: walk.uniqueIds,
+    origin: proof.origin,
+  });
+  if (done) return told(done, true);
   if (ended) throw new Plain(FINISHED);
   if (started - proof.madeAt >= ANSWER_MS) throw new Plain(TOO_OLD);
   if (!proof.cost) throw new Plain(CHANGED);
@@ -593,7 +599,6 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   if (walkCost(reads.old?.jiraTotal ?? 0) > left) throw new Plain('This list is too long to count one by one. Pick a smaller board.');
 
   const before = saved ?? startCounting({ attemptId: proof.pins.attemptId, who: proof.pins.who, path: asked.walkPath, targetSha256: asked.targetSha256, now: started });
-  const told = (walk: Walk, ended: boolean) => ({ done: ended, items: walk.uniqueIds, origin: proof.origin });
   // Each step of the count is named after the page where it starts. Whoever saves a later page has made this step.
   const further = async () => {
     const [whole, now] = await Promise.all([store.openWalk(proofId), store.openCounting(proofId)]);
