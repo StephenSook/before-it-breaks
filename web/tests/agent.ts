@@ -219,6 +219,13 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(read.mock.calls.every(([url]) => String(url).endsWith('/myself'))).toBe(true);
       down = false;
       expect(await (await post(getTask(task.id), rpc, auth, 'rotated-token')).json()).toEqual({ jsonrpc: '2.0', id: 2, result: task });
+      read.mockClear();
+      const follow = await (await post(message([{ text: 'Check again.' }], task.contextId), rpc, auth, 'rotated-token')).json();
+      expect(follow.result.task.contextId).toBe(task.contextId);
+      expect(follow.result.task.id).not.toBe(task.id);
+      expect(follow.result.task.status.state).toBe('TASK_STATE_COMPLETED');
+      expect(follow.result.task.status.message.parts[0].text).toMatch(/^Work item AW26-11\nSAME ANSWER\n/);
+      expect(read.mock.calls.map(([url]) => String(url)).slice(1)).toEqual([base + 'AW26-11' + itemPath, base + 'AW26-11' + linkPath]);
     });
 
     test('keeps the item in a follow-up and starts a fresh task', async () => {
