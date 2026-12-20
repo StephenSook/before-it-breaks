@@ -58,7 +58,7 @@ The app checks up to 30 public repositories, latest pushes first. It skips forks
 ## Assign a work item to the agent
 
 1. Ask a Jira admin to install or upgrade **Before It Breaks** and approve the new permission.
-2. Assign a work item to **Before It Breaks**, or @mention it in a comment. In chat, send the work item key.
+2. Assign a work item to **Before It Breaks Receipts**, or @mention it in a comment. In chat, send the work item key.
 3. Read the reply. The agent checks the receipt with your Jira access. It gives the signed result, counts, dates, receipt link and next step.
 
 For **SAME ANSWER**, apply the patch and move the item to **Done**. For **DIFFERENT ANSWER** or **NOT PROVEN**, check the fix again.
