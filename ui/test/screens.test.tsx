@@ -729,6 +729,17 @@ describe('a file that was not sent because it may hold a key', () => {
 });
 
 describe('the first screen follows the calendar', () => {
+  it('fits the receipt link beside both the daily read and the saved filters', async () => {
+    const run = await reach('filters-watch', 'open', { wrap: calls => ({ ...calls, receiptItems: async () => ({ rows: [], left: 0 }) }) });
+    await run.flow.peekWatch();
+    await run.flow.peekFilters();
+    const markup = html(run);
+    expect(markup).toContain('Your receipts in Jira');
+    expect(markup).toContain('What changed at Atlassian');
+    expect(markup).toContain('saved filters');
+    expect(countWords(ourText(markup))).toBeLessThanOrEqual(40);
+  });
+
   it('opens on the question, with the retirement fact and a single sample action', async () => {
     const markup = html(await reach('film', 'open'));
     expect(markup).toContain('Before It Breaks');

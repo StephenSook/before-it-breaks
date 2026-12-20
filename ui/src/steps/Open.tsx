@@ -46,15 +46,19 @@ export function Open({ state, flow, site }: StepProps) {
     void flow.scan({ kind: 'files', files: read.files }, read.left, read.held);
   };
 
+  const receipts = mode === 'address' && flow.readsReceipts();
+  const full = mode === 'address' && state.watch && state.saved.list?.hits.length;
   return (
     <Screen
       place="open"
-      status={mode === 'address' && state.watch && state.saved.list?.hits.length ? undefined : 'Before It Breaks'}
+      status={receipts ? (
+        <button type="button" className="link" onClick={() => void flow.toReceipts()}>{state.gone ? 'Jira receipts' : OPEN.receipts}</button>
+      ) : full ? undefined : 'Before It Breaks'}
       ask={pull ? OPEN.pullAsk : OPEN.ask}
       actions={mode === 'address' && (
         <>
           <Act main onPress={() => void flow.sample()}>
-            {OPEN.sample}
+            {receipts && full ? 'Try sample' : OPEN.sample}
           </Act>
           {/* Offered only once our backend has given the daily read, so it never leads nowhere. */}
           {state.watch === null ? null : <Act onPress={() => flow.go('watch')}>{WATCH.go}</Act>}

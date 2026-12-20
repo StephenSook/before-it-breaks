@@ -164,6 +164,7 @@ export const OPEN = {
   own: 'Public repository',
   pull: 'Check a fix',
   repositories: 'Check all repositories',
+  receipts: 'Your receipts in Jira',
   pullAsk: 'Check a fix you already have',
   pullLabel: 'Public GitHub pull request',
   pullSays: 'We compare the fix with your old code and a one-by-one count on your Jira.',
