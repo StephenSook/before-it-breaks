@@ -405,8 +405,9 @@ async function approved(withGraph: boolean, jira: LinkJira = taken()) {
   const graph = graphOf(() => page(links.map(l => node((l.body.object as { title: string }).title, (l.body.object as { url: string }).url, l.body.relationship as string))));
   // Storage that refuses our note of the link, every time.
   const kv: Delivery['kv'] = jira.noteFails ? {
-    ...env.kv,
+    get: name => env.kv.get(name),
     set: (name, value, options) => name.startsWith('work:link:') ? Promise.reject(new Error('storage down')) : env.kv.set(name, value, options),
+    delete: name => env.kv.delete(name),
   } : env.kv;
   const run: Delivery = withGraph ? { ...env, kv, graph: graph.graph } : env;
   const { proposalId, preview } = await proposeWork(run, { ...input, scanId, proofId: proof.proofId });

@@ -1,76 +1,57 @@
-import { CHECKER_URL } from '@bib/contracts';
 import { wantsAccess } from '../jira/ask.ts';
-import { take } from '../store/pack.ts';
-import { GRAPH_MS, GRAPH_SAY, graphCopy, type GraphState, type LinkNote } from './graph.ts';
-import { issue, issueKey } from './jira.ts';
+import { GLOBAL_ID, GRAPH_MS, GRAPH_SAY, graphVerdict } from './graph.ts';
+import { issueKey } from './jira.ts';
 import type { ReceiptItems } from './work-calls.ts';
 import { just, type Delivery } from './work-item.ts';
 
-const PREFIX = 'work:link:';
+const LIMIT = 10;
 const BUDGET_MS = 22_000;
 const READERS = 3;
+const JQL = `issue in issuesWithRemoteLinksByGlobalId("${GLOBAL_ID}") ORDER BY created DESC`;
 
 interface Candidate {
   key: string;
-  link: LinkNote;
-  word: string;
-  state?: GraphState | 'hidden';
+  id: string;
+  result?: Awaited<ReturnType<typeof graphVerdict>>;
 }
 
-/** The title written by receiptLinkOf starts with the verdict. Nothing after it goes to the page. */
-async function candidate({ kv, tools }: Delivery, name: string): Promise<Candidate | undefined> {
-  const key = name.slice(PREFIX.length);
-  if (!name.startsWith(PREFIX) || !issueKey.test(key)) return;
-  const link = await take(kv, name, tools.clock()) as LinkNote | undefined;
-  if (!link || !Number.isFinite(link.at) || typeof link.url !== 'string' || !link.url.startsWith(CHECKER_URL)) return;
-  const word = typeof link.title === 'string' && /^(SAME ANSWER|DIFFERENT ANSWER|NOT PROVEN): /.exec(link.title)?.[1];
-  if (word) return { key, link, word };
+/** Jira searches across copies of the app and returns only items this person can open. */
+async function search(tools: Delivery['tools']): Promise<Candidate[] | undefined> {
+  const body = JSON.stringify({ jql: JQL, fields: ['id', 'key'], maxResults: LIMIT });
+  const answer = await tools.ask({ method: 'POST', path: '/rest/api/3/search/jql', body });
+  if (answer.status !== 200) return;
+  const { issues } = JSON.parse(answer.body) as { issues?: { id?: unknown; key?: unknown }[] };
+  if (!Array.isArray(issues)) return;
+  const items: Candidate[] = [];
+  for (const { id, key } of issues.slice(0, LIMIT)) {
+    if (typeof id !== 'string' || typeof key !== 'string' || !issueKey.test(key)) return;
+    items.push({ id, key });
+  }
+  return items;
 }
 
-/** The same deadline covers storage, Jira and the graph. Leave time for Forge to return the page. */
-async function read(env: Delivery): Promise<ReceiptItems> {
-  const { kv, tools, graph } = env;
+/** The same deadline covers Jira and the graph. Leave time for the page to get the answer. */
+async function read({ tools, graph }: Delivery): Promise<ReceiptItems> {
   const unavailable = { rows: [], left: 0, say: GRAPH_SAY.unavailable };
   if (!graph?.queryKey) return unavailable;
 
   const end = tools.clock() + BUDGET_MS;
   let stopped = false;
   const remaining = () => stopped ? 0 : end - tools.clock();
-  async function each<T>(items: T[], visit: (item: T) => Promise<void>) {
-    let next = 0;
-    const worker = async () => {
-      while (next < items.length && remaining() > 0) await visit(items[next++]!);
-    };
-    await Promise.all(Array.from({ length: READERS }, worker));
-  }
-
   let selected: Candidate[] | undefined;
   const collect = async () => {
-    const keys = await kv.list(PREFIX, 50);
-    const notes: Candidate[] = [];
-    await each(keys, async name => {
-      const note = await candidate(env, name);
-      if (note) notes.push(note);
-    });
-    if (remaining() <= 0) return;
-    selected = notes.sort((a, b) => b.link.at - a.link.at).slice(0, 10);
-    await each(selected, async row => {
-      try {
-        const answer = await tools.ask({ method: 'GET', path: issue + '/' + row.key + '?fields=summary' });
-        if (answer.status === 403 || answer.status === 404) {
-          row.state = 'hidden';
-          return;
-        }
-        if (answer.status !== 200 || remaining() <= 0) return;
-        const item = JSON.parse(answer.body) as { key?: unknown; id?: unknown };
-        if (item.key !== row.key || typeof item.id !== 'string') return;
-        const state = await graphCopy(graph, item.id, row.link, undefined, Math.min(GRAPH_MS, remaining()));
-        if (remaining() > 0) row.state = state;
-      } catch (error) {
-        if (wantsAccess(error)) throw error;
-        row.state = 'no-answer';
+    const items = await search(tools);
+    if (!items) return;
+    selected = items;
+    let next = 0;
+    const worker = async () => {
+      while (next < items.length && remaining() > 0) {
+        const item = items[next++]!;
+        const result = await graphVerdict(graph, item.id, Math.min(GRAPH_MS, remaining()));
+        if (remaining() > 0) item.result = result;
       }
-    });
+    };
+    await Promise.all(Array.from({ length: READERS }, worker));
   };
 
   const unread = { rows: [], left: 0, say: 'Could not read the receipt list. Try again.' };
@@ -86,10 +67,9 @@ async function read(env: Delivery): Promise<ReceiptItems> {
   }
 
   if (!selected) return unread;
-  const visible = selected.filter(row => row.state !== 'hidden');
-  if (visible.length && visible.every(row => row.state === 'unavailable')) return unavailable;
-  const rows = visible.filter(row => row.state === 'same' || row.state === 'different').map(({ key, word }) => ({ key, word }));
-  return { rows, left: visible.length - rows.length };
+  if (selected.length && selected.every(item => item.result?.state === 'unavailable')) return unavailable;
+  const rows = selected.flatMap(({ key, result }) => result?.word ? [{ key, word: result.word }] : []);
+  return { rows, left: selected.length - rows.length };
 }
 
 export async function receiptItems(env: Delivery, input: unknown): Promise<ReceiptItems> {
