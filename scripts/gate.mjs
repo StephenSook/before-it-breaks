@@ -137,13 +137,28 @@ function choose({ mode, only, exact }) {
   return CHECKS.filter((check) => (check.exact ? exact : !check.heavy || mode === 'heavy'));
 }
 
+/**
+ * The maker keeps .private in the first clone. Every worktree of that clone shares its git folder, so a worktree
+ * made without a copy of .private is still the maker's, and its checks still need the list.
+ */
+async function makerClone(root) {
+  if (fs.existsSync(path.join(root, '.private'))) return true;
+  const shared = (await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+  return fs.existsSync(path.join(path.dirname(shared), '.private'));
+}
+
 async function main(asked) {
-  const hosted = Boolean(process.env.GITHUB_ACTIONS);
+  // The push hook is never a hosted run, whatever its environment says.
+  const pushHook = process.env.BIB_PUSH_HOOK === '1';
+  const hosted = Boolean(process.env.GITHUB_ACTIONS) && !pushHook;
   const repo = await readRepo(process.cwd(), { heavy: asked.mode === 'heavy', base: 'origin/main', tags: asked.tags });
   const config = readConfig(repo.root);
   const folder = path.join(repo.root, '.gate', repo.sha);
   fs.mkdirSync(folder, { recursive: true });
-  const shared = { root: repo.root, repo, folder, hosted, refs: asked.refs, config };
+  // A copy cloned from the public repository has no .private folder and no Forge sign-in to our app, so the two
+  // checks that need them step aside there and say why. The push hook never counts as a copy.
+  const publicCopy = !hosted && !pushHook && !(await makerClone(repo.root));
+  const shared = { root: repo.root, repo, folder, hosted, publicCopy, refs: asked.refs, config };
   const before = await repo.changed();
   const startedAt = new Date().toISOString();
 

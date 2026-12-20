@@ -70,6 +70,7 @@ function readLists(ctx) {
 /** Private words and their lists never leave this computer. This says where one is, not which. */
 async function privateWords(ctx) {
   if (ctx.hosted) return { notHere: 'needs the private list' };
+  if (ctx.publicCopy) return { notHere: 'needs the private list, which is not in the public repository' };
   const lists = readLists(ctx);
   const files = await ctx.repo.files();
   const messages = await ctx.repo.messages();
@@ -305,6 +306,9 @@ async function forgeSignIn(ctx) {
 async function forgeLint(ctx) {
   if (!has(ctx, 'app/manifest.yml')) return absent('no app/manifest.yml yet');
   if (ctx.hosted) return { notHere: 'needs a Forge sign-in, so it runs before each push instead' };
+  if (ctx.publicCopy) return { notHere: 'needs a Forge sign-in to our app' };
+  // Forge lints the built code that the manifest names, so on a fresh clone it needs a build first.
+  if (!has(ctx, 'app/src/dist/index.js')) return { count: 1, unit: 'manifest', problems: ['the app is not built yet: run npm run build first'] };
   const where = { cwd: path.join(ctx.root, 'app'), env: await forgeSignIn(ctx) };
   // A changed permission or the agent's system user change needs a yes at deploy time, not here.
   const result = await ctx.node(forgeScript(), ['lint', '--non-interactive', '--approve', 'MAJOR_VERSION_RULE', 'SYSTEM_USER_CHANGE_RULE'], where);
@@ -329,6 +333,8 @@ async function build(ctx) {
     if (!readJson(path.join(ctx.root, place, 'package.json')).scripts?.build) continue;
     builds.push([place, () => ctx.node(npmScript(), ['run', 'build', '--workspace', place])]);
   }
+  // The root build makes the app's Forge bundle, which forge-lint reads next.
+  if (readJson(path.join(ctx.root, 'package.json')).scripts?.build) builds.push(['root', () => ctx.node(npmScript(), ['run', 'build'])]);
   if (!builds.length) return absent('nothing to build yet');
   const problems = [];
   for (const [name, start] of builds) problems.push(...exitProblem(await start()).map((text) => `${name}: ${text}`));
@@ -417,9 +423,10 @@ export const CHECKS = [
   { name: 'rust-style', run: rustStyle },
   { name: 'rust-lint', run: rustLint },
   { name: 'rust-tests', run: rustTests },
-  { name: 'forge-lint', run: forgeLint },
   { name: 'unit', run: unit },
   { name: 'build', run: build, heavy: true },
+  // After the build, so a heavy run on a fresh clone lints the code it just built.
+  { name: 'forge-lint', run: forgeLint },
   { name: 'property', run: propertyTests, heavy: true },
   { name: 'rust-property', run: rustPropertyTests, heavy: true },
   { name: 'second-checker', run: secondChecker, heavy: true },

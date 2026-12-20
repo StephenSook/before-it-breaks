@@ -132,12 +132,14 @@ Every permission, and the part that uses it: [docs/permissions.md](docs/permissi
 
 ## Build and test
 
-Use Node 24 to match Forge and CI. Install Rust with the version in `rust-toolchain.toml`.
+Use Node 24 to match Forge and CI. Install Rust with the version in `rust-toolchain.toml`, and Gitleaks for the key scan. CI installs the Gitleaks version named in `.github/workflows/checks.yml`.
 
 ```
 npm ci
 node scripts/gate.mjs light
 ```
+
+On your own copy, the private word check and the Forge lint say "not run here". They need the maker's computer.
 
 | Folder | What is in it |
 |---|---|
