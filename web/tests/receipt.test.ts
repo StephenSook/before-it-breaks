@@ -9,6 +9,7 @@ import { CHECKER_URL, MAX_RECEIPT_LENGTH, type Check, type Receipt } from '../..
 import { RECORDED_SET } from '../recorded.ts';
 import { badgeText } from '../badge.ts';
 import { checker, readReceipt } from '../verify.ts';
+import { agentTests } from './agent.ts';
 
 let data: ReturnType<typeof samples>;
 beforeAll(() => {
@@ -22,8 +23,10 @@ beforeAll(() => {
   return () => { clock.mockRestore(); };
 }, 240_000);
 
-test('a rebuild removes stale functions and leaves only the three public routes', () => {
-  expect(readdirSync('web/dist/api').sort()).toEqual(['badge.mjs', 'old-call.mjs', 'p.mjs']);
+agentTests(() => data);
+
+test('a rebuild removes stale functions and leaves only the five routes', () => {
+  expect(readdirSync('web/dist/api').sort()).toEqual(['agent.mjs', 'badge.mjs', 'installed.mjs', 'old-call.mjs', 'p.mjs']);
 });
 
 test('the built old call route reports only the monitor result, status and UTC time for one hour', async () => {

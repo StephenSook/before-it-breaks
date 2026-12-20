@@ -1,0 +1,129 @@
+import { CHECKER_URL, MAX_RECEIPT_LENGTH } from '../packages/contracts/src/index.ts';
+import { error, headers, invocation, unauthorized } from './forge.ts';
+import { taskIds } from './tasks.ts';
+import { approximate, checker, longDay, readReceipt } from './verify.ts';
+
+declare const CHECK_WASM: string;
+declare const PUBLIC_KEYS: Record<string, string>;
+const module = new WebAssembly.Module(Buffer.from(CHECK_WASM, 'base64'));
+const globalId = 'before-it-breaks:receipt';
+const missing = 'This work item has no signed Before It Breaks receipt. Open Before It Breaks on it and run the check.';
+
+function receiptText(links: unknown): string {
+  const link = (Array.isArray(links) ? links : [links]).find(row => row?.globalId === globalId);
+  const url = link?.object?.url;
+  if (link?.relationship !== 'Before It Breaks receipt' || typeof url !== 'string' || !url.startsWith(CHECKER_URL)) return missing;
+  const receipt = url.slice(CHECKER_URL.length);
+  if (receipt.length > MAX_RECEIPT_LENGTH || !/^[A-Za-z0-9_-]+$/.test(receipt)) return missing;
+
+  const check = checker(new WebAssembly.Instance(module), PUBLIC_KEYS);
+  const { record, fields } = readReceipt(check, receipt);
+  const { word, madeAt, shown, scope, cautions } = record;
+  // Rust also says NOT PROVEN for unreadable data. Only a signed result has a date and counts.
+  if (!fields || !shown || madeAt === undefined || !['SAME ANSWER', 'DIFFERENT ANSWER', 'NOT PROVEN'].includes(word)) return missing;
+  const count = (n: number | null) => n?.toLocaleString('en-US') ?? 'no count';
+  const about = approximate(record) && shown.new !== null ? 'about ' : '';
+  return [
+    word,
+    'App today ' + count(shown.old) + '. Repaired ' + about + count(shown.new) + '. Counted one by one ' + count(shown.counted) + '.',
+    'Checked on ' + longDay(madeAt) + '.',
+    fields.callEnds !== null && 'The call stops on ' + longDay(fields.callEnds) + '.',
+    scope === 'call' && 'This check covers one call.',
+    cautions.includes('asked-as-you-not-as-the-app') && 'The check used the access of the person who ran it. The result as the app is not proven.',
+    word === 'SAME ANSWER' ? 'Apply the patch from Before It Breaks, then move this work item to Done.'
+      : 'Open Before It Breaks on this work item and check the fix again.',
+    url,
+  ].filter(Boolean).join('\n');
+}
+
+async function answer(cloud: string, issue: string, user: string) {
+  const base = 'https://api.atlassian.com/ex/jira/' + cloud + '/rest/api/3/issue/' + issue;
+  const read = async (path: string) => {
+    const response = await fetch(base + path, {
+      method: 'GET', headers: { Authorization: 'Bearer ' + user }, redirect: 'error', signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status === 404) return null;
+    if (response.status !== 200) throw Error();
+    return response.json();
+  };
+  try {
+    const links = await read('/remotelink?globalId=' + encodeURIComponent(globalId));
+    // The workflow property is optional and unsigned. It cannot supply or override any part of the reply.
+    await read('/properties/before-it-breaks-receipt').catch(() => null);
+    return { state: 'TASK_STATE_COMPLETED', text: receiptText(links) } as const;
+  } catch {
+    return { state: 'TASK_STATE_FAILED', text: 'I could not check this work item. Check your Jira access and try again.' } as const;
+  }
+}
+
+interface Part {
+  text?: string;
+  data?: { issue?: { id?: string; fields?: { key?: string } } };
+}
+
+function workItem(parts: Part[], previous?: string) {
+  // Instructions for an assignment can mention other items. Use only the structured item in that case.
+  const data = parts.find(part => part?.data)?.data;
+  if (data) {
+    const key = data.issue?.fields?.key;
+    if (typeof key === 'string' && /^[A-Z][A-Z0-9_]*-[1-9]\d*$/.test(key)) return key;
+    const id = data.issue?.id;
+    return typeof id === 'string' && /^[1-9]\d*$/.test(id) ? id : undefined;
+  }
+  const text = parts[0]?.text;
+  if (typeof text !== 'string' || parts.length !== 1) return;
+  if (/^[1-9]\d*$/.test(text.trim())) return text.trim();
+  const keys = new Set(text.match(/\b[A-Z][A-Z0-9_]*-[1-9]\d*\b/g));
+  if (!keys.size) return previous;
+  if (keys.size === 1) return [...keys][0];
+}
+
+export default {
+  async fetch(request: Request) {
+    const fit = await invocation(request);
+    if (fit instanceof Response) return fit;
+    const site = fit.context?.cloudId;
+    const cloud = typeof site === 'string' && /^(?:ari:cloud:jira::site\/)?([a-zA-Z0-9_-]+)$/.exec(site)?.[1];
+    const user = request.headers.get('x-forge-oauth-user');
+    if (!user || !fit.app.installationId || !cloud) return unauthorized();
+
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return error(null, -32700, 'Parse error', 400);
+    }
+    const { id, method, params } = body ?? {};
+    if (body?.jsonrpc !== '2.0' || (typeof id !== 'string' && typeof id !== 'number') || typeof method !== 'string') {
+      return error(null, -32600, 'Invalid request');
+    }
+    // If Forge omits the user ID, a different user token must not open the task.
+    const caller = fit.principal || fit.sub;
+    const tasks = taskIds(fit.app.installationId, cloud, caller ? ['account', caller] : ['token', user]);
+    if (!tasks) return error(id, -32603, 'The agent is not configured.', 500);
+    const result = (result: object) => Response.json({ jsonrpc: '2.0', id, result }, { headers });
+
+    if (method === 'GetTask') {
+      if (typeof params?.id !== 'string') return error(id, -32602, 'Invalid params');
+      const task = tasks.read(params.id);
+      return task ? result(task) : error(id, -32001, 'Task not found', 200, [{
+        '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'TASK_NOT_FOUND', domain: 'a2a-protocol.org',
+        metadata: { taskId: params.id },
+      }]);
+    }
+    if (method !== 'SendMessage') return error(id, -32601, 'Invalid method.');
+    const message = params?.message;
+    if (message?.role !== 'ROLE_USER' || !Array.isArray(message.parts) || !message.parts.length) {
+      return error(id, -32602, 'Invalid params');
+    }
+    const context = message.contextId;
+    const prior = typeof context === 'string' ? tasks.readContext(context) : undefined;
+    if (context !== undefined && !prior) return error(id, -32602, 'Invalid context');
+    const issue = workItem(message.parts, prior?.issue);
+    const contextId = context ?? tasks.context(issue);
+    // Every answer ends a task. A follow-up shares the context and gets a new task.
+    const reply = issue ? await answer(cloud, issue, user)
+      : { state: 'TASK_STATE_REJECTED', text: 'Send one Jira work item key or ID so I can check its receipt.' } as const;
+    return result({ task: tasks.finish(contextId, reply) });
+  },
+};

@@ -40,10 +40,15 @@ The functions neither save nor log receipts and return `Cache-Control: private, 
 1. Run `npm ci` at the repository root. Install the Rust toolchain in `rust-toolchain.toml`.
 2. Add each app's **public** Ed25519 key to `web/keys.json`. Map its name to the unpadded base64url of the 32 raw public bytes.
    The public JWK field `x` has this form. Give a new key a new name. Keep earlier trusted keys for old receipts.
-3. Run `node web/build.mjs`. It writes the static site and three self-contained functions to `web/dist`.
+3. Run `node web/build.mjs`. It writes the static site and five self-contained functions to `web/dist`.
    Rebuild when keys change. An empty key list cannot verify a signature.
+   Set `BIB_AGENT_KEY` in Vercel for the receipt agent. Use 32 random bytes encoded as base64url without padding.
+   Changing this key invalidates earlier task and chat IDs.
+   Keep these IDs private. They carry the work item reference and the reply, including the receipt link.
+   If Forge sends no signed user ID, the same user token must accompany a later read.
 4. Check that the Vercel project owns the host in `CHECKER_URL`. Run `vercel deploy --prod` from **only** `web/dist`.
    Include `vercel.json` and the `api` folder. The rewrites send `/badge.svg` to `/api/badge`, `/p` to `/api/p` and `/old-call` to `/api/old-call`.
+   Jira posts to `/a2a/json-rpc` and `/atlassian/installed`. These routes use `/api/agent` and `/api/installed`.
    Keep the page rewrites and response headers. Disable injected scripts and analytics.
    `web/preview.png` is the picture for link previews. `node --experimental-strip-types web/preview.ts` draws it again
    from the built site and the recorded receipt. Do that after the recorded receipt or the look changes, and look at it.
