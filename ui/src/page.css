@@ -2041,33 +2041,18 @@ label.call {
  * Where the result goes: each way on is a picture of the thing itself in a light frame, with its name under it. The
  * pictures stand side by side and take the room the screen has left. Red is for the one main way only.
  */
-/* On these screens red is the one main way and what is wrong. Every quiet button is light. */
-[data-place^='hand'] .act:not(.act-main, :disabled) {
-  color: var(--ink);
-}
-
-[data-place^='hand'] .answer:has(.picks) {
-  flex: 1;
-  min-height: 0;
-}
-
-/* Two rows for all of them: the frames, then the names. So every frame ends on one line, however long a name is. */
-.picks {
+/* The button and its one-line explanation are one target. */
+.picks,
+.previews {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: var(--space-3) var(--plot-gap);
-  flex: 1 1 0;
-  min-height: var(--pick-min);
-  max-height: var(--pick-max);
+  gap: var(--plot-gap);
 }
 
-/* A result with one way on only: its picture is no wider than a line of text and no taller than it must be. */
-.picks:has(> :only-child) {
-  grid-auto-columns: minmax(0, var(--measure));
-  flex: none;
-  height: var(--pick-min);
+.picks {
+  grid-template-rows: auto auto;
+  row-gap: var(--space-3);
 }
 
 .pick {
@@ -2087,21 +2072,15 @@ label.call {
 }
 
 .pick-art {
-  --rail: var(--ink);
-  container-type: inline-size;
-  display: block;
-  justify-self: stretch;
-  min-height: 0;
-  padding: var(--space-4);
+  grid-row: 2;
+  color: var(--ink-quiet);
 }
 
-/* Every name is as tall as the main one and starts at the same line. */
 .pick .act {
-  align-self: start;
+  grid-row: 1;
   min-height: var(--target-main);
 }
 
-/* Three names stand side by side in a small window, so the main one is set no larger than the others. */
 .pick .act-main {
   padding-inline: var(--space-4);
   font-size: var(--size-body);
@@ -2111,29 +2090,18 @@ label.call {
   margin-left: var(--space-4);
 }
 
-.pick:not(:disabled):is(:hover, :focus-visible) .pick-art {
-  background: var(--field-plain);
-}
-
 .pick:not(:disabled):hover .act:not(.act-main) {
   text-decoration: underline;
   text-underline-offset: var(--space-1);
 }
 
-/* A way that is closed keeps its picture, drawn the way a thing that waits is drawn. */
 .pick:disabled {
   cursor: default;
 }
 
-.pick:disabled .pick-art {
-  --rail: var(--ink-quiet);
-  border-style: dashed;
-  color: var(--ink-quiet);
-}
-
 .pick:disabled .act {
   border-style: dashed;
-  background: var(--field);
+  background: var(--field-plain);
   color: var(--ink-quiet);
 }
 
@@ -2207,8 +2175,14 @@ label.call {
   letter-spacing: var(--track-caps);
 }
 
-.pick:disabled .art-answers b {
-  color: inherit;
+.previews > .frame {
+  container-type: inline-size;
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.previews .art-patch {
+  max-height: var(--pick-min);
 }
 
 /* The patch file: its name, then how it starts. It fades out at the foot, because the file goes on. */
@@ -2298,7 +2272,7 @@ label.call {
 .pick-wait,
 .pick-no {
   --rail: var(--ink-quiet);
-  grid-row: 1;
+  grid-row: 1 / span 2;
   border-style: dashed;
 }
 
@@ -2349,30 +2323,17 @@ label.call {
     min-height: var(--target-main);
   }
 
-  .picks {
+  .picks,
+  .previews {
     grid-template-rows: none;
     grid-auto-flow: row;
-    flex: none;
-    max-height: none;
+    row-gap: var(--space-5);
   }
 
   .pick {
-    grid-template-rows: none;
+    grid-template-rows: auto auto;
     grid-row: auto;
-    gap: var(--space-3);
-  }
-
-  .pick-art {
-    max-height: var(--pick-narrow);
-  }
-
-  .pick-art:has(.art-item) {
-    max-height: none;
-  }
-
-  /* Shorten the patch preview when there is a message below it and a way on. */
-  .screen:has(.acts > .act) .picks:has(.pick-no) .pick-art:has(.art-patch) {
-    max-height: calc(var(--pick-narrow) - var(--space-7));
+    gap: var(--space-2);
   }
 
   .pick .act {
@@ -2679,6 +2640,16 @@ label.call {
 .made-holds {
   grid-column: 1 / -1;
   max-width: var(--measure-wide);
+}
+
+[data-place='hand:made'] .made {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}
+
+.outcome[data-tone='ok'] {
+  color: var(--ink-quiet);
+  font-size: var(--size-label);
 }
 
 /* What was confirmed about the new thing. Only the plain success is a plain line. */
@@ -3179,14 +3150,14 @@ label.call {
   font-size: var(--size-label);
 }
 
-.more dl {
+.more > dl {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
 }
 
-.more dt {
+.more > dl dt {
   color: var(--ink-quiet);
 }
 

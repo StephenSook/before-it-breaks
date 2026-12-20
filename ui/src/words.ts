@@ -580,6 +580,10 @@ export const HAND = {
   failed: 'The handover did not load.',
   ask: 'Where should this go?',
   work: 'Make a Jira work item',
+  track: 'Track the fix in Jira.',
+  save: 'Download the code changes.',
+  propose: 'Request review in',
+  see: 'View',
   approve: 'Approve',
   reject: 'Cancel',
   /** The last screen of a work item: the word before its key, and what happens next. */

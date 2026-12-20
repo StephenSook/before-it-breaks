@@ -46,7 +46,7 @@ describe('a space that takes no work item of ours', () => {
     expect(rows(markup)).toHaveLength(15);
     expect(rows(markup).filter((row) => row.endsWith('(off)'))).toEqual(['Platform Tools (off)']);
     expect(markup).not.toContain('checked=""');
-    expect(markup).toContain('aria-label="Make a Jira work item" disabled=""');
+    expect(markup).toMatch(/aria-label="Make a Jira work item" aria-describedby="[^"]+" disabled=""/);
   });
 
   it('never asks Jira for that space again', async () => {
@@ -69,7 +69,7 @@ describe('a space that takes no work item of ours', () => {
     expect(markup).toContain('In <strong><bdi>Marketing</bdi></strong>.');
     // The sentence about the old space is gone from the screen, and so is the list.
     expect(markup).not.toMatch(/class="lead"|type="search"/);
-    expect(markup).toContain('<button type="button" class="pick" aria-label="Make a Jira work item">');
+    expect(markup).toMatch(/<button type="button" class="pick" aria-label="Make a Jira work item" aria-describedby="[^"]+">/);
     await run.flow.proposeWork();
     expect(asked).toEqual(['10018', '10015']);
     expect(run.flow.state.work).toMatchObject({ at: 'proposed', by: 'you' });
