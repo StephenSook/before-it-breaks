@@ -184,7 +184,7 @@ export const RECEIPTS = {
   source: 'From Teamwork Graph, read as you.',
   reading: 'Reading receipts...',
   empty: 'No work item has one of our receipts yet.',
-  left: (n: number) => `${n} not shown yet.`,
+  left: (n: number) => `${n} not in Teamwork Graph yet.`,
 } as const;
 
 export const REPOSITORIES = {
