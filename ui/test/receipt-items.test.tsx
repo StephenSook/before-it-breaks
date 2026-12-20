@@ -18,7 +18,7 @@ it('opens the list on request and shows each work item as a link with its verdic
   expect(html).toContain('Your receipts in Jira');
   expect(html).toContain('From Teamwork Graph, read as you.');
   expect(html).toMatch(/<button[^>]*class="link[^"]*"[^>]*>.*?WORK-3.*?<\/button>.*?SAME ANSWER.*?WORK-2.*?DIFFERENT ANSWER/);
-  expect(html).toContain('1 not in Teamwork Graph yet.');
+  expect(html).toContain('1 more not shown.');
   expect(html).toContain('>Back<');
 });
 
@@ -26,7 +26,7 @@ it('shows the empty sentence only after a complete read', async () => {
   const run = await start(async () => ({ rows: [], left: 0 }));
   await run.flow.toReceipts();
   expect(draw(run)).toContain('No work item has one of our receipts yet.');
-  expect(draw(run)).not.toContain('not in Teamwork Graph yet');
+  expect(draw(run)).not.toContain('more not shown');
 });
 
 it('shows the graph failure in place of an empty list', async () => {
@@ -49,6 +49,6 @@ it('lets the person go back or try again when the receipts call fails', async ()
 it('keeps a partial read distinct from an empty list', async () => {
   const run = await start(async () => ({ rows: [], left: 2 }));
   await run.flow.toReceipts();
-  expect(draw(run)).toContain('2 not in Teamwork Graph yet.');
+  expect(draw(run)).toContain('2 more not shown.');
   expect(draw(run)).not.toContain('No work item');
 });
