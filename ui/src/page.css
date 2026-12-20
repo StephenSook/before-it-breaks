@@ -1845,6 +1845,13 @@ label.call {
     grid-column: 2;
   }
 
+  /* After the old call stops, keep the extra proof below the reason without shifting the board. */
+  .verdict:has(> .mark-dashed) > .say + .say {
+    grid-column: 1 / -1;
+    color: var(--ink-quiet);
+    font-size: var(--size-lead);
+  }
+
   .difference {
     grid-column: 2;
     grid-row: 1 / 3;
