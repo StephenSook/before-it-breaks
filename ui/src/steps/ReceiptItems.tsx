@@ -1,0 +1,27 @@
+import { Act, Screen, Yours } from '../parts.tsx';
+import type { StepProps } from '../site.ts';
+import { OPEN, RECEIPTS } from '../words.ts';
+
+export function ReceiptItems({ state: { receipts }, flow, site }: StepProps) {
+  const { rows, left, say } = receipts ?? { rows: [], left: 0, say: RECEIPTS.reading };
+  return (
+    <Screen
+      place="receipts"
+      ask={RECEIPTS.title}
+      status={RECEIPTS.source}
+      actions={<Act onPress={flow.startAgain}>{OPEN.back}</Act>}
+    >
+      {rows.length ? (
+        <ul className="frame calls" aria-live="polite">
+          {rows.map(({ key, word }) => (
+            <li className="call" key={key}>
+              <button type="button" className="link" onClick={() => site.open(`/browse/${key}`)}><Yours>{key}</Yours></button>
+              <strong className="call-result"><Yours>{word}</Yours></strong>
+            </li>
+          ))}
+        </ul>
+      ) : left ? null : <p className="none-new" role="status">{say ?? RECEIPTS.empty}</p>}
+      {left ? <p className="unread">{RECEIPTS.left(left)}</p> : null}
+    </Screen>
+  );
+}

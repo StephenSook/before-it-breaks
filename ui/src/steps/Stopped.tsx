@@ -47,6 +47,7 @@ export function Stopped({ state, flow, site }: StepProps) {
             {state.stage === 'find' && state.sweep && <Act onPress={flow.backToRepositories}>{OPEN.back}</Act>}
             {/* The saved filters are a side way. A person can leave it without them. */}
             {state.stage === 'filters' ? <Act onPress={flow.leaveFilters}>{WATCH.back}</Act> : null}
+            {state.stage === 'receipts' && <Act onPress={flow.startAgain}>{OPEN.back}</Act>}
           </>
         }
       >

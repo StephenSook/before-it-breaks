@@ -10,6 +10,7 @@ import { Open } from './steps/Open.tsx';
 import { Pick } from './steps/Pick.tsx';
 import { Prove } from './steps/Prove.tsx';
 import { Receipt } from './steps/Receipt.tsx';
+import { ReceiptItems } from './steps/ReceiptItems.tsx';
 import { Repositories } from './steps/Repositories.tsx';
 import { Stopped } from './steps/Stopped.tsx';
 import { Watch } from './steps/Watch.tsx';
@@ -43,6 +44,7 @@ const STEPS: Record<State['stage'], (props: StepProps) => React.ReactNode> = {
   prove: Prove,
   change: Change,
   receipt: Receipt,
+  receipts: ReceiptItems,
   // A static render has no effects and needs its screen up front.
   hand: typeof window === 'undefined' ? (await loadHand()).Hand : Loading,
   watch: Watch,

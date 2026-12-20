@@ -729,6 +729,22 @@ describe('a file that was not sent because it may hold a key', () => {
 });
 
 describe('the first screen follows the calendar', () => {
+  it.each([
+    ['2026-12-14', false],
+    ['2027-01-30', false],
+    ['2026-12-14', true],
+  ] as const)('keeps the sample and receipts beside the daily read and saved filters on %s (gone: %s)', async (now, gone) => {
+    const { flow, site } = await reach('filters-watch', 'open', { now, wrap: calls => ({ ...calls, receiptItems: async () => ({ rows: [], left: 0 }) }) });
+    await flow.peekWatch();
+    await flow.peekFilters();
+    const markup = renderToStaticMarkup(<View state={{ ...flow.state, gone }} flow={flow} site={site} />);
+    expect(markup).toContain('class="act act-main">Show me on a sample app</button>');
+    expect(markup).toContain('class="link">Receipts</button>');
+    expect(markup).toContain('What changed at Atlassian');
+    expect(markup).toContain('saved filters');
+    expect(countWords(ourText(markup))).toBeLessThanOrEqual(40);
+  });
+
   it('opens on the question, with the retirement fact and a single sample action', async () => {
     const markup = html(await reach('film', 'open'));
     expect(markup).toContain('Before It Breaks');
@@ -738,13 +754,13 @@ describe('the first screen follows the calendar', () => {
   });
 
   it.each([
-    ['2027-01-29T23:59:59Z', '8 Jira calls stop working on 30 January 2027.'],
-    ['2027-01-30T00:00:00Z', '8 Jira calls are past their date.'],
-    ['2027-01-30T00:00:01Z', '8 Jira calls are past their date.'],
-    ['2027-01-31T12:00:00Z', '8 Jira calls are past their date.'],
-    ['2027-02-03T08:00:00-08:00', '8 Jira calls are past their date.'],
-    ['2027-01-29T16:00:00-08:00', '8 Jira calls are past their date.'],
-    ['2027-01-29T15:59:59-08:00', '8 Jira calls stop working on 30 January 2027.'],
+    ['2027-01-29T23:59:59Z', '8 calls stop working on 30 January 2027.'],
+    ['2027-01-30T00:00:00Z', '8 calls are past their date.'],
+    ['2027-01-30T00:00:01Z', '8 calls are past their date.'],
+    ['2027-01-31T12:00:00Z', '8 calls are past their date.'],
+    ['2027-02-03T08:00:00-08:00', '8 calls are past their date.'],
+    ['2027-01-29T16:00:00-08:00', '8 calls are past their date.'],
+    ['2027-01-29T15:59:59-08:00', '8 calls stop working on 30 January 2027.'],
   ])('at %s it says: %s', async (now, line) => {
     expect(html(await reach('film', 'open', { now }))).toContain(line);
   });

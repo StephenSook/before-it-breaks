@@ -11,7 +11,7 @@ import { issue, oneLine } from './jira.ts';
 export const RELATIONSHIP = 'Before It Breaks receipt';
 
 /** One receipt link per work item. Jira updates the link with this id instead of adding a second one. */
-const GLOBAL_ID = 'before-it-breaks:receipt';
+export const GLOBAL_ID = 'before-it-breaks:receipt';
 
 /**
  * The links of one work item. Atlassian lets a new app run only Cypher that was registered for it ahead of time:
@@ -219,20 +219,23 @@ function pageOf({ status, body }: { status: number; body: string }): Page | Fail
 export const GRAPH_MS = 4_000;
 const LATE = Symbol('late');
 
-/**
- * Reads the links of the work item from the graph as the person, and says whether ours is there as we added it. All
- * pages share one deadline: no page is asked for after it, and an answer that comes after it is dropped.
- */
-export async function graphCopy(
-  graph: Graph, issueId: string, link: Pick<ReceiptLink, 'title' | 'url'>, log: (line: LogLine) => void = () => undefined,
-  limitMs = GRAPH_MS,
+/** The graph has exactly this link: the one we added (panel) or the one Jira holds under our global id (list). */
+export function graphCopy(
+  graph: Graph, issueId: string, link: Pick<ReceiptLink, 'title' | 'url'>, log?: (line: LogLine) => void, limitMs = GRAPH_MS,
+): Promise<GraphState> {
+  return readLinks(graph, issueId, found => found.webUrl === link.url && found.title === link.title, limitMs, log);
+}
+
+/** Read as the person until a receipt matches. All pages share one deadline. Drop any late answer. */
+async function readLinks(
+  graph: Graph, issueId: string, matches: (link: Found) => boolean, limitMs: number, log?: (line: LogLine) => void,
 ): Promise<GraphState> {
   const started = Date.now();
   const deadline = started + limitMs;
   let pages = 0;
   // One line for each read, so that a failure is never silent. It holds no text from the work item or the graph.
   const end = (state: GraphState, failure?: Failure | LogLine) => {
-    log({ step: 'graph', state, pages, ms: Date.now() - started, ...failure });
+    log?.({ step: 'graph', state, pages, ms: Date.now() - started, ...failure });
     return state;
   };
   if (!/^[1-9]\d{0,18}$/.test(issueId)) return end('no-answer', { why: 'id' });
@@ -265,7 +268,7 @@ export async function graphCopy(
     if ('why' in page) return end(page.why === 'errors' && page.lasting ? 'unavailable' : 'no-answer', page);
     for (const found of page.links) {
       if (found.relationship !== RELATIONSHIP) continue;
-      if (found.webUrl === link.url && found.title === link.title) return end('same');
+      if (matches(found)) return end('same');
       changed = true;
     }
     if (page.next === undefined) return end(changed ? 'different' : 'missing');

@@ -10,7 +10,7 @@ import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORI
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
 
-export type Stage = 'open' | 'repositories' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch' | 'filters';
+export type Stage = 'open' | 'repositories' | 'find' | 'pick' | 'prove' | 'change' | 'receipt' | 'hand' | 'watch' | 'filters' | 'receipts';
 
 /** No more filters than this can be counted, and so no more stand in the list on the screen. */
 export const MOST_COUNTED = 10;
@@ -29,7 +29,7 @@ export type Stop =
   | ({ kind: 'no-input' } & Extract<BestInput, { none: string }>)
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
-export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull' | 'filters';
+export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull' | 'filters' | 'receipts';
 
 /** A person's saved filters as the page holds them. */
 export interface Saved {
@@ -241,6 +241,7 @@ export interface State {
   pending: Pending[];
   /** What the daily read of Atlassian's pages holds. Null until our backend has given it, and when it can't. */
   watch: Watch | null;
+  receipts: Awaited<ReturnType<NonNullable<Backend['receiptItems']>>> | null;
   /** The person's saved filters that a change at Atlassian reaches. */
   saved: Saved;
   /** A live 410 was seen on this site, so no screen may promise a date any more. */
@@ -348,6 +349,7 @@ const START: State = {
   spaceAsked: false,
   pending: [],
   watch: null,
+  receipts: null,
   saved: { list: null, back: 'open', counting: null, says: null },
   gone: false,
   tour: null,
@@ -1190,6 +1192,17 @@ export class Flow {
       return this.findSpaces({ kind: 'no-input', none: 'one-page' });
     }
     this.startAgain();
+  };
+
+  readsReceipts = (): boolean => this.calls.receiptItems !== undefined;
+
+  /** Check access and the graph again each time the list opens. */
+  toReceipts = async (): Promise<void> => {
+    const read = this.calls.receiptItems;
+    if (!read) return;
+    this.set({ stage: 'receipts', receipts: null });
+    const receipts = await this.call('receipts', () => read({}), this.toReceipts);
+    if (receipts) this.set({ receipts });
   };
 
   /**

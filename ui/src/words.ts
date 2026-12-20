@@ -168,11 +168,13 @@ export const before = ({ result, madeAt }: { result: 'SAME' | 'DIFFERENT'; madeA
   `Signed on ${day(new Date(madeAt).toISOString())}: ${VERDICT[result].toLowerCase()}.`;
 
 export const OPEN = {
+  name: 'Before It Breaks',
   ask: 'Will your Jira app still give the right answer?',
   sample: 'Show me on a sample app',
   own: 'Public repository',
   pull: 'Check a fix',
   repositories: 'Check all repositories',
+  receipts: 'Receipts',
   pullAsk: 'Check a fix you already have',
   pullLabel: 'Public GitHub pull request',
   pullSays: 'We compare the fix with your old code and a one-by-one count on your Jira.',
@@ -184,6 +186,14 @@ export const OPEN = {
   back: 'Back',
   tooBig: 'That folder is over 500 KB of code. Pick a smaller one.',
   noCode: 'We found no JavaScript or TypeScript in that folder.',
+} as const;
+
+export const RECEIPTS = {
+  title: 'Your receipts in Jira',
+  source: 'From Teamwork Graph, read as you.',
+  reading: 'Reading receipts...',
+  empty: 'No work item has one of our receipts yet.',
+  left: (n: number) => `${n} not in Teamwork Graph yet.`,
 } as const;
 
 export const REPOSITORIES = {
@@ -232,7 +242,7 @@ export const REPOSITORIES = {
 /** The first fact on the page. It follows the calendar and the catalogue, and never promises a date that has passed. */
 export function schedule(facts: { count: number; date: string; passed: boolean } | null): string {
   if (facts === null) return '';
-  const calls = `${facts.count} Jira ${plural(facts.count, 'call', 'calls')}`;
+  const calls = `${facts.count} ${plural(facts.count, 'call', 'calls')}`;
   if (facts.passed) return `${calls} ${plural(facts.count, 'is', 'are')} past ${plural(facts.count, 'its', 'their')} date.`;
   return `${calls} ${plural(facts.count, 'stops', 'stop')} working on ${day(facts.date)}.`;
 }
@@ -585,7 +595,7 @@ export const STOP = {
   failed: 'Our app did not answer.',
   retry: 'Try again',
   slow: 'Still working. This can take a moment.',
-  gone: 'Atlassian has switched calls off on this site.',
+  gone: 'Atlassian disabled some calls here.',
 } as const;
 
 export const DETAILS = {
