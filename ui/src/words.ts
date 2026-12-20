@@ -150,7 +150,7 @@ export const PLANT = {
   go: { 'lost-row': 'Lose one row', 'page-length': 'Show the page length as the total', 'other-board': 'Ask another board', 'parent-null': 'Use parent = null' },
   /** After the name of the item that the broken repair lost. */
   missing: 'is missing',
-  testParent: 'Test it: use parent = null',
+  testParent: 'Test it: break the repair',
   filter: 'parent = null',
   short: (n: number) => `The short way counts ${number(n)}.`,
   noWork: 'This repair was broken on purpose. No work item is made from it.',

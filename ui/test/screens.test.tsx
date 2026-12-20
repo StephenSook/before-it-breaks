@@ -52,7 +52,7 @@ it('offers the matching fault for each question', async () => {
   expect(found).toContain('How much work has no epic?');
   const proof = renderToStaticMarkup(<View state={selected} flow={run.flow} site={run.site} />);
   expect(proof).toContain('How much work has no epic?');
-  expect(proof).toContain('Test it: use parent = null');
+  expect(proof).toContain('Test it: break the repair');
   expect(proof).not.toContain('The short way counts');
   expect(faultsOf(selected)).toEqual(['parent-null']);
   expect(faultsOf(run.flow.state)).toEqual(['lost-row', 'page-length', 'other-board']);
@@ -96,7 +96,7 @@ it('names the sample tests for the fault each one tries', async () => {
   await run.flow.nextCall();
   const second = ourText(html(run)).trim().replace(/\s+/g, ' ');
   expect(second).toContain('Test it: hide one item');
-  expect(second).toContain('Test it: use parent = null');
+  expect(second).toContain('Test it: break the repair');
 });
 
 it.each(['backlog', 'no-epic'])('explains the counts only for the %s result open at removal', async file => {
