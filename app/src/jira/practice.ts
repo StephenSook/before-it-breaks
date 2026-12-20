@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ownerOf, type Person, type Tools } from '../proof/check.ts';
 import { makeDescriber } from '../proof/describe.ts';
 import { countOn, startCounting, walkOf } from '../proof/walk.ts';
-import { PRACTICE } from '../../../ui/src/words.ts';
+import { PRACTICE, PRACTICE_FILTERED } from '../../../ui/src/words.ts';
 import { wantsAccess } from './ask.ts';
 import { projectBoardIds } from './boards.ts';
 import { askPatiently, retryAfterMs } from './door.ts';
@@ -666,7 +666,7 @@ async function makeStep(tools: Tools, endsAt: number, person: Person, input: { p
   // Retry an unfinished filter check next press. A matched board or two different counts still need time to catch up.
   const countsDiffer = seen.old !== null && seen.count !== null && seen.old !== seen.count;
   if (boardId || filtered || (checkedAll && countsDiffer)) await store.dropOwn(owner, waitName(batchId));
-  return { ...step, stop: filtered ? PRACTICE.filtered : PRACTICE.late };
+  return { ...step, stop: filtered ? PRACTICE_FILTERED : PRACTICE.late };
 }
 
 // --- taking them away --------------------------------------------------------------------------------------------------

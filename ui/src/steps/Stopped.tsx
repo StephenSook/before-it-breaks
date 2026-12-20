@@ -1,4 +1,4 @@
-import { CHECKER_URL } from '@bib/contracts';
+import { CHECKER_URL, SHOWCASE } from '@bib/contracts';
 import { DotField } from '../DotField.tsx';
 import { useState } from 'react';
 import { canPractice } from '../flow.ts';
@@ -9,8 +9,6 @@ import { CallsOnly } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
 import { FIND, NEXT, NO_INPUT, OPEN, PRACTICE, STOP, TRY_IT, WATCH, actionFor, tooManyPoints } from '../words.ts';
 
-// The signed receipt from the public sample pull request, never a result for this site.
-const receipt = CHECKER_URL + 'AQRkZXYxAE0AIsCPlWoXfYrYxRpBoApr_OlCgD166N0zuDmMkPjxbguCG4x-aQZ5PolrSOZIDj4RKM4jZ88p2J95McflYfoZkr6nZ0YhaQAuRtWkYnNF2sS3sXODA4P-FXjyEDcn4MSU2LxxEItG8QcZJU5ITnzMRiw1EWiK5LjQUac4FLx2kzalS3RtyvoXfdg2SMA9aSUAsJMfdC1d-slSGqt4ecFpgh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFh3eBg0VJPTnkdGqFgASIQASIQASIZmxbJHuZbh7EM8f7YBjINwBonXdiW42PgC3Fpwm8pVcTj-UW2uuV14pGlFK3L0XuMDLR3S4eY0AeayGzxEWNUmHM-mGWx6mhGy80tUN7Gys2kab3buBSQg';
 const pull = 'https://github.com/StephenSook/backlog-brief/pull/1';
 
 /** The journey can't go on until the person does one thing. Each stop has its own sentence and one next step. */
@@ -70,33 +68,38 @@ export function Stopped({ state, flow, site }: StepProps) {
       />
     );
   }
-  // No board that can test the repair, or a check that would cost too much: practice items are the way on.
+  // Open the signed sample from the home page. This does not run a check here.
+  const recorded = (main = false) => <Act main={main} onPress={() => site.open(CHECKER_URL + SHOWCASE)}>{PRACTICE.receipt}</Act>;
+  const calls = <CallsOnly state={state} flow={flow} site={site} />;
+  const mine = state.practice?.removed ? null : state.practice;
   const ask = stop.kind === 'no-input' ? NO_INPUT[state.scan?.pullRequest && stop.none === 'one-page' ? 'pull' : stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
   if (!canPractice(state)) {
     return (
       <Screen place={place} ask={ask} actions={
         <>
           <Act main onPress={flow.startAgain}>{NEXT['other-app']}</Act>
+          {recorded()}
           <Remove state={state} flow={flow} />
         </>
       }>
-        {state.practice && !state.practice.removed ? <Cleanup state={state} /> : null}
-        <CallsOnly state={state} flow={flow} site={site} />
+        {mine ? <Cleanup state={state} /> : null}
+        {calls}
       </Screen>
     );
   }
   const spaces = state.spaces;
-  const mine = state.practice;
-  if (mine && !mine.removed) {
+  const grid = <div className="frame plot plot-ahead practice-grid"><DotField total={60} lit={mine?.made ?? 0} /></div>;
+  if (mine) {
     return (
       <Screen place={place} ask={PRACTICE.making(mine.made)} actions={
         <>
           {!mine.closing && mine.projectId ? <Act main onPress={() => void flow.addPractice(mine.projectId)}>{PRACTICE.finish}</Act> : null}
+          {recorded()}
           <Remove state={state} flow={flow} />
         </>
       }>
         <p className="lead"><Yours>{mine.name ?? spaces?.list.find(space => space.projectId === mine.projectId)?.name}</Yours></p>
-        <div className="frame plot plot-ahead practice-grid"><DotField total={60} lit={mine.made} /></div>
+        {grid}
       </Screen>
     );
   }
@@ -109,7 +112,7 @@ export function Stopped({ state, flow, site }: StepProps) {
         ask={name ? <>{title} <Yours>{name}</Yours>.</> : title ?? ask}
         actions={
           <>
-            <Act main onPress={() => site.open(receipt)}>{PRACTICE.receipt}</Act>
+            {recorded(true)}
             <Act onPress={() => site.open(pull)}>{PRACTICE.pull}</Act>
             <Act onPress={flow.startAgain}>{NEXT['other-app']}</Act>
           </>
@@ -117,7 +120,7 @@ export function Stopped({ state, flow, site }: StepProps) {
       >
         <p className="lead">{action}</p>
         <p className="quiet">{PRACTICE.earlier}</p>
-        <CallsOnly state={state} flow={flow} site={site} />
+        {calls}
       </Screen>
     );
   }
@@ -131,6 +134,7 @@ export function Stopped({ state, flow, site }: StepProps) {
             {NEXT.practice}
           </Act>
           <p className="cost">{PRACTICE.notices}</p>
+          {recorded()}
         </>
       }
     >
@@ -152,10 +156,8 @@ export function Stopped({ state, flow, site }: StepProps) {
           </details>
         ) : null}
       </div>
-      <div className="frame plot plot-ahead practice-grid">
-        <DotField total={60} lit={0} />
-      </div>
-      <CallsOnly state={state} flow={flow} site={site} />
+      {grid}
+      {calls}
     </Screen>
   );
 }

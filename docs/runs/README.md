@@ -43,3 +43,7 @@ They also record the fix for the wait on a filtered board and the old call's rep
 
 The [run note](2026-12-19.md) follows the sample check after rollback from the Forge log to its receipt.
 It also records the checks before each build, the MCP version on development and the watch page on production.
+
+## 20 December 2026, MCP run-check
+
+The [run note](2026-12-20-mcp.md) records `run-check` from an MCP client and from Rovo, and `get-proof` on the same proof id.

@@ -21,6 +21,14 @@
     },
     {
       "file": "README.md",
+      "from": "docs/runs/2026-12-20-mcp.md",
+      "text": "On {day}, Codex CLI called `run-check`",
+      "numbers": {
+        "day": { "find": "^# MCP run-check, ([0-9]+ December [0-9]+)", "as": "text" }
+      }
+    },
+    {
+      "file": "README.md",
       "from": "ui/src/flow.ts",
       "text": "across up to {limit} public GitHub repositories.",
       "numbers": {
@@ -552,6 +560,14 @@
       "text": "## {day}, MCP tools",
       "numbers": {
         "day": { "find": "^# MCP tools, ([0-9]+ December [0-9]+)", "as": "text" }
+      }
+    },
+    {
+      "file": "docs/runs/README.md",
+      "from": "docs/runs/2026-12-20-mcp.md",
+      "text": "## {day}, MCP run-check",
+      "numbers": {
+        "day": { "find": "^# MCP run-check, ([0-9]+ December [0-9]+)", "as": "text" }
       }
     },
     {
