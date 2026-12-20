@@ -1018,7 +1018,7 @@ export class Flow {
         const walk = await step('walk', () => this.calls.walkStep({ proofId }));
         if (walk === 'stop') return;
         if (walk === 'failed') break;
-        this.setProof({ counted: walk.value.items, countDone: walk.value.done });
+        this.setProof({ counted: walk.value.items, countDone: walk.value.done && walk.value.complete });
         if (walk.value.done) break;
       }
       const counted = this.state.proof?.counted ?? null;

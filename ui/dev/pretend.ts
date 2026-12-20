@@ -406,7 +406,9 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         if (!walk) throw new Error(`The golden row ${row.id} has no count of our own.`);
         // As our backend does it: one page of up to 5,000 ids in each step. So most boards are counted in one answer.
         walked += 1;
-        return walked * WALK_PAGE < walk.items ? { done: false, items: walked * WALK_PAGE } : { done: true, items: walk.uniqueIds };
+        if (walked * WALK_PAGE < walk.items) return { done: false, complete: false, items: walked * WALK_PAGE };
+        const complete = walk.pages > 0 && walk.failures === 0 && walk.items === walk.uniqueIds && (walk.ended === 'isLast' || walk.ended === 'empty-page');
+        return { done: true, complete, items: walk.uniqueIds };
       }),
     finishProof: () =>
       answer('finishProof', undefined, () => {
