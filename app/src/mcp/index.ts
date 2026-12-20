@@ -5,11 +5,11 @@ import { PLANTED } from '../proof/planted.ts';
 import { SIMULATED } from '../proof/retired.ts';
 import { liveTools, personOf } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
-import { advice, fieldText, inspect, many, one, pullId, Refusal, uuid } from './facts.ts';
+import { advice, fieldText, inspect, many, one, Refusal, uuid } from './facts.ts';
 import { nextAnswer } from './next.ts';
 import { itemReceipt } from './receipt.ts';
 import { runSample } from './run-check.ts';
-import { requestPull, requestReview } from './pending.ts';
+import { requestReview } from './pending.ts';
 
 interface Context {
   accountId?: unknown;
@@ -77,10 +77,10 @@ function handler(tool: keyof typeof fields) {
       if (field === 'calls_json') return answer(inspect(many(text, field)));
       if (field === 'facts_json') return answer(advice(one(text), tool === 'check-repair'));
       if (field === 'items_json') {
+        // A pull request opens only from the page, where the person reads its exact text first. The page has no way
+        // to review one that an agent asked for, so the tool says where to go instead of saving a request nobody can open.
         if (text.trimStart().startsWith('{')) {
-          meta.assumed = 'Only your saved proof. The page checks the branch before approval.';
-          const proofId = pullId(text);
-          return answer(await requestPull({ kv: forgeKv, person, tools: liveTools(), version: COMMIT }, proofId));
+          throw new Refusal('items_json.pull. Use the Jira page for a pull request: check the repository in Before It Breaks and press Open a pull request.');
         }
         const calls = many(text, field);
         return answer(await requestReview({ kv: forgeKv, person, tools: liveTools(), version: COMMIT }, calls));
@@ -92,10 +92,7 @@ function handler(tool: keyof typeof fields) {
       const told = (say: string) => [origin !== 'live' && SIMULATED, planted && PLANTED, say].filter(Boolean).join(' ');
       if (history.running) return answer({ known: true, complete: false, step: history.step, proofId: id, origin, ...(planted ? { planted } : {}),
         say: told(history.expired ? 'The check expired. Start again on the page.' : 'The check is still running. Keep the page open.') });
-      const canAsk = origin === 'live' && planted === undefined && history.summary.receipt &&
-        history.summary.scope === 'code' && history.summary.result === 'SAME';
       return answer({ known: true, complete: true, ...history.summary, origin, ...(planted ? { planted } : {}),
-        ...(canAsk ? { proposePull: { tool: 'propose-work', items_json: JSON.stringify({ pull: id }) } } : {}),
         // A live check also says its four counts in the page's words. A simulated one keeps only its word: its first
         // read is the switched-off call, which the page shows as OFF, not as a count.
         say: told(origin === 'live' ? `${history.summary.word}. ${countsLine(history)}` : history.summary.word) });

@@ -179,7 +179,7 @@ modules:
           required: true
           description: >-
             The same JSON list as in check-calls, with method, path, file, line and reads for each call.
-            Or {"pull":"PROOF_ID"} to ask a person for a pull request of a proof that says SAME ANSWER.
+            A person opens pull requests from the Jira page, not through this tool.
     - key: next-breaks
       name: What breaks next
       function: mcp-next-breaks

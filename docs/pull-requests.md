@@ -15,7 +15,7 @@ Anyone who can use the app on the Jira site named in `.before-it-breaks` can ope
 
 The public sample needs no setup. Its default branch must still match the bundled sample and its two supporting files.
 
-An agent can ask for review through `propose-work` with `items_json` set to `{"pull":"<proof id>"}`. Only a person on the Jira page can approve.
+Only a person on the Jira page opens a pull request. The `propose-work` tool does not take pull requests: it tells the agent to send the person to the page.
 
 The public request shows the check time and a signed receipt without the maker's label. It shows a count only when the app checked that count itself. It contains no Jira item text or site address. A person must review the change.
 

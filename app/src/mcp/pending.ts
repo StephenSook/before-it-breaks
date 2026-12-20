@@ -34,7 +34,8 @@ export async function waiting(env: Delivery) {
     if (!key.startsWith(prefix)) continue;
     const requestId = key.slice(prefix.length);
     const request = await take(env.kv, key, env.tools.clock()) as Pending | undefined;
-    if (!request || request.actor !== actor) continue;
+    // A pull request an agent asked for before the tool stopped taking them has no review on the page: it is not listed.
+    if (!request || request.actor !== actor || request.pull) continue;
     const decisions = await Promise.all(request.calls.map((_, index) => env.kv.get('work:decision:' + requestId + ':' + index)));
     request.calls.forEach((facts, index) => {
       if (!decisions[index]) result.push({ ...facts, requestId, index, until: request.until,
