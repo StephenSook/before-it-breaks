@@ -589,6 +589,8 @@ export const HAND = {
   reject: 'Cancel',
   /** The last screen of a work item: the word before its key, and what happens next. */
   made: 'Made',
+  /** The same call already had an item in this space. Nothing was made and Jira kept that item's own text. */
+  kept: 'Already in Jira',
   next: 'Close it after a new check.',
   rejected: 'Cancelled. Nothing was made.',
   /** The pull request: the way to it, the way to one that is open already, and its last screen. */

@@ -1880,6 +1880,19 @@ describe('the work item', () => {
     expect(html(await reach('film', 'made'))).toContain('data-tone="ok"');
   });
 
+  it('says an item was there already and shows no text that Jira did not get', async () => {
+    const run = await reach('film', 'made');
+    const state = { ...run.flow.state, work: { at: 'made' as const, key: 'DEMO-7', say: 'DEMO-7 already covers this call.', preview: 'A new text that Jira never got', form: null } };
+    const page = renderToStaticMarkup(<View state={state} flow={run.flow} site={run.site} />);
+    expect(page).toMatch(/<h1[^>]*>Already in Jira<\/h1>/);
+    expect(page).not.toMatch(/<h1[^>]*>Made<\/h1>/);
+    expect(page).toContain('<bdi>DEMO-7 already covers this call.</bdi>');
+    expect(page).not.toContain('A new text that Jira never got');
+    expect(renderToStaticMarkup(<HandDetails state={state} site={run.site} />)).toBe('');
+    // A new item still ends on Made and its approved text.
+    expect(handDetails(run)).toContain('made-holds');
+  });
+
   it('never makes a link of a key that is not a key of Jira', async () => {
     const run = await reach('film', 'made');
     const odd = renderToStaticMarkup(<View state={{ ...run.flow.state, work: { at: 'made', key: 'javascript:alert(1)', say: 'Saved as approved.', preview: 'x', form: null } }} flow={run.flow} site={run.site} />);
