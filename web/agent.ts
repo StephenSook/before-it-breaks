@@ -120,8 +120,8 @@ export default {
       const found = message.parts.map((part: Part) => (typeof part?.text === 'string' ? part.text.match(/\b[A-Z][A-Z0-9_]*-[1-9]\d*\b/g)?.length ?? 0 : 0));
       console.info(JSON.stringify({ agent: 'no work item', parts: keys, keysPerPart: found, followUp: !!prior }));
     }
-    const contextId = context ?? tasks.context(issue);
-    // Every answer ends a task. A follow-up shares the context and gets a new task.
+    // The signed context carries the last work item. Replace it when the person names a different one.
+    const contextId = context && (!issue || issue === prior?.issue) ? context : tasks.context(issue);
     const reply = issue ? await answer(cloud, issue, user)
       : { state: 'TASK_STATE_REJECTED', text: 'Send one Jira work item key or ID so I can check its receipt.' } as const;
     return result({ task: tasks.finish(contextId, reply) });
