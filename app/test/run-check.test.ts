@@ -44,6 +44,9 @@ it('runs the sample on the largest suitable board and returns its signed result 
     counts: { old: 5101, swap: 'no total', new: 5101, counted: 5101 },
     proofId: expect.any(String), checkedAt: expect.stringMatching(/Z$/), say: expect.stringContaining('approximate'),
   });
+  // The agent repeats say word for word. It carries the counts in the page's words, never our names for the reads.
+  expect(answer.say).toMatch(/^App today 5,101\. New address only: no total\. Repaired about 5,101\. Counted one by one 5,101\. /);
+  expect(String(answer.say)).not.toMatch(/\b(old|swap|new|counted):/);
   expect(tools.lines.map(l => l.step)).toEqual([
     'scan', 'pick', 'start', 'old', 'swap', 'new', 'old2', 'walk', 'walk', 'old3', 'swap2', 'finish', 'run-check',
   ]);

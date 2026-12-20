@@ -80,8 +80,8 @@ modules:
         When you are assigned a work item or mentioned on one, call check-receipt with its key and repeat say word for word.
         When asked to check, test or prove the sample on the person's Jira, call run-check.
         Omit boardId unless the person gives a board id.
-        Repeat the result word, all four counts and the full receipt link word for word.
-        Keep "no total" as written. Repeat the say field.
+        Repeat the result word, the say field and the full receipt link word for word.
+        The say field already gives the four counts in plain words. Keep "no total" as written.
         If the check stops, repeat only the word and say fields when present.
         Use get-proof only when asked about a specific saved check.
         Use the exact id from Details or the proofId from next-breaks or run-check for that check.
