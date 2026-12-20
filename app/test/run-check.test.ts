@@ -40,7 +40,7 @@ it('runs the sample on the largest suitable board and returns its signed result 
   const { tools, local } = setup();
   const answer = await runCheck({ context: { accountId: BEN.account }, orgId: 'other' }, context);
   expect(answer).toMatchObject({
-    tool: 'run-check', known: true, complete: true, word: 'SAME ANSWER', board: 'Larger',
+    tool: 'run-check', known: true, complete: true, word: 'SAME ANSWER', boardId: '9',
     counts: { old: 5101, swap: 'no total', new: 5101, counted: 5101 },
     proofId: expect.any(String), checkedAt: expect.stringMatching(/Z$/), say: expect.stringContaining('approximate'),
   });
@@ -48,6 +48,8 @@ it('runs the sample on the largest suitable board and returns its signed result 
     'scan', 'pick', 'start', 'old', 'swap', 'new', 'old2', 'walk', 'walk', 'old3', 'swap2', 'finish', 'run-check',
   ]);
   expect(JSON.stringify(tools.lines)).not.toMatch(/Larger|Smaller|anna|ben|DEMO|Item/);
+  // A board name is free text from Jira. The agent gets the board's digits only.
+  expect(JSON.stringify(answer)).not.toMatch(/Larger|Smaller/);
   expect(tools.jira.log.every(r => r.method === 'GET')).toBe(true);
   const link = String(answer.receipt);
   expect(link.startsWith(CHECKER_URL)).toBe(true);
@@ -71,7 +73,7 @@ it('checks the requested board and repeats a difference before reporting it', as
     if (path === '/rest/agile/1.0/board/2') return { status: 200, body: JSON.stringify(boards[0]), headers: {} };
   };
   const answer = await runCheck({ boardId: '2' }, context);
-  expect(answer).toMatchObject({ board: 'Smaller', word: 'DIFFERENT ANSWER', reason: 'different-twice' });
+  expect(answer).toMatchObject({ boardId: '2', word: 'DIFFERENT ANSWER', reason: 'different-twice' });
   expect(tools.lines.map(l => l.step)).toContain('new2');
   expect(tools.jira.log.some(r => r.path.includes('/board/9/'))).toBe(false);
 });
@@ -119,13 +121,18 @@ it('keeps board names out of the log even when Jira names a board in an error', 
 
 it('refuses a bad board id or a person supplied in the request before asking Jira', async () => {
   const { tools } = setup();
-  for (const boardId of ['1?x', ' 2', '', 2, null]) {
+  for (const boardId of ['1?x', ' 2', 2, '2x']) {
     expect(await runCheck({ boardId }, context)).toMatchObject({ complete: false, say: expect.stringContaining('digits') });
   }
   expect(await runCheck({ context }, {})).toMatchObject({ complete: false });
   expect(await runCheck({ accountId: BEN.account }, context)).toMatchObject({ complete: false });
   expect(tools.jira.log).toEqual([]);
   expect(tools.kv.keys()).toEqual([]);
+});
+
+it.each(['', null])('treats an empty boardId (%j) as no board, the way models often send it', async boardId => {
+  setup();
+  expect(await runCheck({ boardId }, context)).toMatchObject({ word: 'SAME ANSWER', boardId: '9' });
 });
 
 it('uses the page sentence when no board has a backlog', async () => {

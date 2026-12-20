@@ -23,7 +23,7 @@ const stopped = (reason: string, say: string) => ({
 });
 
 /** Use the same scan, point bookings and saved steps as the page. Only the sample can run here. */
-async function check(env: Delivery, boardId: string | undefined, withinTime: () => void) {
+async function check(env: Delivery, boardId: string | undefined, withinTime: () => void, finishing: () => void) {
   const { person, tools } = env;
   const { scanId, report } = await startScan(env, { source: { kind: 'sample' } });
   withinTime();
@@ -53,19 +53,21 @@ async function check(env: Delivery, boardId: string | undefined, withinTime: () 
     if (which === 'walk') counted = (await walkStep(tools, person, { proofId })).done;
     else reads[which] = (await runStep(tools, person, { proofId, which })).run;
   }
+  // A finished proof is signed and saved. Never call it out of time after this point.
+  finishing();
   const { verdict } = await finishProof(tools, person, { proofId });
-  withinTime();
   await rememberCheck(env, proofId);
-  withinTime();
   const saved = await historyOf(env, proofId);
-  withinTime();
   if (!saved || saved.running || !saved.summary.receipt) return stopped('receipt', 'We could not save a signed receipt.');
   const { result, word, reason, receipt, at } = saved.summary;
-  const counts = Object.fromEntries(Object.entries(saved.totals).map(([name, value]) => [name, typeof value === 'number' ? value : 'no total']));
+  // Each count is a number or the words the page shows, such as "no total" or "read failed".
+  const counts = saved.totals;
   const say = result === 'SAME' && saved.approximate
     ? 'The repaired code used an approximate count that matched our count.'
     : verdict.say.replace(/\. .+$/, '.');
-  return { known: true, complete: true, result, word, reason, counts, board: picked.label, proofId, receipt, checkedAt: new Date(at).toISOString(), say };
+  // The board's digits only. Its name is free text from Jira, and the agent repeats what it is given.
+  const board = picked.args[0] ?? null;
+  return { known: true, complete: true, result, word, reason, counts, boardId: board, proofId, receipt, checkedAt: new Date(at).toISOString(), say };
 }
 
 /** All reads and waits share one clock. Leave time for the reply even if Jira stops answering. */
@@ -77,8 +79,10 @@ export async function runSample(env: Delivery, boardId: unknown) {
   const consent = new Plain(ALLOW);
   // A sample read can turn an exception into a failed read. Keep the reason for stopping.
   let stop: Plain | undefined;
+  // Once the proof starts to finish, the deadline no longer applies. About 10 s of the 55 s limit are left for it.
+  let finished = false;
   const withinTime = (wait = 0) => {
-    if (live.clock() + wait >= endsAt) stop ??= timeout;
+    if (!finished && live.clock() + wait >= endsAt) stop ??= timeout;
     if (stop) throw stop;
   };
   const tools: Tools = {
@@ -105,8 +109,14 @@ export async function runSample(env: Delivery, boardId: unknown) {
     },
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const finishing = () => {
+    finished = true;
+    clearTimeout(timer);
+  };
   try {
-    if (boardId !== undefined && (typeof boardId !== 'string' || !/^\d{1,19}$/.test(boardId))) {
+    // Models often send an empty value for a field they leave out.
+    const wanted = boardId === '' || boardId === null ? undefined : boardId;
+    if (wanted !== undefined && (typeof wanted !== 'string' || !/^\d{1,19}$/.test(wanted))) {
       return stopped('boardId', 'Use only digits for boardId.');
     }
     const deadline = new Promise<never>((_, reject) => {
@@ -115,7 +125,7 @@ export async function runSample(env: Delivery, boardId: unknown) {
         reject(timeout);
       }, endsAt - live.clock());
     });
-    return await Promise.race([check({ ...env, tools }, boardId, withinTime), deadline]);
+    return await Promise.race([check({ ...env, tools }, wanted, withinTime, finishing), deadline]);
   } catch (error) {
     if (stop === consent || wantsAccess(error)) return { known: false, complete: false, say: ALLOW };
     if (stop === timeout || live.clock() >= endsAt) return stopped('deadline', timeout.message);
