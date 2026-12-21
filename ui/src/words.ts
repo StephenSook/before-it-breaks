@@ -490,6 +490,7 @@ export const PROVE = {
   lower: 'Test it: lower the count',
   putBack: 'Put it back',
   firstDifference: 'First difference',
+  firstField: 'First field that differs',
   /** Which item of a list differs, said the way a person counts. */
   firstItem: 'First item',
   item: 'Item',
