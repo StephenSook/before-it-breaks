@@ -180,3 +180,29 @@ fn stops_with_a_sentence_when_there_is_nothing_to_read_or_too_much() {
         assert_eq!(bib(&many, args).status.code(), Some(2), "{args:?}");
     }
 }
+
+#[test]
+fn untraced_addresses_are_notes_outside_the_call_count() {
+    let root = folder("untraced");
+    put(
+        &root,
+        "app/src/a.js",
+        "// one\nmystery('/rest/api/3/search');",
+    );
+    let (code, file, said) = scan(&root, "app");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("app/src/a.js:2  /rest/api/3/search"),
+        "{said}"
+    );
+    assert!(said.contains("could not trace"), "{said}");
+    assert!(said.contains("by hand"), "{said}");
+    let run = &file["runs"][0];
+    assert_eq!(run["results"], serde_json::json!([]));
+    let note = &run["invocations"][0]["toolExecutionNotifications"][0];
+    assert_eq!(note["level"], "note");
+    assert_eq!(
+        note["locations"][0]["physicalLocation"]["region"]["startLine"],
+        2
+    );
+}

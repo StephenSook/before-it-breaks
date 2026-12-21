@@ -2327,3 +2327,21 @@ describe('your saved filters', () => {
     expect(markup).toContain('<button type="button" class="act act-main">Try again</button><button type="button" class="act">Back</button>');
   });
 });
+
+it('shows untraced text on its own without calling the app clean or offering a repair', async () => {
+  const untraced = [{ file: 'only.ts', line: 3, entryId: 'GET /rest/api/3/search', path: '/rest/api/3/search' }];
+  const page = html(await reach('nothing-found', 'find', { wrap: calls => ({
+    ...calls,
+    startScan: async input => {
+      const scan = await calls.startScan(input);
+      return { ...scan, report: { ...scan.report, untraced } };
+    },
+  }) }));
+  expect(page).not.toContain(FIND.nothing);
+  expect(page).toContain('only.ts:3');
+  expect(page).toContain('/rest/api/3/search');
+  expect(page).toContain('could not trace');
+  expect(page).toContain('by hand');
+  expect(page).not.toContain(FIND.choose);
+  expect(page).not.toContain('type="radio"');
+});

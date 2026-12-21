@@ -204,3 +204,18 @@ it('recognizes the limit during a repository download without retrying', async (
   expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ error: 'limited' });
   expect(read).toHaveBeenCalledTimes(1);
 });
+
+it('keeps a repository with only untraced text out of the clean group', async () => {
+  const { calls } = setup([{ path: 'only.ts', text: "mystery('/rest/api/3/search');" }]);
+  expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ commit, count: 0, earliest: null, partial: false, untraced: true });
+});
+
+it('opens a scan with only untraced text and no repair choice', async () => {
+  const files = [{ path: 'only.ts', text: "mystery('/rest/api/3/search');" }];
+  const { calls } = setup(files);
+  const { report } = await calls.startScan(person, { source: { kind: 'files', files } });
+  expect(report).toMatchObject({
+    untraced: [{ file: 'only.ts', line: 1, entryId: 'GET /rest/api/3/search', path: '/rest/api/3/search' }],
+    calls: [], reportOnly: [], unreadable: [], otherAtlassianCalls: 0,
+  });
+});
