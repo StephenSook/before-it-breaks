@@ -271,6 +271,22 @@ strip("inline-3-moment", 470, f"""
 </div>""")
 strip("inline-4-architecture", 470, f'<div style="margin-top:-16px">{ARCH}</div>')
 strip("inline-5-results", 460, f'<div style="max-width:1080px;margin-top:-30px">{RESULTS}</div>')
+strip("inline-6-agents", 430, f"""
+<div class="row" style="gap:24px;margin-top:-22px">
+ <div>{shot("rovo", 380, 330, "left top")}<div class="lab"><b>Rovo</b> answers inside the work item.</div></div>
+ <div style="width:680px"><div class="term"><span class="p">$ tools/list</span>
+8 tools: check-calls  get-repair  check-repair  get-proof
+         propose-work  next-breaks  run-check  check-receipt
+
+<span class="p">$ call run-check</span>
+result:  SAME
+say:     App today 4,641. New address only: no total.
+         Repaired about 4,641. Counted one by one 4,641.
+counts:  old 4641 · swap no total · new 4641 · counted 4641</div>
+  <div class="lab"><b>An MCP client</b> on the production app, 20 Dec 2026. The same answer as the page.</div>
+ </div>
+</div>""")
+
 print("boards written:", len(list(OUT.glob("*.html"))))
 print(json.dumps(N))
 

@@ -22,4 +22,5 @@ Made by `tools/writeup/make_boards.py` and `tools/writeup/render.mjs`. Every pro
 | `inline-3-moment.png` | 2400x940 | 368 KB | real captures of the installed app | Left: the address-only change loses the total. Right: the repair matches the old code and our own count. |
 | `inline-4-architecture.png` | 2400x940 | 120 KB | diagram | Your code and Atlassian's dates go into the Forge app on Jira, and come out as a page, a work item, Rovo, MCP and a receipt. |
 | `inline-5-results.png` | 2400x920 | 77 KB | chart from evidence files | Measured results, drawn by the build script from the evidence files in this repository. |
+| `inline-6-agents.png` | 2400x860 | 217 KB | real captures of the installed app | Rovo answers inside the work item, and an outside MCP client on the production app gets the same answer as the page. |
 | `youtube-thumbnail.jpg` | 1920x1080 | 297 KB | generated backdrop with a real capture | Before It Breaks: your app can look fine and still tell your customers the wrong number. |
