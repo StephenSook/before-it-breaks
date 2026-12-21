@@ -69,6 +69,8 @@ jobs:
 
       # Our sample keeps two old calls on purpose. The command line that a maker uses must find those two and no other.
       - name: Scan our sample with the command line
+        # Produce the file whenever the upload runs, even if the self-check found a new address.
+        if: ${{ !cancelled() }}
         run: node scripts/check-sample.mjs "$RUNNER_TEMP/sample.sarif"
 
       # The sample is broken on purpose, so its file goes to this run and never to code scanning.
