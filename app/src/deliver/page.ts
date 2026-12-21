@@ -28,7 +28,11 @@ import { approveWork, just, proposeWork, rejectWork, reviewWork, revisionOf, sav
 
 /** Keep the resolved commit alongside the scan. Never resolve a moving branch twice. */
 export async function startScan(env: Delivery, input: unknown) {
-  const source = asInput(just(input, ['source']).source);
+  const { source: raw, skipped = 0 } = just(input, ['source', 'skipped']);
+  const source = asInput(raw);
+  if (typeof skipped !== 'number' || !Number.isSafeInteger(skipped) || skipped < 0 || (skipped && source.kind !== 'files')) {
+    throw new Plain('Check the number of skipped files.');
+  }
   just(source, source.kind === 'repo' ? ['kind', 'ref', 'url'] : source.kind === 'files' ? ['kind', 'files'] : source.kind === 'pull-request' ? ['kind', 'url'] : ['kind']);
   if (source.kind === 'files' && Array.isArray(source.files)) {
     for (const file of source.files) just(file, ['path', 'text']);
@@ -51,7 +55,7 @@ export async function startScan(env: Delivery, input: unknown) {
   });
   const found = await calls.startScan(() => env.person, input);
   if (revision) await saveRevision(env, found.scanId, revision);
-  await rememberScan(env, found);
+  await rememberScan(env, found, skipped);
   return found;
 }
 

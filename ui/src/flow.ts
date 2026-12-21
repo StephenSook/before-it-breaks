@@ -299,7 +299,7 @@ export function groupCalls(calls: CallFacts[], entries: PageEntry[]) {
  * The headline of a scan: how many calls stop, and when, from the catalogue and today's date.
  * It never says that nothing stops while a call could not be read or a file was not sent.
  */
-export function headline(report: ScanReport, entries: PageEntry[], now: number, gone: boolean, held = 0): string {
+export function headline(report: ScanReport, entries: PageEntry[], now: number, gone: boolean, held = 0, left = 0): string {
   // A call that we can't repair stops all the same, so it counts here.
   const { retiring, paging } = groupCalls(report.calls, entries);
   // The day each of them stops: the catalogue's own, or the one the engine sent with a call that is not in the catalogue.
@@ -310,6 +310,8 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
     if (report.untraced?.length) return UNTRACED.title;
     if (held > 0) return notSent(held);
+    const skipped = missed(report.skipped) + left;
+    if (skipped) return FIND.skipped(skipped);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
   }
   // One date in the headline only when every call found shares it. If not, each row shows its own.
@@ -759,7 +761,8 @@ export class Flow {
     const round = this.round;
     this.set({ busy: { what: 'scan', slow: false } });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what: 'scan', slow: true } }), SLOW_MS);
-    const answer = await ask(() => this.calls.startScan({ source }), this.timers);
+    const skipped = missed(left);
+    const answer = await ask(() => this.calls.startScan({ source, ...(skipped && { skipped }) }), this.timers);
     this.timers.clear(slow);
     if (round !== this.round) return;
     this.set({ busy: null });
@@ -781,8 +784,8 @@ export class Flow {
     }
     const appName = pullRequest ? `${this.state.appName} PR #${pullRequest.url.split('/')[6]} at ${pullRequest.headSha.slice(0, 8)}` : this.state.appName;
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null, appName });
-    const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
-    this.say(`${line} ${counted(report.filesRead, missed(report.skipped) + missed(left), report.unreadable.length)}`);
+    const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left), skipped);
+    this.say(`${line} ${counted(report.filesRead, missed(report.skipped) + skipped, report.unreadable.length)}`);
     if (!auto) return;
     // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.
     if (report.calls.length === 0) return this.set({ auto: false });

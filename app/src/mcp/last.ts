@@ -1,4 +1,5 @@
 import type { ScanReport } from '@bib/contracts';
+import { missed } from '../../../ui/src/sendable.ts';
 import { omitted } from '../../../ui/src/untraced.ts';
 import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import type { Delivery } from '../deliver/work-item.ts';
@@ -8,7 +9,7 @@ import { sha256 } from '../proof/hash.ts';
 export type Home = Pick<Delivery, 'tools' | 'kv' | 'person'>;
 type Location = { callHash: string; entryId: string; file: string; line: number; date: string | null; confluenceRead?: boolean };
 export type LastScan = {
-  owner: string; scanId: string; calls: Location[]; partial: boolean;
+  owner: string; scanId: string; calls: Location[]; partial: boolean; skipped?: number;
   // Earlier scans kept only a flag. Keep one safe example, never a source line.
   untraced?: boolean | { file: string; line: number; entryId: string; count: number };
 };
@@ -24,7 +25,7 @@ function filename(path: string) {
   return path;
 }
 
-export async function rememberScan({ person, tools }: Home, { scanId, report }: { scanId: string; report: ScanReport }) {
+export async function rememberScan({ person, tools }: Home, { scanId, report }: { scanId: string; report: ScanReport }, left = 0) {
   const owner = ownerOf(await tools.store.salt(), person);
   const entries = new Map(tools.catalogue.entries.map(e => [e.id, e]));
   const retiring = report.calls.filter(c => !c.alreadyMoved && !atReplacement(c, entries.get(c.call.entryId)));
@@ -35,11 +36,12 @@ export async function rememberScan({ person, tools }: Home, { scanId, report }: 
     return { callHash: sha256(c.id), entryId, file: filename(c.file), line: c.line,
       date: entries.get(entryId)?.planFor ?? null, ...(confluenceRead && { confluenceRead }) };
   });
-  const partial = report.unreadable.length > 0 || report.skipped.length > 0;
+  const skipped = missed(report.skipped) + left;
+  const partial = report.unreadable.length > 0 || skipped > 0;
   const rows = report.untraced ?? [];
   const row = rows[0];
   const untraced = row && { file: filename(row.file), line: row.line, entryId: row.entryId, count: rows.length + omitted(report) };
-  await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial, ...(untraced && { untraced }) } satisfies LastScan);
+  await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial, skipped, ...(untraced && { untraced }) } satisfies LastScan);
 }
 
 // Save only a reference. A repeat of finishProof must not make an old result the newest.

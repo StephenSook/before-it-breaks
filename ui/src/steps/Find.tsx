@@ -111,7 +111,7 @@ function Found({ state, flow, site }: StepProps) {
       place="find:found"
       agent={site.agent && { ready: site.agent, label: AGENT.scan, prompt: state.sample ? AGENT.sample : AGENT.own }}
       status={<Yours>{state.appName}</Yours>}
-      ask={headline(report, site.entries, site.now(), state.gone, held)}
+      ask={headline(report, site.entries, site.now(), state.gone, held, missed(state.left))}
       actions={
         <>
           {repairable ? (
@@ -280,7 +280,7 @@ function Found({ state, flow, site }: StepProps) {
         </section>
       )}
       {held > 0 && !(clean && report.unreadable.length === 0) ? <p>{notSent(held)}</p> : null}
-      {clean && (report.unreadable.length > 0 || held > 0) ? <p>{FIND.notClean}</p> : null}
+      {clean && (report.unreadable.length > 0 || held > 0 || missed(skipped) > 0) ? <p>{FIND.notClean}</p> : null}
       {clean && report.filesRead === 0 ? <p>{FIND.noCodeWhy}</p> : null}
       <p className="quiet">{counted(report.filesRead, missed(skipped), report.unreadable.length)}</p>
     </Screen>

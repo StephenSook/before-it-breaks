@@ -54,10 +54,10 @@ export async function nextAnswer(env: Home) {
   calls.sort((a, b) => (a.plan?.date ?? 'z').localeCompare(b.plan?.date ?? 'z'));
   const earliest = calls[0];
   const manual = manualCheck(scan.untraced, entries);
-  const partial = 'The scan could not read everything.';
+  const partial = scan.skipped ? `We skipped ${scan.skipped} code ${scan.skipped === 1 ? 'file' : 'files'}.` : 'The scan could not read everything.';
   if (!earliest && manual) return { known: true, complete: false, say: scan.partial ? manual + ' ' + partial : manual };
   if (!earliest) return { known: true, complete: false, say: scan.partial || scan.calls.length ?
-    'Open the scan page to check what we could not read.' : 'Your last scan found no retiring calls.' };
+    partial + ' Open the scan page to check what we could not read.' : 'Your last scan found no retiring calls.' };
   const last = await tools.store.openOwn(owner, 'last-check') as LastCheck | undefined;
   const history = last && await historyOf(env, last.proofId);
   // When dates tie, show the exact location that the person checked.

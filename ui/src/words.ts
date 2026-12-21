@@ -275,6 +275,7 @@ export const FIND = {
   other: NEXT['other-app'],
   noRepo: 'We could not read that repository. Check the address, or upload the folder.',
   nothing: 'Nothing in this app stops working.',
+  skipped: (n: number) => `We skipped ${number(n)} code ${plural(n, 'file', 'files')}.`,
   noCode: 'We read no code.',
   noCodeWhy: 'We read JavaScript and TypeScript only.',
   notClean: "So we can't say this app is fine.",
