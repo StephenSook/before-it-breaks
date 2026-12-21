@@ -313,6 +313,14 @@ fn matches_path(pattern: &str, path: &str) -> bool {
     }) && parts.next().is_none()
 }
 
+/// A paging repair keeps the original entry id even on the replacement route.
+pub fn at_replacement(entry: &Entry, path: &str) -> bool {
+    entry
+        .replacement
+        .as_ref()
+        .is_some_and(|next| matches_path(&next.path, path) && !matches_path(&entry.path, path))
+}
+
 fn which(entry: &Entry) -> Endpoint {
     let rest = entry.path.trim_start_matches("/rest/agile/1.0/");
     match rest.split('/').collect::<Vec<_>>().as_slice() {
