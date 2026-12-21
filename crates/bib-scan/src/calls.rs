@@ -678,11 +678,11 @@ pub(crate) fn collect(
                 continue;
             }
         }
-        if let Some(target) = target {
-            text.cover(p, target, &bindings);
-        }
         let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == LoopKind::Recursion);
         report.entries.insert(facts.id.clone(), entry);
         report.calls.push(facts);
+        if let Some(target) = target {
+            text.cover(p, target, &bindings);
+        }
     }
 }
