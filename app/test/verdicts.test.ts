@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReasonId, SourceFile } from '@bib/contracts';
 import { shapes } from '../../tests/reference/golden-files.ts';
-import { runStep } from '../src/proof/check.ts';
+import { ownerOf, runStep } from '../src/proof/check.ts';
+import { NO_TARGET } from '../src/proof/describe.ts';
 import { filesSha256 } from '../src/proof/hash.ts';
 import { ANNA, bench, engineFor, madeFrom, prove, shape, start, type Made, type Walked } from './help/app.ts';
 import { app, check, COUNT, good, GOOD_NEW, GOOD_OLD, KEYS, NEW, OLD, told, type Change } from './help/small.ts';
@@ -28,6 +29,14 @@ describe('every golden shape, from start to end', () => {
     const done = await prove(tools, { files: one.files, args: one.args, level });
     expect(told(done)).toEqual(wanted[id] ?? ['SAME', 'same']);
     if (!wanted[id]) expect(done.verdict.control).toBe('caught');
+    // Compare the entire repair verdict with the engine given only the original and repaired reads.
+    const { proofId, steps } = done;
+    const proof = (await tools.store.openProof(ownerOf(await tools.store.salt(), ANNA), proofId))!;
+    const targetSha256 = (await tools.store.openAsked(proofId))?.targetSha256 ?? NO_TARGET;
+    const repair = [steps.old!, steps.new!, steps.old2!, steps.old3!, ...(steps.new!.controls ?? [])];
+    if (steps.new2) repair.push(steps.new2);
+    const walk = await tools.store.openWalk(proofId);
+    expect(done.verdict).toEqual(tools.engine.verdict({ ...proof.pins, targetSha256 }, proof.needs, repair.map(step => step.run), walk));
     // The address-only copy is SAME only when it is the repair.
     expect(done.swap.result === 'SAME').toBe(!wanted[id] && filesSha256(one.swap) === filesSha256(one[level] as SourceFile[]));
   });

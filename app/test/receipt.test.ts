@@ -112,6 +112,29 @@ describe('what a stranger can learn from a receipt', () => {
 });
 
 describe('the receipt of a check', () => {
+  it.each(['swap', 'new'] as const)('judges the A1 reads separately when both %s reads fail', async (failed) => {
+    const files = [{ path: 'src/a.js', text: `import api, { route } from '@forge/api';
+export async function backlog(boardId) {
+  const response = await api.asUser().requestJira(${OLD});
+  const page = await response.json();
+  return page.issues.map(issue => issue.key);
+}` }];
+    const tools = { ...bench(rust), receipt: receiptWriter(rust, secret)! };
+    const done = await prove(tools, {
+      files, args: ['1'],
+      before(step) {
+        tools.jira.before = step === failed || step === `${failed}2` ? () => ({ status: 503, headers: {}, body: '{}' }) : undefined;
+      },
+    });
+    expect(done.steps.swap?.run.executedSha256).toBe(done.steps.new?.run.executedSha256);
+    for (const step of [failed, `${failed}2`] as const) expect(done.steps[step]?.run.failures).toMatchObject([{ status: 503 }]);
+    const same = { result: 'SAME', reason: 'same' };
+    const unproven = { result: 'NOT PROVEN', reason: 'read-failed' };
+    expect(done.verdict).toMatchObject(failed === 'swap' ? same : unproven);
+    expect(check(done.ended.receipt!).word).toBe(failed === 'swap' ? 'SAME ANSWER' : 'NOT PROVEN');
+    expect(done.swap).toMatchObject(failed === 'swap' ? unproven : same);
+  });
+
   it('signs the pull request and head, and still checks a receipt without them', async () => {
     const { receipt, ended } = await checked();
     expect(check(receipt)).toMatchObject({ word: 'SAME ANSWER' });
