@@ -11,7 +11,9 @@ interface Recording {
   body: string;
 }
 
-const { answers }: { answers: Recording[] } = JSON.parse(readFileSync(new URL('../../../eval/confluence/answers-one-atlas-2026-12-21.json', import.meta.url), 'utf8'));
+const { answers: first }: { answers: Recording[] } = JSON.parse(readFileSync(new URL('../../../eval/confluence/answers-one-atlas-2026-12-21.json', import.meta.url), 'utf8'));
+const { answers: second }: { answers: Recording[] } = JSON.parse(readFileSync(new URL('../../../eval/confluence/answers-one-atlas-2026-12-21-set2.json', import.meta.url), 'utf8'));
+const answers = [...first, ...second];
 const recorded = (path: string): Recording => {
   const row = answers.find(r => r.method === 'GET' && r.path === path);
   if (!row) throw Error(path);
@@ -20,8 +22,8 @@ const recorded = (path: string): Recording => {
 const v1 = '/wiki/rest/api/';
 const v2 = '/wiki/api/v2/';
 const content = answers.filter(r => /^\/wiki\/rest\/api\/content\/\d+($|\?)/.test(r.path));
-const spaces = answers.filter(r => r.path.startsWith(v1 + 'space/'));
-const lists = answers.filter(r => r.path.startsWith(v1 + 'content?') && r.path.includes('&title='));
+const spaces = answers.filter(r => r.status === 200 && r.path.startsWith(v1 + 'space/'));
+const lists = answers.filter(r => r.status === 200 && r.path.startsWith(v1 + 'content?') && r.path.includes('&title='));
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
@@ -89,7 +91,13 @@ function pair(old: Recording) {
 function listPair(old: Recording) {
   const url = new URL(old.path, 'https://example.invalid');
   const key = url.searchParams.get('spaceKey')!;
-  const space = recorded(v2 + 'spaces?keys=' + key);
+  // HR has a recorded page pair but no v2 space lookup. Supply just the ID from the archived page.
+  const spacePath = v2 + 'spaces?keys=' + key;
+  const space = key === 'HR'
+    ? { method: 'GET', path: spacePath, status: 200, body: JSON.stringify({
+      results: [{ id: JSON.parse(recorded(v2 + 'pages/1671211').body).spaceId }],
+    }) }
+    : recorded(spacePath);
   const title = url.searchParams.get('title')!;
   const pages = recorded(v2 + 'pages?space-id=' + JSON.parse(space.body).results[0].id + '&title=' + encodeURIComponent(title));
   return { args: [null, key, title], rows: [space, pages] };
@@ -108,7 +116,7 @@ function select(value: unknown, fields: string[]) {
   });
 }
 
-const supported = content.filter(r => !r.path.endsWith('expand=space'));
+const supported = content.filter(r => r.status === 200 && !r.path.endsWith('expand=space'));
 it.each(supported)('maps every supported content field at $path', async old => {
   const { rows, expand, format } = pair(old);
   const fields = [...base];
@@ -159,6 +167,33 @@ it.each(lists)('replays a first result read at $path', async old => {
   expect(await play(repaired(files), rows, args)).toEqual(await play(files, [old], args));
 });
 
+const missing = second.filter(r => r.path.startsWith(v1) && r.status === 404);
+it.each(missing)('keeps the recorded failure at $path', async old => {
+  const key = 'NOSUCHKEY42';
+  const rows = old.path.startsWith(v1 + 'content/') ? pair(old).rows : [recorded(v2 + 'spaces?keys=' + key)];
+  const field = old.path.includes('content?') ? 'size' : 'id';
+  const files = maker(old.path, `if (!response.ok) return [response.ok, response.status]; const d = await response.json(); return d.${field};`);
+  expect(await play(repaired(files), rows, [])).toEqual([false, old.status]);
+});
+
+const extraContent = second.filter(r => r.path.startsWith(v1 + 'content/'));
+it.each(extraContent)('replays a page read at $path', async old => {
+  const { id, rows } = pair(old);
+  const field = old.path.endsWith('body.storage') ? 'body.storage.value' : old.path.endsWith('version') ? 'version.number' : 'space.id';
+  const files = maker(byId + old.path.slice((v1 + 'content/' + id).length),
+    'if (!response.ok) return response.status; const d = await response.json(); return [d.title, d.status, d.' + field + '];');
+  expect(await play(repaired(files), rows, [id])).toEqual(await play(files, [old], [id]));
+});
+
+it.each(['trashed', 'draft', 'deleted', 'historical', 'any', 'unknown', null])('hides unconfirmed page and blog status %s', async status => {
+  const files = repaired(maker(byId, 'if (!response.ok) return response.status; const data = await response.json(); return data.title;'));
+  const page = recorded(v2 + 'pages/1671211');
+  const body = JSON.stringify({ status, title: 'Hidden' });
+  expect(await play(files, [{ ...page, body }], ['1671211'])).toBe(404);
+  const blog = recorded(v2 + 'blogposts/1671211');
+  expect(await play(files, [{ ...page, status: 404 }, { ...blog, status: 200, body }], ['1671211'])).toBe(404);
+});
+
 it('keeps a double 404 and only retries a missing page', async () => {
   const files = repaired(maker(byId, 'if (!response.ok) return response.status; const data = await response.json(); return data.title;'));
   const failure = (kind: string, status: number) => ({ method: 'GET', path: v2 + kind + '/1', status, body: '{}' });
@@ -180,6 +215,7 @@ it('requests both formats only at the same version', async () => {
   const data = JSON.parse(old.body);
   expect(await play(files, [...rows, view], [id])).toEqual([data.body.storage.value, 'view', data.version.number]);
   const other = JSON.parse(view.body);
+  expect(await play(files, [...rows, { ...view, body: JSON.stringify({ ...other, status: 'trashed' }) }], [id])).toBe(false);
   other.version.number++;
   expect(await play(files, [...rows, { ...view, body: JSON.stringify(other) }], [id])).toBe(false);
 });
@@ -193,8 +229,9 @@ it('projects only the observed field and preserves options', async () => {
 });
 
 it('checks coverage, including each excluded space expansion and both unfiltered lists', async () => {
-  expect([answers.length, answers.filter(r => r.status === 200).length, answers.filter(r => r.status === 404).length]).toEqual([125, 98, 27]);
-  expect([supported.length, spaces.length, lists.length, storage.length]).toEqual([45, 3, 2, 9]);
+  expect([answers.length, answers.filter(r => r.status === 200).length, answers.filter(r => r.status === 404).length]).toEqual([168, 125, 43]);
+  expect([supported.length, spaces.length, lists.length, storage.length]).toEqual([51, 4, 6, 9]);
+  expect([second.length, extraContent.length, missing.length]).toEqual([43, 12, 8]);
   const expanded = content.filter(r => r.path.endsWith('expand=space'));
   expect(expanded).toHaveLength(9);
   for (const old of expanded) {

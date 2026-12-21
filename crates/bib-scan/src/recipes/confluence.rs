@@ -513,6 +513,12 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
             "  const failed = (status{number}) => ({{ ok: false, status, json: async () => {{ throw new Error('Confluence read failed: ' + status); }} }});"
         ),
     ];
+    // The default v1 read hid trashed pages. Do not expose any unconfirmed status.
+    if kind != SPACE {
+        lines.push(format!(
+            "  const visible = (row{any}) => row.status === 'current' || row.status === 'archived';"
+        ));
+    }
     let request =
         |path: &str| format!("await client.requestConfluence(route`/wiki/api/v2/{path}`{options})");
     if kind == CONTENT {
@@ -540,6 +546,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
             ),
             "  if (!response.ok) return failed(response.status);".into(),
             "  const item = await response.json();".into(),
+            "  if (!visible(item)) return failed(404);".into(),
         ]);
         if storage && view {
             let second = |resource: &str| request(&format!("{resource}/{key}?body-format=view"));
@@ -547,6 +554,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
                 format!("  const rendered = blog ? {} : {};", second("blogposts"), second("pages")),
                 "  if (!rendered.ok) return failed(rendered.status);".into(),
                 "  const view = await rendered.json();".into(),
+                "  if (!visible(view)) return failed(404);".into(),
                 "  if (item.id !== view.id || !item.version || item.version.number !== view.version?.number) return failed(409);".into(),
             ]);
         } else if view && items.iter().any(|(_, value)| value.starts_with("view.")) {
@@ -582,9 +590,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
                 "  if (!response.ok) return failed(response.status);".into(),
                 "  const page = await response.json();".into(),
                 "  if (page._links?.next || page.results.length > 1) return failed(409);".into(),
-                format!(
-                    "  const rows = page.results.filter((row{any}) => row.status === 'current');"
-                ),
+                "  const rows = page.results.filter(visible);".into(),
             ]);
             let mut props = vec![];
             if plan.fields.iter().any(|s| s == "size") {
