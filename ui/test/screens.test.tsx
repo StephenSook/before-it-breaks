@@ -746,7 +746,7 @@ describe('the three answers', () => {
 
   it('shows the first field that differs, with both values and Check again', async () => {
     const markup = html(await reach('different', 'verdict'));
-    expect(markup).toContain('<p class="where">First field that differs: <bdi>total</bdi></p>');
+    expect(markup).toContain('<p class="where">Answer field: <bdi>total</bdi></p>');
     expect(markup).toMatch(/<dt>Old:<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toMatch(/<dt>New:<\/dt><dd><bdi>[^<]+<\/bdi>/);
     expect(markup).toContain('>Check again</button>');
@@ -1006,7 +1006,7 @@ describe('another answer under totals that match', () => {
     expect(run.flow.state.proof?.verdict?.firstDifference).toEqual({ path: 'keys[0]', old: '"DEMO-1"', new: '"DEMO-2"' });
     const markup = html(run);
     expect(markup).toContain('<p class="where">First item</p><dl><dt>Old:</dt><dd><bdi>DEMO-1</bdi></dd><dt>New:</dt><dd><bdi>DEMO-2</bdi></dd></dl>');
-    expect(markup).not.toContain('First field that differs');
+    expect(markup).not.toContain('Answer field');
     // The place as code names it is not on the screen. It is behind Details.
     expect(markup).not.toContain('keys[0]');
   });
@@ -1018,7 +1018,7 @@ describe('another answer under totals that match', () => {
     const proof = run.flow.state.proof!;
     run.flow.state.proof = { ...proof, verdict: { ...proof.verdict!, firstDifference: { path: 'waiting', old: '67', new: 'undefined' } } };
     const markup = html(run);
-    expect(markup).toContain('<p class="where">First field that differs: <bdi>waiting</bdi></p>');
+    expect(markup).toContain('<p class="where">Answer field: <bdi>waiting</bdi></p>');
     expect(markup).toContain('<dt>Old:</dt><dd><bdi>67</bdi></dd><dt>New:</dt><dd>Not in the new answer</dd>');
     expect(markup).not.toMatch(/>undefined</);
   });

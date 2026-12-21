@@ -463,7 +463,7 @@ export function Prove({ state, flow, site }: StepProps) {
             <p className="where">
               {item === null ? (
                 <>
-                  {PROVE.firstField}: <Yours>{verdict.firstDifference.path}</Yours>
+                  {PROVE.answerField}: <Yours>{verdict.firstDifference.path}</Yours>
                 </>
               ) : lost === null ? (
                 item
