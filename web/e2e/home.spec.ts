@@ -24,6 +24,35 @@ async function paste(page: Page, text: string) {
   }, text);
 }
 
+test('only counts retiring calls when a moved call loses the total or still uses startAt', async ({ page, site }) => {
+  const moved = readFileSync(new URL('../../tests/fixtures/moved/src/index.js', import.meta.url), 'utf8');
+  const paging = source.replace('/agile/', '/software/').replace('fields=summary', 'startAt=10')
+    .replace('waiting: page.total,', '');
+  await page.goto(site.origin);
+  await paste(page, moved);
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toHaveText('Already moved, and the total is gone');
+  await expect(page.locator('.address')).not.toContainText(/Plan for|No date given/);
+  await expect(page.getByRole('button', { name: 'Copy patch' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await paste(page, paging);
+  await expect(title).toHaveText('Already moved, still paging with startAt');
+  await expect(page.locator('.address')).not.toContainText(/January|November|Plan for|No date given/);
+
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await paste(page, moved + '\n' + paging.slice(paging.indexOf('export')) + '\n' + everything);
+  await expect(title).toHaveText('1 retiring call');
+  await expect(page.locator('.address')).toHaveCount(3);
+  await expect(page.locator('.address').filter({ hasText: 'Already moved' })).toHaveCount(2);
+  await expect(page.locator('.address').filter({ hasText: 'Plan for' })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await paste(page, moved.replace('count: batch.issues.length,', ''));
+  await expect(title).toHaveText('No retiring call found');
+  await expect(page.locator('.address')).toHaveCount(0);
+});
+
 test('the old call line shows the UTC check time and stays empty for an unknown result', async ({ page, site }) => {
   const line = page.locator('#old-call');
   const checkedAt = '2027-01-29T13:05:31.000Z';

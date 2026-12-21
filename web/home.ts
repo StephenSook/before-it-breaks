@@ -1,5 +1,5 @@
 import { changedLines, confluenceNotice } from '../ui/src/diff.ts';
-import { UNTRACED } from '../ui/src/untraced.ts';
+import { MOVED, UNTRACED } from '../ui/src/words.ts';
 import { offline } from './offline.ts';
 // The recorded check under the question. It checks its receipt by itself.
 import './proof.ts';
@@ -119,18 +119,23 @@ function select(row: HTMLElement, finding: Finding) {
 }
 
 function showList({ findings, untraced, more, issues, builtAt }: Extract<Reply, { kind: 'list' }>) {
-  const count = findings.length;
+  const retiring = findings.filter(item => item.group === 'retiring');
+  const paging = findings.filter(item => item.group === 'paging');
+  const moved = findings.filter(item => item.group === 'moved');
+  const count = retiring.length;
   const title = count ? count + (count === 1 ? ' retiring call' : ' retiring calls')
+    : paging.length ? MOVED.paging : moved.length ? MOVED.title
     : untraced.length ? UNTRACED.title : issues.length ? 'Could not check' : 'No retiring call found';
   show(title);
   const choices = findings.filter(item => item.id !== null).length;
-  for (const finding of findings) {
+  for (const finding of [...retiring, ...paging, ...moved]) {
     const selectable = choices > 1 && finding.id !== null;
     const row = add(calls, selectable ? 'button' : 'div', '', 'frame address');
     if (selectable) row.onclick = () => select(row, finding);
     add(row, 'span', finding.location);
     add(row, 'code', finding.address);
-    add(row, 'span', finding.day ? 'Plan for ' + longDay(finding.day) : 'No date given');
+    if (finding.group === 'retiring') add(row, 'span', finding.day ? 'Plan for ' + longDay(finding.day) : 'No date given');
+    else if (findings.length > 1) add(row, 'span', finding.group === 'paging' ? MOVED.paging : MOVED.title);
     for (const { source, date } of finding.notices) {
       add(row, 'span', dateSources[source] + ': ' + noticeDay(date), 'quiet');
     }
