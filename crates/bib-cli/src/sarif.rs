@@ -8,7 +8,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "Use bib scan <folder> --sarif <file>.";
+const USAGE: &str = "Use bib scan <folder> --sarif <file> [--strict].";
 /// From here on a call is an error and no longer a warning.
 const SOON: i64 = 60;
 /// What one scan reads. `bib_scan` has the same limits.
@@ -216,6 +216,49 @@ fn prefix(root: &str) -> String {
     }
 }
 
+fn calls(report: &ScanReport) -> impl Iterator<Item = (&String, u64, &String)> {
+    report
+        .calls
+        .iter()
+        .map(|c| (&c.file, c.line, &c.call.entry_id))
+        .chain(
+            report
+                .report_only
+                .iter()
+                .map(|c| (&c.file, c.line, &c.entry_id)),
+        )
+}
+
+pub(super) fn stopping(report: &ScanReport, catalogue: &Catalogue) -> Result<bool, String> {
+    let day = today()?;
+    Ok(calls(report).any(|(_, _, id)| {
+        catalogue
+            .entries
+            .iter()
+            .any(|e| e.id == *id && level(e, day) == "error")
+    }))
+}
+
+fn details(path: &str, catalogue: &Catalogue) -> String {
+    let mut detail = path.to_owned();
+    for entry in catalogue
+        .entries
+        .iter()
+        .filter(|e| e.path == path && e.status != EntryStatus::Withdrawn)
+    {
+        let date = last_day(entry).unwrap_or("date unknown");
+        detail.push_str(&format!("  {} {date}", entry.method));
+        if let Some(next) = entry.replacements.as_ref().filter(|r| !r.is_empty()) {
+            for r in next {
+                detail.push_str(&format!("  -> {} {}", r.method, r.path));
+            }
+        } else if let Some(r) = &entry.replacement {
+            detail.push_str(&format!("  -> {} {}", r.method, r.path));
+        }
+    }
+    detail
+}
+
 struct Log {
     sarif: Value,
     /// One line for each call, for the person who looks at the run.
@@ -239,17 +282,7 @@ fn write(
         }
         json!([{ "physicalLocation": place }])
     };
-    let mut found: Vec<_> = report
-        .calls
-        .iter()
-        .map(|c| (&c.file, c.line, &c.call.entry_id))
-        .chain(
-            report
-                .report_only
-                .iter()
-                .map(|c| (&c.file, c.line, &c.entry_id)),
-        )
-        .collect();
+    let mut found: Vec<_> = calls(report).collect();
     found.sort();
     let (mut rules, mut results, mut lines) = (vec![], vec![], vec![]);
     let mut ids: Vec<&String> = vec![];
@@ -312,20 +345,11 @@ fn write(
         let index = rules.len();
         rules.push(json!({
             "id": "untraced", "shortDescription": { "text": "Address to check by hand" },
+            "helpUri": "https://github.com/StephenSook/before-it-breaks/blob/main/docs/use-in-ci.md#untraced-addresses",
             "defaultConfiguration": { "level": "note" },
         }));
         for row in addresses {
-            let entry = catalogue
-                .entries
-                .iter()
-                .find(|e| e.id == row.entry_id)
-                .ok_or_else(|| format!("Missing catalogue entry {}", row.entry_id))?;
-            let date = last_day(entry).unwrap_or("date unknown");
-            let next = entry
-                .replacement
-                .as_ref()
-                .map_or(String::new(), |r| format!("  -> {} {}", r.method, r.path));
-            let detail = format!("{}  {date}{next}", row.entry_id);
+            let detail = details(&row.path, catalogue);
             lines.push(format!("{prefix}{}:{}  {detail}", row.file, row.line));
             results.push(json!({
                 "ruleId": "untraced", "ruleIndex": index, "level": "note",
@@ -360,8 +384,8 @@ fn write(
     })
 }
 
-/// Exit 1 for imminent retirements or addresses to check, 2 for an incomplete scan.
-pub fn run(args: &[String]) -> Result<u8, String> {
+/// Strict scans also fail on untraced text. Incomplete scans always take precedence.
+pub fn run(args: &[String], strict: bool) -> Result<u8, String> {
     let (root, out) = match args {
         [root, flag, out] | [flag, out, root] if flag == "--sarif" && !root.starts_with("--") => {
             (root, out)
@@ -399,7 +423,7 @@ pub fn run(args: &[String]) -> Result<u8, String> {
             "{unread} {noun} could not be checked, so this run does not count."
         ));
     }
-    Ok(u8::from(log.errors > 0 || log.untraced > 0))
+    Ok(u8::from(log.errors > 0 || (strict && log.untraced > 0)))
 }
 
 #[cfg(test)]

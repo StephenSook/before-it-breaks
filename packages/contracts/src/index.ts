@@ -478,6 +478,8 @@ export interface Check {
 
 export interface Entry {
   id: string;
+  product?: string;
+  replacements?: { method: string; path: string }[];
   family?: Family;
   method: string;
   path: string;

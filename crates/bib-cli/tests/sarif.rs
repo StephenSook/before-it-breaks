@@ -291,3 +291,10 @@ fn strict_preserves_incomplete_scan_and_clean_status_and_names_every_workflow_re
     put(&root, "broken.ts", "function (");
     assert_eq!(bib(&root, &args).status.code(), Some(2));
 }
+
+#[test]
+fn folder_json_exit_for_a_stopped_call_agrees_with_sarif() {
+    let root = folder("stopped");
+    put(&root, "a.ts", GONE);
+    assert_eq!(bib(&root, &["scan", "."]).status.code(), Some(1));
+}

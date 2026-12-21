@@ -1,3 +1,5 @@
+import { longDay, noticeDay } from '../ui/src/notice-day.ts';
+export { longDay, noticeDay };
 import { MAX_RECEIPT_LENGTH, type Check, type PullRequest } from '../packages/contracts/src/index.ts';
 
 export type Report = Check & { message?: string };
@@ -68,21 +70,9 @@ export function countedNote(record: Report) {
 /** How much of its picture a count fills, on one scale for all the counts. Any count above nothing keeps one square. */
 export const filled = (value: number | null, top: number) => (value ? 'max(2px, ' + (value / top) * 100 + '%)' : '0%');
 
-/** A day the way the app writes it, such as 30 January 2027. A receipt holds a moment, and its day is the day in UTC. */
-export function longDay(time: number | string) {
-  return new Date(time).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
-}
-
 export function retirementLine(group: { date: string; count: number } | null): string {
   if (!group) return '';
   return `Atlassian switches off ${group.count} Jira ${group.count === 1 ? 'call' : 'calls'} on ${noticeDay(group.date)}. The new call answers 200 OK and leaves the total out.`;
-}
-
-/** A date in Atlassian's own words. When they name only a month, it stays a month: no day is made up. */
-export function noticeDay(date: string) {
-  return /^\d{4}-\d{2}$/.test(date)
-    ? new Date(date + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-    : longDay(date);
 }
 
 /**

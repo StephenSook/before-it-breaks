@@ -15,7 +15,7 @@ export interface Finding {
   why: string | null;
 }
 
-type Address = NonNullable<ScanReport['untraced']>[number] & ReturnType<typeof addressDetails>;
+type Address = NonNullable<ScanReport['untraced']>[number] & { options: ReturnType<typeof addressDetails> };
 
 export type Reply =
   | { kind: 'list'; findings: Finding[]; untraced: Address[]; more: number; issues: string[]; builtAt: string }
@@ -78,7 +78,7 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string
       ...report.unreadable.map(item => item.file + ':' + item.line + ' ' + item.why),
     ];
     const untraced = (report.untraced ?? []).map(row => ({
-      ...row, ...addressDetails(catalogue.entries.find(e => e.id === row.entryId)),
+      ...row, options: addressDetails(catalogue.entries, row.path),
     }));
     send({ kind: 'list', findings, untraced, more: omitted(report), issues, builtAt: catalogue.builtAt });
   } catch {

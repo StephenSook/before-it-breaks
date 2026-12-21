@@ -3,27 +3,31 @@
 use crate::{Catalogue, Entry, ScanReport, calls, parse::Parsed};
 use bib_core::types::{EntryStatus, ScanReportUntraced};
 use oxc::{
-    ast::ast::{Argument, CallExpression, Expression},
+    ast::{
+        AstKind,
+        ast::{Argument, Expression},
+    },
     span::{GetSpan, Span},
 };
 use std::{
-    borrow::Cow,
     cmp::Reverse,
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
+    rc::Rc,
 };
 
 const PER_FILE: usize = 50;
 const PER_SCAN: usize = 500;
 
-// Consume a whole placeholder without backtracking. In a template, the closing
-// brace belongs to the hole, so a following slash still extends the address.
-fn final_segment(text: &str) -> &str {
+// Parser-delimited template holes are masked byte for byte. A hole can be
+// a segment, but cannot turn a literal prefix into a complete endpoint.
+const HOLE: u8 = 1;
+
+fn segment(text: &str) -> &str {
     let mut braces = 0;
     for (at, ch) in text.char_indices() {
         match ch {
             '{' => braces += 1,
             '}' if braces > 0 => braces -= 1,
-            _ if braces > 0 && ch != '/' && !ch.is_whitespace() => continue,
             '/' | '\'' | '"' | '`' | '?' | '#' | ')' | ']' | '}' | ',' | '\u{feff}' => {
                 return &text[..at];
             }
@@ -44,9 +48,6 @@ struct Address<'a> {
 
 impl<'a> Address<'a> {
     fn add(list: &mut Vec<Self>, path: &'a str, entry: Option<&'a Entry>) {
-        if !path.starts_with("/rest/") && !path.starts_with("/wiki/") {
-            return;
-        }
         let mut pieces = path.split('{');
         let prefix = pieces.next().unwrap_or_default();
         let tails: Vec<_> = pieces
@@ -61,6 +62,13 @@ impl<'a> Address<'a> {
                 });
             }
         }
+        if prefix.starts_with("/pages/") {
+            list.push(Self {
+                entry,
+                prefix: format!("/wiki/api/v2{prefix}"),
+                tails: tails.clone(),
+            });
+        }
         list.push(Self {
             entry,
             prefix: prefix.to_owned(),
@@ -71,27 +79,17 @@ impl<'a> Address<'a> {
     fn length(&self, text: &str) -> Option<usize> {
         let mut rest = text.strip_prefix(&self.prefix)?;
         for tail in &self.tails {
-            let part = if tail.is_empty() {
-                final_segment(rest)
-            } else {
-                // Interior parts follow the study's [^/\s]+ rule exactly.
-                let (part, _) = rest.split_once('/')?;
-                if part.contains(|ch: char| ch.is_whitespace() || ch == '\u{feff}') {
-                    return None;
-                }
-                part
-            };
+            let part = segment(rest);
             if part.is_empty() {
                 return None;
             }
             rest = rest[part.len()..].strip_prefix(tail)?;
         }
-        // The study's (?![\w/-]) for literals. A final placeholder has
-        // already consumed everything up to an address delimiter or slash.
-        if rest
-            .as_bytes()
-            .first()
-            .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'/' | b'-'))
+        if rest.starts_with("${")
+            || rest.as_bytes().first().is_some_and(|b| {
+                b.is_ascii_alphanumeric()
+                    || matches!(*b, b'_' | b'/' | b'-' | b'.' | b'%' | b'+' | HOLE)
+            })
         {
             return None;
         }
@@ -112,24 +110,24 @@ struct Matches<'a> {
 }
 
 pub(crate) struct Check<'a> {
-    addresses: Vec<Address<'a>>,
+    addresses: HashMap<String, Vec<Address<'a>>>,
     files: BTreeMap<String, Matches<'a>>,
+    sources: Sources,
 }
 
-// The defining file may be gone from the parser by the time an import is used.
-#[derive(Clone)]
-pub(crate) struct Source {
-    file: String,
+// Helpers carry one index into this graph, even across file boundaries.
+// Each phase resolves an expression at most once in its own binding context.
+#[derive(Default)]
+pub(crate) struct Sources {
+    file: Rc<str>,
+    ids: HashMap<Span, usize>,
+    nodes: Vec<Option<Source>>,
+}
+
+struct Source {
+    file: Rc<str>,
     span: Span,
-}
-
-impl Source {
-    fn new(p: &Parsed<'_>, span: Span) -> Self {
-        Self {
-            file: p.file.path.clone(),
-            span,
-        }
-    }
+    inputs: Vec<usize>,
 }
 
 impl<'a> Check<'a> {
@@ -138,74 +136,131 @@ impl<'a> Check<'a> {
         let mut seen = HashSet::new();
         let mut replacements = HashSet::new();
         for entry in &catalogue.entries {
-            // Text gives no method. Keep the first active id for each path.
+            if !matches!(
+                entry.product.as_deref(),
+                Some("jira" | "jira-software" | "jsm" | "jsm-assets" | "confluence")
+            ) {
+                continue;
+            }
+            // One stable key per path. The displays look up every active method.
             if entry.status != EntryStatus::Withdrawn && seen.insert(&entry.path) {
                 Address::add(&mut addresses, &entry.path, Some(entry));
             }
-            if let Some(next) = &entry.replacement
-                && replacements.insert(&next.path)
+            for path in entry
+                .replacement
+                .iter()
+                .map(|r| &r.path)
+                .chain(entry.replacements.iter().flatten().map(|r| &r.path))
             {
-                Address::add(&mut addresses, &next.path, None);
+                if replacements.insert(path) {
+                    Address::add(&mut addresses, path, None);
+                }
+            }
+        }
+        // Skip unrelated segments without trying every catalogue pattern.
+        let mut by_segment = HashMap::<String, Vec<_>>::new();
+        for address in addresses {
+            if let Some(first) = address.prefix.split('/').nth(1) {
+                by_segment.entry(first.into()).or_default().push(address);
             }
         }
         Self {
-            addresses,
+            addresses: by_segment,
             files: BTreeMap::new(),
+            sources: Sources::default(),
         }
     }
 
     pub(crate) fn read(&mut self, p: &Parsed<'_>) {
-        // Blank only parser comments, preserving byte offsets for p.line.
-        let mut text = Cow::Borrowed(p.file.text.as_bytes());
-        for comment in p.sem.comments() {
-            text.to_mut()[comment.span.start as usize..comment.span.end as usize].fill(b' ');
-        }
-        let text = std::str::from_utf8(&text).expect("comments end on character boundaries");
+        // Only literal nodes have text. Parser comments and neighbouring
+        // arguments cannot be part of a match, even on a single line.
         let mut found = Matches::default();
-        for (at, _) in text.match_indices('/') {
-            let rest = &text[at..];
-            if !rest.starts_with("/rest/") && !rest.starts_with("/wiki/") {
+        for node in p.sem.nodes().iter() {
+            let (span, template) = match node.kind() {
+                AstKind::StringLiteral(s) => (s.span, None),
+                AstKind::TemplateLiteral(t) => (t.span, Some(t)),
+                _ => continue,
+            };
+            let start = span.start + 1;
+            let raw = p.src(Span::new(start, span.end - 1));
+            if !raw.contains('/') {
                 continue;
             }
-            let best = self
-                .addresses
-                .iter()
-                .filter_map(|a| Some((a.length(rest)?, a)))
-                .max_by_key(|(len, a)| (*len, a.entry.is_none(), Reverse(a.tails.len())));
-            if let Some((length, address)) = best
-                && let Some(entry) = address.entry
-            {
-                found.hits.push(Hit {
-                    entry,
-                    span: Span::new(at as u32, (at + length) as u32),
-                    line: p.line(at as u32),
-                });
+            let mut bytes = std::borrow::Cow::Borrowed(raw.as_bytes());
+            if let Some(t) = template {
+                for pair in t.quasis.windows(2) {
+                    let lo = (pair[0].span.end - start) as usize;
+                    let hi = (pair[1].span.start - start) as usize;
+                    bytes.to_mut()[lo..hi].fill(HOLE);
+                }
+            }
+            let text = std::str::from_utf8(&bytes).expect("template boundaries");
+            let parent = p.sem.nodes().ancestor_kinds(node.id()).find(|kind| {
+                !matches!(
+                    kind,
+                    AstKind::ParenthesizedExpression(_)
+                        | AstKind::TaggedTemplateExpression(_)
+                        | AstKind::TSAsExpression(_)
+                        | AstKind::TSNonNullExpression(_)
+                )
+            });
+            let concatenated = matches!(parent, Some(AstKind::BinaryExpression(b))
+                if b.operator.as_str() == "+" && b.left.span().contains_inclusive(span));
+            for (at, _) in text.match_indices('/') {
+                let rest = &text[at..];
+                let first = segment(&rest[1..]);
+                let Some(candidates) = self.addresses.get(first) else {
+                    continue;
+                };
+                let best = candidates
+                    .iter()
+                    .filter_map(|a| Some((a.length(rest)?, a)))
+                    .max_by_key(|(len, a)| (*len, a.entry.is_none(), Reverse(a.tails.len())));
+                if let Some((length, address)) = best
+                    && let Some(entry) = address.entry
+                    && !(concatenated && length == rest.len())
+                {
+                    let offset = start + at as u32;
+                    found.hits.push(Hit {
+                        entry,
+                        span: Span::new(offset, offset + length as u32),
+                        line: p.line(offset),
+                    });
+                }
             }
         }
         if !found.hits.is_empty() {
+            // A nested string can occur before a later quasi of its parent.
+            found.hits.sort_by_key(|hit| hit.span.start);
             self.files.insert(p.file.path.clone(), found);
         }
+    }
+
+    pub(crate) fn begin(&mut self, p: &Parsed<'_>) -> &mut Sources {
+        self.sources.file = Rc::from(p.file.path.as_str());
+        self.sources.ids.clear();
+        &mut self.sources
     }
 
     pub(crate) fn cover<'b>(
         &mut self,
         p: &Parsed<'b>,
-        call: &CallExpression<'b>,
-        target: Option<&'b Expression<'b>>,
+        target: &'b Expression<'b>,
         bindings: &calls::Bindings,
     ) {
         if self.files.is_empty() {
             return;
         }
-        if let Some(found) = self.files.get_mut(&p.file.path) {
-            found.covered.push(call.span);
-        }
-        if let Some(target) = target {
-            for source in sources(p, target, bindings) {
-                if let Some(found) = self.files.get_mut(&source.file) {
-                    found.covered.push(source.span);
-                }
+        let mut pending = vec![self.sources.add(p, target, bindings)];
+        while let Some(id) = pending.pop() {
+            // Taking the node also marks it visited across all requests.
+            let Some(source) = self.sources.nodes[id].take() else {
+                continue;
+            };
+            if let Some(found) = self.files.get_mut(source.file.as_ref()) {
+                found.covered.push(source.span);
             }
+            pending.extend(source.inputs);
         }
     }
 
@@ -213,7 +268,7 @@ impl<'a> Check<'a> {
         let mut rows = Vec::new();
         let mut more = BTreeMap::new();
         for (file, Matches { hits, mut covered }) in self.files {
-            // Hits arrive in byte order. Sweep the spans once, then deduplicate
+            // Hits are in byte order. Sweep the spans once, then deduplicate
             // by line so a second mention outside a request stays visible.
             covered.sort_unstable_by_key(|span| span.start);
             let mut spans = covered.into_iter().peekable();
@@ -243,52 +298,80 @@ impl<'a> Check<'a> {
     }
 }
 
-// Keep the address expression and its inputs, including those in a builder
-// exported by another file. Do not follow unrelated arguments or request bodies.
-pub(crate) fn sources<'b>(
-    p: &Parsed<'b>,
-    target: &'b Expression<'b>,
-    bindings: &calls::Bindings,
-) -> Vec<Source> {
-    let mut locations = Vec::new();
-    let mut pending = vec![target];
-    let mut seen = HashSet::new();
-    while let Some(expr) = pending.pop() {
-        let expr = p.resolve(expr);
-        if !seen.insert(expr.span()) {
-            continue;
-        }
-        locations.push(Source::new(p, expr.span()));
-        let first = |args: &'b [Argument<'b>]| args.first().and_then(Argument::as_expression);
-        match expr {
-            Expression::BinaryExpression(b) if b.operator.as_str() == "+" => {
-                pending.extend([&b.left, &b.right]);
-            }
-            Expression::ConditionalExpression(c) => pending.extend([&c.consequent, &c.alternate]),
-            Expression::TemplateLiteral(t) => pending.extend(&t.expressions),
-            Expression::TaggedTemplateExpression(t) => pending.extend(&t.quasi.expressions),
-            Expression::NewExpression(n) => pending.extend(first(&n.arguments)),
-            Expression::StaticMemberExpression(m) if m.property.name == "href" => {
-                pending.push(&m.object)
-            }
-            Expression::CallExpression(c) if calls::name(&c.callee) == "toString" => {
-                if let Some(member) = c.callee.get_member_expr() {
-                    pending.push(member.object());
+impl Sources {
+    fn intern<'b>(
+        &mut self,
+        expr: &'b Expression<'b>,
+        pending: &mut Vec<(usize, &'b Expression<'b>)>,
+    ) -> usize {
+        let span = expr.span();
+        *self.ids.entry(span).or_insert_with(|| {
+            let id = self.nodes.len();
+            self.nodes.push(None);
+            pending.push((id, expr));
+            id
+        })
+    }
+
+    pub(crate) fn add<'b>(
+        &mut self,
+        p: &Parsed<'b>,
+        target: &'b Expression<'b>,
+        bindings: &calls::Bindings,
+    ) -> usize {
+        let mut pending = Vec::new();
+        let root = self.intern(p.resolve(target), &mut pending);
+        while let Some((id, expr)) = pending.pop() {
+            let mut inputs = Vec::new();
+            let mut link = |e| inputs.push(self.intern(p.resolve(e), &mut pending));
+            let first = |args: &'b [Argument<'b>]| args.first().and_then(Argument::as_expression);
+            match expr {
+                Expression::BinaryExpression(b) if b.operator.as_str() == "+" => {
+                    link(&b.left);
+                    link(&b.right);
+                }
+                Expression::ConditionalExpression(c) => {
+                    link(&c.consequent);
+                    link(&c.alternate);
+                }
+                Expression::TemplateLiteral(t) => t.expressions.iter().for_each(link),
+                Expression::TaggedTemplateExpression(t) => {
+                    t.quasi.expressions.iter().for_each(link)
+                }
+                Expression::NewExpression(n) => {
+                    if let Some(e) = first(&n.arguments) {
+                        link(e);
+                    }
+                }
+                Expression::StaticMemberExpression(m) if m.property.name == "href" => {
+                    link(&m.object)
+                }
+                Expression::CallExpression(c) if calls::name(&c.callee) == "toString" => {
+                    if let Some(member) = c.callee.get_member_expr() {
+                        link(member.object());
+                    }
+                }
+                Expression::CallExpression(c)
+                    if matches!(calls::name(&c.callee), "route" | "assumeTrustedRoute") =>
+                {
+                    if let Some(e) = first(&c.arguments) {
+                        link(e);
+                    }
+                }
+                _ => {
+                    let binding = match expr {
+                        Expression::CallExpression(c) => &c.callee,
+                        _ => expr,
+                    };
+                    inputs.extend(bindings.source(p, binding));
                 }
             }
-            Expression::CallExpression(c)
-                if matches!(calls::name(&c.callee), "route" | "assumeTrustedRoute") =>
-            {
-                pending.extend(first(&c.arguments));
-            }
-            _ => {
-                let binding = match expr {
-                    Expression::CallExpression(c) => &c.callee,
-                    _ => expr,
-                };
-                locations.extend_from_slice(bindings.sources(p, binding));
-            }
+            self.nodes[id] = Some(Source {
+                file: self.file.clone(),
+                span: expr.span(),
+                inputs,
+            });
         }
+        root
     }
-    locations
 }

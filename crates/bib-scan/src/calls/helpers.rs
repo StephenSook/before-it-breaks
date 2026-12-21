@@ -16,8 +16,8 @@ pub(crate) struct Links {
 #[derive(Clone)]
 enum Helper {
     Client(http::Client),
-    Value(Route, String, Vec<untraced::Source>),
-    Builder(Route, String, Vec<(usize, String)>, Vec<untraced::Source>),
+    Value(Route, String, usize),
+    Builder(Route, String, Vec<(usize, String)>, usize),
     Forward {
         site: (String, u32),
         product: String,
@@ -43,7 +43,7 @@ pub(crate) struct Bindings(
 );
 
 impl Links {
-    pub(crate) fn index(&mut self, p: &Parsed<'_>) {
+    pub(crate) fn index(&mut self, p: &Parsed<'_>, sources: &mut untraced::Sources) {
         let empty = Bindings::default();
         let mut exports = HashMap::new();
         for node in p.sem.nodes().iter() {
@@ -78,7 +78,7 @@ impl Links {
             if matches!(
                 parent,
                 Some(AstKind::ExportDeclaration(_) | AstKind::ExportNamedDeclaration(_))
-            ) && let Some((id, value)) = definition(p, node.kind(), &empty)
+            ) && let Some((id, value)) = definition(p, node.kind(), &empty, sources)
             {
                 exports.insert(id.name.to_string(), value);
             }
@@ -88,7 +88,12 @@ impl Links {
         }
     }
 
-    pub(super) fn bindings(&mut self, p: &Parsed<'_>, files: &[SourceFile]) -> Bindings {
+    pub(super) fn bindings(
+        &mut self,
+        p: &Parsed<'_>,
+        files: &[SourceFile],
+        sources: &mut untraced::Sources,
+    ) -> Bindings {
         let mut values = Bindings::default();
         for node in p.sem.nodes().iter() {
             if let AstKind::ImportDeclaration(d) = node.kind()
@@ -145,7 +150,7 @@ impl Links {
                     }
                 }
             }
-            if let Some((id, value)) = definition(p, node.kind(), &values)
+            if let Some((id, value)) = definition(p, node.kind(), &values, sources)
                 && let Some(symbol) = id.symbol_id.get()
             {
                 locals.insert(symbol, value);
@@ -214,6 +219,7 @@ fn definition<'a>(
     p: &Parsed<'a>,
     node: AstKind<'a>,
     imports: &Bindings,
+    sources: &mut untraced::Sources,
 ) -> Option<(&'a BindingIdentifier<'a>, Helper)> {
     let (id, params, expr) = match node {
         AstKind::Function(f) => (
@@ -327,7 +333,7 @@ fn definition<'a>(
     if kind == Route::NotReadable || !url.starts_with('/') {
         return None;
     }
-    let sources = untraced::sources(p, expr, imports);
+    let sources = sources.add(p, expr, imports);
     Some((
         id,
         if let Some(params) = params {
@@ -383,10 +389,12 @@ impl Bindings {
         self.0.get(&p.symbol(i)?)
     }
 
-    pub(crate) fn sources(&self, p: &Parsed<'_>, expr: &Expression<'_>) -> &[untraced::Source] {
+    pub(crate) fn source(&self, p: &Parsed<'_>, expr: &Expression<'_>) -> Option<usize> {
         match self.get(p, expr) {
-            Some(Helper::Value(_, _, sources) | Helper::Builder(_, _, _, sources)) => sources,
-            _ => &[],
+            Some(Helper::Value(_, _, sources) | Helper::Builder(_, _, _, sources)) => {
+                Some(*sources)
+            }
+            _ => None,
         }
     }
 

@@ -16,9 +16,15 @@ export function omitted(report: ScanReport) {
   return Object.values(report.untracedMore ?? {}).reduce((sum, n) => sum + n, 0);
 }
 
-/** The method in the id is the catalogue's. Text alone cannot tell how a helper sends it. */
-export function addressDetails(entry: PageEntry | undefined) {
-  const date = entry?.planFor ?? entry?.dates.map(d => d.date).sort().at(-1) ?? null;
-  const next = entry?.replacement;
-  return { date, replacement: next ? next.method + ' ' + next.path : null };
+/** The row ID links to the catalogue. Only the path is known from text. */
+export function addressDetails(entries: PageEntry[], path: string) {
+  return entries.filter(e => e.status !== 'withdrawn' && e.id.endsWith(' ' + path)).map(entry => {
+    const date = entry.planFor ?? entry.dates.map(d => d.date).sort().at(-1) ?? null;
+    const next = entry.replacements ?? (entry.replacement ? [entry.replacement] : []);
+    return {
+      method: entry.id.split(' ')[0],
+      date,
+      choices: next.map(r => r.method + ' ' + r.path),
+    };
+  });
 }

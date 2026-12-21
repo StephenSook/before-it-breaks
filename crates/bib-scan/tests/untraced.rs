@@ -318,7 +318,7 @@ fn prop_one_megabyte_with_five_thousand_source_links_is_bounded() {
     for i in 1..=5000 {
         writeln!(chain, "const a{i} = `/${{a{}}}`;", i - 1).expect("line");
     }
-    chain.push_str("requestJira(a5000);");
+    chain.push_str("requestJira(`/rest/api/3/version/${a5000}`);");
     let mut files = vec![file("chain.ts", &chain)];
     let size = 1_048_576 - chain.len();
     for i in 0..7 {

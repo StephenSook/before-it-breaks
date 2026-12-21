@@ -241,19 +241,21 @@ fn literal_route<'a>(
     (kind, url)
 }
 
-fn product_path<'a>(caller: &str, path: &'a str) -> &'a str {
-    let prefix = match caller {
-        "requestBitbucket" => "/2.0",
-        "requestConfluence" => "/wiki/api/v2",
-        _ => return path,
-    };
-    path.strip_prefix(prefix)
+// Both request readers look up version aliases in the same catalogue.
+// Keep aliases out of the editor, which expects the spelling it can rewrite.
+fn canonical_path(path: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(rest) = path
+        .strip_prefix("/rest/api/2/")
+        .or_else(|| path.strip_prefix("/rest/api/latest/"))
+    {
+        return format!("/rest/api/3/{rest}").into();
+    }
+    path.strip_prefix("/wiki/api/v2")
         .filter(|s| s.starts_with('/'))
         .unwrap_or(path)
+        .into()
 }
 
-// The shared Entry type has no product field. Its route namespaces are
-// disjoint. Check each one against the product in the public data in tests.
 fn belongs_to(caller: &str, path: &str) -> bool {
     match path.split('/').nth(1) {
         Some("rest" | "aql" | "object") => matches!(caller, "requestJira" | "fetch"),
@@ -394,7 +396,7 @@ pub(crate) fn collect(
     report: &mut ScanReport,
     text: &mut untraced::Check<'_>,
 ) {
-    let bindings = links.bindings(p, files);
+    let bindings = links.bindings(p, files, text.begin(p));
     let mut writes = std::collections::HashSet::new();
     let nodes = p.sem.nodes();
     let server=nodes.iter().any(|n|matches!(n.kind(),AstKind::StringLiteral(lit) if matches!(lit.value.as_str(),Some("Server"|"Data Center"|"DataCenter")) && matches!(nodes.parent_kind(n.id()),AstKind::BinaryExpression(_))));
@@ -510,11 +512,16 @@ pub(crate) fn collect(
             let target = c.arguments.get(index)?.as_expression()?;
             http::partial(p, c, cat, &bindings, target, &verb)
         };
+        let cover = |text: &mut untraced::Check<'_>| {
+            if let Some(target) = target {
+                text.cover(p, target, &bindings);
+            }
+        };
         let readable = path.starts_with('/') && kind != Route::NotReadable;
         if !readable || verb == "?" {
             let found = partial();
             if readable || found.is_some() {
-                text.cover(p, c, target, &bindings);
+                cover(text);
             }
             if let Some(found) = found {
                 report.report_only.push(found);
@@ -523,14 +530,23 @@ pub(crate) fn collect(
             }
             continue;
         }
-        text.cover(p, c, target, &bindings);
-        let path = product_path(product, path);
+        let normalized = canonical_path(path);
+        let alias = matches!(normalized, std::borrow::Cow::Owned(_));
+        let path = match product {
+            "requestBitbucket" => path
+                .strip_prefix("/2.0")
+                .filter(|s| s.starts_with('/'))
+                .unwrap_or(path),
+            "requestJira" | "requestConfluence" | "fetch" => normalized.as_ref(),
+            _ => path,
+        };
         let offset = query.split('&').any(|q| q.starts_with("startAt="));
         let entry = cat
             .entries
             .iter()
             .filter(|e| {
-                e.method == verb
+                !alias
+                    && e.method == verb
                     && belongs_to(product, &e.path)
                     && (matches_path(&e.path, path)
                         || (matches!(e.family, Some(Family::BoardIssues | Family::Search))
@@ -542,6 +558,7 @@ pub(crate) fn collect(
             .filter(|e| e.status != EntryStatus::Withdrawn);
         let Some(entry) = entry else {
             if let Some(found) = partial() {
+                cover(text);
                 report.report_only.push(found);
                 continue;
             }
@@ -566,10 +583,12 @@ pub(crate) fn collect(
             if path.contains('{') && !known {
                 links.unknown.push((c.span.start, unreadable()));
             } else {
+                cover(text);
                 report.other_atlassian_calls += 1;
             }
             continue;
         };
+        cover(text);
         // Derive our moved catalogue from the same ten replacements as the page.
         let moved = !matches_path(&entry.path, path);
         if moved {
@@ -673,6 +692,7 @@ pub(crate) fn collect(
                 // The existing offset-loop repair has a different cause.
                 facts.already_moved = None;
             } else {
+                cover(text);
                 report.other_atlassian_calls += 1;
                 continue;
             }

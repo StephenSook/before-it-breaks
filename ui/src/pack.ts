@@ -34,7 +34,10 @@ export function packCore(core: { entries: Raw[] }): Packed {
     return dates.length - 1;
   };
   const entries = core.entries.map((entry) => ({
-    ...Object.fromEntries(PAGE_FIELDS.filter((name) => name in entry).map((name) => [name, entry[name]])),
+    ...Object.fromEntries(PAGE_FIELDS.filter(name => name !== 'replacements' && name in entry).map(name => [name, entry[name]])),
+    // The first option is the primary replacement. Send it only once.
+    ...(Array.isArray(entry.replacements) && entry.replacements.length > 1
+      ? { replacement: entry.replacements.map(({ method, path }) => ({ method, path })) } : {}),
     dates: (entry.dates as Raw[]).map((date) => place(pageDate(date))),
   }));
   return { dates, entries };
@@ -46,5 +49,14 @@ export const packQuiet = (notices: Raw[]): Raw[] => notices.map((notice) => Obje
 /** The entries as the screens read them. Entries that were never packed, as in a test, are taken as they are. */
 export function unpackEntries({ dates, entries }: { dates?: PageDate[]; entries: Raw[] }): PageEntry[] {
   if (dates === undefined) return entries as unknown as PageEntry[];
-  return entries.map((entry) => ({ ...entry, dates: (entry.dates as number[]).map((at) => dates[at]) })) as unknown as PageEntry[];
+  return entries.map(entry => {
+    const page = { ...entry, dates: (entry.dates as number[]).map(at => dates[at]) } as unknown as PageEntry;
+    if (Array.isArray(entry.replacement)) {
+      page.replacements = entry.replacement;
+      page.replacement = entry.replacement[0];
+    } else {
+      page.replacements = page.replacement ? [page.replacement] : [];
+    }
+    return page;
+  });
 }

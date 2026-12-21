@@ -1175,6 +1175,12 @@ pub struct Check {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EntryReplacements {
+    pub method: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EntryReplacement {
     pub method: String,
     pub path: String,
@@ -1229,6 +1235,10 @@ pub enum EntryStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replacements: Option<Vec<EntryReplacements>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub family: Option<Family>,
     pub method: String,

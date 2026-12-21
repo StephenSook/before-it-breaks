@@ -61,6 +61,7 @@ version = "0.1.0"
 dependencies = [
  "bib-core",
  "bib-scan",
+ "serde",
  "serde_json",
 ]
 

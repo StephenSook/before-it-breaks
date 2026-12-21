@@ -3,6 +3,7 @@ import { DotField } from '../DotField.tsx';
 import { groupCalls, headline, heldBack, stopsOf, type Reported } from '../flow.ts';
 import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
+import { noticeDay } from '../notice-day.ts';
 import { addressDetails, omitted } from '../untraced.ts';
 import { missed } from '../sendable.ts';
 import type { StepProps } from '../site.ts';
@@ -260,19 +261,20 @@ function Found({ state, flow, site }: StepProps) {
         <section className="named-group">
           <p className="named-why">{UNTRACED.why[untraced.length + more === 1 ? 0 : 1]}</p>
           <ul className="frame calls named">
-            {untraced.map(({ file, line, entryId }) => {
-              const { date, replacement } = addressDetails(entryNamed(site.entries, entryId));
-              return (
-                <li className="call" key={`${file}:${line}:${entryId}`}>
-                  <Yours>{file}:{line}</Yours>
-                  <span className="addresses">
-                    <code>{entryId}</code>
-                    {replacement && <code className="to" aria-label={`${DETAILS.newAddress}: ${replacement}`}>{replacement}</code>}
-                  </span>
-                  <Yours>{date ? day(date) : UNTRACED.noDate}</Yours>
-                </li>
-              );
-            })}
+            {untraced.map(({ file, line, path }) => (
+              <li className="call" key={`${file}:${line}:${path}`}>
+                <Yours>{file}:{line}</Yours>
+                <span className="addresses">
+                  <code>{path}</code>
+                  {addressDetails(site.entries, path).map(({ method, date, choices }) => (
+                    <Fragment key={method}>
+                      <Yours>{method} {date ? noticeDay(date) : UNTRACED.noDate}</Yours>
+                      {choices.map(next => <code key={next} className="to" aria-label={`${DETAILS.newAddress}: ${next}`}>{next}</code>)}
+                    </Fragment>
+                  ))}
+                </span>
+              </li>
+            ))}
           </ul>
           {more > 0 && <p>{UNTRACED.more(more)}</p>}
         </section>

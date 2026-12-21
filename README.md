@@ -140,9 +140,12 @@ Every permission, and the part that uses it: [docs/permissions.md](docs/permissi
 
 ## Scan from the command line
 
-`bib scan` exits with a nonzero status if it finds any retiring address it cannot trace to a request.
-Check those lines by hand, even when the retiring call count is zero.
-See [CLI exit codes and SARIF output](docs/use-in-ci.md).
+Use `bib scan src` for a JSON report, `bib scan -` for a JSON request on standard input,
+or `bib scan src --sarif bib.sarif` for a summary and a SARIF file.
+The `untraced` SARIF rule marks retiring addresses that need a manual check as notes.
+By default, only stopped or soon-stopping calls fail a complete scan.
+Add `--strict` to any form to fail on untraced addresses too.
+See [CLI exit codes and matching limits](docs/use-in-ci.md).
 
 ## Build and test
 

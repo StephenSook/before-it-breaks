@@ -24,10 +24,10 @@ function manualCheck(row: LastScan['untraced'], entries: Map<string, Entry>) {
   if (row === true) return fallback;
   const entry = entries.get(row.entryId);
   if (!entry) return fallback;
-  const { date, replacement } = addressDetails(entry);
-  const next = replacement ? ' New address ' + replacement + '.' : '';
+  const methods = addressDetails([...entries.values()], entry.path).map(({ method, date, choices }) =>
+    [method, date ?? 'date unknown', ...choices].join(' '));
   const more = row.count > 1 ? ` and ${row.count - 1} more` : '';
-  return `Check the untraced address in ${row.file}, line ${row.line}${more} by hand. ${entry.id} (${date ?? 'date unknown'}).${next}`;
+  return `Check ${entry.path} in ${row.file}, line ${row.line}${more} by hand on the scan page. ${methods.join('. ')}.`;
 }
 
 export async function nextAnswer(env: Home) {
@@ -48,7 +48,8 @@ export async function nextAnswer(env: Home) {
   calls.sort((a, b) => (a.plan?.date ?? 'z').localeCompare(b.plan?.date ?? 'z'));
   const earliest = calls[0];
   const manual = manualCheck(scan.untraced, entries);
-  if (!earliest && manual) return { known: true, complete: false, say: manual };
+  const partial = 'The scan could not read everything.';
+  if (!earliest && manual) return { known: true, complete: false, say: scan.partial ? manual + ' ' + partial : manual };
   if (!earliest) return { known: true, complete: false, say: scan.partial || scan.calls.length ?
     'Open the scan page to check what we could not read.' : 'Your last scan found no retiring calls.' };
   const last = await tools.store.openOwn(owner, 'last-check') as LastCheck | undefined;
@@ -61,7 +62,7 @@ export async function nextAnswer(env: Home) {
     plan?.say ?? 'Atlassian has not given a firm date.'];
   if (plan && plan.date !== location.date) lines.push('The date changed since your scan.');
   if (manual) lines.push(manual);
-  if (scan.partial) lines.push('The scan could not read everything.');
+  if (scan.partial) lines.push(partial);
   if (!history || history.running || checked !== location.callHash || history.proof.facts.call.entryId !== entry.id) {
     return { known: true, complete: false, say: [...lines, first].join(' ') };
   }

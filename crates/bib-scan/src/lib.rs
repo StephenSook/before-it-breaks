@@ -96,7 +96,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
                     return;
                 }
                 text.read(p);
-                links.index(p);
+                links.index(p, text.begin(p));
                 // A single file has no other exports to wait for. Reuse
                 // the parsed tree while its arena is still alive.
                 if files.len() == 1 {

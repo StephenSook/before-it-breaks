@@ -141,12 +141,14 @@ function showList({ findings, untraced, more, issues, builtAt }: Extract<Reply, 
   if (untraced.length) {
     const group = add(calls, 'section');
     add(group, 'p', UNTRACED.why[untraced.length + more === 1 ? 0 : 1]);
-    for (const { file, line, entryId, date, replacement } of untraced) {
+    for (const { file, line, path, options } of untraced) {
       const row = add(group, 'div', '', 'frame address');
       add(row, 'span', file + ':' + line);
-      add(row, 'code', entryId);
-      add(row, 'span', date ? longDay(date) : UNTRACED.noDate);
-      if (replacement) add(row, 'code', 'New address ' + replacement);
+      add(row, 'code', path);
+      for (const { method, date, choices } of options) {
+        add(row, 'span', method + ' ' + (date ? noticeDay(date) : UNTRACED.noDate));
+        for (const next of choices) add(row, 'code', 'New address ' + next);
+      }
     }
     if (more) add(group, 'p', UNTRACED.more(more));
   }

@@ -1,4 +1,4 @@
-// Run from the repo root. Use --sarif <file> for a local copy of the findings.
+// Run with --strict in CI. Use --sarif <file> for a local copy of the findings.
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -62,7 +62,9 @@ function* parts(files) {
 }
 
 function sarif(findings) {
-  const rules = [...new Set(findings.map(f => f.id))].map(id => ({ id }));
+  const rules = [...new Set(findings.map(f => f.id))].map(id => id === 'untraced'
+    ? { id, helpUri: 'https://github.com/StephenSook/before-it-breaks/blob/main/docs/use-in-ci.md#untraced-addresses' }
+    : { id });
   const results = findings.map(({ file, line, id, message, level }) => ({
     ruleId: id, level, message: { text: message },
     locations: [{ physicalLocation: {
@@ -77,7 +79,7 @@ function sarif(findings) {
   };
 }
 
-const { values } = parseArgs({ options: { sarif: { type: 'string' } } });
+const { values } = parseArgs({ options: { sarif: { type: 'string' }, strict: { type: 'boolean' } } });
 // Build on a clean checkout and refresh stale bytes after edits to the finder.
 execFileSync(process.execPath, [fileURLToPath(new URL('build-app.mjs', import.meta.url)), '--only', 'engine'],
   { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -107,11 +109,13 @@ for (const files of roots.flatMap((root) => [...parts(sources(root))])) {
     }
     const entry = byId.get(entryId);
     if (!entry) throw new Error(`Missing catalogue entry for ${file}:${line}`);
-    const date = entry.planFor ?? entry.dates.map(d => d.date).sort().at(-1) ?? 'date unknown';
-    const next = entry.replacement;
-    const replacement = next ? `  -> ${next.method} ${next.path}` : '';
+    const options = catalogue.entries.filter(e => e.path === entry.path && e.status !== 'withdrawn').map(e => {
+      const date = e.planFor ?? e.dates.map(d => d.date).sort().at(-1) ?? 'date unknown';
+      const next = e.replacements.map(r => '  -> ' + r.method + ' ' + r.path).join('');
+      return `${e.method}  ${date}${next}`;
+    });
     const reason = intentionalAddresses.get(`${file}:${line} ${entryId}`);
-    const message = `${entryId}  ${date}${replacement}` + (reason ? `  intentional  ${reason}` : '');
+    const message = entry.path + '  ' + options.join('  ') + (reason ? `  intentional  ${reason}` : '');
     const group = reason ? intentional : unlisted;
     group.push({ file, line, id: 'untraced', message, level: 'note' });
   }
@@ -149,4 +153,4 @@ if (values.sarif !== undefined) {
   const notes = unlisted.map(row => ({ ...row, message: row.message + '. ' + manual }));
   writeFileSync(values.sarif, JSON.stringify(sarif([...findings, ...intentional, ...notes]), null, 2) + '\n');
 }
-if (unexpected || unlistedCount) process.exitCode = 1;
+if (unexpected || (values.strict && unlistedCount)) process.exitCode = 1;

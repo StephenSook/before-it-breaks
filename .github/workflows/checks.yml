@@ -65,7 +65,7 @@ jobs:
 
       - name: Check our own code for retiring calls
         if: env.MODE == 'light'
-        run: node scripts/check-ourselves.mjs
+        run: node scripts/check-ourselves.mjs --strict
 
       # Our sample keeps two old calls on purpose. The command line that a maker uses must find those two and no other.
       - name: Scan our sample with the command line

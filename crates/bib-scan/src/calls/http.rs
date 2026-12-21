@@ -291,18 +291,20 @@ impl Client {
             return Some(Finding::Choice);
         }
         let path = address(p, target, bindings, 10)?;
-        text.cover(p, c, Some(target), bindings);
         let url = format!("{}{}", self.prefix, path);
         let verb = client_method(p, c, &self.verb);
-        report(
+        let found = report(
             p,
             c,
             cat,
             &verb,
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
-        )
-        .map(Finding::Call)
+        );
+        if found.is_some() || known_address(cat, &url) {
+            text.cover(p, target, bindings);
+        }
+        found.map(Finding::Call)
     }
 }
 
@@ -562,24 +564,32 @@ pub(super) fn external<'a>(
                 )
             })
             .map(|found| {
-                text.cover(p, c, Some(target), bindings);
+                text.cover(p, target, bindings);
                 Finding::Call(found)
             });
     }
     let mut url = address(p, target, bindings, 10)?;
+    let mut used_base = None;
     if !url.contains("://")
         && !url.contains("/rest/")
         && let Some(prefix) = base
         && let Some(root) = address(p, prefix, bindings, 10)
     {
+        used_base = Some(prefix);
         url = format!(
             "{}/{}",
             root.trim_end_matches('/'),
             url.trim_start_matches('/')
         );
     }
-    text.cover(p, c, Some(target), bindings);
-    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
+    let found = report(p, c, cat, &verb, &url, OUTSIDE);
+    if found.is_some() || known_address(cat, &url) {
+        text.cover(p, target, bindings);
+        if let Some(prefix) = used_base {
+            text.cover(p, prefix, bindings);
+        }
+    }
+    found.map(Finding::Call)
 }
 
 pub(super) fn partial<'a>(
@@ -608,6 +618,9 @@ fn report(
     message: &str,
 ) -> Option<ReportedCall> {
     let (entry, path) = lookup(cat, verb, url)?;
+    if message == PARTIAL && !belongs_to("requestJira", &entry.path) {
+        return None;
+    }
     Some(ReportedCall {
         id: id(p, c),
         file: p.file.path.clone(),
@@ -622,13 +635,24 @@ fn report(
     })
 }
 
-fn lookup<'a>(cat: &'a Catalogue, verb: &str, url: &str) -> Option<(&'a Entry, String)> {
+fn address_path(url: &str) -> Option<String> {
     let path = url.split(['?', '#']).next()?.trim_end_matches('/');
     let path = path
         .strip_prefix("rest/")
         .map(|rest| format!("/rest/{rest}"))
         .unwrap_or_else(|| path.to_owned());
-    let start = path.find("/rest/")?;
+    // A Confluence prefix is part of its address, even behind a gateway.
+    let start = [
+        "/wiki/rest/",
+        "/wiki/api/v2/",
+        "/rest/",
+        "/pages/",
+        "/aql/",
+        "/object/",
+    ]
+    .into_iter()
+    .filter_map(|part| path.find(part))
+    .min()?;
     let original = &path[start..];
     // A trailing expression can supply a query. Keep a slash before a
     // hole, since /search/{resource} can be a different endpoint.
@@ -636,17 +660,34 @@ fn lookup<'a>(cat: &'a Catalogue, verb: &str, url: &str) -> Option<(&'a Entry, S
         Some((prefix, tail)) if tail.ends_with('}') && !prefix.ends_with('/') => prefix,
         _ => original,
     };
-    let lookup = match original {
-        "/rest/api/2/search" | "/rest/api/latest/search" => "/rest/api/3/search",
-        _ => original,
+    Some(original.into())
+}
+
+// A recognized non-retiring method or a replacement explains the text too.
+fn known_address(cat: &Catalogue, url: &str) -> bool {
+    let Some(original) = address_path(url) else {
+        return false;
     };
+    let path = canonical_path(&original);
+    cat.entries.iter().any(|entry| {
+        matches_path(&entry.path, &path)
+            || entry
+                .replacement
+                .as_ref()
+                .is_some_and(|r| matches_path(&r.path, &path))
+    })
+}
+
+fn lookup<'a>(cat: &'a Catalogue, verb: &str, url: &str) -> Option<(&'a Entry, String)> {
+    let original = address_path(url)?;
+    let lookup = canonical_path(&original);
     let entry = cat
         .entries
         .iter()
         .filter(|e| {
             (e.method == verb || (verb == "?" && e.family.is_some()))
                 && e.status != EntryStatus::Withdrawn
-                && matches_path(&e.path, lookup)
+                && matches_path(&e.path, &lookup)
         })
         .min_by_key(|e| (e.path.matches('{').count(), e.method != "GET"))?;
     Some((

@@ -7,22 +7,40 @@ git clone --depth 1 https://github.com/StephenSook/before-it-breaks
 cd before-it-breaks
 cargo install --locked --path crates/bib-cli
 cd ../your-app
+bib scan src
+bib scan - < request.json
 bib scan src --sarif bib.sarif
 ```
 
-The install builds the finder from its Rust source on your computer.
+Choose one of the three scan commands. `bib scan src` prints the folder report as JSON.
+`bib scan -` reads a JSON object with `files` (each with `path` and `text`) and `catalogue` (the contents of `packages/catalogue/data/core.json`). It prints the same report format.
+`bib scan src --sarif bib.sarif` prints a summary and writes a SARIF file.
+[Upload SARIF](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github) to show the results on GitHub.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | No stopped calls, no calls stopping within 60 days and no untraced addresses |
-| 1 | A call has stopped or stops within 60 days, or the scan found an untraced address |
-| 2 | Something could not be checked, so the run does not count |
+| 0 | The scan completed with no calls that have stopped or stop within 60 days. In strict mode there are also no untraced addresses. |
+| 1 | A call has stopped or stops within 60 days, or strict mode found an untraced address. |
+| 2 | The scan could not finish. This takes precedence over findings. |
 
-Check every untraced address by hand. Each appears as a SARIF note and triggers exit 1 even when the retiring call count is zero. An incomplete scan still takes precedence and exits 2.
+Append `--strict` to any form, for example `bib scan src --sarif bib.sarif --strict`.
+One run reads up to 400 JavaScript or TypeScript files, 1 MB together.
 
-Each retiring call lists the file, its last day and the new call. `bib.sarif` adds Atlassian's link. GitHub shows it on your lines through [upload-sarif](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github).
+## Untraced addresses
 
-One run reads up to 400 files of JavaScript or TypeScript, 1 MB together.
+The `untraced` SARIF rule adds a `note` result with the file and line for each displayed address the finder could not trace to a request.
+The note links here through `helpUri`. Check the line by hand even if the retiring call count is zero.
+These notes never offer a repair or proof. They affect the exit code only with `--strict`.
+
+The JSON report lists up to 50 rows per file and 500 per scan in `untraced`.
+`untracedMore` counts omitted rows by catalogue ID. The ID links to one entry for the path.
+When several methods share a path, check which one the code uses before choosing a replacement.
+
+The text check looks inside individual strings and templates in non-test code.
+It accepts a path after a host or gateway prefix, including `/internal/archive/rest/api/3/search`.
+A template hole can stand for a path segment. Comments, withdrawn entries, Bitbucket paths and replacements are excluded.
+The text check cannot join pieces such as `'/rest/api/3/' + 'search'`, decode URL-encoded spellings or match upper-case variants.
+The request finder can still resolve some constructed paths.
 
 ## Check that every file has a result
 
@@ -43,4 +61,4 @@ The script lists every file, including files in dot folders, and compares that l
 
 Exit 1 means paths or counts disagree. The script lists missing, duplicate, unexpected and unexplained paths. Exit 0 means every file has one result. A file can still have failed or been cut short. Use the SARIF command above to decide whether a pull request passes.
 
-For individual paths and reasons, `bib scan <folder>` prints JSON. `readPaths` names successful reads. Each entry in `skipped` has a `path`, `kind` and `why`. The command writes the report even when a file failed or was cut short and returns 2 in that case. A complete JSON scan returns 1 if it has any untraced address and 0 otherwise.
+For individual paths and reasons, `bib scan <folder>` prints JSON. `readPaths` names successful reads. Each entry in `skipped` has a `path`, `kind` and `why`. The command writes the report even when a file failed or was cut short and returns 2 in that case.
