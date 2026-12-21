@@ -267,6 +267,16 @@ it('returns identical bytes apart from each proof id for instructions in reposit
   expect(new Set(replies).size).toBe(1);
 });
 
+it('does not say the scan missed code when its calls are no longer listed', async () => {
+  const { env, tools } = setup();
+  await startScan(env, { source: { kind: 'files', files: [{ path: 'b.ts', text: "requestJira('/rest/agile/1.0/board/42/backlog');" }] } });
+  tools.catalogue = { ...tools.catalogue, entries: tools.catalogue.entries.map(e => e.id === call ? { ...e, status: 'withdrawn' as const } : e) };
+  const answer = await nextBreaks({}, context);
+  expect(answer.complete).toBe(false);
+  expect(answer.say).toContain("no longer on Atlassian's list");
+  expect(answer.say).not.toContain('could not read');
+});
+
 it('points to the scan page when the only finding is untraced text', async () => {
   const { env } = setup();
   const files = [{ path: 'only.ts', text: "mystery('/rest/api/3/search');" }];

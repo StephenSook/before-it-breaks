@@ -58,8 +58,11 @@ export async function nextAnswer(env: Home) {
   const manual = manualCheck(scan.untraced, entries);
   const partial = scan.skipped ? `We skipped ${scan.skipped} code ${scan.skipped === 1 ? 'file' : 'files'}.` : 'The scan could not read everything.';
   if (!earliest && manual) return { known: true, complete: false, say: source + ' ' + manual + (scan.partial ? ' ' + partial : '') };
-  if (!earliest) return { known: true, complete: false, say: source + ' ' + (scan.partial || scan.calls.length ?
-    partial + ' Open the scan page to check what we could not read.' : 'Your last scan found no retiring calls.') };
+  // Calls that Atlassian no longer lists are not a gap in the scan, so they never get the could-not-read words.
+  if (!earliest) return { known: true, complete: false, say: source + ' ' + (scan.partial
+    ? partial + ' Open the scan page to check what we could not read.'
+    : scan.calls.length ? "The calls your last scan found are no longer on Atlassian's list. Scan again to check."
+      : 'Your last scan found no retiring calls.') };
   const last = await tools.store.openOwn(owner, scan.sourceKind ? 'last-check:' + scan.scanId : 'last-check') as LastCheck | undefined;
   const history = last && await historyOf(env, last.proofId);
   // When dates tie, show the exact location that the person checked.
