@@ -397,12 +397,9 @@ it('refuses a headers getter instead of reading it for each request', () => {
 it('projects only the observed field and preserves options', async () => {
   const old = content.find(r => r.path.endsWith('expand=version'))!;
   const { id, rows } = pair(old);
-  const files = maker(byId + '?expand=version', 'const data = await response.json(); return data.version.number;', ', ' + JSON.stringify(options));
-  const patched = repaired(files);
-  expect(await play(patched, rows, [id], options)).toEqual(JSON.parse(old.body).version.number);
-  const text = patched[0]!.text;
-  expect(text).not.toMatch(/\b(title|authorId|createdAt|minorEdit|message)\s*:/);
-  expect(text).not.toContain('/wiki/rest/api/');
+  const patched = inspectResponse(byId + '?expand=version', 'data.version.number', ', ' + JSON.stringify(options));
+  const number = JSON.parse(old.body).version.number;
+  expect(await play(patched, rows, [id], options)).toStrictEqual([true, 200, { version: { number } }]);
 });
 
 it('keeps replacement IDs and names in both recordings, including page mentions', () => {
