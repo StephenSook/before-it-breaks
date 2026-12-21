@@ -102,7 +102,7 @@ We can't say how many of those public apps are still in use.
 ## What it does not do
 
 - It does not repair every call. When it can't, it names the call, the line and the reason, and changes nothing.
-- The finder can miss a Jira call when a helper passes the address to another function.
+- The finder can miss a Jira call when a helper passes the address to another function. When the address is written in the code, the scan lists it at its line for you to check by hand.
 - On other people's code it often names the call and the date but cannot run the function when it needs inputs only its maker knows.
 - It can repair some Confluence reads by content ID, space key, or page title and space key. Content IDs must belong to pages or blog posts.
 - This app runs in Jira only. Confluence repairs are **NOT PROVEN** on your site. We checked them on [recorded answers from our test site](docs/runs/confluence-2026-12-21.md).
