@@ -1,5 +1,8 @@
 //! Follow an address backwards from its HTTP argument to its possible sources.
 //! Only emit additional ReportedCalls. Never teach the repair reader a new route.
+mod address;
+mod choices;
+mod transport;
 use super::*;
 use bib_core::types::ReportedCallTrace;
 use oxc::semantic::{NodeId, SymbolId};
@@ -9,7 +12,7 @@ use std::rc::Rc;
 struct Hit {
     call: ReportedCall,
     lines: BTreeSet<usize>,
-    transport: usize,
+    request: u32,
     start: u32,
     source: u32,
 }
@@ -20,7 +23,7 @@ struct Hit {
 struct Work {
     remaining: usize,
     cut: bool,
-    resolved: bool,
+    bytes: usize,
     // Each request gets a fresh table. A shorter path may have more depth left.
     parameters: HashMap<(SymbolId, String), u8>,
     active: HashSet<SymbolId>,
@@ -43,7 +46,6 @@ impl Work {
 // that may be on opposite sides of an assignment or in different scopes.
 struct Assignments<'a> {
     writes: Vec<&'a AssignmentExpression<'a>>,
-    by_read: HashMap<u32, Rc<[&'a Expression<'a>]>>,
 }
 
 impl<'a> Assignments<'a> {
@@ -60,10 +62,7 @@ impl<'a> Assignments<'a> {
                 (a.left.span() == nodes.kind(r.node_id()).span()).then_some(a)
             })
             .collect();
-        Self {
-            writes,
-            by_read: HashMap::new(),
-        }
+        Self { writes }
     }
 }
 
@@ -75,7 +74,7 @@ struct Trace<'p, 'a> {
     hits: HashMap<(u32, &'p str), Hit>,
     ids: HashMap<u32, String>,
     assignments: HashMap<SymbolId, Assignments<'a>>,
-    switch_defaults: HashMap<NodeId, bool>,
+    by_read: HashMap<u32, Rc<[&'a Expression<'a>]>>,
     work: Work,
     product: &'a str,
 }
@@ -85,16 +84,14 @@ pub(in crate::calls) fn reports(
     bindings: &Bindings,
     cat: &Catalogue,
     known: &HashSet<u32>,
-    links: &mut Links,
-    report: &mut ScanReport,
-) {
+) -> Vec<ReportedCall> {
     let mut requests = Vec::new();
     for node in p.sem.nodes().iter() {
         let AstKind::CallExpression(c) = node.kind() else {
             continue;
         };
         let (direct, receiver, _) = request(p, c);
-        if known.contains(&c.span.start) || !trusted_receiver(p, direct, receiver) {
+        if known.contains(&c.span.start) {
             continue;
         }
         let options = arg(&c.arguments, 1);
@@ -114,8 +111,9 @@ pub(in crate::calls) fn reports(
         let (target, verb) =
             if matches!(direct, "requestJira" | "requestConfluence") || injected || imported {
                 (arg(&c.arguments, 0), method(p, c.arguments.get(1)))
-            } else if let Some(req) = request_parts(p, c, direct, receiver, bindings) {
-                (Some(req.target), req.verb)
+            } else if let Some((target, verb)) = transport::target(p, c, direct, receiver, bindings)
+            {
+                (Some(target), verb)
             } else {
                 continue;
             };
@@ -124,7 +122,7 @@ pub(in crate::calls) fn reports(
         }
     }
     if requests.is_empty() {
-        return;
+        return vec![];
     }
     // A fixed cap per request alone would allow thousands of requests to
     // each consume the full cap. Split a linear allowance equally up front.
@@ -138,46 +136,51 @@ pub(in crate::calls) fn reports(
         hits: HashMap::new(),
         ids: HashMap::new(),
         assignments: HashMap::new(),
-        switch_defaults: HashMap::new(),
+        by_read: HashMap::new(),
         work: Work::default(),
         product: "",
     };
-    let mut incomplete = HashSet::new();
+    let mut hits = Vec::new();
     for (c, e, verb, product, indirect) in requests {
         trace.work = Work {
             remaining: allowance,
+            // Also bound bytes copied from repeated substitutions. A small
+            // literal per leaf must still fit a balanced 4,096-leaf choice.
+            bytes: allowance * 8,
             ..Work::default()
         };
+        // Coverage checks charge for the statements examined. Keep their
+        // results local to this request so cache hits cannot favor later sites.
+        trace.by_read.clear();
         trace.product = product;
         trace.walk(c, e, &verb, c.span.start, indirect, 16);
-        if trace.work.resolved || trace.work.cut {
-            // Replace the original warning at this exact span, even when a
-            // second request shares the same line.
-            links.forwarded.insert((p.file.path.clone(), c.span.start));
-        }
-        if trace.work.cut {
-            // Do not claim a complete set of alternatives at a cut-off site.
-            incomplete.insert(c.span.start);
-            report.unreadable.push(unreadable(p, c.span.start));
+        // A helper invocation and its transport can be at different spans.
+        // Commit or discard every alternative of this request together.
+        let pending = std::mem::take(&mut trace.hits);
+        if !trace.work.cut && !pending.is_empty() {
+            trace.ids.entry(c.span.start).or_insert_with(|| id(p, c));
+            hits.extend(pending.into_values());
         }
     }
-    let mut hits: Vec<_> = trace.hits.into_values().collect();
     hits.sort_by(|a, b| {
-        (a.start, a.source, &a.call.entry_id).cmp(&(b.start, b.source, &b.call.entry_id))
+        (a.start, a.source, a.request, &a.call.entry_id).cmp(&(
+            b.start,
+            b.source,
+            b.request,
+            &b.call.entry_id,
+        ))
     });
-    for mut h in hits {
-        if incomplete.contains(&h.start) {
-            continue;
-        }
-        links.forwarded.insert((p.file.path.clone(), h.start));
-        h.call.trace = Some(ReportedCallTrace {
-            site: trace.ids[&h.start].clone(),
-            lines: h.lines.iter().take(5).map(|&n| n as u64).collect(),
-            more: h.lines.len().saturating_sub(5) as u64,
-            request_line: h.transport as u64,
-        });
-        report.report_only.push(h.call);
-    }
+    hits.into_iter()
+        .map(|mut h| {
+            h.call.trace = Some(Box::new(ReportedCallTrace {
+                site: trace.ids[&h.request].clone(),
+                lines: h.lines.iter().take(5).map(|&n| n as u64).collect(),
+                more: h.lines.len().saturating_sub(5) as u64,
+                request_line: p.line(h.request) as u64,
+            }));
+            h.call
+        })
+        .collect()
 }
 
 impl<'a> Trace<'_, 'a> {
@@ -192,7 +195,7 @@ impl<'a> Trace<'_, 'a> {
         indirect: bool,
         depth: u8,
     ) {
-        if depth == 0 || !self.work.spend(1) {
+        if self.work.cut || depth == 0 || !self.work.spend(1) {
             self.work.cut = true;
             return;
         }
@@ -238,17 +241,16 @@ impl<'a> Trace<'_, 'a> {
                             .assignments
                             .entry(symbol)
                             .or_insert_with(|| Assignments::index(p, symbol));
-                        let values = assignments
+                        let values = self
                             .by_read
                             .entry(i.span.start)
                             .or_insert_with(|| {
-                                choices(p, &assignments.writes, i, d, &mut self.switch_defaults)
-                                    .into()
+                                choices::values(p, &assignments.writes, i, d, &mut self.work).into()
                             })
                             .clone();
                         for &value in values.iter() {
                             self.walk(site, value, verb, transport, true, depth - 1);
-                            if self.work.remaining == 0 && self.work.cut {
+                            if self.work.cut {
                                 break;
                             }
                         }
@@ -300,13 +302,13 @@ impl<'a> Trace<'_, 'a> {
             && let Some(last) = t.expressions.last()
             && query_suffix(p, last)
         {
-            (
-                Some(template_url(p, t, self.bindings, t.expressions.len() - 1)),
-                true,
-            )
+            (self.template(t, t.expressions.len() - 1), true)
         } else {
-            (address(p, e, self.bindings, 8), indirect)
+            (self.address(e, 8), indirect)
         };
+        if self.work.cut {
+            return;
+        }
         if indirect
             && let Some(url) = &url
             && let Some((entry, path)) = endpoint(self.cat, self.product, verb, url)
@@ -314,7 +316,6 @@ impl<'a> Trace<'_, 'a> {
             if self.known.contains(&site.span.start) || in_test(p, site) {
                 return;
             }
-            self.work.resolved = true;
             let start = site.span.start;
             let site_id = self.ids.entry(start).or_insert_with(|| id(p, site));
             self.hits
@@ -327,7 +328,7 @@ impl<'a> Trace<'_, 'a> {
                             "{}:{start}:{}:{}",
                             p.file.path,
                             site.span.end,
-                            hash(&format!("{site_id}\0{}", entry.id))
+                            hash(&format!("{site_id}\0{transport}\0{}", entry.id))
                         ),
                         file: p.file.path.clone(),
                         line: p.line(start) as u64,
@@ -341,7 +342,7 @@ impl<'a> Trace<'_, 'a> {
                         trace: None,
                     },
                     lines: BTreeSet::new(),
-                    transport: p.line(transport),
+                    request: transport,
                     start,
                     source: e.span().start,
                 })
@@ -351,9 +352,9 @@ impl<'a> Trace<'_, 'a> {
         }
         let next = match e {
             Expression::BinaryExpression(b) if b.operator.as_str() == "+" => {
-                let left = address(p, &b.left, self.bindings, 4).unwrap_or_default();
-                let right = address(p, &b.right, self.bindings, 4).unwrap_or_default();
-                if right.starts_with(['?', '&']) || query_suffix(p, &b.right) {
+                let left = self.address(&b.left, 4).unwrap_or_default();
+                let right = self.address(&b.right, 4).unwrap_or_default();
+                if right.starts_with('?') || query_suffix(p, &b.right) {
                     Some(&b.left)
                 } else if !left.contains(['?', '#']) && !left.contains("/rest/") {
                     Some(&b.right)
@@ -406,6 +407,9 @@ impl<'a> Trace<'_, 'a> {
         }
         let nodes = p.sem.nodes();
         for r in scope.get_resolved_references(helper) {
+            if self.work.cut {
+                break;
+            }
             let AstKind::CallExpression(call) = nodes.parent_kind(r.node_id()) else {
                 continue;
             };
@@ -480,101 +484,6 @@ fn helper<'a>(p: &Parsed<'a>, param: &'a FormalParameter<'a>) -> Option<(SymbolI
     Some((symbol, index))
 }
 
-fn choices<'a>(
-    p: &Parsed<'a>,
-    writes: &[&'a AssignmentExpression<'a>],
-    read: &IdentifierReference<'a>,
-    d: &'a VariableDeclarator<'a>,
-    switch_defaults: &mut HashMap<NodeId, bool>,
-) -> Vec<&'a Expression<'a>> {
-    let nodes = p.sem.nodes();
-    let scope = |id: NodeId| {
-        nodes.ancestor_ids(id).find(|id| {
-            matches!(
-                nodes.kind(*id),
-                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
-            )
-        })
-    };
-    if !matches!(d.id, BindingPattern::BindingIdentifier(_)) {
-        return vec![];
-    }
-    let mut values = vec![];
-    let mut include_initial = true;
-    let mut branched = false;
-    let read_scope = scope(read.node_id.get());
-    for &a in writes {
-        if a.span.end > read.span.start {
-            continue;
-        }
-        if a.operator.as_str() == "+="
-            && matches!(p.resolve(&a.right), Expression::TemplateLiteral(t) if t.quasis[0].value.raw.starts_with('?'))
-        {
-            branched = true;
-            continue;
-        }
-        if a.operator.as_str() != "=" || scope(a.node_id.get()) != read_scope {
-            return vec![];
-        }
-        let mut branch = false;
-        let mut exits = false;
-        for k in nodes.ancestor_kinds(a.node_id.get()) {
-            match k {
-                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => break,
-                AstKind::IfStatement(s) if s.span.end <= read.span.start => {
-                    branch = true;
-                    include_initial &= s.alternate.is_none();
-                }
-                AstKind::SwitchStatement(s) if s.span.end <= read.span.start => {
-                    branch = true;
-                    let has_default = switch_defaults
-                        .entry(s.node_id.get())
-                        .or_insert_with(|| s.cases.iter().any(|case| case.test.is_none()));
-                    include_initial &= !*has_default;
-                }
-                AstKind::BlockStatement(b) if b.span.end <= read.span.start => {
-                    exits |= terminal(p, &b.body, read.span.start)
-                }
-                AstKind::SwitchCase(s) => exits |= terminal(p, &s.consequent, read.span.start),
-                _ => {}
-            }
-        }
-        if !branch {
-            values.clear();
-            include_initial = false;
-        }
-        branched = branch;
-        if !exits {
-            values.push(&a.right);
-        }
-    }
-    if include_initial {
-        values.extend(d.init.iter());
-    }
-    if branched { values } else { vec![] }
-}
-
-fn terminal(p: &Parsed<'_>, body: &[Statement<'_>], read: u32) -> bool {
-    let (id, label, is_break) = match body.last() {
-        Some(Statement::ReturnStatement(_) | Statement::ThrowStatement(_)) => return true,
-        Some(Statement::BreakStatement(s)) => (s.node_id.get(), &s.label, true),
-        Some(Statement::ContinueStatement(s)) => (s.node_id.get(), &s.label, false),
-        _ => return false,
-    };
-    // Skip the write only if the jump bypasses this request. In particular
-    // a case break still reaches a read after the enclosing switch.
-    p.sem
-        .nodes()
-        .ancestor_kinds(id)
-        .find(|&k| match label {
-            Some(l) => matches!(k, AstKind::LabeledStatement(s) if s.label.name == l.name),
-            None => {
-                k.is_iteration_statement() || (is_break && matches!(k, AstKind::SwitchStatement(_)))
-            }
-        })
-        .is_some_and(|target| target.span().end > read)
-}
-
 // An injected client needs an explicit request type, including when it
 // comes from a destructured options parameter. A name alone proves nothing.
 fn typed_request<'a>(p: &Parsed<'a>, c: &'a CallExpression<'a>) -> bool {
@@ -641,9 +550,9 @@ fn query_suffix<'a>(p: &Parsed<'a>, e: &'a Expression<'a>) -> bool {
         Expression::StringLiteral(s) => s
             .value
             .as_str()
-            .is_some_and(|v| v.is_empty() || v.starts_with(['?', '&'])),
+            .is_some_and(|v| v.is_empty() || v.starts_with('?')),
         Expression::TemplateLiteral(t) => {
-            t.quasis[0].value.raw.starts_with(['?', '&'])
+            t.quasis[0].value.raw.starts_with('?')
                 || (t.expressions.is_empty() && t.quasis[0].value.raw.is_empty())
         }
         _ => false,
@@ -661,14 +570,15 @@ fn path_hole<'a>(p: &Parsed<'a>, t: &'a TemplateLiteral<'a>) -> Option<&'a Expre
             return None;
         }
         if raw.contains(['?', '#', '&']) || i == t.expressions.len() {
-            if i == 0 || !(raw.is_empty() || raw.starts_with(['?', '&'])) {
+            if i == 0 || !(raw.is_empty() || raw.starts_with('?')) {
                 return None;
             }
             return Some(&t.expressions[i - 1]);
         }
-        if let Expression::ConditionalExpression(c) = p.resolve(&t.expressions[i])
-            && matches!(p.resolve(&c.consequent), Expression::StringLiteral(s) if s.value == "&")
-            && matches!(p.resolve(&c.alternate), Expression::StringLiteral(s) if s.value == "?")
+        if query_suffix(p, &t.expressions[i])
+            && i + 1 == t.expressions.len()
+            && raw.is_empty()
+            && t.quasis[i + 1].value.raw.is_empty()
         {
             return i.checked_sub(1).map(|n| &t.expressions[n]);
         }

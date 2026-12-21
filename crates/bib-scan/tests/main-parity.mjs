@@ -42,6 +42,11 @@ function capture(name) {
   // Record the summaries the reader actually used, including method and prefix.
   insert('calls/helpers.rs', '\n        values\n    }', `
         let mut summaries = Vec::new();
+        for (path, exports) in &self.exports {
+            for (name, helper) in exports {
+                summaries.push(format!("export {path} {name} {helper:?}"));
+            }
+        }
         for (symbol, helper) in &values.0 {
             summaries.push(format!("{symbol:?} {helper:?}"));
         }
@@ -59,6 +64,7 @@ function capture(name) {
     }`);
   insert('lib.rs', '    report.other_uses.dedup();', `
     report.other_uses.dedup();
+    // reportOnly is the wire name for calls with no repair yet.
     let mut rows = serde_json::to_value(&report.report_only).unwrap();
     rows.as_array_mut().unwrap().retain(|r| r.get("trace").is_none());
     observe("scan", &(files, catalogue), &serde_json::json!({

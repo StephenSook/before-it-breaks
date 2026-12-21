@@ -121,38 +121,6 @@ fn client<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> bool {
         )
 }
 
-// A method name or a suffix like "Client" is too weak when following
-// arbitrary arguments back through callbacks. Require a known transport.
-fn trusted_receiver<'a>(
-    p: &Parsed<'a>,
-    direct: &str,
-    receiver: Option<&'a Expression<'a>>,
-) -> bool {
-    let Some(r) = receiver else { return true };
-    if matches!(direct, "requestJira" | "requestConfluence") {
-        return true;
-    }
-    if direct == "fetch" {
-        return matches!(name(r), "globalThis" | "window" | "self")
-            || matches!(package(p, r), Some("@forge/api"));
-    }
-    if base(p, r).is_some() {
-        return true;
-    }
-    if let Expression::CallExpression(c) = p.resolve(r)
-        && matches!(name(&c.callee), "create" | "extend" | "defaults")
-    {
-        return client(p, r);
-    }
-    matches!(
-        name(r),
-        "axios" | "got" | "request" | "http" | "https" | "jira"
-    ) || matches!(
-        package(p, r),
-        Some("axios" | "got" | "request" | "http" | "https" | "node:http" | "node:https")
-    )
-}
-
 fn base<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
     let obj = match p.resolve(receiver) {
         Expression::CallExpression(c) => arg(&c.arguments, 0)?,
@@ -184,9 +152,6 @@ pub(super) fn forwarded<'a>(
     bindings: &Bindings,
 ) -> Option<(Owner<'a>, Client)> {
     let (direct, receiver, _) = request(p, c);
-    if !trusted_receiver(p, direct, receiver) {
-        return None;
-    }
     let (target, verb) = if direct == "requestJira" {
         (arg(&c.arguments, 0)?, method(p, c.arguments.get(1)))
     } else {
@@ -248,7 +213,7 @@ pub(super) fn forwarded<'a>(
     let path = params.items.iter().position(|param| {
         matches!(&param.pattern, BindingPattern::BindingIdentifier(b) if b.symbol_id.get() == Some(symbol))
     })?;
-    if p.is_mutated(symbol) || prefix.contains(['?', '#']) {
+    if p.sem.scoping().symbol_is_mutated(symbol) || prefix.contains(['?', '#']) {
         return None;
     }
     let owner = match nodes.parent_kind(id) {
@@ -336,7 +301,6 @@ impl Client {
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
         )
-        .map(Box::new)
         .map(Finding::Call)
     }
 }
@@ -515,7 +479,7 @@ fn request_parts<'a>(
 }
 
 pub(super) enum Finding {
-    Call(Box<ReportedCall>),
+    Call(ReportedCall),
     Choice,
 }
 
@@ -595,7 +559,6 @@ pub(super) fn external<'a>(
                     OUTSIDE,
                 )
             })
-            .map(Box::new)
             .map(Finding::Call);
     }
     let mut url = address(p, target, bindings, 10)?;
@@ -610,9 +573,7 @@ pub(super) fn external<'a>(
             url.trim_start_matches('/')
         );
     }
-    report(p, c, cat, &verb, &url, OUTSIDE)
-        .map(Box::new)
-        .map(Finding::Call)
+    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
 }
 
 pub(super) fn partial<'a>(

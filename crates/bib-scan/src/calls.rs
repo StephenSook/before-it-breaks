@@ -210,21 +210,9 @@ fn literal_route<'a>(
         Expression::StringLiteral(s) => return (kind, s.value.as_str().unwrap_or_default().into()),
         _ => return (Route::NotReadable, String::new()),
     };
-    (kind, template_url(p, t, bindings, t.expressions.len()))
-}
-
-fn template_url<'a>(
-    p: &Parsed<'a>,
-    t: &'a TemplateLiteral<'a>,
-    bindings: &Bindings,
-    holes: usize,
-) -> String {
     let mut url = String::new();
     for (i, q) in t.quasis.iter().enumerate() {
         url.push_str(q.value.raw.as_str());
-        if i == holes {
-            break;
-        }
         if let Some(e) = t.expressions.get(i) {
             if !url.contains('?') {
                 match p.resolve(e) {
@@ -250,7 +238,7 @@ fn template_url<'a>(
             url.push('}');
         }
     }
-    url
+    (kind, url)
 }
 
 fn product_path<'a>(caller: &str, path: &'a str) -> &'a str {
@@ -398,18 +386,6 @@ fn request<'a>(
     (product, receiver, who)
 }
 
-fn unreadable(p: &Parsed<'_>, start: u32) -> ScanReportUnreadable {
-    let line = p.line(start) as u64;
-    ScanReportUnreadable {
-        file: p.file.path.clone(),
-        line,
-        why: format!(
-            "We could not read the address of this call ({}:{line}). We did not check it and did not change it.",
-            p.file.path,
-        ),
-    }
-}
-
 pub(crate) fn collect(
     p: &Parsed<'_>,
     files: &[SourceFile],
@@ -446,7 +422,15 @@ pub(crate) fn collect(
             Some((product, who, path, verb, json)) => (product, who, path, Some(verb), json),
             None => (direct, identity, 0, None, false),
         };
-        let unreadable = || unreadable(p, c.span.start);
+        let unreadable = || ScanReportUnreadable {
+            file: p.file.path.clone(),
+            line: p.line(c.span.start) as u64,
+            why: format!(
+                "We could not read the address of this call ({}:{}). We did not check it and did not change it.",
+                p.file.path,
+                p.line(c.span.start)
+            ),
+        };
         if receiver.is_some_and(|r| name(r) == "storage") {
             report.other_uses.push(OtherUse::Storage);
         }
@@ -476,7 +460,7 @@ pub(crate) fn collect(
                 report.other_uses.push(OtherUse::OtherSites);
             }
             known.insert(c.span.start);
-            report.report_only.push(*found);
+            report.report_only.push(found);
             continue;
         }
         match product {
@@ -696,5 +680,8 @@ pub(crate) fn collect(
         known.insert(c.span.start);
         report.calls.push(facts);
     }
-    http::trace::reports(p, &bindings, cat, &known, links, report);
+    // The tracer cannot mutate helper summaries, warnings or repair inputs.
+    report
+        .report_only
+        .extend(http::trace::reports(p, &bindings, cat, &known));
 }

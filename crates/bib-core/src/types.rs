@@ -401,7 +401,7 @@ pub struct ReportedCall {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<ReportedCallReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub trace: Option<ReportedCallTrace>,
+    pub trace: Option<Box<ReportedCallTrace>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

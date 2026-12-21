@@ -268,10 +268,13 @@ fn non_call_references_can_exhaust_only_their_own_request() {
 #[test]
 fn depth_limit_adds_no_synthetic_warning() {
     let mut text = "function f0(p) { retry(() => axios.get(p)); }\n".to_string();
-    for i in 1..=15 {
+    for i in 1..=14 {
         text.push_str(&format!("function f{i}(p) {{ f{}(p); }}\n", i - 1));
     }
-    let r = read(&format!("{text}f15('/rest/api/3/search');"));
+    // An extra, even unused, caller can cut the entire request short.
+    let r = read(&format!(
+        "{text}function f15(p) {{ f14(p); }} f15('/rest/api/3/search');"
+    ));
     assert!(r.report_only.is_empty());
     assert!(r.unreadable.is_empty());
     let r = read(&format!("{text}f14('/rest/api/3/search');"));
@@ -713,4 +716,24 @@ fn repeated_expansions_share_the_request_byte_limit() {
     ));
     assert!(r.report_only.is_empty());
     assert_eq!(r.unreadable.len(), 1);
+}
+
+#[test]
+fn ampersand_after_a_query_is_safe() {
+    check(
+        &[2],
+        r#"const suffix = () => '&start=1';
+function send(p) { retry(() => fetch(p)); }
+send(`/rest/api/3/search?x=1${suffix()}`);"#,
+        &[(3, SEARCH, &[3])],
+    );
+}
+
+#[test]
+fn a_case_falling_into_an_unconditional_write_also_overwrites_the_initial_value() {
+    check(
+        &[1],
+        "let u = '/rest/api/3/search'; switch (x) { case 1: log(); case 2: u = '/new'; break; default: u = '/other'; } fetch(u);",
+        &[],
+    );
 }
