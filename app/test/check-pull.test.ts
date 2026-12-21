@@ -284,3 +284,10 @@ it('keeps untraced text in a pull request base without offering a proof', () => 
   expect(pull.versions).toEqual({});
   expect(report.untraced).toMatchObject([{ file: 'only.ts', line: 1 }]);
 });
+
+it('keeps the empty pull request message for plain identifiers', () => {
+  const files = [{ path: 'only.ts', text: "const { repositories, workspaces } = props; requestJira('/rest/api/3/myself');" }];
+  const side = (commit: string) => ({ commit, label: commit, found: files.length, files, skipped: [] });
+  expect(() => matchPull(rust, rust.scan(files), { url: source.url, base: side(baseSha), head: side(headSha) } as Parameters<typeof matchPull>[2]))
+    .toThrow(/no retiring Jira call/);
+});

@@ -243,7 +243,11 @@ test('privacy and terms open from the home page, fit a phone and work offline', 
 
 test('untraced text alone gets a manual check and no repair', async ({ page, site }) => {
   await page.goto(site.origin);
-  await paste(page, "// one\nmystery('/rest/api/3/search');");
+  await paste(page, "// one\n" + "mystery('/rest/api/3/search');\n".repeat(53));
+  await expect(page.locator('body')).toContainText('GET /rest/api/3/search');
+  await expect(page.locator('body')).toContainText('/rest/api/3/search/jql');
+  await expect(page.locator('body')).toContainText('1 May 2025');
+  await expect(page.locator('body')).toContainText('and 3 more');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Addresses to check');
   await expect(page.locator('body')).toContainText('pasted.ts:2');
   await expect(page.locator('body')).toContainText('/rest/api/3/search');

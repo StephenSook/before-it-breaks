@@ -229,3 +229,15 @@ it('points to the scan page when the only finding is untraced text', async () =>
   await startScan(env, { source: { kind: 'files', files } });
   expect(await nextBreaks({}, context)).toMatchObject({ known: true, complete: false, say: expect.stringContaining('by hand') });
 });
+
+it('names untraced addresses alongside the earliest retiring call', async () => {
+  const { env } = setup();
+  const files = [{ path: 'both.ts', text: "requestJira('/rest/agile/1.0/board/42/backlog');\nmystery('/rest/api/3/search');" }];
+  await startScan(env, { source: { kind: 'files', files } });
+  const answer = await nextBreaks({}, context);
+  expect(answer.complete).toBe(false);
+  expect(answer.say).toContain(call);
+  expect(answer.say).toContain('GET /rest/api/3/search');
+  expect(answer.say).toContain('both.ts, line 2');
+  expect(answer.say).toContain('by hand');
+});

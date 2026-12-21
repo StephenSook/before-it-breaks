@@ -2334,11 +2334,15 @@ it('shows untraced text on its own without calling the app clean or offering a r
     ...calls,
     startScan: async input => {
       const scan = await calls.startScan(input);
-      return { ...scan, report: { ...scan.report, untraced } };
+      return { ...scan, report: { ...scan.report, untraced, untracedMore: { 'GET /rest/api/3/search': 3 } } };
     },
   }) }));
   expect(page).not.toContain(FIND.nothing);
   expect(page).toContain('only.ts:3');
+  expect(page).toContain('GET /rest/api/3/search');
+  expect(page).toContain('/rest/api/3/search/jql');
+  expect(page).toContain('1 May 2025');
+  expect(page).toContain('and 3 more');
   expect(page).toContain('/rest/api/3/search');
   expect(page).toContain('could not trace');
   expect(page).toContain('by hand');

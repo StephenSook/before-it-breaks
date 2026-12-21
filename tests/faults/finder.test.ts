@@ -30,6 +30,17 @@ it('reports intended calls, then fails on two new calls outside the list and sti
     // A call in a test never runs for a customer, so it is not named.
     for (const path of ['app/test/three.ts', 'app/src/four.test.ts', 'ok.ts']) expect(clean.stdout).not.toContain(path + ':');
 
+    put('app/src/ok.ts', "mystery('/rest/api/3/search');");
+    const untraced = run('--sarif', 'out.sarif');
+    expect(untraced.status).toBe(1);
+    expect(untraced.stdout.trim().split('\n').at(-1)).toContain('Untraced addresses: 1.');
+    expect(untraced.stdout).toContain('app/src/ok.ts:1');
+    const notes = JSON.parse(readFileSync(join(cwd, 'out.sarif'), 'utf8')).runs[0].results;
+    expect(notes).toContainEqual(expect.objectContaining({
+      level: 'note', message: { text: expect.stringContaining('by hand') },
+    }));
+    put('app/src/ok.ts', "requestJira('/rest/software/1.0/board/1/backlog');");
+
     // An untracked file, a near miss for the test directory, and a call without a recipe.
     put('app/test-helper/new #1.ts', ['// first line', backlog, workflow].join('\n'));
     const broken = run('--sarif', 'out.sarif');

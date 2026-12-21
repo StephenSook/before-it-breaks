@@ -190,19 +190,75 @@ fn untraced_addresses_are_notes_outside_the_call_count() {
         "// one\nmystery('/rest/api/3/search');",
     );
     let (code, file, said) = scan(&root, "app");
-    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(code, Some(1), "{said}");
+    assert_eq!(bib(&root, &["scan", "app"]).status.code(), Some(1));
     assert!(
-        said.contains("app/src/a.js:2  /rest/api/3/search"),
+        said.contains("app/src/a.js:2  GET /rest/api/3/search"),
         "{said}"
     );
-    assert!(said.contains("could not trace"), "{said}");
+    assert!(said.contains("2025-05-01"), "{said}");
+    assert!(said.contains("/rest/api/3/search/jql"), "{said}");
+    assert!(said.contains("could not trace this address"), "{said}");
     assert!(said.contains("by hand"), "{said}");
+    let last = said.lines().last().expect("scan result");
+    assert!(last.contains("Calls that Atlassian retires: 0"), "{last}");
+    assert!(last.contains("Untraced addresses: 1."), "{last}");
     let run = &file["runs"][0];
-    assert_eq!(run["results"], serde_json::json!([]));
-    let note = &run["invocations"][0]["toolExecutionNotifications"][0];
+    assert_eq!(run["results"].as_array().expect("scan result").len(), 1);
+    let note = &run["results"][0];
     assert_eq!(note["level"], "note");
+    assert_eq!(run["tool"]["driver"]["rules"][0]["id"], note["ruleId"]);
     assert_eq!(
         note["locations"][0]["physicalLocation"]["region"]["startLine"],
         2
     );
+}
+
+#[test]
+fn plural_summary_counts_all_untraced_rows_and_each_note_describes_one() {
+    let root = folder("untraced_many");
+    put(&root, "a.js", "mystery('/rest/api/3/search');\n".repeat(53));
+    let (code, file, said) = scan(&root, ".");
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("check them by hand"));
+    assert!(said.contains("and 3 more"));
+    assert!(
+        said.lines()
+            .last()
+            .expect("scan result")
+            .ends_with("Untraced addresses: 53.")
+    );
+    let results = file["runs"][0]["results"].as_array().expect("scan result");
+    assert_eq!(results.len(), 50);
+    assert!(
+        results[0]["message"]["text"]
+            .as_str()
+            .expect("scan result")
+            .contains("check it by hand")
+    );
+}
+
+#[test]
+fn scan_on_stdin_returns_the_report_and_fails_for_untraced_text() {
+    use std::{io::Write, process::Stdio};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_bib"))
+        .args(["scan", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("bib");
+    let input = serde_json::json!({
+        "files":[{"path":"app.ts","text":"mystery('/rest/api/3/search');"}],
+        "catalogue":serde_json::from_str::<Value>(include_str!("../../../packages/catalogue/data/core.json")).expect("catalogue")
+    });
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(input.to_string().as_bytes())
+        .expect("send");
+    let out = child.wait_with_output().expect("scan");
+    let report: Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    assert_eq!(report["untraced"][0]["line"], 1);
+    assert_eq!(out.status.code(), Some(1));
 }
