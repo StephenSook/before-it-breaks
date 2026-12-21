@@ -1,6 +1,7 @@
 import { UNKNOWN_FUNCTION, type BestInput, type CallFacts, type Entry, type EntryPoint } from '@bib/contracts';
 import { requireCurrentFactory } from '../proof/factory.ts';
 import { costOf, pageOf, START_LIMIT, type ReadPlan } from '../proof/budget.ts';
+import { requireJiraProof } from '../proof/engine.ts';
 import { errorOf, sizeWithStatus } from '../proof/size.ts';
 import { RESTRICTED, isRestricted } from './restricted.ts';
 import { Plain } from '../plain.ts';
@@ -95,6 +96,7 @@ async function oneBoard(tools: Tools, id: string, endsAt: number): Promise<Choic
 }
 
 export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: ReadPlan, boardId?: string): Promise<Picked> {
+  requireJiraProof(facts);
   requireCallable(entry, facts);
   const endsAt = tools.clock() + PICK_MS;
   const kinds = entry.params.map(({ kind }) => kind);

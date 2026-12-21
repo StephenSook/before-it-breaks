@@ -1,4 +1,4 @@
-import { changedLines } from '../ui/src/diff.ts';
+import { changedLines, confluenceNotice } from '../ui/src/diff.ts';
 import { offline } from './offline.ts';
 // The recorded check under the question. It checks its receipt by itself.
 import './proof.ts';
@@ -66,7 +66,8 @@ function show(title: string) {
   window.scrollTo(0, 0);
 }
 
-function patch(diff: string) {
+function patch(diff: string, notice: string | null) {
+  if (notice !== null) add(repair, 'p', notice);
   for (const { path, line, gone, came } of changedLines(diff)) {
     const figure = add(repair, 'figure', '', 'change');
     add(figure, 'figcaption', path + ':' + line);
@@ -81,9 +82,11 @@ function patch(diff: string) {
     }
   }
   const actions = add(repair, 'div', '', 'patch-actions');
-  const install = document.querySelector<HTMLAnchorElement>('.ways a.act-main')!;
-  const prove = actions.appendChild(install.cloneNode(false));
-  prove.textContent = 'Prove it on your Jira';
+  if (notice === null) {
+    const install = document.querySelector<HTMLAnchorElement>('.ways a.act-main')!;
+    const prove = actions.appendChild(install.cloneNode(false));
+    prove.textContent = 'Prove it on your Jira';
+  }
   const copy = add(actions, 'button', 'Copy patch', 'act');
   copy.onclick = async () => {
     try {
@@ -166,7 +169,7 @@ function receive({ data }: MessageEvent<Reply>) {
   if (data.id !== selected) return;
   repair.replaceChildren();
   if (data.result.kind === 'refused') add(repair, 'p', data.result.message, 'say');
-  else patch(data.result.diff);
+  else patch(data.result.diff, confluenceNotice(data.result));
 }
 
 function start() {

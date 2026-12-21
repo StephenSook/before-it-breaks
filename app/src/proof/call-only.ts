@@ -1,6 +1,7 @@
 import type { CallFacts, Entry, EntryPoint, Level, Patched, SourceFile, Verdict } from '@bib/contracts';
 import { Plain } from '../plain.ts';
 import { WALK_PAGE } from './describe.ts';
+import { requireJiraProof } from './engine.ts';
 import { filesSha256, hashParts } from './hash.ts';
 import { countRequest } from './size.ts';
 
@@ -25,6 +26,7 @@ const PAGE = 50;
 
 /** Whether we can make this call from the facts alone. If not, one sentence says why. Anything that we would have to guess is a no. */
 export function oneCallOf(facts: CallFacts, known: Entry): OneCall {
+  requireJiraProof(facts);
   const { params, call, refusalFacts } = facts;
   const no = (why: string): never => {
     throw new Plain(`${why} So we can not compare the calls.`);

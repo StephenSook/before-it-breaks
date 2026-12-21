@@ -162,6 +162,9 @@ pub fn repair(
             ),
         );
     }
+    if f.call.family == Family::Confluence && level == Level::Fallback {
+        return refuse::no(RefusalId::X5, "This Confluence call has one repair.");
+    }
     if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {
         return stop;
     }
@@ -211,6 +214,9 @@ pub fn swap_only(files: &[SourceFile], call_id: &str) -> Vec<SourceFile> {
     if f.caller == bib_core::types::CallFactsCaller::Wrapper
         && (!f.unread.is_empty() || !report.skipped.is_empty())
     {
+        return result;
+    }
+    if f.call.family == Family::Confluence {
         return result;
     }
     let Some(entry) = cat.entries.iter().find(|e| e.id == f.call.entry_id) else {

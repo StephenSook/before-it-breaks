@@ -199,6 +199,13 @@ pub(crate) fn finish(
     let check = scan(&new, catalogue);
     let unchanged = |c: &CallFacts| (c.file.clone(), c.call.entry_id.clone(), c.call.path.clone());
     if check.files_read != report.files_read
+        || (recipe == RecipeId::C1 && check.unreadable.len() != report.unreadable.len())
+        || (recipe == RecipeId::C1
+            && check
+                .report_only
+                .iter()
+                .map(|c| (&c.file, &c.entry_id))
+                .ne(report.report_only.iter().map(|c| (&c.file, &c.entry_id))))
         || check.calls.iter().map(unchanged).ne(report
             .calls
             .iter()
@@ -221,6 +228,14 @@ pub(crate) fn finish(
             0,
             "Customers must approve the new permission before the count call can run.\n\n",
         );
+    }
+    if recipe == RecipeId::C1 {
+        let limit = if f.call.entry_id == "GET /wiki/rest/api/content/{id}" {
+            " Page and blog post IDs only."
+        } else {
+            ""
+        };
+        diff.insert_str(0, &format!("NOT PROVEN. Checked on recorded Confluence answers from our test site, not yours.{limit}\n\n"));
     }
     let mut needs = vec![Need::NotEmpty];
     let holds_total = f.already_moved.is_some()
@@ -253,7 +268,8 @@ pub(crate) fn finish(
         || (matches!(recipe, RecipeId::A11 | RecipeId::A5) && level == Level::Cheap);
     let mut must_catch = vec![];
     // A page length replaced by a count no longer depends on any list item.
-    if f.reads.issues == Issues::Items
+    if recipe == RecipeId::C1
+        || f.reads.issues == Issues::Items
         || (f.already_moved.is_none() && f.reads.issues == Issues::Length)
         || matches!(recipe, RecipeId::A3 | RecipeId::A6 | RecipeId::A10)
         || (recipe == RecipeId::A11

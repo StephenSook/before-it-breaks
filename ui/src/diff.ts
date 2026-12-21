@@ -1,5 +1,11 @@
 // Reads a patch for the screen. Only the lines that changed are shown, old beside new.
 
+import type { Patched } from '@bib/contracts';
+
+/** The first line travels with the patch and stays visible above the code on both pages. */
+export const confluenceNotice = (repair: Patched): string | null =>
+  repair.recipe === 'C1' ? repair.diff.split('\n', 1)[0]!.trim() : null;
+
 export interface Changed {
   path: string;
   /** Line number of the first changed line in today's file. */
