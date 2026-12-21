@@ -138,6 +138,15 @@ it.each(['', null])('treats an empty boardId (%j) as no board, the way models of
   expect(await runCheck({ boardId }, context)).toMatchObject({ word: 'SAME ANSWER', boardId: '9' });
 });
 
+it('limits a single board answer to the requested board', async () => {
+  const board = { id: 5, name: 'Empty', items: 0 };
+  const { tools } = setup({ boards: [board, ...boards] });
+  tools.jira.before = ({ path }) => path.endsWith('/board/5') ? { status: 200, body: JSON.stringify(board), headers: {} } : undefined;
+  const answer = await runCheck({ boardId: '5' }, context);
+  expect(answer.say).toContain('We checked only board 5.');
+  expect(answer.say).not.toMatch(/This Jira|Every backlog/);
+});
+
 it('uses the page sentence when no board has a backlog', async () => {
   setup({ boards: [{ id: 5, name: 'No list', items: 'none' }] });
   expect(await runCheck({}, context)).toMatchObject({ word: 'NOT PROVEN', say: 'This Jira has no backlog with work in it.' });

@@ -221,7 +221,7 @@ export interface State {
   level: Level;
   repair: RepairOutcome | null;
   options: Record<Level, RepairOutcome> | null;
-  input: Extract<BestInput, { args: unknown[] }> | null;
+  input: (Extract<BestInput, { args: unknown[] }> & { searchNote?: string }) | null;
   proof: Proof | null;
   patchSaved: boolean;
   practice: Practice | null;
@@ -880,6 +880,10 @@ export class Flow {
       return this.findSpaces(noInput(this.state, input));
     }
     this.set({ input });
+    if (this.state.input?.searchNote) {
+      this.set({ auto: false });
+      return this.say(this.state.input.searchNote);
+    }
     if (this.state.auto) await this.check({ scope: 'code', play410: false, guess: this.state.sample });
   };
 

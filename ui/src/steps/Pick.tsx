@@ -98,9 +98,10 @@ export function Pick({ state, flow, site }: StepProps) {
       status={where}
       ask={call?.alreadyMoved ? MOVED.ask : choice ? PICK.ask : PICK.askPlain}
       actions={
-        <Act main onPress={() => void flow.prove()}>
-          {PICK.go}
-        </Act>
+        <>
+          <Act main onPress={() => void flow.prove()}>{PICK.go}</Act>
+          {state.input.searchNote && <Act onPress={() => void flow.toPick()}>{NEXT.again}</Act>}
+        </>
       }
       details={
         <dl>
@@ -129,6 +130,7 @@ export function Pick({ state, flow, site }: StepProps) {
         </dl>
       }
     >
+      {state.input.searchNote && <p>{state.input.searchNote}</p>}
       {cheap?.kind === 'refused' && state.level === 'fallback' ? <p>{cheap.message}</p> : null}
       {choice ? (
         <fieldset className="choice">
