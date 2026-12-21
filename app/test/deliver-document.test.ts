@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Entry } from '@bib/contracts';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
+import { hasPassed } from '../../ui/src/schedule.ts';
 import { itemDocument, previewText } from '../src/deliver/document.ts';
 
 const entry: Entry = {
@@ -21,6 +22,22 @@ it.each(['content/{id}', 'space/{spaceKey}', 'content'])('dates the overdue %s r
   expect(preview).toContain("Atlassian's removal date has passed");
   expect(preview).toContain('31 March 2025');
   expect(preview).toContain('still answered when we recorded it on our test site');
+});
+
+it.each([
+  ['2027-01-22T23:59:59Z', '2027-01-23', false],
+  ['2027-01-23T00:00:00Z', '2027-01-23', false],
+  ['2027-01-29T23:59:59Z', '2027-01-29', false],
+  ['2027-01-30T00:00:00Z', '2027-01-30', true],
+  ['2027-01-31T00:00:00Z', '2027-01-31', true],
+] as const)('keeps Jira work due today or later and matches the page at %s', (instant, due, passed) => {
+  const backlog = catalogue.entries.find(e => e.id === 'GET /rest/agile/1.0/board/{boardId}/backlog')!;
+  const now = Date.parse(instant);
+  const form = itemDocument({ ...sample, entry: backlog }, now);
+  expect(form.due).toBe(due);
+  expect(hasPassed(backlog.planFor, now)).toBe(passed);
+  expect(form.title.includes('Jira call past its removal date')).toBe(passed);
+  expect(JSON.stringify(form.description).includes('removal date has passed')).toBe(passed);
 });
 
 it('does not claim a recording for other overdue calls', () => {

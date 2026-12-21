@@ -1,6 +1,5 @@
 import { CHECKER_URL, MAX_RECEIPT_LENGTH, type Entry, type PullRequest, type Result } from '@bib/contracts';
 import { Plain } from '../plain.ts';
-import { SCAN_MS } from '../store/index.ts';
 import { oneLine } from './jira.ts';
 import { describeRevision, type Revision } from './patch.ts';
 import type { Block, Inline, Paragraph, WorkForm } from './work-calls.ts';
@@ -154,9 +153,10 @@ export function itemDocument(data: Finding, now: number) {
   const date = moved ? null : entry.planFor;
   const time = date ? Date.parse(date) : NaN;
   const dated = Number.isFinite(time) && iso(time) === date;
-  const today = iso(now);
-  const overdue = dated && iso(time) < today;
-  const due = data.addsPermission || overdue ? today : dated ? iso(time - 7 * SCAN_MS) : undefined;
+  // Like the scan page, count the removal day from midnight UTC.
+  const overdue = dated && now >= time;
+  const week = 7 * 86_400_000;
+  const due = data.addsPermission ? iso(now) : dated ? iso(Math.max(now, time - week)) : undefined;
   const prefix = moved ? 'Fix paging for a Jira call that already moved ('
     : overdue ? 'Replace a ' + product(entry) + ' call past its removal date ('
     : 'Replace a ' + product(entry) + ' call that ' + (dated ? 'stops on ' + day(time) : 'Atlassian is retiring') + ' (';
