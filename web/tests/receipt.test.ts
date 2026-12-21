@@ -71,6 +71,28 @@ test('the card icon is the same mark Jira uses for the app', () => {
   expect(readFileSync('web/dist/icon.svg')).toEqual(readFileSync('app/icons/icon.svg'));
 });
 
+const countConflict = 'The counts in this receipt do not support its answer.';
+
+test('the public checker rejects signed answers that conflict with their counts', () => {
+  const module = new WebAssembly.Module(readFileSync('web/dist/check.wasm'));
+  const check = checker(new WebAssembly.Instance(module), data.keys);
+  const read = (changes: Partial<Receipt>) => readReceipt(check, data.signed(changes));
+  const shown = { old: 7, new: 7, counted: 7 };
+  expect(read({ shown }).record).toMatchObject({ word: 'SAME ANSWER', shown });
+  const different = { result: 'DIFFERENT', reason: 'different-twice', new: 'cc'.repeat(12) } as const;
+  expect(read({ ...different, shown }).record.word).toBe('DIFFERENT ANSWER');
+  for (const changes of [
+    { shown: { ...shown, new: 6 } },
+    { shown: { ...shown, counted: 6 } },
+    { ...different, shown: { ...shown, counted: 6 } },
+    { result: 'NOT PROVEN', reason: 'control-not-caught', control: 'not-caught', shown: { ...shown, new: 6 } },
+  ] as const) {
+    const rejected = read(changes);
+    expect(rejected.record).toEqual({ word: 'NOT PROVEN', message: countConflict, cautions: [] });
+    expect(rejected.fields).toBeUndefined();
+  }
+});
+
 test('the public checker verifies the pull request and commit, and still reads older receipts', () => {
   const module = new WebAssembly.Module(readFileSync('web/dist/check.wasm'));
   const check = checker(new WebAssembly.Instance(module), data.keys);
@@ -265,6 +287,10 @@ test('bib verify checks the same bytes offline, with only the pinned key', () =>
   for (const [label, receipt, word] of cases) {
     expect(run(receipt, ...pin), label).toEqual({ status: ['good', 'old', 'different', 'cautions', 'partial', 'call'].includes(label) ? 0 : 1, word });
   }
+  const conflict = data.signed({ shown: { old: 7, new: 6, counted: 7 } });
+  const rejected = spawnSync(bib, ['verify', conflict, ...pin], { encoding: 'utf8' });
+  expect(rejected.status).toBe(1);
+  expect(JSON.parse(rejected.stdout)).toMatchObject({ word: 'NOT PROVEN', message: countConflict });
   const good = cases[0][1];
   expect(run(CHECKER_URL + good, ...pin)).toEqual({ status: 0, word: 'SAME ANSWER' });
   expect(run(good, '--trusted-key', 'test-1=' + samples().keys['test-1'])).toEqual({ status: 1, word: 'CHANGED AFTER SIGNING' });

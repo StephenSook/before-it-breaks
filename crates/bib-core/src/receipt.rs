@@ -6,6 +6,7 @@ use crate::types::{
     CautionId, Check, CheckWord, ControlState, PullRequest, ReasonId, Receipt, ReceiptExecuted,
     ReceiptShown, ReceiptV, Result as Outcome, Scope,
 };
+use crate::verdict::{count_disagrees, outcome};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,7 @@ const SIGNATURE: usize = 64;
 const NULL_COUNT: u32 = 0xff_ffff;
 const BROKEN: &str = "This receipt is broken or cut short.";
 const CONFLICT: &str = "this receipt does not add up";
+const COUNTS: &str = "The counts in this receipt do not support its answer.";
 const DAY: u64 = 86_400_000;
 
 // V1 tags are positions in these lists, independent of Rust's enum ordering.
@@ -380,33 +382,37 @@ fn refuse(word: CheckWord, message: Option<&'static str>) -> Report {
 
 // Only the original answer, its first repeat and the repair fit here.
 // The app attests to the rest of the reads through its reason.
-fn decide(r: &Receipt) -> Option<CheckWord> {
-    if (r.scope == Scope::Call) != r.cautions.contains(&CautionId::CallOnly) {
-        return None;
+fn decide(r: &Receipt) -> Result<CheckWord, &'static str> {
+    let expected = outcome(r.reason);
+    if (r.scope == Scope::Call) != r.cautions.contains(&CautionId::CallOnly) || r.result != expected
+    {
+        return Err(CONFLICT);
     }
-    let same = r.old == r.new;
-    let (expected, word) = match r.reason {
-        ReasonId::Same => {
-            if !same || r.control != ControlState::Caught || r.shown.old != r.shown.new {
-                return None;
-            }
-            (Outcome::Same, CheckWord::SameAnswer)
-        }
-        ReasonId::DifferentTwice => {
-            if same {
-                return None;
-            }
-            (Outcome::Different, CheckWord::DifferentAnswer)
-        }
-        // These reasons only apply after all the comparable reads agreed.
-        ReasonId::ControlNotCaught if r.control == ControlState::Caught => return None,
-        ReasonId::ControlNotCaught | ReasonId::NeedNotTested if !same || r.old != r.old2 => {
-            return None;
-        }
-        _ => (Outcome::NotProven, CheckWord::NotProven),
-    };
-    if r.result != expected {
-        return None;
+    // These reasons come after the count check and require identical answers.
+    // A different answer can still have the same total, for example after a reorder.
+    let agrees = matches!(
+        r.reason,
+        ReasonId::Same | ReasonId::ControlNotCaught | ReasonId::NeedNotTested
+    );
+    if agrees && r.shown.old != r.shown.new {
+        return Err(COUNTS);
+    }
+    if (agrees || expected == Outcome::Different)
+        && count_disagrees(
+            r.shown.old.as_ref().and_then(Number::as_u64),
+            r.shown.counted.as_ref().and_then(Number::as_u64),
+        )
+    {
+        return Err(COUNTS);
+    }
+    if agrees && (r.old != r.new || r.old != r.old2) {
+        return Err(CONFLICT);
+    }
+    match r.reason {
+        ReasonId::Same if r.control != ControlState::Caught => return Err(CONFLICT),
+        ReasonId::DifferentTwice if r.old == r.new => return Err(CONFLICT),
+        ReasonId::ControlNotCaught if r.control == ControlState::Caught => return Err(CONFLICT),
+        _ => (),
     }
     if expected != Outcome::NotProven {
         let hashes = [
@@ -420,14 +426,15 @@ fn decide(r: &Receipt) -> Option<CheckWord> {
             &r.executed.old,
             &r.executed.new,
         ];
-        if r.old != r.old2
-            || hashes.iter().any(|h| h.bytes().all(|b| b == b'0'))
-            || (r.shown.counted.is_some() && r.shown.counted != r.shown.old)
-        {
-            return None;
+        if r.old != r.old2 || hashes.iter().any(|h| h.bytes().all(|b| b == b'0')) {
+            return Err(CONFLICT);
         }
     }
-    Some(word)
+    Ok(match expected {
+        Outcome::Same => CheckWord::SameAnswer,
+        Outcome::Different => CheckWord::DifferentAnswer,
+        Outcome::NotProven => CheckWord::NotProven,
+    })
 }
 
 // Read only the framing before verification. Even a changed version or a
@@ -474,8 +481,9 @@ pub fn inspect(bytes: &[u8], keys: &Keys, now: u64) -> Report {
     let Ok(r) = short_decode(bytes) else {
         return broken();
     };
-    let Some(word) = decide(&r) else {
-        return refuse(CheckWord::NotProven, Some(CONFLICT));
+    let word = match decide(&r) {
+        Ok(word) => word,
+        Err(message) => return refuse(CheckWord::NotProven, Some(message)),
     };
     Report {
         check: Check {
