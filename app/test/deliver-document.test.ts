@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Entry } from '@bib/contracts';
+import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { itemDocument, previewText } from '../src/deliver/document.ts';
 
 const entry: Entry = {
@@ -9,6 +10,25 @@ const sample = { file: 'file.js', line: 1, entry, addsPermission: false, panel: 
   binding: { revision: { kind: 'snapshot' as const, name: 'sample' } } };
 const show = (input: Parameters<typeof itemDocument>[0]) =>
   previewText({ ...itemDocument(input, 0), destination: 'Test', warning: null });
+
+it.each(['content/{id}', 'space/{spaceKey}', 'content'])('dates the overdue %s read from today', route => {
+  const recorded = catalogue.entries.find(e => e.id === 'GET /wiki/rest/api/' + route)!;
+  const form = itemDocument({ ...sample, entry: recorded }, Date.parse('2026-12-21T23:59:59Z'));
+  const preview = previewText({ ...form, destination: 'Test', warning: null });
+  expect.soft(form.due).toBe('2026-12-21');
+  expect(form.title).toContain('Replace a Confluence call');
+  expect(preview).not.toMatch(/stops on|Atlassian stops/);
+  expect(preview).toContain("Atlassian's removal date has passed");
+  expect(preview).toContain('31 March 2025');
+  expect(preview).toContain('still answered when we recorded it on our test site');
+});
+
+it('does not claim a recording for other overdue calls', () => {
+  const other = { ...entry, path: '/wiki/rest/api/content/{id}/version', planFor: '2025-03-31' };
+  const form = itemDocument({ ...sample, entry: other }, Date.parse('2026-12-22T00:00:00Z'));
+  expect(form.due).toBe('2026-12-22');
+  expect(JSON.stringify(form)).not.toMatch(/still answered|stops on/);
+});
 
 it('keeps the location when there is no day, shortening only the title of a long path', () => {
   const undated = itemDocument(sample, 0);

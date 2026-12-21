@@ -142,13 +142,23 @@ function limits(data: Finding, fullPath?: string): Block {
   return { type: 'expand', attrs: { title: 'What we did not check' }, content };
 }
 
+// Only these GET routes have answers in the two December recordings.
+const recordedReads = new Set([
+  'GET /wiki/rest/api/content/{id}',
+  'GET /wiki/rest/api/space/{spaceKey}',
+  'GET /wiki/rest/api/content',
+]);
+
 export function itemDocument(data: Finding, now: number) {
   const { entry, check, moved } = data;
   const date = moved ? null : entry.planFor;
   const time = date ? Date.parse(date) : NaN;
   const dated = Number.isFinite(time) && iso(time) === date;
-  const due = data.addsPermission ? iso(now) : dated ? iso(time - 7 * SCAN_MS) : undefined;
+  const today = iso(now);
+  const overdue = dated && iso(time) < today;
+  const due = data.addsPermission || overdue ? today : dated ? iso(time - 7 * SCAN_MS) : undefined;
   const prefix = moved ? 'Fix paging for a Jira call that already moved ('
+    : overdue ? 'Replace a ' + product(entry) + ' call past its removal date ('
     : 'Replace a ' + product(entry) + ' call that ' + (dated ? 'stops on ' + day(time) : 'Atlassian is retiring') + ' (';
   const path = oneLine(data.file) + ':' + data.line;
   const long = prefix.length + path.length + 1 > 255;
@@ -158,6 +168,8 @@ export function itemDocument(data: Finding, now: number) {
   const method: Inline = { type: 'text', text: oneLine(address.method + ' ' + address.path), marks: [{ type: 'code' }] };
   const content: Block[] = [moved
     ? paragraph('This call already moved to ', method, '. Use nextPageToken instead of startAt for paging. ' + outcome(data))
+    : overdue ? paragraph("Atlassian's removal date has passed (" + day(time, 'long') + '). ', method,
+      (recordedReads.has(entry.id) ? ' still answered when we recorded it on our test site.' : ' needs review.') + ' ' + outcome(data))
     : paragraph(dated ? 'Atlassian stops ' : 'Atlassian is retiring ', method,
       (dated ? ' on ' + day(time, 'long') : '') + '. ' + outcome(data))];
   if (data.pullRequest) {
