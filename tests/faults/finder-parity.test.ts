@@ -6,8 +6,9 @@ import { loadEngine } from '@bib/engine';
 import type { Catalogue, ScanReport, SourceFile } from '@bib/contracts';
 import { expect, it } from 'vitest';
 
-// Pin the fork point of task/untraced. A moving main would compare the change with itself after merge.
-const base = '50c95cb565bdd7450ca2e370f73a3f09c5f6fbed';
+// Pin the main commit task/untraced last merged. A moving main would compare the change with itself after merge.
+// Move this pin only to a main commit already merged into the branch, so main's own finder changes stay out of the diff.
+const base = 'ded2eece0ebce414673bba62f3e5477319f015b4';
 const suites = ['finder', 'golden_facts', 'golden_repairs', 'clients', 'reading', 'moved', 'report'];
 
 // In the temporary checkout only, route the fixtures' scan imports through this recorder.
@@ -32,7 +33,8 @@ it('preserves every existing finder field on the main fixtures and adds manual c
     const archive = join(cwd, 'base.tar');
     execFileSync('git', ['archive', '-o', archive, base, 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml',
       'crates', 'tests/golden', 'tests/fixtures/offset-loop.js', 'packages/catalogue/data/core.json']);
-    execFileSync('tar', ['-xf', archive], { cwd });
+    // A relative name, because some tar builds read a drive letter as a remote host.
+    execFileSync('tar', ['-xf', 'base.tar'], { cwd });
     const root = join(cwd, 'crates/bib-scan');
     for (const suite of suites) {
       const path = join(root, 'tests', suite + '.rs');
@@ -75,6 +77,8 @@ fn control() {
       }
     }
     console.log('Compared %d scans with %s', count, base);
+    // 1,058 at ded2eec. A run that records almost nothing must fail, not pass empty.
+    expect(count).toBeGreaterThan(1000);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
