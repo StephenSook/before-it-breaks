@@ -204,3 +204,11 @@ it('recognizes the limit during a repository download without retrying', async (
   expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ error: 'limited' });
   expect(read).toHaveBeenCalledTimes(1);
 });
+
+it('counts sites on the same line separately and uses every alternative for the earliest day', async () => {
+  const choice = "fetch(x ? '/rest/agile/1.0/sprint/4/issue' : '/rest/api/3/search');";
+  const { calls } = setup([{ path: 'read.js', text: choice + choice }]);
+  expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({
+    commit, count: 2, earliest: '2025-05-01', partial: false,
+  });
+});

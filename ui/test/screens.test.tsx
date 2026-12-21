@@ -2325,3 +2325,18 @@ describe('your saved filters', () => {
     expect(markup).toContain('<button type="button" class="act act-main">Try again</button><button type="button" class="act">Back</button>');
   });
 });
+
+it('counts a traced site once and groups its rows with separate address lines', async () => {
+  const { flow, site } = await reach('named-12', 'find');
+  const scan = flow.state.scan!;
+  const trace = { site: 'read.ts:12:42:abc', lines: [2, 3, 4, 5, 6], more: 3194, requestLine: 10 };
+  const row = { ...scan.report.reportOnly[0]!, file: 'read.ts', line: 9, trace, reason: { message: 'Check this call by hand.', planFor: null } };
+  const other = { ...row, id: 'second', entryId: 'GET /rest/api/3/search', path: '/rest/api/3/search', trace: { ...trace, lines: [7], more: 0 } };
+  const report = { ...scan.report, calls: [], reportOnly: [row, other], unreadable: [], otherAtlassianCalls: 0 };
+  const markup = renderToStaticMarkup(<View state={{ ...flow.state, scan: { ...scan, report } }} flow={flow} site={site} />);
+  expect(markup).toContain('1 of 1 Jira call ');
+  expect(markup.match(/class="named-group"/g)).toHaveLength(1);
+  expect(markup).toContain('Address on lines 2, 3, 4, 5, 6 and 3,194 more.');
+  expect(markup).toContain('Address on line 7.');
+  expect(markup).toContain('The helper sends the request on line 10.');
+});

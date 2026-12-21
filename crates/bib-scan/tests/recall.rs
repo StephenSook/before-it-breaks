@@ -137,7 +137,10 @@ fn follows_a_query_builder_but_never_drops_a_path_suffix() {
 const query = args => args ? `?n=${args.n}` : '';
 const suffix = args => args ? '/jql' : '/count';
 send('GET', `/rest/api/3/search${query({n: 1})}`);
-send('GET', `/rest/api/3/search${suffix({n: 1})}`);"#,
+send('GET', `/rest/api/3/search${suffix({n: 1})}`);
+send('GET', `/rest/api/3/search${suffix(1)}`);
+const jql = () => '/jql';
+send('GET', `/rest/api/3/search${jql()}`);"#,
         &[(4, SEARCH, &[4])],
     );
 }
@@ -188,4 +191,247 @@ bounce('/rest/api/3/search');
 fetch('/status' || '/rest/api/3/search');"#,
         &[],
     );
+}
+
+fn read(text: &str) -> bib_scan::ScanReport {
+    let cat =
+        serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json")).unwrap();
+    let r = scan(
+        &[SourceFile {
+            path: "read.ts".into(),
+            text: text.into(),
+        }],
+        &cat,
+    );
+    assert!(r.skipped.is_empty() && r.calls.is_empty() && r.entries.is_empty());
+    r
+}
+
+#[test]
+fn retry_does_not_starve_other_requests_in_either_order() {
+    let retry = r#"async function withRetry(label, url, tries) {
+        const res = await run(() => fetch(url));
+        if (res.status === 429 && tries > 0) return withRetry(label, url, tries - 1);
+        if (res.status >= 500 && tries > 0) return withRetry(label, url, tries - 1);
+        return res;
+    }
+    withRetry('boards', '/rest/agile/1.0/board/2/backlog', 3);"#;
+    let page = r#"function page(kind) {
+        let dest;
+        if (kind) dest = '/rest/agile/1.0/sprint/4/issue';
+        else dest = '/rest/api/3/search';
+        return requestJira(dest);
+    }"#;
+    for text in [format!("{retry}\n{page}"), format!("{page}\n{retry}")] {
+        let r = read(&text);
+        let mut entries: Vec<_> = r.report_only.iter().map(|h| h.entry_id.as_str()).collect();
+        entries.sort();
+        assert_eq!(
+            entries,
+            [
+                "GET /rest/agile/1.0/board/{boardId}/backlog",
+                SPRINT,
+                SEARCH
+            ]
+        );
+        assert!(r.unreadable.is_empty());
+    }
+}
+
+#[test]
+fn non_call_references_can_exhaust_only_their_own_request() {
+    let text = format!(
+        "function f(p) {{ retry(() => axios.get(p)); }}\n{}\nf('/rest/api/3/search');\nfetch(x ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/4/issue');",
+        "f;".repeat(20_000)
+    );
+    let r = read(&text);
+    assert_eq!(
+        r.report_only.iter().map(|h| h.line).collect::<Vec<_>>(),
+        [4, 4]
+    );
+    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn depth_limit_keeps_the_unresolved_request() {
+    let mut text = "function f0(p) { retry(() => axios.get(p)); }\n".to_string();
+    for i in 1..=15 {
+        text.push_str(&format!("function f{i}(p) {{ f{}(p); }}\n", i - 1));
+    }
+    let r = read(&format!("{text}f15('/rest/api/3/search');"));
+    assert!(r.report_only.is_empty());
+    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [1]);
+    let r = read(&format!("{text}f14('/rest/api/3/search');"));
+    assert_eq!(r.report_only.len(), 1);
+}
+
+#[test]
+fn refuse_unproven_direct_and_traced_suffixes() {
+    check(
+        r#"const jql = () => '/jql';
+function read(label, method, address) { return retry(() => fetch(address, {method})); }
+read('new search', 'GET', `/rest/api/3/search${jql()}`);
+read('unknown', 'GET', `/rest/api/3/search${unknown}`);
+read('added', 'GET', '/rest/api/3/search' + unknown);
+fetch(`/rest/api/3/search${jql()}`);
+requestJira(route`/rest/api/3/search${jql()}`);
+fetch('/rest/api/3/search' + jql());"#,
+        &[],
+    );
+}
+
+#[test]
+fn query_suffix_must_be_safe_on_every_return() {
+    check(
+        r#"const query = n => { if (n) return '/jql'; return n ? '?q' : ''; };
+const append = n => n ? '&n=1' : '';
+function send(p) { retry(() => fetch(p)); }
+send(`/rest/api/3/search${query(1)}`);
+send(`/rest/api/3/search${append({})}`);"#,
+        &[(5, SEARCH, &[5])],
+    );
+}
+
+#[test]
+fn loop_exits_do_not_reach_the_fetch() {
+    for exit in ["continue", "break"] {
+        check(
+            &format!(
+                "for (const item of items) {{ let url; if (item.legacy) {{ url = '/rest/api/3/search'; {exit}; }} else url = '/rest/api/3/search/jql'; await fetch(base + url); }}"
+            ),
+            &[],
+        );
+    }
+}
+
+#[test]
+fn non_http_methods_in_callbacks_are_not_transports() {
+    check(
+        r#"function read(label, key) {
+  retry(() => redisClient.get(key));
+  retry(() => api.get(key, handler));
+  retry(() => stats.request(key));
+  retry(() => rest.get(key, handler));
+  retry(() => store.fetch(key));
+}
+read('item', '/rest/api/3/search');"#,
+        &[],
+    );
+}
+
+#[test]
+fn follow_trusted_clients_and_keep_confluence_separate() {
+    let r = read(
+        r#"import ax from 'axios';
+const client = ax.create({});
+function load(label, p) { retry(() => client.get(p)); }
+function send(label, p) { retry(() => got.get(p)); }
+function wiki(label, p) { retry(() => requestConfluence(p)); }
+function web(label, p) { retry(() => fetch(p)); }
+load('jira', '/rest/api/3/search');
+send('jira', '/rest/api/3/search');
+wiki('wiki', '/wiki/rest/api/content');
+wiki('jira', '/rest/api/3/search');
+web('wiki', '/wiki/rest/api/content');"#,
+    );
+    assert_eq!(
+        r.report_only
+            .iter()
+            .map(|h| (h.line, h.entry_id.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (7, SEARCH),
+            (8, SEARCH),
+            (9, "GET /wiki/rest/api/content"),
+            (11, "GET /wiki/rest/api/content")
+        ]
+    );
+}
+
+#[test]
+fn alternatives_share_a_site_but_not_a_warning_with_their_neighbor() {
+    let r =
+        read("fetch(a ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/4/issue'); fetch(unknown);");
+    assert_eq!(r.report_only.len(), 2);
+    assert_eq!(r.unreadable.len(), 1);
+    let rows = serde_json::to_value(r.report_only).unwrap();
+    assert!(rows[0]["trace"]["site"].is_string());
+    assert_eq!(rows[0]["trace"]["site"], rows[1]["trace"]["site"]);
+}
+
+#[test]
+fn source_lines_are_separate_sorted_and_bounded() {
+    let r = read(&format!(
+        "let u;\n{}fetch(u);\nfetch(x ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/4/issue');",
+        "if (x) u = '/rest/api/3/search';\n".repeat(3199)
+    ));
+    assert_eq!(r.report_only.len(), 3);
+    let rows = serde_json::to_value(r.report_only).unwrap();
+    assert_eq!(
+        rows[0]["trace"]["lines"],
+        serde_json::json!([2, 3, 4, 5, 6])
+    );
+    assert_eq!(rows[0]["trace"]["more"], 3194);
+    assert_eq!(rows[0]["reason"]["message"], rows[1]["reason"]["message"]);
+}
+
+#[test]
+fn plain_write_clears_earlier_choices() {
+    check(
+        "let u; if (x) u = '/rest/api/3/search'; u = '/new'; if (y) u = '/other'; fetch(u);",
+        &[],
+    );
+}
+
+#[test]
+fn later_write_cannot_reach_the_read() {
+    check(
+        "let u; if (x) u = '/rest/api/3/search'; fetch(u); u = '/new';",
+        &[(1, SEARCH, &[1])],
+    );
+}
+
+#[test]
+fn assignment_in_a_different_function_is_not_a_choice() {
+    check(
+        "let u; function other() { if (x) u = '/rest/api/3/search'; } fetch(u);",
+        &[],
+    );
+}
+
+#[test]
+fn spread_before_address_changes_the_parameter_index() {
+    check(
+        "function f(label, p) { retry(() => fetch(p)); } f(...args, '/rest/api/3/search');",
+        &[],
+    );
+}
+
+#[test]
+fn reassigned_helper_cannot_bind_the_address() {
+    check(
+        "let f = (label, p) => retry(() => fetch(p)); f = log; f(1, '/rest/api/3/search');",
+        &[],
+    );
+}
+
+#[test]
+fn imported_api_request_needs_both_headers_and_method() {
+    check(
+        "import { apiRequest } from './net'; apiRequest('/rest/api/3/search', {headers}); apiRequest('/rest/api/3/search', {method:'GET'});",
+        &[],
+    );
+}
+
+#[test]
+fn switch_default_displaces_the_initial_value() {
+    check(
+        "let u = '/rest/api/3/search'; switch (x) { case 1: u = '/new'; break; default: u = '/other'; } fetch(u);",
+        &[],
+    );
+}
+
+#[test]
+fn direct_paths_do_not_enter_the_indirect_reader() {
+    check("fetch(routeFromAbsolute('/rest/api/3/search'));", &[]);
 }
