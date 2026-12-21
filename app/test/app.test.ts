@@ -280,6 +280,7 @@ describe('the manifest', () => {
     for (const instructions of [modules('rovo:agent')[0]?.prompt, skill]) {
       expect(instructions).toContain('When asked to propose or create a work item, do not call a tool.');
       expect(instructions).toContain('After a check on the Before It Breaks page in Jira');
+      expect(instructions).toContain('choose "Show the receipt", then "Hand it over"');
       expect(instructions).toContain('Under "Where should this go?" choose "Make a Jira work item"');
       expect(instructions).toContain('MCP tool propose-work');
       expect(instructions).toContain('a person must approve on the Jira page');
