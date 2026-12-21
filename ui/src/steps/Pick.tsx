@@ -100,7 +100,7 @@ export function Pick({ state, flow, site }: StepProps) {
       actions={
         <>
           <Act main onPress={() => void flow.prove()}>{PICK.go}</Act>
-          {state.input.searchNote && <Act onPress={() => void flow.toPick()}>{NEXT.again}</Act>}
+          {state.input.searchAgain && <Act onPress={() => void flow.toPick()}>{NEXT.again}</Act>}
         </>
       }
       details={

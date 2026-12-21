@@ -147,6 +147,14 @@ it('limits a single board answer to the requested board', async () => {
   expect(answer.say).not.toMatch(/This Jira|Every backlog/);
 });
 
+it('says it checked only the first 200 boards when the site has more', async () => {
+  setup({ boards: Array.from({ length: 201 }, (_, n) => ({ id: n + 1, name: `Board ${n + 1}`, items: 0 })) });
+  const answer = await runCheck({}, context);
+  expect(answer.word).toBe('NOT PROVEN');
+  expect(answer.say).toContain('We checked only the first 200 boards. None of them has a backlog with work in it.');
+  expect(answer.say).not.toContain('This Jira has no backlog');
+});
+
 it('uses the page sentence when no board has a backlog', async () => {
   setup({ boards: [{ id: 5, name: 'No list', items: 'none' }] });
   expect(await runCheck({}, context)).toMatchObject({ word: 'NOT PROVEN', say: 'Sample app. This Jira has no backlog with work in it.' });

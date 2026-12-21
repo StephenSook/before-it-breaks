@@ -356,6 +356,19 @@ export const NO_INPUT = {
   'too-slow': 'This list is too long to read in time. Try a smaller list.',
 } as const;
 
+/** The same reasons after a search that reached a fixed limit. They speak only of the boards we checked. */
+export const NO_INPUT_CHECKED: Record<keyof typeof NO_INPUT, string> = {
+  'empty-site': 'None of them has a backlog with work in it.',
+  'one-page': "Each of their backlogs fits on one page. That can't test the repair.",
+  pull: NO_INPUT.pull,
+  'too-big': 'Each of their backlogs would use too many Jira points.',
+  'too-slow': NO_INPUT['too-slow'],
+};
+
+/** Why there is nothing to check. When the search did not cover the whole site, it starts with what it covered. */
+export const noInputSay = (none: keyof typeof NO_INPUT, checked?: string): string =>
+  checked ? `${checked} ${NO_INPUT_CHECKED[none]}` : NO_INPUT[none];
+
 /**
  * The same reasons for whoever pressed the sample, when a space can take practice items. It is their first screen on a
  * new Jira, so it asks for the one thing to do, and it stays true to what is there.

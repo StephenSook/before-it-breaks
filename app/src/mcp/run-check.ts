@@ -17,6 +17,13 @@ const NO_INPUT = {
   'too-big': 'Every backlog here would use too many Jira points.',
   'too-slow': 'This list is too long to read in time. Try a smaller list.',
 };
+// The same reasons after a search that reached a fixed limit. They speak only of the boards we checked.
+const CHECKED = {
+  'empty-site': 'None of them has a backlog with work in it.',
+  'one-page': "Each of their backlogs fits on one page. That can't test the repair.",
+  'too-big': 'Each of their backlogs would use too many Jira points.',
+  'too-slow': NO_INPUT['too-slow'],
+};
 
 const stopped = (reason: string, say: string) => ({
   known: false, complete: false, result: 'NOT PROVEN', word: 'NOT PROVEN', reason, say,
@@ -40,7 +47,7 @@ async function check(env: Delivery, boardId: string | undefined, withinTime: () 
   tools.log({ step: 'pick', passedOver: picked.passedOver, notAsked: picked.notAsked, items: 'items' in picked ? picked.items : 0 });
   withinTime();
   if ('none' in picked) {
-    if (boardId === undefined) return stopped(picked.none, NO_INPUT[picked.none]);
+    if (boardId === undefined) return stopped(picked.none, picked.searchNote ? `${picked.searchNote} ${CHECKED[picked.none]}` : NO_INPUT[picked.none]);
     const reason = { 'empty-site': 'We found no work in its backlog.', 'one-page': 'Its backlog fits on one page.',
       'too-big': 'Its backlog would use too many Jira points.', 'too-slow': 'Its backlog is too long to read in time.' };
     return stopped(picked.none, `We checked only board ${boardId}. ${reason[picked.none]} Try another board.`);

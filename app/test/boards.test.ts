@@ -23,8 +23,10 @@ describe('which board to ask about', () => {
   it('only calls the site empty after checking the last board', async () => {
     const many = Array.from({ length: 200 }, (_, n) => board(n + 1, 0));
     await expect(pick('S02', many, { clock: () => 0 }).found).resolves.toMatchObject({ none: 'empty-site' });
-    await expect(pick('S02', [...many, board(201, 101)], { clock: () => 0 }).found)
-      .rejects.toThrow('We checked 200 boards. The search stopped early. Try again.');
+    // More than 200 boards: a second try reaches the same 200, so it says what it checked and lets the person go on.
+    const capped = await pick('S02', [...many, board(201, 101)], { clock: () => 0 }).found;
+    expect(capped).toMatchObject({ none: 'empty-site', searchNote: 'We checked only the first 200 boards.' });
+    expect(capped).not.toHaveProperty('searchAgain');
   });
 
   it('counts only the boards it reached before time ran out', async () => {

@@ -6,7 +6,7 @@ import { confluenceNotice } from './diff.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { atReplacement, daysLeft, entryNamed, entryOf, hasPassed, removalDay, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed, unread } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, UNTRACED, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, practiceAdvice, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, UNTRACED, VERDICT, WATCH, callOnly, couldNotRead, counted, found, noInputSay, notSent, number, practiceAdvice, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -27,7 +27,7 @@ export type Stop =
   /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
   | { kind: 'failed'; say?: string }
   | { kind: 'no-repo'; says?: string }
-  | ({ kind: 'no-input' } & Extract<BestInput, { none: string }>)
+  | ({ kind: 'no-input'; checked?: string } & Extract<BestInput, { none: string }>)
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
 export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull' | 'filters' | 'receipts';
@@ -221,7 +221,7 @@ export interface State {
   level: Level;
   repair: RepairOutcome | null;
   options: Record<Level, RepairOutcome> | null;
-  input: (Extract<BestInput, { args: unknown[] }> & { searchNote?: string; estimates?: Partial<Record<Level, number>> }) | null;
+  input: (Extract<BestInput, { args: unknown[] }> & { searchNote?: string; searchAgain?: boolean; estimates?: Partial<Record<Level, number>> }) | null;
   proof: Proof | null;
   patchSaved: boolean;
   practice: Practice | null;
@@ -375,8 +375,8 @@ export const takesBoard = (state: State): boolean => inputKind(state) === 'board
 const pastPage = (state: State, items: number) => items + 60 > (callOf(state)?.params.maxResults.value ?? 50);
 
 /** JQL sees the whole site. A board gets the items in its own space only. */
-function noInput(state: State, { none, largest }: Extract<BestInput, { none: string }>): Stop {
-  return { kind: 'no-input', none, ...(inputKind(state) === 'jql' && largest !== undefined && { largest }) };
+function noInput(state: State, { none, largest, searchNote }: Extract<BestInput, { none: string }> & { searchNote?: string }): Stop {
+  return { kind: 'no-input', none, ...(inputKind(state) === 'jql' && largest !== undefined && { largest }), ...(searchNote && { checked: searchNote }) };
 }
 
 export function canPractice(state: State, stop = state.stop, projectId?: string): boolean {
@@ -887,7 +887,7 @@ export class Flow {
       return this.findSpaces(noInput(this.state, input));
     }
     this.set({ input: this.priced(input, this.state.level) });
-    if (this.state.input?.searchNote) {
+    if (this.state.input?.searchAgain && this.state.input.searchNote) {
       this.set({ auto: false });
       return this.say(this.state.input.searchNote);
     }
@@ -1560,7 +1560,7 @@ export class Flow {
    */
   findSpaces = async (stop = this.state.stop): Promise<void> => {
     const sayWhy = () => {
-      if (stop?.kind === 'no-input') this.say(NO_INPUT[stop.none]);
+      if (stop?.kind === 'no-input') this.say(noInputSay(stop.none, stop.checked));
       if (stop?.kind === 'too-many-points') this.say(tooManyPoints(stop.pointsEstimate, stop.limit));
     };
     if (!takesBoard(this.state) && !canPractice(this.state, stop)) {
