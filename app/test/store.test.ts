@@ -3,6 +3,7 @@ import type { RunRecord, SourceFile } from '@bib/contracts';
 import { filesSha256 } from '../src/proof/hash.ts';
 import { checkSize, makeStore, MAX_SENT_BYTES, withoutTexts, type Scan } from '../src/store/index.ts';
 import { MAX_VALUE_BYTES, memoryKv } from '../src/store/kv.ts';
+import { take } from '../src/store/pack.ts';
 
 const HOUR = 3_600_000;
 const report = { filesFound: 1, filesRead: 1, skipped: [], calls: [], reportOnly: [], unreadable: [], entries: {}, otherAtlassianCalls: 0, otherUses: [] } as Scan['report'];
@@ -26,6 +27,32 @@ describe('a scan', () => {
     const files = [{ path: 'src/a.ts', text: 'one\r\n"two"' }];
     const id = await store.saveScan({ owner: 'anna', files, report }, 'page');
     expect(await store.openScan('anna', id)).toEqual({ owner: 'anna', files, report });
+  });
+
+  it('stores successful paths once and reopens them in report order', async () => {
+    const { store, kv } = setUp();
+    const files = ['z.ts', 'bad.js', 'a.js'].map(path => ({ path, text: '' }));
+    const scan: Scan = {
+      owner: 'anna', files,
+      report: {
+        ...report, filesFound: 3, filesRead: 2, readPaths: ['a.js', 'z.ts'],
+        skipped: [{ path: 'bad.js', why: 'X12: The code is broken at line 1.', kind: 'failed' }],
+      },
+    };
+    const id = await store.saveScan(scan, 'page');
+    const stored = await take(kv, 'scan:' + id, 1_000_000);
+    expect(stored).toHaveProperty('readIndices', [2, 0]);
+    expect(stored).not.toHaveProperty('report.readPaths');
+    expect(await store.openScan('anna', id)).toEqual(scan);
+    expect(scan.report.readPaths).toEqual(['a.js', 'z.ts']);
+  });
+
+  it('preserves an unexpected read path instead of silently replacing it', async () => {
+    const { store } = setUp();
+    const files = [{ path: 'a.ts', text: '' }];
+    const scan = { owner: 'anna', files, report: { ...report, readPaths: ['other.ts'] } };
+    const id = await store.saveScan(scan, 'page');
+    expect(await store.openScan('anna', id)).toEqual(scan);
   });
 
   it.each([

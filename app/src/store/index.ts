@@ -49,6 +49,19 @@ export interface Scan {
   report: ScanReport;
 }
 
+type StoredScan = Scan & { readIndices?: number[] };
+
+/** Every proof step reads the saved scan. Keep the scanner's exact list and order
+ * without storing a second copy of the paths already in files. */
+function compactScan(scan: Scan): StoredScan {
+  const { readPaths, ...report } = scan.report;
+  if (!readPaths) return scan;
+  const index = new Map(scan.files.map(({ path }, i) => [path, i]));
+  const readIndices = readPaths.map(path => index.get(path) ?? -1);
+  // Preserve even a report that names an unexpected path.
+  return readIndices.includes(-1) ? scan : { ...scan, report, readIndices };
+}
+
 export interface Proof {
   pullRequest?: PullRequest;
   id: string;
@@ -191,13 +204,16 @@ export function makeStore(kv: Kv, now: () => number) {
       // An empty head means every source file was removed. Keep the per-call refusal.
       if (scan.pull?.files.length) checkSize(scan.pull.files, from);
       const id = randomUUID();
-      await put(kv, keys.scan(id), scan, keep(SCAN_MS));
+      await put(kv, keys.scan(id), compactScan(scan), keep(SCAN_MS));
       return id;
     },
 
     async openScan(owner: string, id: string): Promise<Scan | undefined> {
-      const scan = (await take(kv, keys.scan(id), now())) as Scan | undefined;
-      return scan?.owner === owner ? scan : undefined;
+      const saved = (await take(kv, keys.scan(id), now())) as StoredScan | undefined;
+      if (!saved || saved.owner !== owner) return undefined;
+      const { readIndices, ...scan } = saved;
+      if (readIndices) scan.report.readPaths = readIndices.map(i => scan.files[i]!.path);
+      return scan;
     },
 
     async saveProof(proof: Proof): Promise<void> {
