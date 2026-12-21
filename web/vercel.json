@@ -12,7 +12,7 @@
   ],
   "redirects": [
     { "source": "/get/android", "destination": "https://github.com/StephenSook/before-it-breaks/releases/tag/v3.13.0", "permanent": false },
-    { "source": "/get/ios", "destination": "https://github.com/StephenSook/before-it-breaks#receipt-apps", "permanent": false }
+    { "source": "/get/ios", "destination": "https://apps.apple.com/app/id6849323468", "permanent": false }
   ],
   "headers": [
     {
