@@ -47,11 +47,10 @@ for (let i = 1; i <= 17; ++i) {
   assert.deepEqual(compare('swapOnly', { files, callId }), row.swap);
   const js = compare('toJs', { files });
   assert.ok(js.some(f => f.path === row.entry.file && f.text.includes(row.entry.fn)), id);
-  const ready = ['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S09', 'S11', 'S13', 'S15', 'S16', 'S17'].includes(id);
-  assert.deepEqual(compare('offer', { files, callId, catalogue }), ready ? row.offer : [], id);
+  assert.deepEqual(compare('offer', { files, callId, catalogue }), row.offer, id);
   for (const level of ['cheap', 'fallback']) {
     const outcome = compare('repair', { files, callId, level, catalogue });
-    if (ready && row.offer.includes(level)) {
+    if (row.offer.includes(level)) {
       assert.equal(outcome.kind, 'patched');
       assert.deepEqual(outcome.files, row[level]);
     } else {
