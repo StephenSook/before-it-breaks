@@ -5,12 +5,12 @@
 // It asks GitHub's code search for Forge manifests that name a Jira module or a Jira permission, downloads each
 // repository into memory, and reads every app in it with the same reader and the same engine as the app itself.
 // It writes counts to docs/numbers/public-apps.json. It never writes or prints the name of a repository.
-// With --list <file> the search result is kept in that file, so a second run can skip the search.
+// Use --save-list <file> to keep a search result. Use --list <file> to read it and skip the search.
 // With --places <file> every call that was counted goes into that file with its repository, file and line, so a person
 // can check the count by hand. Keep both files to yourself: a maker did not ask to be named.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { catalogue } from '@bib/catalogue';
 import { loadEngine } from '@bib/engine';
@@ -86,21 +86,28 @@ async function download(repo) {
   return list.finish();
 }
 
-const { values } = parseArgs({ options: { list: { type: 'string' }, places: { type: 'string' }, limit: { type: 'string' } } });
+const { values } = parseArgs({ options: { list: { type: 'string' }, 'save-list': { type: 'string' }, places: { type: 'string' }, limit: { type: 'string' } } });
 const token = process.env.GITHUB_TOKEN;
-execFileSync(process.execPath, ['scripts/build-app.mjs', '--only', 'engine'], { stdio: ['ignore', 'ignore', 'inherit'] });
-const engine = await loadEngine();
 const today = new Date().toISOString().slice(0, 10);
 /** Past its day, with a day to come, or marked as old without a day. */
 const kinds = new Map(catalogue.entries.map(({ id, planFor }) => [id, !planFor ? 'noDay' : planFor <= today ? 'past' : 'toCome']));
 const dates = new Map(catalogue.entries.map(entry => [entry.id, entry.planFor ?? null]));
 
-let list = values.list && existsSync(values.list) ? JSON.parse(readFileSync(values.list, 'utf8')) : undefined;
-if (!list) {
+let list;
+if (values.list !== undefined) {
+  list = JSON.parse(readFileSync(values.list, 'utf8'));
+} else {
   if (!token) throw new Error('Set GITHUB_TOKEN. The search needs a signed-in account, and no permission.');
   list = await search(token);
-  if (values.list) writeFileSync(values.list, JSON.stringify(list));
 }
+if (!Array.isArray(list?.repos) || list.repos.some(repo => typeof repo !== 'string' || !repo.trim())) {
+  throw new Error('The repository list is invalid.');
+}
+const queue = list.repos.filter(repo => !OURS.test(repo)).slice(0, values.limit ? Number(values.limit) : undefined);
+if (!queue.length) throw new Error('There are no repositories to read.');
+if (values['save-list']) writeFileSync(values['save-list'], JSON.stringify(list));
+execFileSync(process.execPath, ['scripts/build-app.mjs', '--only', 'engine'], { stdio: ['ignore', 'ignore', 'inherit'] });
+const engine = await loadEngine();
 
 const count = {
   repositories: 0, notRead: {}, apps: 0, copies: 0, notReadApps: 0,
@@ -149,7 +156,6 @@ function readApp(repo, loaded, folder) {
   if (report.unreadable.length) count.appsWithHiddenAddress++;
 }
 
-const queue = list.repos.filter(repo => !OURS.test(repo)).slice(0, values.limit ? Number(values.limit) : undefined);
 const total = queue.length;
 async function worker() {
   for (let repo = queue.shift(); repo; repo = queue.shift()) {
