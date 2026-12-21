@@ -37,3 +37,27 @@ it.each([false, true])('counts skipped code from the folder and the scanner (par
     expect(answer.say).toContain('no retiring calls');
   }
 });
+
+it('does not count a tool folder or built code against the clean headline', async () => {
+  const { env, owner, tools } = await desk();
+  const folder = await readFolder([
+    { path: 'src/main.js', size: 40, text: async () => "requestJira('/rest/api/3/myself');" },
+    { path: 'node_modules/left-pad/index.js', size: 40, text: async () => 'module.exports = 1;' },
+    { path: 'node_modules/@forge/api/out/index.d.ts', size: 40, text: async () => 'export {};' },
+    { path: 'static/app.min.js', size: 40, text: async () => 'var a=1;' },
+  ]);
+  if (!folder.ok) throw Error(folder.problem);
+  expect(folder.left.length).toBe(3);
+  const { flow, site } = await reach('nothing-found', 'open', { wrap: inner => ({
+    ...inner, startScan: input => startScan(env, input),
+  }) });
+  await flow.scan({ kind: 'files', files: folder.files }, folder.left);
+  const html = renderToStaticMarkup(<View state={flow.state} site={site} flow={flow} />);
+  const saved = await tools.store.openOwn(owner, 'last-scan');
+  const answer = await nextAnswer(env);
+  expect(html).toContain('Nothing in this app stops working.');
+  expect(html).toContain('3 skipped');
+  expect(flow.state.said.text).not.toContain('We skipped');
+  expect(saved).toMatchObject({ partial: false });
+  expect(answer.say).toContain('no retiring calls');
+});

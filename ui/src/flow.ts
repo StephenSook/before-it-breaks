@@ -5,7 +5,7 @@ import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { confluenceNotice } from './diff.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { atReplacement, daysLeft, entryNamed, entryOf, hasPassed, removalDay, type PageEntry } from './schedule.ts';
-import { KEY_REASON, missed } from './sendable.ts';
+import { KEY_REASON, missed, unread } from './sendable.ts';
 import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, UNTRACED, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, practiceAdvice, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
@@ -310,7 +310,7 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
     if (report.untraced?.length) return UNTRACED.title;
     if (held > 0) return notSent(held);
-    const skipped = missed(report.skipped) + left;
+    const skipped = unread(report.skipped) + left;
     if (skipped) return FIND.skipped(skipped);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
   }
@@ -762,7 +762,9 @@ export class Flow {
     this.set({ busy: { what: 'scan', slow: false } });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what: 'scan', slow: true } }), SLOW_MS);
     const skipped = missed(left);
-    const answer = await ask(() => this.calls.startScan({ source, ...(skipped && { skipped }) }), this.timers);
+    // Only files that may hold the maker's own code make a saved scan partial.
+    const hidden = unread(left);
+    const answer = await ask(() => this.calls.startScan({ source, ...(hidden && { skipped: hidden }) }), this.timers);
     this.timers.clear(slow);
     if (round !== this.round) return;
     this.set({ busy: null });
@@ -784,7 +786,7 @@ export class Flow {
     }
     const appName = pullRequest ? `${this.state.appName} PR #${pullRequest.url.split('/')[6]} at ${pullRequest.headSha.slice(0, 8)}` : this.state.appName;
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null, appName });
-    const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left), skipped);
+    const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left), hidden);
     this.say(`${line} ${counted(report.filesRead, missed(report.skipped) + skipped, report.unreadable.length)}`);
     if (!auto) return;
     // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.

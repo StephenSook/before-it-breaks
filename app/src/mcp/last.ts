@@ -1,5 +1,5 @@
 import type { ScanReport, ScanSource } from '@bib/contracts';
-import { missed } from '../../../ui/src/sendable.ts';
+import { unread } from '../../../ui/src/sendable.ts';
 import { omitted } from '../../../ui/src/untraced.ts';
 import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import type { Delivery } from '../deliver/work-item.ts';
@@ -37,7 +37,7 @@ export async function rememberScan({ person, tools }: Home, { scanId, report }: 
     return { callHash: sha256(c.id), entryId, file: filename(c.file), line: c.line,
       date: entries.get(entryId)?.planFor ?? null, ...(confluenceRead && { confluenceRead }) };
   });
-  const skipped = missed(report.skipped) + left;
+  const skipped = unread(report.skipped) + left;
   const partial = report.unreadable.length > 0 || skipped > 0;
   const rows = report.untraced ?? [];
   const row = rows[0];

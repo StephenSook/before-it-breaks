@@ -12,6 +12,10 @@ export const FILE_LIMIT_BYTES = 200_000;
 /** The reason shown for a file that may hold a key. Nothing from the file is ever shown. */
 export const KEY_REASON = "May hold a key, so we didn't send it";
 
+/** Code that is not the maker's own: a package, a tool's files or a built copy. */
+export const TOOL_FOLDER = 'A tool folder';
+export const BUILT_CODE = 'Built code';
+
 const TOOL_FOLDERS = new Set(['node_modules', 'dist', 'build', 'out', 'target', 'coverage', '.next', '.git', '.turbo', '.cache', '.vercel', '.forge']);
 const BUILT = ['.min.js', '.bundle.js', '.chunk.js'];
 /**
@@ -57,12 +61,17 @@ export const NOT_CODE = 'Not code we read';
 export const missed = (files: readonly { path: string; why: string }[]): number =>
   files.filter(({ path, why }) => why !== NOT_CODE && isCode(path)).length;
 
+/** How many of these files may hold the maker's own code that we did not read. Only these keep the page from saying
+ * the app is fine: a tool folder or built code is someone else's code, so it is counted as skipped but never here. */
+export const unread = (files: readonly { path: string; why: string }[]): number =>
+  files.filter(({ path, why }) => why !== NOT_CODE && why !== TOOL_FOLDER && why !== BUILT_CODE && isCode(path)).length;
+
 export function whyNotByName(path: string, size: number): string | undefined {
   const parts = path.split(/[\\/]/);
   const name = (parts.at(-1) ?? '').toLowerCase();
   if (!isCode(name) && !ALSO_READ.includes(name)) return NOT_CODE;
-  if (parts.slice(0, -1).some((part) => TOOL_FOLDERS.has(part))) return 'A tool folder';
-  if (BUILT.some((ending) => name.endsWith(ending))) return 'Built code';
+  if (parts.slice(0, -1).some((part) => TOOL_FOLDERS.has(part))) return TOOL_FOLDER;
+  if (BUILT.some((ending) => name.endsWith(ending))) return BUILT_CODE;
   if (KEY_FILE.test(name) || KEY_PATH.test(path) || ID_TOKEN.test(parts.at(-1) ?? '')) return KEY_REASON;
   if (size > FILE_LIMIT_BYTES) return 'Over 200 KB';
   return undefined;
