@@ -2082,6 +2082,25 @@ describe('what changed at Atlassian', () => {
     expect(markup.replace(/<wbr\/>/g, '')).toContain('GET /rest/agile/1.0/board/{boardId}/backlog');
   });
 
+  it('loads the next waiting change and keeps discarded history out of the waiting count', async () => {
+    const rows = (await read('watch')).flow.state.watch!.changes.filter(row => row.status !== 'seen');
+    let page = 0;
+    const run = await reach('watch', 'open', { wrap: inner => ({
+      ...inner,
+      getWatch: async () => ({ changes: [rows[page]!], more: 1 - page, dropped: 7, sources: [] }),
+      markWatchSeen: async () => { page++; return true; },
+    }) });
+    await run.flow.peekWatch();
+    run.flow.go('watch');
+    expect(html(run)).toContain('<bdi>+1</bdi>');
+    await run.flow.markSeen(rows[0]!.id);
+    expect(run.flow.state.watch!.changes[0]?.id).toBe(rows[1]!.id);
+    expect(html(run)).not.toContain('<bdi>+');
+    expect(html(run)).toContain('7 older changes are no longer available.');
+    await run.flow.markSeen(rows[1]!.id);
+    expect(html(run)).toContain('Nothing new.');
+  });
+
   it('shows four changes at once, the ones that wait first, and counts the ones behind them', async () => {
     const run = await read('watch-many');
     run.flow.go('watch');

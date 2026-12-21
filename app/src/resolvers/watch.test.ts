@@ -117,10 +117,21 @@ describe('getWatch', () => {
     expect(((await ask('getWatch', {})) as { changes: { before: unknown }[] }).changes[0]?.before).toBeNull();
   });
 
-  it('sends at most 200 changes and says how many older ones it left out', async () => {
+  it('keeps the oldest waiting change ahead of 200 seen rows and excludes discarded rows', async () => {
+    const changes = [change(0), ...Array.from({ length: 200 }, (_, i) => change(i + 1, { status: 'seen' }))];
+    site.set('watch:state', pack({ ...initialState(), changes, dropped: 7 }));
+    const reply = await ask('getWatch', {}) as { changes: Change[]; more: number; dropped: number };
+    expect(reply.changes[0]?.id).toBe(change(0).id);
+    expect([reply.more, reply.dropped]).toEqual([0, 7]);
+    expect(await ask('markWatchSeen', { id: change(0).id })).toBe(true);
+    expect(await ask('getWatch', {})).toMatchObject({ more: 0, dropped: 7 });
+  });
+
+  it('reports changes discarded by storage separately from waiting changes', async () => {
     save(Array.from({ length: 203 }, (_, n) => change(n)));
     const answer = (await ask('getWatch', {})) as { changes: { key: string }[]; more: number };
-    expect([answer.changes.length, answer.more]).toEqual([200, 3]);
+    expect(answer.changes).toHaveLength(200);
+    expect(answer).toMatchObject({ more: 0, dropped: 3 });
     expect(answer.changes[0]?.key).toBe('GET /rest/api/3/thing/202');
     expect(answer.changes.at(-1)?.key).toBe('GET /rest/api/3/thing/3');
   });

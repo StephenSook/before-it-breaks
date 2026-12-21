@@ -688,6 +688,7 @@ export const WATCH = {
   /** The answer when no change waits, before the day since which that is so. Without a day it stands alone. */
   nothing: 'Nothing new since',
   nothingPlain: 'Nothing new.',
+  dropped: (n: number) => n === 1 ? '1 older change is no longer available.' : `${number(n)} older changes are no longer available.`,
   /** How many of the lists were read on the newest day, before that day. `all` is said only when some were not. */
   lists: (read: number, all: number): string => `${number(read)} of Atlassian's${read === all ? '' : ` ${number(all)}`} lists, read`,
   today: 'today',

@@ -1247,6 +1247,14 @@ export class Flow {
     if (marked !== true || this.state.watch === null) return;
     this.set({ watch: { ...this.state.watch, changes: this.state.watch.changes.map((change) => (change.id === id ? { ...change, status: 'seen' } : change)) } });
     this.say(WATCH.seen);
+    if (this.state.watch.more && this.state.watch.changes.every(change => change.status === 'seen')) await this.moreWatch();
+  };
+
+  private moreWatch = async (): Promise<void> => {
+    const get = this.calls.getWatch;
+    if (!get) return;
+    const watch = await this.call('watch', () => get({}), this.moreWatch);
+    if (watch) this.set({ watch });
   };
 
   /** What our backend can tell about saved filters at all. A backend without that call leaves no way that leads nowhere. */
