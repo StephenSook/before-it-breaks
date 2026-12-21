@@ -301,6 +301,7 @@ impl Client {
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
         )
+        .map(Box::new)
         .map(Finding::Call)
     }
 }
@@ -479,7 +480,7 @@ fn request_parts<'a>(
 }
 
 pub(super) enum Finding {
-    Call(ReportedCall),
+    Call(Box<ReportedCall>),
     Choice,
 }
 
@@ -559,6 +560,7 @@ pub(super) fn external<'a>(
                     OUTSIDE,
                 )
             })
+            .map(Box::new)
             .map(Finding::Call);
     }
     let mut url = address(p, target, bindings, 10)?;
@@ -573,7 +575,9 @@ pub(super) fn external<'a>(
             url.trim_start_matches('/')
         );
     }
-    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
+    report(p, c, cat, &verb, &url, OUTSIDE)
+        .map(Box::new)
+        .map(Finding::Call)
 }
 
 pub(super) fn partial<'a>(

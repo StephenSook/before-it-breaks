@@ -172,12 +172,12 @@ pub(in crate::calls) fn reports(
     });
     hits.into_iter()
         .map(|mut h| {
-            h.call.trace = Some(Box::new(ReportedCallTrace {
+            h.call.trace = Some(ReportedCallTrace {
                 site: trace.ids[&h.request].clone(),
                 lines: h.lines.iter().take(5).map(|&n| n as u64).collect(),
                 more: h.lines.len().saturating_sub(5) as u64,
                 request_line: p.line(h.request) as u64,
-            }));
+            });
             h.call
         })
         .collect()

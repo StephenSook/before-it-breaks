@@ -460,7 +460,7 @@ pub(crate) fn collect(
                 report.other_uses.push(OtherUse::OtherSites);
             }
             known.insert(c.span.start);
-            report.report_only.push(found);
+            report.report_only.push(*found);
             continue;
         }
         match product {
