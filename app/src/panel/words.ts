@@ -1,7 +1,7 @@
 import type { Result } from '@bib/contracts';
 import type { PanelResult } from '../deliver/panel.ts';
 
-// Every word of the panel that is not a sentence from the backend. Few words, and Jira's own: work item, space.
+// The panel and its commit check use Jira's own words: work item, space.
 
 export const LOADING = 'Loading the check';
 export const FAILED = 'We got no answer. Reload the work item.';
@@ -14,6 +14,8 @@ export const COMMIT_LABEL = 'Commit that shipped';
 export const CHECK_BUTTON = 'Check the commit';
 export const CLOSE_BUTTON = 'Close this item';
 export const WRONG_COMMIT = 'Enter the full commit you shipped.';
+export const MISSING_COMMIT = 'We could not find that commit. Check the commit ID and repository.';
+export const CHECK_AGAIN = 'We could not verify this change. Run a new check and try again.';
 
 /** Green only for a proof. Red for a proven difference. Anything else is yellow: look before you ship. */
 export const lozengeOf = (result: Result): { text: string; appearance: 'success' | 'removed' | 'moved' } =>

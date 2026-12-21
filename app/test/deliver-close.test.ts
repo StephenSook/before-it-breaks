@@ -159,7 +159,7 @@ it('treats each changed binding as historical and keeps both receipts after a fr
   for (const [label, change, context = env] of cases) {
     const { closeId } = await checkShipped(env, fresh);
     await change?.();
-    await expect(closeWork(context, { closeId }), label).rejects.toThrow('Open the work item and check the shipped commit again.');
+    await expect(closeWork(context, { closeId }), label).rejects.toThrow('We could not verify this change. Run a new check and try again.');
     expect(posts, label).toHaveLength(1);
     mode.updated = updated;
     await write({});

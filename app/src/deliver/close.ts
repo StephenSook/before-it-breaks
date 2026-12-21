@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import samplePackage from '../../../sample/package.json' with { type: 'json' };
 import { isCode } from '../../../ui/src/sendable.ts';
-import { loadRepo } from '../input/index.ts';
+import { InputError, loadRepo } from '../input/index.ts';
 import { wantsAccess } from '../jira/ask.ts';
+import { CHECK_AGAIN, MISSING_COMMIT, WRONG_COMMIT } from '../panel/words.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf } from '../proof/check.ts';
 import { filesSha256, hashParts, newestName } from '../proof/hash.ts';
@@ -19,7 +20,7 @@ type Ticket = { key: string; fields: { status: Status; project: { id: string }; 
 type Opened = { key: string; actor: string; at: number; version: string };
 type Check = { openId: string; proofId: string; commit: string };
 type Asked = Omit<Check, 'proofId'> & { proofId?: string };
-const again = () => new Plain('Open the work item and check the shipped commit again.');
+const again = () => new Plain(CHECK_AGAIN);
 const id = (value: unknown): string => {
   if (typeof value !== 'string' || !/^[a-f0-9-]{36}$/.test(value)) throw invalid();
   return value;
@@ -57,26 +58,37 @@ async function newest({ tools }: Delivery, { owner, binding }: Saved): Promise<s
   return id(kept.proofId);
 }
 
+async function readCommit(env: Delivery, url: string, commit: string) {
+  try {
+    return await (env.repo ?? loadRepo)(url, commit);
+  } catch (error) {
+    if (error instanceof InputError && error.code === 'not-found') throw new Plain(MISSING_COMMIT);
+    throw error;
+  }
+}
+
 async function check(env: Delivery, asked: Asked, fetchCommit: boolean) {
   const { tools, kv } = env;
   const opened = await take(kv, 'work:open:' + asked.openId, tools.clock()) as Opened | undefined;
   if (!opened || opened.version !== env.version) throw again();
   const { saved, current, actor, done } = await item(env, opened.key);
   const { key, binding } = saved;
-  const input: Check = { ...asked, proofId: asked.proofId ?? await newest(env, saved) };
   const url = sourceOf(binding);
-  if (actor !== opened.actor || done || 'agent' in binding || !binding.after || !url || binding.proofId === input.proofId) throw again();
+  if (actor !== opened.actor || done || 'agent' in binding || !binding.after || !url || !binding.target || !binding.args) throw again();
+  // The panel can outlive its proof. Report a missing commit before asking for a fresh check of it.
+  const shipped = fetchCommit ? await readCommit(env, url, asked.commit) : undefined;
+  const input: Check = { ...asked, proofId: asked.proofId ?? await newest(env, saved) };
+  if (binding.proofId === input.proofId) throw again();
   const history = await historyOf(env, input.proofId);
   if (!history || history.running || history.proof.origin !== 'live' || history.proof.planted || history.proof.madeAt < opened.at || history.summary.at < history.proof.madeAt ||
       history.summary.result !== 'SAME' || history.summary.scope !== 'code' || history.summary.cautions.includes('asked-as-you-not-as-the-app')) throw again();
   const { proof, target } = history;
-  if (!binding.target || !binding.args || target !== binding.target || proof.pins.argsSha256 !== binding.args ||
+  if (target !== binding.target || proof.pins.argsSha256 !== binding.args ||
       proof.pins.sourceSha256 !== binding.source || proof.callId !== binding.callId || proof.pins.patchSha256 !== binding.patch ||
       proof.level !== binding.level || proof.facts.call.entryId !== binding.entryId) throw again();
   // The person names the deployed commit. The check proves only the exact files at that immutable commit.
   if (fetchCommit) {
-    const shipped = await (env.repo ?? loadRepo)(url, input.commit);
-    if (shipped.commit !== input.commit || shipped.skipped.some(file => isCode(file.path))) throw again();
+    if (!shipped || shipped.commit !== input.commit || shipped.skipped.some(file => isCode(file.path))) throw again();
     let files = shipped.files;
     if (binding.revision.sample) {
       // The built-in scan has the manifest and source only. Check the public package separately.
@@ -101,7 +113,7 @@ async function check(env: Delivery, asked: Asked, fetchCommit: boolean) {
 
 export async function checkShipped(env: Delivery, raw: unknown) {
   const { openId, proofId, commit } = just(raw, ['openId', 'proofId', 'commit']);
-  if (typeof commit !== 'string' || !/^[a-f0-9]{40}$/.test(commit)) throw new Plain('Enter the full commit you shipped.');
+  if (typeof commit !== 'string' || !/^[a-f0-9]{40}$/.test(commit)) throw new Plain(WRONG_COMMIT);
   const { key, seal, input } = await check(env, { openId: id(openId), commit, ...(proofId === undefined ? {} : { proofId: id(proofId) }) }, true);
   const closeId = randomUUID();
   const now = env.tools.clock();

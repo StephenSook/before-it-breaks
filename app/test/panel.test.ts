@@ -5,6 +5,7 @@ import { panelOf, type PanelView } from '../src/deliver/panel.ts';
 import { approveWork, proposeWork, saveRevision, type Delivery } from '../src/deliver/work-item.ts';
 import { check, close, load, type Calls, type Screen } from '../src/panel/flow.ts';
 import { Panel, type Props } from '../src/panel/Panel.tsx';
+import { InputError } from '../src/input/index.ts';
 import { Plain } from '../src/plain.ts';
 import { BEN, prove, rust, sample, shape } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
@@ -227,6 +228,24 @@ it('omits the end date line on a saved paging repair at the replacement address'
   const view = await panelOf(env, {}, { key, page });
   expect(view).toMatchObject({ is: 'ours', moved: true, ends: null });
   expect(show(view).slice(2, 4)).toEqual(['`src/archive.ts`', '@anna']);
+});
+
+it('reports a missing commit even when the last check predates the open panel', async () => {
+  const { calls, env, tools, proveAgain, posts } = await live();
+  await proveAgain();
+  tools.later(1);
+  const view = await calls.panel({});
+  const commit = '0'.repeat(40);
+  const lookup = vi.fn().mockRejectedValue(new InputError('not-found'));
+  env.repo = lookup;
+  const missing = 'error: We could not find that commit. Check the commit ID and repository.';
+  expect(draw(await check(calls, view, commit))).toContain(missing);
+  expect(lookup).toHaveBeenCalledWith('https://github.com/example/sample', commit);
+  await proveAgain();
+  expect(draw(await check(calls, view, 'f'.repeat(40)))).toContain(missing);
+  lookup.mockRejectedValue(new InputError('blocked'));
+  expect(await check(calls, view, commit)).toMatchObject({ wrong: 'Our app does not have permission to read that host.' });
+  expect(posts).toHaveLength(1);
 });
 
 it('goes from the open item to the checked one: typed commit, the exact offer, one close', async () => {
