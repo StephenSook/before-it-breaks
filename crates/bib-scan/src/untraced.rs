@@ -39,6 +39,31 @@ fn starts_with_slash(mut expr: &Expression<'_>) -> bool {
     }
 }
 
+// A known prefix that does not end with a slash cannot start a path.
+fn may_end_with_slash(mut expr: &Expression<'_>) -> bool {
+    loop {
+        match expr.get_inner_expression() {
+            Expression::StringLiteral(s) => return s.value.ends_with('/'),
+            Expression::TemplateLiteral(t) => {
+                return t.quasis.last().is_some_and(|q| q.value.raw.ends_with('/'));
+            }
+            Expression::BinaryExpression(b) if b.operator.as_str() == "+" => expr = &b.right,
+            _ => return true,
+        }
+    }
+}
+
+// A client may add the slash itself: get('rest/api/3/search'), or join a
+// base URL that ends with one: `${base}rest/api/3/search`. Only a whole
+// literal, or a template whose first part is such an expression, starts this way.
+fn bare_start(text: &str, at: Option<usize>) -> Option<usize> {
+    let at = at?;
+    ["rest/", "wiki/rest/", "wiki/api/"]
+        .iter()
+        .any(|p| text[at..].starts_with(p))
+        .then_some(at)
+}
+
 fn segment(text: &str) -> &str {
     let mut braces = 0;
     for (at, ch) in text.char_indices() {
@@ -102,9 +127,13 @@ impl<'a> Address<'a> {
             }
             rest = rest[part.len()..].strip_prefix(tail)?;
         }
+        // Latin letters can continue a path word. Text in other scripts,
+        // such as Chinese or Japanese, often follows a path with no space.
         if rest.starts_with("${")
-            || rest.as_bytes().first().is_some_and(|b| {
-                b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'/' | b'-' | b'.' | b'%' | b'+')
+            || rest.chars().next().is_some_and(|c| {
+                c.is_ascii_alphanumeric()
+                    || (c.is_alphabetic() && (c as u32) < 0x0370)
+                    || matches!(c, '_' | '/' | '-' | '.' | '%' | '+')
             })
         {
             return None;
@@ -222,6 +251,7 @@ impl<'a> Check<'a> {
                     AstKind::ParenthesizedExpression(_)
                     | AstKind::TaggedTemplateExpression(_)
                     | AstKind::TSAsExpression(_)
+                    | AstKind::TSSatisfiesExpression(_)
                     | AstKind::TSNonNullExpression(_) => continue,
                     AstKind::BinaryExpression(b) if b.operator.as_str() == "+" => {
                         if b.left.span().contains_inclusive(span) {
@@ -232,8 +262,27 @@ impl<'a> Check<'a> {
                     _ => break,
                 }
             }
-            for (at, _) in text.match_indices('/') {
-                let rest = &text[at..];
+            // Where an address without its slash may begin. Parsed spans, never
+            // masked bytes, mark the end of a leading expression.
+            let lead = match template {
+                None => Some(0),
+                Some(t) => match (t.quasis.first(), t.quasis.get(1), t.expressions.first()) {
+                    (Some(q), _, _) if !q.value.raw.is_empty() => Some(0),
+                    (Some(_), Some(next), Some(expr)) if may_end_with_slash(expr) => {
+                        Some((next.span.start - start) as usize)
+                    }
+                    _ => None,
+                },
+            };
+            let starts = text.match_indices('/').map(|(at, _)| (at, false));
+            for (at, bare) in starts.chain(bare_start(text, lead).map(|at| (at, true))) {
+                let slashed;
+                let rest = if bare {
+                    slashed = format!("/{}", &text[at..]);
+                    slashed.as_str()
+                } else {
+                    &text[at..]
+                };
                 let first = segment(&rest[1..]);
                 let Some(candidates) = self.addresses.get(first) else {
                     continue;
@@ -246,6 +295,8 @@ impl<'a> Check<'a> {
                     && let Some(entry) = address.entry
                     && !(continued && length == rest.len())
                 {
+                    // The added slash is not in the source.
+                    let length = length - usize::from(bare);
                     let offset = start + at as u32;
                     found.hits.push(Hit {
                         entry,

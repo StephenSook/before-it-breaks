@@ -193,14 +193,68 @@ send(remote);"#,
 }
 
 #[test]
-fn ordinary_names_imports_bitbucket_and_missing_leading_slashes_are_not_rest_addresses() {
+fn ordinary_names_imports_and_bitbucket_are_not_rest_addresses() {
     let r = report(
         r#"import { list } from './repositories';
 const teams = await loadTeams();
 const { repositories, workspaces } = props;
-use(microsoft_teams, 'snippets', '/repositories', '/teams', 'rest/api/3/search', 'wiki/rest/api/content');"#,
+use(microsoft_teams, 'snippets', '/repositories', '/teams', 'rest', 'wiki/home');"#,
     );
     assert_eq!(r["filesRead"], 1);
+    assert!(r.get("untraced").is_none(), "{r}");
+}
+
+#[test]
+fn a_client_that_adds_the_slash_still_gets_its_address_line() {
+    let r = report(
+        r#"jira(cloudId, 'rest/api/3/search', token);
+mystery(`rest/agile/1.0/board/${board}/issue?${query}`);
+other(`${base}rest/api/3/search`);
+other('wiki/rest/api/content/43/label');"#,
+    );
+    assert_eq!(
+        r["untraced"],
+        json!([
+            search(1),
+            {"file": "app.ts", "line": 2, "entryId": "GET /rest/agile/1.0/board/{boardId}/issue", "path": "/rest/agile/1.0/board/{boardId}/issue"},
+            search(3),
+            {"file": "app.ts", "line": 4, "entryId": "GET /wiki/rest/api/content/{id}/label", "path": "/wiki/rest/api/content/{id}/label"}
+        ])
+    );
+}
+
+#[test]
+fn a_leading_expression_must_end_with_a_slash_or_be_unknown() {
+    let r = report(
+        "other(`${'/gateway/'}rest/api/3/search`);\nother(`${'ar'}rest/api/3/search`);\nother(`${a + '/'}rest/api/3/search`);\nother('\u{1}rest/api/3/search');",
+    );
+    assert_eq!(r["untraced"], json!([search(1), search(3)]));
+}
+
+#[test]
+fn letters_after_the_path_and_a_typed_middle_operand_are_not_the_address() {
+    let r = report(
+        r#"other('/rest/api/3/searché', 'rest/api/3/searché');
+other(host + ('rest/api/3/search' satisfies string) + '/jql');
+other(host + ('/rest/api/3/search' satisfies string) + '/jql');"#,
+    );
+    assert!(r.get("untraced").is_none(), "{r}");
+}
+
+#[test]
+fn text_in_another_script_right_after_the_path_still_ends_it() {
+    let r =
+        report("log('調用/rest/api/3/search失敗');\nlog(`/rest/api/3/searchの呼び出しに失敗`);");
+    assert_eq!(r["untraced"], json!([search(1), search(2)]));
+}
+
+#[test]
+fn an_address_without_its_slash_must_start_the_literal_and_end_the_path() {
+    let r = report(
+        r#"other('see rest/api/3/search');
+other('arrest/api/3/search', 'rest/api/3/searchable', 'rest/api/3/search/jql');
+other('wiki/api/v2/pages/1', `x${base}rest/api/3/search`);"#,
+    );
     assert!(r.get("untraced").is_none(), "{r}");
 }
 
