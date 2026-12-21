@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { unallowed } from './lib/audit.mjs';
+import { licenceAllowed } from './lib/checks.mjs';
 import { checkClaims, shown } from './lib/claims.mjs';
 import { failureLines } from './lib/failures.mjs';
 import { checkAllRead } from './lib/repo.mjs';
@@ -443,6 +444,33 @@ describe.concurrent('the check script', () => {
     expect(hostedPush.code).toBe(1);
   });
 
+  it('stops on a shipped package whose licence is not on the list, and leaves dev packages alone', { timeout: ROOM }, async () => {
+    const root = fixture();
+    const lock = (licence) => `${JSON.stringify({ lockfileVersion: 3, packages: {
+      '': { name: 'tiny' },
+      'node_modules/left-pad': { license: 'MIT' },
+      'node_modules/copyleft': { license: licence },
+      'node_modules/tooling': { license: 'GPL-3.0-only', dev: true },
+      'node_modules/dual': { license: '(MIT OR GPL-2.0-only)' },
+      'node_modules/@forge/api': { license: 'SEE LICENSE IN LICENSE.txt' },
+      'node_modules/@bib/app': { link: true },
+    } })}\n`;
+    const exception = { package: '@forge/*', licence: 'SEE LICENSE IN LICENSE.txt', reason: 'The platform', date: '2026-12-21' };
+    write(root, 'gate.config.json', config({ licenceAllow: ['MIT'], licenceExceptions: [exception] }));
+    write(root, 'package-lock.json', lock('GPL-3.0-only'));
+    const bad = await runGate(root, ['heavy', '--only', 'licences']);
+    expect(line(bad.out, 'licences')).toMatch(/FAIL.*1 package with a licence not on the list: copyleft \(GPL-3\.0-only\)/);
+    expect(bad.code).toBe(1);
+    write(root, 'package-lock.json', lock('MIT'));
+    const good = await runGate(root, ['heavy', '--only', 'licences']);
+    expect(line(good.out, 'licences')).toMatch(/ ok +4 packages/);
+    expect(good.code).toBe(0);
+    // An exception needs its reason and date.
+    write(root, 'gate.config.json', config({ licenceAllow: ['MIT'], licenceExceptions: [{ package: '@forge/*', licence: exception.licence }] }));
+    const broken = await runGate(root, ['heavy', '--only', 'licences']);
+    expect(line(broken.out, 'licences')).toMatch(/FAIL.*needs a package, a licence, a reason and a date/);
+  });
+
   it("treats the maker's worktree without .private as the maker's, not a public copy", { timeout: ROOM }, async () => {
     const root = fixture();
     const side = path.join(top, `side-private-${made}`);
@@ -671,6 +699,22 @@ describe.concurrent('the check script', () => {
 });
 
 describe('the parts', () => {
+  it('reads licence expressions with brackets first, then AND, then OR', () => {
+    const list = ['MIT', 'Apache-2.0', 'Unicode-3.0'];
+    expect(licenceAllowed('MIT', list)).toBe(true);
+    expect(licenceAllowed('Apache-2.0 OR GPL-2.0-only', list)).toBe(true);
+    expect(licenceAllowed('(MIT OR Apache-2.0) AND Unicode-3.0', list)).toBe(true);
+    expect(licenceAllowed('Apache-2.0/MIT', list)).toBe(true);
+    // A bracket keeps a bad licence that every choice must also carry.
+    expect(licenceAllowed('(MIT OR GPL-3.0-only) AND SSPL-1.0', list)).toBe(false);
+    expect(licenceAllowed('MIT AND GPL-3.0-only', list)).toBe(false);
+    expect(licenceAllowed('GPL-3.0-only', list)).toBe(false);
+    expect(licenceAllowed('(MIT', list)).toBe(false);
+    expect(licenceAllowed('MIT OR', list)).toBe(false);
+    expect(licenceAllowed(undefined, list)).toBe(false);
+    expect(licenceAllowed('', list)).toBe(false);
+  });
+
   it('names the failed tests of a long log and nothing from a clean one', () => {
     const cross = String.fromCodePoint(0x2718);
     const tick = String.fromCodePoint(0x2713);

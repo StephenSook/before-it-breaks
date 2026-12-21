@@ -21,8 +21,30 @@
     "build": 1,
     "browser": 145,
     "npm-audit": 300,
+    "licences": 500,
     "clean-tree": 1
   },
+  "licenceAllow": ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Zlib", "Unicode-3.0", "Unlicense", "BlueOak-1.0.0", "Python-2.0", "CC0-1.0"],
+  "licenceExceptions": [
+    {
+      "package": "@forge/*",
+      "licence": "SEE LICENSE IN LICENSE.txt",
+      "reason": "Atlassian's Forge packages. Every Forge app runs on them under Atlassian's own licence, which comes with each package.",
+      "date": "2026-12-21"
+    },
+    {
+      "package": "gsap",
+      "licence": "Standard 'no charge' license: https://gsap.com/standard-license.",
+      "reason": "GSAP's free standard licence allows use in any web app, commercial use included. It rules out only no-code visual animation builders that compete with Webflow, and this app is not one (gsap.com/standard-license, read 21 December 2026).",
+      "date": "2026-12-21"
+    },
+    {
+      "package": "@gsap/react",
+      "licence": "SEE LICENSE AT https://gsap.com/standard-license",
+      "reason": "The React helper for GSAP, under the same free standard licence.",
+      "date": "2026-12-21"
+    }
+  ],
   "auditAllow": [
     {
       "package": "@forge/react",
