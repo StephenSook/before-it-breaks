@@ -66,8 +66,7 @@ export async function historyOf({ kv, tools, person }: { kv: Kv; tools: Tools; p
     if (!Number.isSafeInteger(read.shown) || read.shown < 0) throw changed();
     return read.shown;
   };
-  const counted = !walk ? 'not counted' : walk.failures || walk.uniqueIds !== walk.items ||
-    !['isLast', 'empty-page'].includes(walk.ended) ? 'incomplete' : walk.uniqueIds;
+  const counted = !walk ? 'not counted' : finishedCount(walk) ?? 'incomplete';
   const totals = { old: cell('old'), swap: cell('swap'), new: cell('new'), counted };
   const notesOf = (numbers: typeof counts) => [
     flags.includes('asked-as-you-not-as-the-app') && 'Asked as you: ' + word + '\nAsked as the app: NOT PROVEN',

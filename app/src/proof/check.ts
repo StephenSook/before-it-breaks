@@ -611,7 +611,7 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   const reads = runsOf(kept);
   const told = (walk: Walk, stopped: boolean) => ({
     done: stopped,
-    complete: stopped && walk.pages > 0 && walk.failures === 0 && walk.items === walk.uniqueIds && (walk.ended === 'isLast' || walk.ended === 'empty-page'),
+    complete: stopped && finishedCount(walk) !== null,
     items: walk.uniqueIds,
     origin: proof.origin,
   });
