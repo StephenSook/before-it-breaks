@@ -1,0 +1,34 @@
+{
+  "measuredAt": "2026-12-21T11:43:00Z",
+  "commit": "a3448fd55f4fbd963f41b2297045a07a5eb7c798",
+  "what": "The frozen recall cards and labels from the 18 December study (eval/recall.sha256), scored again with the engine built at the commit above. A real miss counts as listed when the scan lists an address to check by hand at the card's file and line. A line labelled not a request counts as listed the same way.",
+  "how": "A one-off script read the private corpus, checked the held-out seal (eval/holdout.sha256), scanned each card's file on its own and compared lines. The script is not in the repository because the corpus is private.",
+  "limits": "These cards and labels existed before the text check was written, so this is not a fresh held-out test.",
+  "parts": {
+    "dev": {
+      "realMisses": 18,
+      "listed": 15,
+      "notListed": 3,
+      "notRequests": 22,
+      "notRequestsListed": 4
+    },
+    "holdout": {
+      "realMisses": 11,
+      "listed": 9,
+      "notListed": 2,
+      "notRequests": 29,
+      "notRequestsListed": 4,
+      "files": 279,
+      "listedRows": 102,
+      "filesWithRows": 53
+    }
+  },
+  "notListed": {
+    "noLeadingSlash": 4,
+    "fileNotParsed": 1
+  },
+  "notRequestsListedWhy": {
+    "differentOperation": 6,
+    "documentationText": 2
+  }
+}
