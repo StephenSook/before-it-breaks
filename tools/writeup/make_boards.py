@@ -37,9 +37,11 @@ broken = [p for p in broken if p.get("brokenOnPurpose")]
 broke_of = len(broken)
 broke_same = sum(1 for p in broken if p["repair"].get("result") == "SAME")
 broke_done = broke_of - broke_same
+broke_diff = sum(1 for p in broken if p["repair"].get("result") == "DIFFERENT")
+broke_np = sum(1 for p in broken if p["repair"].get("result") == "NOT PROVEN")
 if broke_of == 0:
     raise SystemExit("no broken-on-purpose proofs found")
-N.update(same_done=same_done, same_of=same_of, t_lo=t_lo, t_hi=t_hi, broke_done=broke_done, broke_of=broke_of, broke_same=broke_same)
+N.update(same_done=same_done, same_of=same_of, t_lo=t_lo, t_hi=t_hi, broke_done=broke_done, broke_of=broke_of, broke_same=broke_same, broke_diff=broke_diff, broke_np=broke_np)
 (OUT / "numbers-used.json").write_text(json.dumps(N, indent=2), encoding="utf-8")
 
 CSS = """
@@ -229,13 +231,13 @@ ARCH = """
 page(f"{G}-10-architecture", W, H, f"""{head('How it works')}<div class="lg" style="margin-top:44px">{ARCH}</div>""", num="10")
 
 def bar(label, done, total, note, color="#ff1207"):
-    pct = max(2.0, 100.0 * float(done) / float(total))
+    pct = 0.0 if float(done) == 0 else max(1.5, 100.0 * float(done) / float(total))
     return f"""<div style="margin-top:22px"><div style="display:flex;justify-content:space-between;font-size:15px"><span>{label}</span><span><b>{done}</b> of {total}</span></div>
 <div style="height:22px;border:1px solid #5a5250;margin-top:7px"><div style="height:100%;width:{pct:.1f}%;background:{color}"></div></div><div class="lab">{note}</div></div>"""
 
 RESULTS = (
     bar("The repair gave the same answer on a 4,641 item board", N["same_done"], N["same_of"], f"Each run took {N['t_lo']} to {N['t_hi']} seconds. docs/runs") +
-    bar("Repairs we broke on purpose that were called SAME", N["broke_same"], N["broke_of"], f"{N['broke_done']} of {N['broke_of']} were caught. docs/runs", "#ffbf47") +
+    bar("Repairs we broke on purpose that were called SAME", N["broke_same"], N["broke_of"], f"None was called SAME: {N['broke_diff']} DIFFERENT, {N['broke_np']} NOT PROVEN. docs/runs", "#ffbf47") +
     bar("Held-out calls the finder could not trace, listed for a person", N["listed"], N["misses"], f"95% interval {N['low']} to {N['high']}. eval/README.md") +
     bar("Public Jira apps that use a call already past its last day", N["past"], N["apps"], "docs/numbers/public-apps.json", "#b3a39e")
 )
@@ -254,14 +256,14 @@ page(f"{G}-12-real", W, H, f"""
 def strip(name, h, body):
     page(name, 1200, h, body, foot=False)
 
-strip("inline-1-screens", 360, f"""
+strip("inline-1-screens", 300, f"""
 <div class="row" style="gap:16px;margin-top:-22px">
  <div>{shot("find", 258, 200)}<div class="lab"><b>Find</b> the call</div></div>
  <div>{shot("different", 258, 200)}<div class="lab"><b>DIFFERENT</b>: address only</div></div>
  <div>{shot("same", 258, 200)}<div class="lab"><b>SAME</b>: the repair</div></div>
  <div>{shot("workitem", 258, 200, "left top")}<div class="lab"><b>In Jira</b>: the work item</div></div>
 </div>""")
-strip("inline-2-loop", 300, f'<div style="margin-top:-10px">{LOOP}</div>')
+strip("inline-2-loop", 250, f'<div style="margin-top:-10px">{LOOP}</div>')
 strip("inline-3-moment", 470, f"""
 <div class="row" style="gap:22px;margin-top:-22px">
  <div>{shot("different", 530, 380)}<div class="lab"><b>Address only</b>: no total. Do not ship.</div></div>
