@@ -308,7 +308,8 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
     const { read, newRead, walk } = cost;
     const list = counted && items !== null ? { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items } : null;
     if (origin === 'live') await bookHour(tools, owner, id, cost.points, cost.points);
-    await store.saveProof({ id, origin, ...(pull && { pullRequest: pull.source }), ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, untilRun: unread.untilRun, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
+    const source = 'sourceKind' in scan ? { sourceKind: scan.sourceKind } : {};
+    await store.saveProof({ id, origin, ...source, ...(pull && { pullRequest: pull.source }), ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, untilRun: unread.untilRun, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
     saved = true;
     await place.keep();
     tools.log({ step: 'start', proof: id.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), points: cost.points, items: items ?? -1 });

@@ -13,7 +13,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('keeps only the latest scan locations for the owner after the files expire', async () => {
   const { env, tools, owner } = await desk();
-  const { scanId } = await startScan(env, { source: { kind: 'sample' } });
+  const { scanId } = await startScan(env, { source: { kind: 'files', files: sample } });
   tools.later(SCAN_MS + 1);
   expect(await tools.store.openScan(owner, scanId)).toBeUndefined();
   const saved = await tools.store.openOwn(owner, 'last-scan');

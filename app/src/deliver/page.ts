@@ -11,7 +11,7 @@ import { openScan } from '../proof/check.ts';
 import { filesSha256 } from '../proof/hash.ts';
 import { noPatch } from '../proof/pull-request.ts';
 import { makeCalls, type Calls } from '../resolvers/calls.ts';
-import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn } from '../resolvers/edge.ts';
+import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn, sourceIn } from '../resolvers/edge.ts';
 import { page as other } from '../resolvers/index.ts';
 import { liveTools, personOf, sample } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
@@ -55,7 +55,7 @@ export async function startScan(env: Delivery, input: unknown) {
   });
   const found = await calls.startScan(() => env.person, input);
   if (revision) await saveRevision(env, found.scanId, revision);
-  await rememberScan(env, found, skipped);
+  await rememberScan(env, found, sourceIn(asInput(input)).kind, skipped);
   return found;
 }
 
