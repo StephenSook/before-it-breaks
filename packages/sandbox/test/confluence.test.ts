@@ -242,6 +242,30 @@ it('keeps a double 404 and only retries a missing page', async () => {
   expect(await play(files, [failure('pages', 403)], ['1'])).toBe(403);
 });
 
+it.each(['~john.doe', '~123456:00000000-0000-0000-0000-000000000000', '~user@example.invalid'])(
+  'encodes personal space key %s once in literal and interpolated requests', async key => {
+    const space = {
+      method: 'GET', path: v2 + 'spaces?keys=' + encodeURIComponent(key), status: 200,
+      body: JSON.stringify({ results: [{ id: '42', key }] }),
+    };
+    const pages = { method: 'GET', path: v2 + 'pages?space-id=42&title=My%20Page', status: 200, body: '{"results":[]}' };
+    for (const path of [byKey, v1 + 'space/' + key]) {
+      const files = repaired(maker(path, 'const d = await response.json(); return d.key;'));
+      expect(await play(files, [space], [null, key])).toBe(key);
+    }
+    for (const path of [byTitle, v1 + 'content?spaceKey=' + key + '&title=My%20Page']) {
+      const files = repaired(maker(path, 'const d = await response.json(); return d.size;'));
+      expect(await play(files, [space, pages], [null, key, 'My Page'])).toBe(0);
+    }
+  });
+
+it('rejects key separators before sending a request', async () => {
+  const files = repaired(maker(byKey, 'if (!response.ok) return response.status; const d = await response.json(); return d.key;'));
+  for (const key of ['~a..b', '~a/b', '~a&keys=b', '~a?b', '~a#b']) {
+    expect(await play(files, [], [null, key])).toBe(400);
+  }
+});
+
 it('does not turn an empty space into a successful lookup', async () => {
   const files = repaired(maker(byKey, 'if (!response.ok) return response.status; const data = await response.json(); return data.key;'));
   expect(await play(files, [{ method: 'GET', path: v2 + 'spaces?keys=X', status: 200, body: '{"results":[]}' }], [null, 'X'])).toBe(404);

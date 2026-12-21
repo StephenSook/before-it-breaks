@@ -198,10 +198,15 @@ pub(crate) fn plan(
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let hole = |s: &str| s == "${input0}" || s == "${input1}";
     let space_key = |s: &str| {
-        !s.is_empty()
-            && (hole(s)
-                || s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'~')))
+        let personal = s.starts_with('~');
+        hole(s)
+            || (!s.is_empty()
+                && !s.contains("..")
+                && s.bytes().all(|b| {
+                    b.is_ascii_alphanumeric()
+                        || matches!(b, b'_' | b'-' | b'~')
+                        || personal && matches!(b, b'.' | b':' | b'@')
+                }))
     };
     match kind {
         CONTENT => {
@@ -577,13 +582,19 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
             lines.push("  const view = item;".into());
         }
     } else {
-        if let Some(input) = key.strip_prefix("${").and_then(|s| s.strip_suffix('}')) {
-            lines.push(format!("  if (typeof {input} !== 'string' || !/^[A-Za-z0-9_~-]+$/.test({input})) return failed(400);"));
-        }
+        // Forge encodes query interpolations. Pass literal keys through the same tag.
+        let query_key = if let Some(input) =
+            key.strip_prefix("${").and_then(|s| s.strip_suffix('}'))
+        {
+            lines.push(format!("  if (typeof {input} !== 'string' || {input}.includes('..') || !/^(?:[A-Za-z0-9_~-]+|~[A-Za-z0-9_~.:@-]+)$/.test({input})) return failed(400);"));
+            key.clone()
+        } else {
+            format!("${{'{key}'}}")
+        };
         lines.extend([
             format!(
                 "  const spaces = {};",
-                request(&format!("spaces?keys={key}"))
+                request(&format!("spaces?keys={query_key}"))
             ),
             "  if (!spaces.ok) return spaces;".into(),
             "  const space = (await spaces.json()).results[0];".into(),
