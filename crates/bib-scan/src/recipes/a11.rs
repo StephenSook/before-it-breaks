@@ -212,14 +212,17 @@ pub(super) fn rewrite(
         page_loop(p, call, resolved, f.call.method == Method::Post)?;
     }
     let (literal, tag) = match resolved {
-        Expression::TaggedTemplateExpression(t) => (p.src(t.quasi.span), p.src(t.tag.span())),
+        Expression::TaggedTemplateExpression(t)
+            if p.src(t.tag.span()) == "route" || p.is_forge_route(&t.tag) =>
+        {
+            (p.src(t.quasi.span), p.src(t.tag.span()))
+        }
         Expression::TemplateLiteral(_) | Expression::StringLiteral(_) => {
             (p.src(resolved.span()), "")
         }
         _ => return None,
     };
-    if !matches!(tag, "" | "route")
-        || call.arguments.len() > 2
+    if call.arguments.len() > 2
         || call.optional
         || p.sem
             .nodes()

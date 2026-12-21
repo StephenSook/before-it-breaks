@@ -63,6 +63,90 @@ async function scan(head: SourceFile[], base = sample, path = backbone.path) {
 
 const large = { id: 1, name: 'Large', items: 4641 };
 
+function factory(api: string, params: string, suffix = '', condition = '') {
+  return [{ path: backbone.path, text: `import api, { route } from '@forge/api';
+export const list = (${params}) => async () => {
+  ${condition}
+  const response = await api.asUser().requestJira(route\`/rest/${api}/1.0/board/\${id}/issue${suffix}\`);
+  const page = await response.json();
+  return page.issues.map(issue => issue.key);
+};` }];
+}
+
+it.each([
+  ['drops the paging offset', 'id, startAt', '?startAt=${startAt}', ''],
+  ['branches on the label', 'kind, id', '', "if (kind !== 'board') return [];"],
+])('stops a pull request that %s before a matching first page can earn SAME', async (_, params, query, guard) => {
+  const { run, tools, calls, input, version } = await scan(factory('software', params, '', guard), factory('agile', params, query));
+  await expect(run().then(done => done.verdict.result)).rejects.toThrow(/which function the app runs|NOT PROVEN/);
+  expect(version).toHaveProperty('refused');
+  await expect(calls.bestInput(() => ANNA, input)).rejects.toThrow(/NOT PROVEN/);
+  expect(tools.jira.log).toHaveLength(0);
+});
+
+const directList = (api: string, guard = '') => factory(api, 'id', '', guard).map(file => ({
+  ...file, text: file.text.replace('(id) => async () =>', 'async (id) =>'),
+}));
+
+it.each([
+  ['just the picked id', factory('software', 'id')],
+  ['a new label branch', factory('software', "id, kind = 'board'", '', "if (kind === 'archive') return api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`);")],
+  ['a new paging argument', factory('software', 'id, startAt = 0', '?startAt=${startAt}')],
+  ['a redeclaration', factory('software', 'id').map(file => ({
+    ...file, text: file.text.replace('(id) => async', '(id) => { var id = 1; return async') + ' };',
+  }))],
+] as const)('refuses a pull request for a factory with %s before Jira', async (_, head) => {
+  const { run, calls, input, tools, version } = await scan(head, factory('agile', 'id'));
+  await expect(run().then(done => done.verdict.result)).rejects.toThrow(/NOT PROVEN.*factory/i);
+  expect(version).toMatchObject({ refused: expect.stringMatching(/factory/i) });
+  await expect(calls.bestInput(() => ANNA, input)).rejects.toThrow(/NOT PROVEN.*factory/i);
+  expect(tools.jira.log).toEqual([]);
+});
+
+it('refuses a direct function changed to a factory in the head', async () => {
+  const { version } = await scan(factory('software', 'id'), directList('agile'));
+  expect(version).toMatchObject({ refused: expect.stringMatching(/factory/i) });
+});
+
+it('keeps a retiring call inside an unrecognized closure in the same head function', async () => {
+  const guarded = directList('software', `const legacy = () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${id}/issue\`);
+  if (id === '9') return legacy();`);
+  const { version, tools, run } = await scan(guarded, directList('agile'));
+  await expect(run().then(done => done.verdict.result)).rejects.toThrow(/NOT PROVEN.*retiring call/);
+  expect(version).toHaveProperty('refused');
+  expect(tools.jira.log).toEqual([]);
+});
+
+it('calls the unnamed default export on both sides of a pull request', async () => {
+  const unnamed = (files: SourceFile[]) => files.map(({ path, text }) => ({
+    path, text: text.replace('export async function backlogBrief', 'export default async function '),
+  }));
+  const { run } = await scan(unnamed(example('correct')), unnamed(sample));
+  expect((await run()).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+});
+
+function defaultExpression(files: SourceFile[], sibling = '') {
+  return files.map(file => file.path !== backbone.path ? file : {
+    ...file,
+    text: file.text.trimEnd().replace('export async function backlogBrief', 'export default (async function backlogBrief') + ');\n' + sibling,
+  });
+}
+
+const sameName = "async function backlogBrief() { throw new Error('Wrong binding'); }";
+
+it.each([
+  ['alone', ''],
+  ['beside a same-name module function', sameName],
+])('calls a named default expression by its export %s', async (_, sibling) => {
+  const { run } = await scan(defaultExpression(example('correct'), sibling), defaultExpression(sample, sibling));
+  expect((await run()).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+});
+
+it('does not pair a named default expression with a same-name module function', async () => {
+  const { version } = await scan(example('correct'), defaultExpression(sample, sameName));
+  expect(version).toMatchObject({ refused: expect.stringMatching(/same function/) });
+});
+
 it('picks a smaller board when the pull request needs too many pages', async () => {
   const { tools, calls, input } = await scan(example('correct'));
   tools.ask = pretendJira({ boards: [large, { id: 2, name: 'Small', items: 900 }] }).ask;

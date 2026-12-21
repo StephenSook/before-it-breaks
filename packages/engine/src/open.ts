@@ -4,7 +4,7 @@ import { catalogue as defaults } from '@bib/catalogue';
 export interface Engine {
   version(): string;
   scan(files: SourceFile[], catalogue?: Catalogue): ScanReport;
-  functionNames(file: SourceFile): { name: string; default: boolean }[] | null;
+  functionNames(file: SourceFile): { name: string; default: boolean; factory: boolean }[] | null;
   offer(files: SourceFile[], callId: string, catalogue?: Catalogue): Level[];
   repair(files: SourceFile[], callId: string, level?: Level, catalogue?: Catalogue): RepairOutcome;
   swapOnly(files: SourceFile[], callId: string): SourceFile[];

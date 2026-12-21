@@ -63,12 +63,21 @@ export interface CallFacts {
   unread: string[];
 }
 
+/** Bump when saved factory arguments must be checked again by the finder. */
+export const FACTORY_VERSION = 1;
+export const UNKNOWN_FUNCTION = 'We could not tell which function the app runs.';
+
 export interface EntryPoint {
   file: string;
   fn: string;
   exported: boolean;
   /** A method or local function can share a name with a callable module binding. */
   nonModule?: boolean;
+  /** A nested call still belongs to its enclosing module function when comparing a pull request. */
+  enclosingFn?: string;
+  /** Call the factory with these arguments in order, then call its result with no arguments. Only the picked input appears in params. */
+  factory?: ('input' | 'kind' | 'startAt')[];
+  factoryVersion?: number;
   params: { name: string; kind: 'board' | 'sprint' | 'epic' | 'jql' | 'text' | 'number' | 'unknown'; field?: string }[];
 }
 

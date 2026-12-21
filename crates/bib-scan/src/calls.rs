@@ -669,7 +669,7 @@ pub(crate) fn collect(
                 continue;
             }
         }
-        let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == LoopKind::Recursion);
+        let entry = entry::find(p, c, &entry.path, facts.r#loop.kind == LoopKind::Recursion);
         report.entries.insert(facts.id.clone(), entry);
         report.calls.push(facts);
     }

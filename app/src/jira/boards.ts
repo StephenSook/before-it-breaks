@@ -1,4 +1,5 @@
-import type { BestInput, CallFacts, Entry, EntryPoint } from '@bib/contracts';
+import { UNKNOWN_FUNCTION, type BestInput, type CallFacts, type Entry, type EntryPoint } from '@bib/contracts';
+import { requireCurrentFactory } from '../proof/factory.ts';
 import { costOf, pageOf, START_LIMIT, type ReadPlan } from '../proof/budget.ts';
 import { errorOf, sizeWithStatus } from '../proof/size.ts';
 import { RESTRICTED, isRestricted } from './restricted.ts';
@@ -15,6 +16,14 @@ type Tools = Pick<GuardInput, 'ask' | 'clock' | 'wait'> & { log?: (line: Record<
 const PICK_MS = 8_000;
 const AT_ONCE = 5;
 const MOST_BOARDS = 200;
+export const UNKNOWN_INPUT = 'We can not choose what to ask for this function. It needs inputs that only you know.';
+
+/** A saved scan can outlive the finder that produced its argument list. */
+export function requireCallable(entry: EntryPoint, facts: CallFacts) {
+  if (entry.nonModule) throw new Plain(UNKNOWN_FUNCTION);
+  if (entry.factory && facts.params.startAt.kind === 'from-caller') throw new Plain(UNKNOWN_INPUT);
+  requireCurrentFactory(entry);
+}
 
 export type Picked = BestInput & {
   /** Boards that have no list like this one, or that this person can't open. Not an error. */
@@ -86,6 +95,7 @@ async function oneBoard(tools: Tools, id: string, endsAt: number): Promise<Choic
 }
 
 export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: ReadPlan, boardId?: string): Promise<Picked> {
+  requireCallable(entry, facts);
   const endsAt = tools.clock() + PICK_MS;
   const kinds = entry.params.map(({ kind }) => kind);
   // No input to select. The code supplies the whole query. Only the walk can tell us the size.
@@ -93,7 +103,7 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
     return { args: [], label: 'The list in your code', items: 0, pointsEstimate: costOf(facts, repair, 0).points, passedOver: 0, notAsked: 0 };
   }
   const kind = kinds.length === 1 && (kinds[0] === 'board' || kinds[0] === 'sprint' || kinds[0] === 'jql') ? kinds[0] : null;
-  if (kind === null) throw new Plain('We can not choose what to ask for this function. It needs inputs that only you know.');
+  if (kind === null) throw new Plain(UNKNOWN_INPUT);
 
   const all = boardId === undefined ? await choices(tools, kind, endsAt) : [await oneBoard(tools, boardId, endsAt)];
   const sized: (Choice & { items: number })[] = [];

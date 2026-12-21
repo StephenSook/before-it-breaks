@@ -1,8 +1,31 @@
 import { describe, expect, it } from 'vitest';
+import { FACTORY_VERSION } from '@bib/contracts';
 import { runInBox } from '../src/index.ts';
 import { box, entry, fn, NOW, openDoor } from './helpers.ts';
 
 describe('running a function', () => {
+  it.each([undefined, 0])('refuses a stale factory plan with version %s', async version => {
+    const factory = { ...entry(), factory: ['input' as const], ...(version === undefined ? {} : { factoryVersion: version }) };
+    const { run } = await box('export const run = id => () => id;', { entry: factory, args: ['7'] });
+    expect(run).toMatchObject({ state: 'threw', errorName: 'NotInTheBox' });
+    expect(run.tagged).toBeUndefined();
+  });
+
+  it('requires the factory itself to return a callable closure', async () => {
+    const factory = { ...entry(), factory: ['input' as const], factoryVersion: FACTORY_VERSION };
+    for (const code of ['export const run = id => id;', 'export const run = async id => () => id;']) {
+      const { run } = await box(code, { entry: factory, args: ['7'] });
+      expect(run).toMatchObject({ state: 'threw', errorName: 'NotInTheBox' });
+      expect(run.tagged).toBeUndefined();
+    }
+  });
+
+  it('never runs a module function in place of a nested function with the same name', async () => {
+    const code = 'export const run = () => 123; function list() { const run = () => 456; return run; }';
+    const { run } = await box(code, { entry: { ...entry(), nonModule: true } });
+    expect(run).toMatchObject({ state: 'threw', errorName: 'NotInTheBox', errorMessage: 'We could not tell which function the app runs.' });
+  });
+
   it('gives the function its arguments and gives its answer back as exact text', async () => {
     const { run } = await box(fn('return { id: args[0].id, list: args[1], nothing: undefined, when: new Date(0) };'), { args: [{ id: 12 }, ['a', null]] });
     expect(run.state).toBe('ok');
