@@ -18,6 +18,7 @@ export interface Hands {
 
 export interface Setup {
   seed: number;
+  factory: boolean;
   limits: Limits;
   maxPath: number;
   maxMethod: number;
@@ -553,7 +554,13 @@ export function start(hands: Hands, setup: Setup, parts: Parts): Controls {
     try {
       const fn = (namespace as Record<string, unknown>)[name];
       if (typeof fn !== 'function') throw new NotInTheBox(`The function ${name}`);
-      out = tag(await opened(await apply(fn as () => unknown, undefined, parse(args) as unknown[])));
+      let answer: unknown = apply(fn as () => unknown, undefined, parse(args) as unknown[]);
+      if (setup.factory) {
+        // factory(args)() calls the return value immediately, before any await.
+        if (typeof answer !== 'function') throw new NotInTheBox(`The function ${name} did not return a function.`);
+        answer = apply(answer as () => unknown, undefined, []);
+      }
+      out = tag(await opened(await answer));
     } catch (error) {
       const told = parse(describe(error)) as [string, string];
       hands.done('threw', told[0], told[1]);

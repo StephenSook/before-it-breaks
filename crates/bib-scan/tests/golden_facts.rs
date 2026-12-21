@@ -97,7 +97,7 @@ fn closure_entry(source: &str) -> Value {
     };
     let report = scan(&[file], &catalogue());
     assert_eq!(report.calls.len(), 1, "{source}");
-    serde_json::to_value(&report.entries[&report.calls[0].id]).unwrap()
+    serde_json::to_value(&report.entries[&report.calls[0].id]).expect("an entry serializes")
 }
 
 #[test]
@@ -160,6 +160,78 @@ fn closure_reading_a_module_variable_stays_unknown() {
         export const issues = sprint => async () =>
             api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprint}/issue?startAt=${startAt}`);",
     );
+    unknown_closure(
+        "const label = 'June';
+        export const issues = sprintId => async () => {
+            const page = await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue`);
+            return { label, page };
+        };",
+    );
+}
+
+#[test]
+fn closure_can_return_the_kind_alongside_the_page() {
+    let entry = closure_entry(
+        "function list(sprintId, kind) {
+            async function read() {
+                const page = await api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue`);
+                return { kind, page };
+            }
+            return read;
+        }",
+    );
+    assert_eq!(entry["fn"], "list");
+    assert_eq!(entry["exported"], false);
+    assert_eq!(entry["params"][0]["kind"], "sprint");
+    assert_eq!(entry["factory"], serde_json::json!(["input", "kind"]));
+}
+
+#[test]
+fn closure_requires_the_actual_parameter_in_the_matching_slot() {
+    for (params, path) in [
+        ("id", "board/7/issue?fields=${id}"),
+        ("boardId", "sprint/${boardId}/issue"),
+        ("other", "board/${other}/issue"),
+        ("board, sprint", "board/${board}/sprint/${sprint}/issue"),
+        ("id, mode", "board/${id}/issue"),
+        ("id, startAt", "board/${id}/issue?startAt=${id}"),
+        ("id, startAt", "board/${id}/issue?fields=${startAt}"),
+        ("id", "board/${id + 1}/issue"),
+    ] {
+        unknown_closure(&format!(
+            "export const issues = ({params}) => () => api.asUser().requestJira(route`/rest/agile/1.0/{path}`);"
+        ));
+    }
+}
+
+#[test]
+fn closure_requires_a_stable_factory_and_no_inner_arguments() {
+    for source in [
+        "const list = id => (id) => CALL;",
+        "const list = id => () => { const id = 7; return CALL; };",
+        "const list = id => () => { id++; return CALL; };",
+        "const list = async id => () => CALL;",
+        "let list = id => () => CALL; list = () => () => 1;",
+        "const list = (id, ...args) => () => CALL;",
+        "const list = (id, kind) => () => kind ? CALL : null;",
+        "const list = (id, startAt) => () => startAt ? OFFSET : null;",
+    ] {
+        unknown_closure(&source
+            .replace("CALL", "api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`)")
+            .replace("OFFSET", "api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue?startAt=${startAt}`)"));
+    }
+}
+
+#[test]
+fn closure_uses_the_local_binding_when_exported_under_another_name() {
+    let entry = closure_entry(
+        "const list = board => () => api.asUser().requestJira(route`/rest/agile/1.0/board/${board}/issue`);
+        const other = () => () => 1;
+        export { list as issues, other as list };",
+    );
+    assert_eq!(entry["fn"], "list");
+    assert_eq!(entry["exported"], false);
+    assert_eq!(entry["factory"], serde_json::json!(["input"]));
 }
 
 fn check_input(params: &str, body: &str, kind: Kind, field: Option<&str>) {

@@ -69,6 +69,8 @@ export interface EntryPoint {
   exported: boolean;
   /** A method or local function can share a name with a callable module binding. */
   nonModule?: boolean;
+  /** Call the factory with these arguments in order, then call its result with no arguments. Only the picked input appears in params. */
+  factory?: ('input' | 'kind' | 'startAt')[];
   params: { name: string; kind: 'board' | 'sprint' | 'epic' | 'jql' | 'text' | 'number' | 'unknown'; field?: string }[];
 }
 

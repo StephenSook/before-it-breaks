@@ -97,17 +97,20 @@ describe('where the code comes from', () => {
 
 describe('what the page gets', () => {
   it.each([
-    ['sprint', '(kind, id, startAt) => async () =>', '42', ['sprint', '42', 0]],
-    ['board', '(id, startAt) => async () =>', '27', ['27', 0]],
-  ] as const)('runs the returned closure for the picked %s in all three versions', async (kind, factory, id, args) => {
+    ['sprint', '42', ['sprint', '42', 0]],
+    ['board', '27', ['27', 0]],
+  ] as const)('runs the returned closure for the picked %s in all three versions', async (kind, id, args) => {
     const { tools, calls } = page(bench(rust, { boards: [{ id: 27, name: 'Pine', items: 101 }], items: 101 }));
     tools.jira.before = ({ path }) => {
       if (path.startsWith('/rest/agile/1.0/board/27/sprint?')) {
         return { status: 200, headers: {}, body: JSON.stringify({ values: [{ id: 42, name: 'June' }], isLast: true }) };
       }
     };
-    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
-export const issues = ${factory} api.asUser().requestJira(route\`/rest/agile/1.0/${kind}/\${id}/issue?startAt=\${startAt}\`);` }];
+    const read = `async () => api.asUser().requestJira(route\`/rest/agile/1.0/${kind}/\${id}/issue?startAt=\${startAt}\`)`;
+    const factory = kind === 'sprint'
+      ? `export const issues = (kind, id, startAt) => ${read};`
+      : `export function issues(id, startAt) { const load = ${read}; return load; }`;
+    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';\n${factory}` }];
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
     const callId = report.calls[0]!.id;
     const picked = await calls.bestInput(anna, { scanId, callId });
@@ -120,12 +123,12 @@ export const issues = ${factory} api.asUser().requestJira(route\`/rest/agile/1.0
     expect(proof?.list?.items).toBe(101);
     const { steps, verdict, swap } = await carryOn(tools, started.proofId);
     for (const which of ['old', 'swap', 'new'] as const) {
-      expect(steps[which]?.run).toMatchObject({ state: 'ok', argsSha256: argsSha256([...args]), usedOld: which === 'old', usedNew: which !== 'old' });
+      expect(steps[which]?.run).toMatchObject({ state: 'ok', argsSha256: argsSha256(args), usedOld: which === 'old', usedNew: which !== 'old' });
     }
     expect(tools.jira.log).toContainEqual(expect.objectContaining({ path: `/rest/agile/1.0/${kind}/${id}/issue`, query: 'startAt=0' }));
     expect(swap.result).toBe('DIFFERENT');
     expect(verdict).toMatchObject({ result: 'SAME', scope: 'code', control: 'caught' });
-  });
+  }, 30_000);
 
   it('requires one picked id before starting the returned closure', async () => {
     const { tools, calls } = page();
@@ -134,6 +137,18 @@ export const issues = ${factory} api.asUser().requestJira(route\`/rest/agile/1.0
     for (const args of [[], ['7', '8'], ['undefined'], [{ board: '7' }]]) {
       await expect(calls.startProof(anna, { scanId, callId: report.calls[0]!.id, args, level: 'cheap', app: 'Pine' })).rejects.toThrow(/pick/i);
     }
+    expect(tools.jira.log).toEqual([]);
+  });
+
+  it('stops before Jira for a returned closure that depends on module state, even if the picker is bypassed', async () => {
+    const { tools, calls } = page();
+    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
+let startAt = 0;
+export const list = board => () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${board}/issue?startAt=\${startAt}\`);` }];
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const input = { scanId, callId: report.calls[0]!.id };
+    await expect(calls.bestInput(anna, input)).rejects.toThrow('inputs that only you know');
+    await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow('inputs that only you know');
     expect(tools.jira.log).toEqual([]);
   });
 

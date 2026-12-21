@@ -1,3 +1,5 @@
+mod factory;
+
 use crate::{EntryPoint, parse::Parsed};
 use bib_core::types::{EntryPointParams as Input, EntryPointParamsKind as Kind};
 use oxc::{
@@ -123,34 +125,55 @@ fn module_binding(p: &Parsed<'_>, id: NodeId) -> Option<Binding> {
     })
 }
 
-pub(crate) fn find(p: &Parsed<'_>, call: NodeId, recursive: bool) -> EntryPoint {
+pub(crate) fn find<'a>(
+    p: &Parsed<'a>,
+    call: &'a CallExpression<'a>,
+    path: &str,
+    recursive: bool,
+) -> EntryPoint {
     let nodes = p.sem.nodes();
-    let mut functions = nodes
-        .ancestor_ids(call)
-        .filter_map(|id| match nodes.kind(id) {
-            AstKind::Function(f) => {
-                Some((id, f.id.as_ref().map(|b| b.name.to_string()), &f.params))
-            }
-            AstKind::ArrowFunctionExpression(a) => Some((id, None, &a.params)),
-            _ => None,
-        });
-    let first = functions.next();
-    // A recursive worker takes a page offset. Run the outer function that supplies it.
-    let target = if recursive {
-        functions.next().or(first)
-    } else {
-        first
-    };
+    let mut functions =
+        nodes
+            .ancestor_ids(call.node_id.get())
+            .filter_map(|id| match nodes.kind(id) {
+                AstKind::Function(f) => {
+                    Some((id, f.id.as_ref().map(|b| b.name.to_string()), &f.params))
+                }
+                AstKind::ArrowFunctionExpression(a) => Some((id, None, &a.params)),
+                _ => None,
+            });
     let mut entry = EntryPoint {
         file: p.file.path.clone(),
         r#fn: "(top level)".into(),
         exported: false,
         non_module: None,
+        factory: None,
         params: vec![],
     };
-    let Some((id, name, params)) = target else {
+    let Some((mut id, mut name, mut params)) = functions.next() else {
         return entry;
     };
+    if let Some((outer, outer_name, outer_params)) = functions.next() {
+        if recursive {
+            // A recursive worker takes a page offset. Run the function that supplies it.
+            (id, name, params) = (outer, outer_name, outer_params);
+        } else if factory::returns(p, outer, id) {
+            if let Some((input, args)) = factory::inputs(p, outer, id, call, path) {
+                (id, name) = (outer, outer_name);
+                entry.factory = Some(args);
+                entry.params.push(input);
+            } else {
+                // Leave the local function out of reach. Neither set of inputs can be picked.
+                for param in outer_params.items.iter().chain(&params.items) {
+                    entry.params.push(Input {
+                        name: p.src(param.pattern.span()).to_owned(),
+                        kind: Kind::Unknown,
+                        field: None,
+                    });
+                }
+            }
+        }
+    }
     entry.non_module = module_binding(p, id).is_none().then_some(true);
     let binding = match nodes.parent_kind(id) {
         AstKind::VariableDeclarator(v) => v.id.get_identifier_name().map(|s| s.to_string()),
@@ -160,12 +183,14 @@ pub(crate) fn find(p: &Parsed<'_>, call: NodeId, recursive: bool) -> EntryPoint 
         _ => None,
     };
     entry.r#fn = binding.or(name).unwrap_or_else(|| "(anonymous)".into());
-    let single = params.parameters_count() == 1;
-    entry.params = params
-        .items
-        .iter()
-        .map(|arg| input(p, arg, single))
-        .collect();
+    if entry.params.is_empty() {
+        let single = params.parameters_count() == 1;
+        entry.params = params
+            .items
+            .iter()
+            .map(|arg| input(p, arg, single))
+            .collect();
+    }
     for parent in nodes.ancestor_kinds(id) {
         match parent {
             AstKind::Function(_)
@@ -178,7 +203,13 @@ pub(crate) fn find(p: &Parsed<'_>, call: NodeId, recursive: bool) -> EntryPoint 
                 break;
             }
             AstKind::Program(_) => {
-                entry.exported=nodes.iter().any(|n| matches!(n.kind(),AstKind::ExportSpecifier(s) if s.local.name().as_str()==entry.r#fn));
+                // An alias can give a different function this name in the module namespace.
+                entry.exported = nodes.iter().any(|n| {
+                    matches!(n.kind(), AstKind::ExportSpecifier(s)
+                        if matches!(s.local, ModuleExportName::IdentifierReference(_))
+                            && s.local.name().as_str() == entry.r#fn
+                            && s.exported.name().as_str() == entry.r#fn)
+                });
             }
             _ => {}
         }

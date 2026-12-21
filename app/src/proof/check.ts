@@ -1,8 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import type { Catalogue, Entry, Level, Limits, Pins, PullRequest, RecipeId, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
+import type { Catalogue, Entry, EntryPoint, Level, Limits, Pins, PullRequest, RecipeId, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
 import { askPatiently, pointsOf, type Booked } from '../jira/door.ts';
 import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
+import { UNKNOWN_INPUT } from '../jira/boards.ts';
 import { Plain } from '../plain.ts';
 import { withoutPaths } from '../store/hide.ts';
 import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, type ReadName, type Reads, type Scan, type Store } from '../store/index.ts';
@@ -213,6 +214,25 @@ export type Started = { proofId: string; pointsEstimate: number; origin: Origin 
 /** The only place that decides who answers the questions of a check. */
 const askerOf = (tools: Tools, { origin, facts }: Pick<Proof, 'origin' | 'facts'>): AskJira => (origin === 'live' ? tools.ask : playedJira(describerOf(tools, { facts }).about));
 
+/** Size the list with the picked value. Save and hash the arguments that the box will use. */
+function boxArgs(entry: EntryPoint, picked: unknown[]): unknown[] {
+  if (entry.nonModule) throw new Plain(UNKNOWN_INPUT);
+  if (entry.factory) {
+    const [id] = picked;
+    const kind = entry.params[0]?.kind;
+    if (picked.length !== 1 || (kind !== 'board' && kind !== 'sprint')
+      || (typeof id !== 'string' && !Number.isSafeInteger(id)) || !/^\d{1,19}$/.test(String(id))) {
+      throw new Plain('Pick one board or sprint for this function.');
+    }
+    const values = { input: id, kind, startAt: 0 };
+    return entry.factory.map(arg => values[arg]);
+  }
+  return picked.map((value, i) => {
+    const field = entry.params[i]?.field;
+    return field && (typeof value === 'string' || typeof value === 'number') ? { [field]: value } : value;
+  });
+}
+
 export async function startProof(live: Tools, person: Person, input: StartInput): Promise<Started> {
   const { store, catalogue, clock } = live;
   const salt = await store.salt();
@@ -232,11 +252,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   const origin: Origin = input.play410 ? 'simulated' : 'live';
   const tools: Tools = { ...live, ask: askerOf(live, { origin, facts }) };
   const picked = origin === 'simulated' && input.args.length === 0 ? playedArgs(entry) : input.args;
-  // Size the list with the picked value. Save and hash the arguments that the box will use.
-  const args = picked.map((value, i) => {
-    const field = entry.params[i]?.field;
-    return field && (typeof value === 'string' || typeof value === 'number') ? { [field]: value } : value;
-  });
+  const args = boxArgs(entry, picked);
   const versions = one ? callVersions(one, known, args, input.level) : versionsOf(live, scan, input.callId, input.level, planted);
   if ('refused' in versions) throw new Plain(versions.refused);
   const { repair } = versions;
