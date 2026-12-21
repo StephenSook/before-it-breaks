@@ -23,6 +23,12 @@ const intentionalAddresses = new Map([
     'The live probe reads retirement headers for issues without an epic.'],
   ['scripts/live-facts/app/src/facts.js:167 GET /rest/api/3/workflow/search',
     'The live probe compares the old and new workflow search headers.'],
+  ['app/src/deliver/document.ts:146 GET /wiki/rest/api/content/{id}',
+    'The work item names the Confluence routes that our recorded answers cover. It sends no request.'],
+  ['app/src/deliver/document.ts:147 GET /wiki/rest/api/space/{spaceKey}',
+    'The work item names the Confluence routes that our recorded answers cover. It sends no request.'],
+  ['app/src/deliver/document.ts:148 GET /wiki/rest/api/content',
+    'The work item names the Confluence routes that our recorded answers cover. It sends no request.'],
 ]);
 
 function onPurpose(file) {
