@@ -224,6 +224,24 @@ other('wiki/rest/api/content/43/label');"#,
 }
 
 #[test]
+fn a_leading_expression_must_end_with_a_slash_or_be_unknown() {
+    let r = report(
+        "other(`${'/gateway/'}rest/api/3/search`);\nother(`${'ar'}rest/api/3/search`);\nother(`${a + '/'}rest/api/3/search`);\nother('\u{1}rest/api/3/search');",
+    );
+    assert_eq!(r["untraced"], json!([search(1), search(3)]));
+}
+
+#[test]
+fn letters_after_the_path_and_a_typed_middle_operand_are_not_the_address() {
+    let r = report(
+        r#"other('/rest/api/3/searché', 'rest/api/3/searché');
+other(host + ('rest/api/3/search' satisfies string) + '/jql');
+other(host + ('/rest/api/3/search' satisfies string) + '/jql');"#,
+    );
+    assert!(r.get("untraced").is_none(), "{r}");
+}
+
+#[test]
 fn an_address_without_its_slash_must_start_the_literal_and_end_the_path() {
     let r = report(
         r#"other('see rest/api/3/search');
