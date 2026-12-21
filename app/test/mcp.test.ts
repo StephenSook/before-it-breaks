@@ -138,6 +138,27 @@ it.each([
   expect(tools.ask).not.toHaveBeenCalled();
 });
 
+it('asks for manual review in the destination product outside Jira issue searches', async () => {
+  const tools = bench(rust);
+  install(tools);
+  const get = (path: string) => getRepair({ facts_json: JSON.stringify({ ...facts, path }) }, context);
+  for (const [path, destination] of [
+    ['/rest/devinfo/0.10/repository/{repositoryId}', 'Bitbucket GET /repositories/{workspace}/{repo_slug}'],
+    ['/rest/api/3/project', 'Jira GET /rest/api/3/project/search'],
+    ['/rest/api/3/workflow/search', 'Jira GET /rest/api/3/workflows/search'],
+  ] as const) {
+    const reply = await get(path);
+    expect(reply).toMatchObject({ known: true, complete: false, say: expect.stringContaining(destination) });
+    expect(reply.say).toContain('by hand');
+    expect(reply).not.toHaveProperty('steps');
+    expect(JSON.stringify(reply)).not.toMatch(/nextPageToken|startAt/);
+  }
+  for (const path of [facts.path, '/rest/api/3/search']) {
+    expect(await get(path)).toMatchObject({ complete: true, steps: expect.arrayContaining([expect.stringContaining('nextPageToken')]) });
+  }
+  expect(tools.ask).not.toHaveBeenCalled();
+});
+
 it('answers from that exact run and account, with the same reason and numbers as the page', async () => {
   const tools = bench(rust, { items: 101 });
   const proof_id = await start(tools, { files: sample, args: ['1'] });

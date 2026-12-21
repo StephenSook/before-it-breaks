@@ -151,9 +151,16 @@ export function advice(call: Facts, check: boolean) {
         'Compared reported reads with the catalogue only. Run a proof in Jira to compare answers.',
     };
   }
-  if (!next || family === 'workflow-search') return {
-    known: true, complete: false, say: 'The workflow or scope may change. Review the replacement by hand.',
-  };
+  if (!next) return { known: true, complete: false, say: 'No replacement is listed. Review this call by hand.' };
+  if (family !== 'board-issues' && family !== 'search') {
+    const destination = entry.replacements.find(r => r.method === next.method && r.path === next.path)?.product ?? entry.product;
+    const names: Record<string, string> = {
+      jira: 'Jira', 'jira-software': 'Jira Software', jsm: 'Jira Service Management', bitbucket: 'Bitbucket', confluence: 'Confluence',
+    };
+    const product = names[destination.toLowerCase()] ?? destination;
+    const warning = family === 'workflow-search' ? 'The workflow or scope may change. ' : '';
+    return { known: true, complete: false, say: warning + `Review the move to ${product} ${next.method} ${next.path} by hand.` };
+  }
   const steps = [
     'Keep the same filters and requested fields.',
     'Follow nextPageToken until the last page. Do not use startAt.',
