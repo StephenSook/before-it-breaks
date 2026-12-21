@@ -8,7 +8,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "Use bib scan <folder> --sarif <file>.";
+const USAGE: &str = "Use bib scan <folder> --sarif <file> [--strict].";
 /// From here on a call is an error and no longer a warning.
 const SOON: i64 = 60;
 /// What one scan reads. `bib_scan` has the same limits.
@@ -216,11 +216,33 @@ fn prefix(root: &str) -> String {
     }
 }
 
+fn details(path: &str, catalogue: &Catalogue) -> String {
+    let mut detail = path.to_owned();
+    for entry in catalogue
+        .entries
+        .iter()
+        .filter(|e| e.path == path && e.status != EntryStatus::Withdrawn)
+    {
+        let date = last_day(entry).unwrap_or("date unknown");
+        detail.push_str(&format!("  {} {date}", entry.method));
+        if let Some(next) = entry.replacements.as_ref().filter(|r| !r.is_empty()) {
+            for r in next {
+                detail.push_str(&format!("  -> {} {}", r.method, r.path));
+            }
+        } else if let Some(r) = &entry.replacement {
+            detail.push_str(&format!("  -> {} {}", r.method, r.path));
+        }
+    }
+    detail
+}
+
 struct Log {
     sarif: Value,
     /// One line for each call, for the person who looks at the run.
     lines: Vec<String>,
     errors: usize,
+    retiring: usize,
+    untraced: u64,
 }
 
 fn write(
@@ -295,6 +317,37 @@ fn write(
         notes.push(json!({ "level": "note", "message": { "text": one.why }, "locations": place(&one.file, Some(one.line)) }));
         lines.push(format!("{prefix}{}:{}  {}", one.file, one.line, one.why));
     }
+    let retiring = results.len();
+    let more: u64 = report
+        .untraced_more
+        .iter()
+        .flat_map(|counts| counts.values())
+        .sum();
+    let addresses = report.untraced.as_deref().unwrap_or_default();
+    let untraced = addresses.len() as u64 + more;
+    if untraced > 0 {
+        let single = "We could not trace this address to a request, so check it by hand.";
+        let plural = "We could not trace these addresses to requests, so check them by hand.";
+        lines.push(if untraced == 1 { single } else { plural }.into());
+        let index = rules.len();
+        rules.push(json!({
+            "id": "untraced", "shortDescription": { "text": "Address to check by hand" },
+            "helpUri": "https://github.com/StephenSook/before-it-breaks/blob/main/docs/use-in-ci.md#untraced-addresses",
+            "defaultConfiguration": { "level": "note" },
+        }));
+        for row in addresses {
+            let detail = details(&row.path, catalogue);
+            lines.push(format!("{prefix}{}:{}  {detail}", row.file, row.line));
+            results.push(json!({
+                "ruleId": "untraced", "ruleIndex": index, "level": "note",
+                "message": { "text": format!("{detail}. {single}") },
+                "locations": place(&row.file, Some(row.line)),
+            }));
+        }
+        if more > 0 {
+            lines.push(format!("and {more} more"));
+        }
+    }
     let sarif = json!({
         "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json",
         "version": "2.1.0",
@@ -313,11 +366,13 @@ fn write(
         sarif,
         lines,
         errors,
+        retiring,
+        untraced,
     })
 }
 
-/// 0 when nothing here stops soon, 1 when something does, and an error when not everything could be checked.
-pub fn run(args: &[String]) -> Result<u8, String> {
+/// Strict scans also fail on untraced text. Incomplete scans always take precedence.
+pub fn run(args: &[String], strict: bool) -> Result<u8, String> {
     let (root, out) = match args {
         [root, flag, out] | [flag, out, root] if flag == "--sarif" && !root.starts_with("--") => {
             (root, out)
@@ -342,21 +397,20 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     for line in &log.lines {
         println!("{line}");
     }
-    let count = log.sarif["runs"][0]["results"]
-        .as_array()
-        .map_or(0, Vec::len);
     let unread = missed.len() + report.skipped.len();
+    let read = files.len() - report.skipped.len();
+    let noun = if read == 1 { "file" } else { "files" };
     println!(
-        "Read {} files. Calls that Atlassian retires: {count}. Of these stopped, or stop within {SOON} days: {}.",
-        files.len() - report.skipped.len(),
-        log.errors
+        "Read {read} {noun}. Calls that Atlassian retires: {}. Stopped or stopping within {SOON} days: {}. Untraced addresses: {}.",
+        log.retiring, log.errors, log.untraced
     );
     if unread > 0 {
+        let noun = if unread == 1 { "file" } else { "files" };
         return Err(format!(
-            "{unread} files could not be checked, so this run does not count."
+            "{unread} {noun} could not be checked, so this run does not count."
         ));
     }
-    Ok(u8::from(log.errors > 0))
+    Ok(u8::from(log.errors > 0 || (strict && log.untraced > 0)))
 }
 
 #[cfg(test)]

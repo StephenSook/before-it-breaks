@@ -204,3 +204,34 @@ it('recognizes the limit during a repository download without retrying', async (
   expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ error: 'limited' });
   expect(read).toHaveBeenCalledTimes(1);
 });
+
+it('keeps a repository with only untraced text out of the clean group', async () => {
+  const { calls } = setup([{ path: 'only.ts', text: "mystery('/rest/api/3/search');" }]);
+  expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({ commit, count: 0, earliest: null, partial: false, untraced: true });
+});
+
+it('opens a scan with only untraced text and no repair choice', async () => {
+  const files = [{ path: 'only.ts', text: "mystery('/rest/api/3/search');" }];
+  const { calls } = setup(files);
+  const { scanId, report } = await calls.startScan(person, { source: { kind: 'files', files } });
+  expect(report).toMatchObject({
+    untraced: [{ file: 'only.ts', line: 1, entryId: 'GET /rest/api/3/search', path: '/rest/api/3/search' }],
+    calls: [], reportOnly: [], unreadable: [], otherAtlassianCalls: 0,
+  });
+  await expect(calls.getRepair(person, { scanId, callId: report.untraced![0]!.entryId, level: 'cheap' }))
+    .rejects.toThrow(/do not know this call/);
+});
+
+it('filters untraced repository rows to Jira and JSM even when capped', async () => {
+  const confluence = "mystery('/wiki/rest/api/content/1');\n".repeat(51);
+  const summary = (text: string) => setup([{ path: 'app.ts', text }]).calls.scanRepository(person, { project: 'Maker/app' });
+  expect(await summary(confluence)).toEqual({ commit, count: 0, earliest: null, partial: false });
+  expect(await summary(confluence + "mystery('/rest/servicedeskapi/insight/workspace');")).toMatchObject({ count: 0, untraced: true });
+});
+
+it('keeps the no-jira stop for plain identifiers and releases the hourly scan', async () => {
+  const { calls, tools } = setup();
+  const files = [{ path: 'app.ts', text: 'const teams = await loadTeams();' }];
+  await expect(calls.startScan(person, { source: { kind: 'files', files } })).rejects.toThrow(/no Jira calls/);
+  expect(tools.kv.keys().filter(key => key.includes(':scans:'))).toEqual([]);
+});

@@ -264,3 +264,19 @@ it('stops after two consecutive read failures, resetting the count after a good 
   expect(draw(run)).toContain('Try again');
   expect(draw(run)).not.toContain('private details');
 });
+
+it('opens a repository with only untraced text from the results table', async () => {
+  const run = await reach('nothing-found', 'open', { wrap: calls => ({
+    ...calls,
+    listRepositories: async () => ({ ...list, projects: ['Maker/only'] }),
+    scanRepository: async () => ({ ...clean, untraced: true }),
+  }) });
+  run.flow.go('repositories');
+  await run.flow.sweep('Maker');
+  const page = draw(run);
+  expect(page).toContain('Maker/only');
+  expect(page).toContain('Check this one');
+  expect(page).not.toContain('had none');
+  await run.flow.checkRepository('Maker/only');
+  expect(run.flow.state.stage).toBe('find');
+});

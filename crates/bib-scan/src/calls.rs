@@ -6,7 +6,7 @@ use bib_core::types::{
     CallFactsParamsFields, CallFactsParamsJql, CallFactsParamsMaxResults, CallFactsParamsStartAt,
     CallFactsReads, CallFactsRefusalFacts, EntryStatus, OtherUse, ScanReportUnreadable,
 };
-use helpers::Bindings;
+pub(crate) use helpers::Bindings;
 pub(crate) use helpers::Links;
 use oxc::{
     ast::{AstKind, ast::*},
@@ -252,8 +252,6 @@ fn product_path<'a>(caller: &str, path: &'a str) -> &'a str {
         .unwrap_or(path)
 }
 
-// The shared Entry type has no product field. Its route namespaces are
-// disjoint. Check each one against the product in the public data in tests.
 fn belongs_to(caller: &str, path: &str) -> bool {
     match path.split('/').nth(1) {
         Some("rest" | "aql" | "object") => matches!(caller, "requestJira" | "fetch"),
@@ -399,8 +397,9 @@ pub(crate) fn collect(
     cat: &Catalogue,
     links: &mut Links,
     report: &mut ScanReport,
+    text: &mut untraced::Check<'_>,
 ) {
-    let bindings = links.bindings(p, files);
+    let bindings = links.bindings(p, files, text.begin(p));
     let mut writes = std::collections::HashSet::new();
     let nodes = p.sem.nodes();
     let server=nodes.iter().any(|n|matches!(n.kind(),AstKind::StringLiteral(lit) if matches!(lit.value.as_str(),Some("Server"|"Data Center"|"DataCenter")) && matches!(nodes.parent_kind(n.id()),AstKind::BinaryExpression(_))));
@@ -449,12 +448,13 @@ pub(crate) fn collect(
             })
         };
         if !wrapped
-            && let Some((found, forge)) = bindings.client(p, c, links, cat).or_else(|| {
-                http::external(p, c, direct, receiver, &bindings, cat).map(|found| (found, false))
+            && let Some((found, forge)) = bindings.client(p, c, links, cat, text).or_else(|| {
+                http::external(p, c, direct, receiver, &bindings, cat, text)
+                    .map(|found| (found, false))
             })
         {
             let http::Finding::Call(found) = found else {
-                links.unknown.push((c.span.start, unreadable()));
+                links.unknown.push((c.span.start, unreadable(), None));
                 continue;
             };
             if found.method != "GET" && !(found.method == "POST" && found.path.ends_with("/search"))
@@ -472,7 +472,7 @@ pub(crate) fn collect(
             "requestConfluence" | "requestBitbucket" | "requestGraph" | "requestJira" | "fetch" => {
             }
             "" if receiver.is_some() && who != Identity::Unknown => {
-                links.unknown.push((c.span.start, unreadable()));
+                links.unknown.push((c.span.start, unreadable(), None));
                 continue;
             }
             _ => continue,
@@ -480,7 +480,7 @@ pub(crate) fn collect(
         let target = c.arguments.get(index).and_then(Argument::as_expression);
         if product == "requestJira" && target.is_some_and(|e| http::choice(p, e, &bindings, cat, 6))
         {
-            links.unknown.push((c.span.start, unreadable()));
+            links.unknown.push((c.span.start, unreadable(), None));
             continue;
         }
         let (kind, url) = route(p, target, &bindings);
@@ -516,10 +516,14 @@ pub(crate) fn collect(
             http::partial(p, c, cat, &bindings, target, &verb)
         };
         if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
-            if let Some(found) = partial() {
+            if let Some((found, branch)) = partial() {
+                text.cover(p, branch, &bindings);
                 report.report_only.push(found);
             } else {
-                links.unknown.push((c.span.start, unreadable()));
+                let source = target
+                    .filter(|_| path.starts_with('/') && kind != Route::NotReadable)
+                    .and_then(|e| text.source(p, e, &bindings));
+                links.unknown.push((c.span.start, unreadable(), source));
             }
             continue;
         }
@@ -540,7 +544,8 @@ pub(crate) fn collect(
             .min_by_key(|e| e.path.matches('{').count())
             .filter(|e| e.status != EntryStatus::Withdrawn);
         let Some(entry) = entry else {
-            if let Some(found) = partial() {
+            if let Some((found, branch)) = partial() {
+                text.cover(p, branch, &bindings);
                 report.report_only.push(found);
                 continue;
             }
@@ -564,7 +569,8 @@ pub(crate) fn collect(
                             .is_some_and(|r| matches_path(&r.path, path))
                 });
             if path.contains('{') && !known {
-                links.unknown.push((c.span.start, unreadable()));
+                let source = target.and_then(|e| text.source(p, e, &bindings));
+                links.unknown.push((c.span.start, unreadable(), source));
             } else {
                 report.other_atlassian_calls += 1;
             }
@@ -608,6 +614,9 @@ pub(crate) fn collect(
                 && entry.status != EntryStatus::Unknown
                 && matches!(verb.as_str(), "GET" | "POST")
         }) else {
+            if let Some(target) = target {
+                text.cover(p, target, &bindings);
+            }
             report.report_only.push(ReportedCall {
                 id: id(p, c),
                 file: p.file.path.clone(),
@@ -719,5 +728,8 @@ pub(crate) fn collect(
         let entry = entry::find(p, c, &entry.path, facts.r#loop.kind == LoopKind::Recursion);
         report.entries.insert(facts.id.clone(), entry);
         report.calls.push(facts);
+        if let Some(target) = target {
+            text.cover(p, target, &bindings);
+        }
     }
 }

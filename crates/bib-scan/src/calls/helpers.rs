@@ -10,14 +10,14 @@ pub(crate) struct Links {
     forwarded: HashSet<(String, u32)>,
     json_sites: HashMap<String, (String, u32)>,
     incomplete: HashSet<(String, u32)>,
-    pub(super) unknown: Vec<(u32, ScanReportUnreadable)>,
+    pub(super) unknown: Vec<(u32, ScanReportUnreadable, Option<usize>)>,
 }
 
 #[derive(Clone)]
 enum Helper {
     Client(http::Client),
-    Value(Route, String),
-    Builder(Route, String, Vec<(usize, String)>),
+    Value(Route, String, usize),
+    Builder(Route, String, Vec<(usize, String)>, usize),
     Forward {
         site: (String, u32),
         product: String,
@@ -36,14 +36,14 @@ enum Verb {
 }
 
 #[derive(Default)]
-pub(super) struct Bindings(
+pub(crate) struct Bindings(
     HashMap<SymbolId, Helper>,
     HashMap<u32, HashMap<String, http::Client>>,
     HashSet<SymbolId>,
 );
 
 impl Links {
-    pub(crate) fn index(&mut self, p: &Parsed<'_>) {
+    pub(crate) fn index(&mut self, p: &Parsed<'_>, sources: &mut untraced::Sources) {
         let empty = Bindings::default();
         let mut exports = HashMap::new();
         for node in p.sem.nodes().iter() {
@@ -78,7 +78,7 @@ impl Links {
             if matches!(
                 parent,
                 Some(AstKind::ExportDeclaration(_) | AstKind::ExportNamedDeclaration(_))
-            ) && let Some((id, value)) = definition(p, node.kind(), &empty)
+            ) && let Some((id, value)) = definition(p, node.kind(), &empty, sources)
             {
                 exports.insert(id.name.to_string(), value);
             }
@@ -88,7 +88,12 @@ impl Links {
         }
     }
 
-    pub(super) fn bindings(&mut self, p: &Parsed<'_>, files: &[SourceFile]) -> Bindings {
+    pub(super) fn bindings(
+        &mut self,
+        p: &Parsed<'_>,
+        files: &[SourceFile],
+        sources: &mut untraced::Sources,
+    ) -> Bindings {
         let mut values = Bindings::default();
         for node in p.sem.nodes().iter() {
             if let AstKind::ImportDeclaration(d) = node.kind()
@@ -145,7 +150,7 @@ impl Links {
                     }
                 }
             }
-            if let Some((id, value)) = definition(p, node.kind(), &values)
+            if let Some((id, value)) = definition(p, node.kind(), &values, sources)
                 && let Some(symbol) = id.symbol_id.get()
             {
                 locals.insert(symbol, value);
@@ -182,7 +187,7 @@ impl Links {
         values
     }
 
-    pub(crate) fn finish(self, report: &mut ScanReport) {
+    pub(crate) fn finish(self, report: &mut ScanReport, text: &mut untraced::Check<'_>) {
         for f in &mut report.calls {
             if f.caller == Caller::Wrapper
                 && self
@@ -195,8 +200,12 @@ impl Links {
         }
         // Count each invocation where its address was supplied. Keep the
         // unresolved inner site when we couldn't find any invocation.
-        for (start, unknown) in self.unknown {
+        for (start, unknown, source) in self.unknown {
             if !self.forwarded.contains(&(unknown.file.clone(), start)) {
+                // An inner warning discarded for a forwarded call cannot cover its address.
+                if let Some(id) = source {
+                    text.cover_source(id);
+                }
                 report.unreadable.push(unknown);
             }
         }
@@ -214,6 +223,7 @@ fn definition<'a>(
     p: &Parsed<'a>,
     node: AstKind<'a>,
     imports: &Bindings,
+    sources: &mut untraced::Sources,
 ) -> Option<(&'a BindingIdentifier<'a>, Helper)> {
     let (id, params, expr) = match node {
         AstKind::Function(f) => (
@@ -327,6 +337,7 @@ fn definition<'a>(
     if kind == Route::NotReadable || !url.starts_with('/') {
         return None;
     }
+    let sources = sources.add(p, expr, imports);
     Some((
         id,
         if let Some(params) = params {
@@ -339,9 +350,9 @@ fn definition<'a>(
                     url.contains(&key).then_some((i, key))
                 })
                 .collect();
-            Helper::Builder(kind, url, holes)
+            Helper::Builder(kind, url, holes, sources)
         } else {
-            Helper::Value(kind, url)
+            Helper::Value(kind, url, sources)
         },
     ))
 }
@@ -357,6 +368,7 @@ impl Bindings {
         c: &'a CallExpression<'a>,
         links: &mut Links,
         cat: &Catalogue,
+        text: &mut untraced::Check<'_>,
     ) -> Option<(http::Finding, bool)> {
         let client = match self.get(p, &c.callee) {
             Some(Helper::Client(client)) => client,
@@ -369,7 +381,7 @@ impl Bindings {
             }
             _ => return None,
         };
-        let found = client.read(p, c, self, cat)?;
+        let found = client.read(p, c, self, cat, text)?;
         links.forwarded.insert(client.site.clone());
         Some((found, client.forge))
     }
@@ -381,13 +393,22 @@ impl Bindings {
         self.0.get(&p.symbol(i)?)
     }
 
+    pub(crate) fn source(&self, p: &Parsed<'_>, expr: &Expression<'_>) -> Option<usize> {
+        match self.get(p, expr) {
+            Some(Helper::Value(_, _, sources) | Helper::Builder(_, _, _, sources)) => {
+                Some(*sources)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn value<'a>(
         &'a self,
         p: &Parsed<'_>,
         e: &Expression<'_>,
     ) -> Option<(Route, &'a str)> {
         match self.get(p, e)? {
-            Helper::Value(kind, path) => Some((*kind, path)),
+            Helper::Value(kind, path, _) => Some((*kind, path)),
             _ => None,
         }
     }
@@ -398,7 +419,7 @@ impl Bindings {
         c: &CallExpression<'_>,
     ) -> Option<(Route, String)> {
         match self.get(p, &c.callee)? {
-            Helper::Builder(kind, path, holes) => {
+            Helper::Builder(kind, path, holes, _) => {
                 let mut path = path.clone();
                 for (i, key) in holes {
                     if let Some(Expression::StringLiteral(s)) = c

@@ -1,4 +1,5 @@
 import type { ScanReport } from '@bib/contracts';
+import { omitted } from '../../../ui/src/untraced.ts';
 import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import type { Delivery } from '../deliver/work-item.ts';
 import { ownerOf } from '../proof/check.ts';
@@ -6,7 +7,11 @@ import { sha256 } from '../proof/hash.ts';
 
 export type Home = Pick<Delivery, 'tools' | 'kv' | 'person'>;
 type Location = { callHash: string; entryId: string; file: string; line: number; date: string | null; confluenceRead?: boolean };
-export type LastScan = { owner: string; scanId: string; calls: Location[]; partial: boolean };
+export type LastScan = {
+  owner: string; scanId: string; calls: Location[]; partial: boolean;
+  // Earlier scans kept only a flag. Keep one safe example, never a source line.
+  untraced?: boolean | { file: string; line: number; entryId: string; count: number };
+};
 export type LastCheck = { proofId: string; at: number };
 
 // Names are data. Never give the agent free text, even from a directory or a signed app name.
@@ -31,7 +36,10 @@ export async function rememberScan({ person, tools }: Home, { scanId, report }: 
       date: entries.get(entryId)?.planFor ?? null, ...(confluenceRead && { confluenceRead }) };
   });
   const partial = report.unreadable.length > 0 || report.skipped.length > 0;
-  await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial } satisfies LastScan);
+  const rows = report.untraced ?? [];
+  const row = rows[0];
+  const untraced = row && { file: filename(row.file), line: row.line, entryId: row.entryId, count: rows.length + omitted(report) };
+  await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial, ...(untraced && { untraced }) } satisfies LastScan);
 }
 
 // Save only a reference. A repeat of finishProof must not make an old result the newest.

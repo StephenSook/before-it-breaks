@@ -434,6 +434,15 @@ pub struct ScanReportSkipped {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScanReportUntraced {
+    pub file: String,
+    pub line: u64,
+    #[serde(rename = "entryId")]
+    pub entry_id: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanReportUnreadable {
     pub file: String,
     pub line: u64,
@@ -454,6 +463,10 @@ pub struct ScanReport {
     pub calls: Vec<CallFacts>,
     #[serde(rename = "reportOnly")]
     pub report_only: Vec<ReportedCall>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub untraced: Option<Vec<ScanReportUntraced>>,
+    #[serde(rename = "untracedMore", skip_serializing_if = "Option::is_none")]
+    pub untraced_more: Option<std::collections::BTreeMap<String, u64>>,
     pub unreadable: Vec<ScanReportUnreadable>,
     pub entries: std::collections::BTreeMap<String, EntryPoint>,
     #[serde(rename = "otherAtlassianCalls")]
@@ -1186,6 +1199,12 @@ pub struct Check {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EntryReplacements {
+    pub method: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EntryReplacement {
     pub method: String,
     pub path: String,
@@ -1240,6 +1259,10 @@ pub enum EntryStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replacements: Option<Vec<EntryReplacements>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub family: Option<Family>,
     pub method: String,
@@ -1444,6 +1467,8 @@ pub struct RepositoryResultCommit {
     pub count: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub untraced: Option<bool>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub earliest: Option<String>,
     pub partial: bool,

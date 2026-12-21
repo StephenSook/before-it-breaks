@@ -25,7 +25,7 @@ it('offers the Confluence patch with its notice and no link to a Jira proof', as
     sample.click();
     await Promise.resolve();
     const finding = { id: 'one', location: 'src/app.ts:1', address: 'GET /wiki/rest/api/content/123', day: null, notices: [] };
-    receive({ data: { kind: 'list', findings: [finding], issues: [], builtAt: '2026-12-13' } });
+    receive({ data: { kind: 'list', findings: [finding], untraced: [], more: 0, issues: [], builtAt: '2026-12-13' } });
     const note = 'NOT PROVEN. Checked on recorded Confluence answers from our test site, not yours. Page and blog post IDs only.';
     receive({ data: { kind: 'repair', id: 'one', result: { kind: 'patched', recipe: 'C1', diff: note + '\n\n' } } });
     const patch = doc.getElementById('repair')!;

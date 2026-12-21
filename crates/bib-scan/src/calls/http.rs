@@ -280,6 +280,7 @@ impl Client {
         c: &'a CallExpression<'a>,
         bindings: &Bindings,
         cat: &Catalogue,
+        text: &mut untraced::Check<'_>,
     ) -> Option<Finding> {
         let target = arg(&c.arguments, self.path)?;
         if choice(p, target, bindings, cat, 6)
@@ -292,15 +293,18 @@ impl Client {
         let path = address(p, target, bindings, 10)?;
         let url = format!("{}{}", self.prefix, path);
         let verb = client_method(p, c, &self.verb);
-        report(
+        let found = report(
             p,
             c,
             cat,
             &verb,
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
-        )
-        .map(Finding::Call)
+        );
+        if found.is_some() {
+            text.cover(p, target, bindings);
+        }
+        found.map(Finding::Call)
     }
 }
 
@@ -540,6 +544,7 @@ pub(super) fn external<'a>(
     receiver: Option<&'a Expression<'a>>,
     bindings: &Bindings,
     cat: &Catalogue,
+    text: &mut untraced::Check<'_>,
 ) -> Option<Finding> {
     let Request { target, verb, base } = request_parts(p, c, direct, receiver, bindings)?;
     if choice(p, target, bindings, cat, 6) {
@@ -557,22 +562,32 @@ pub(super) fn external<'a>(
                     &address(p, branch, bindings, 10)?,
                     OUTSIDE,
                 )
+                .inspect(|_| text.cover(p, branch, bindings))
             })
             .map(Finding::Call);
     }
     let mut url = address(p, target, bindings, 10)?;
+    let mut used_base = None;
     if !url.contains("://")
         && !url.contains("/rest/")
         && let Some(prefix) = base
         && let Some(root) = address(p, prefix, bindings, 10)
     {
+        used_base = Some(prefix);
         url = format!(
             "{}/{}",
             root.trim_end_matches('/'),
             url.trim_start_matches('/')
         );
     }
-    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
+    let found = report(p, c, cat, &verb, &url, OUTSIDE);
+    if found.is_some() {
+        text.cover(p, target, bindings);
+        if let Some(prefix) = used_base {
+            text.cover(p, prefix, bindings);
+        }
+    }
+    found.map(Finding::Call)
 }
 
 pub(super) fn partial<'a>(
@@ -582,8 +597,9 @@ pub(super) fn partial<'a>(
     bindings: &Bindings,
     target: &'a Expression<'a>,
     verb: &str,
-) -> Option<ReportedCall> {
-    let check = |e| report(p, c, cat, verb, &address(p, e, bindings, 10)?, PARTIAL);
+) -> Option<(ReportedCall, &'a Expression<'a>)> {
+    let check =
+        |e| report(p, c, cat, verb, &address(p, e, bindings, 10)?, PARTIAL).map(|found| (found, e));
     match p.resolve(target) {
         Expression::ConditionalExpression(choice) => {
             check(&choice.consequent).or_else(|| check(&choice.alternate))

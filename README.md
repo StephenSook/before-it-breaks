@@ -140,6 +140,16 @@ The [manifest](app/manifest.yml) lists the modules and permissions. You set up t
 
 Every permission, and the part that uses it: [docs/permissions.md](docs/permissions.md). It reads Jira as you, so it can't see more than you can. One exception: when your own code calls Jira as the app (`asApp`), the call-only check replays that call the way your code makes it. Connect a repository: [docs/pull-requests.md](docs/pull-requests.md). Use it from a coding agent: [skills/before-it-breaks](skills/before-it-breaks/SKILL.md).
 
+## Scan from the command line
+
+Use `bib scan src` for a JSON report, `bib scan -` for a JSON request on standard input,
+or `bib scan src --sarif bib.sarif` for a summary and a SARIF file.
+The `untraced` SARIF rule marks retiring addresses that need a manual check as notes.
+Only the SARIF command fails a complete scan for stopped or soon-stopping calls.
+The JSON commands report those calls without changing their exit status.
+Add `--strict` to any form to fail on untraced addresses too.
+See [CLI exit codes and matching limits](docs/use-in-ci.md).
+
 ## Build and test
 
 Use Node 24 to match Forge and CI. Install Rust with the version in `rust-toolchain.toml`, and Gitleaks for the key scan. CI installs the Gitleaks version named in `.github/workflows/checks.yml`.

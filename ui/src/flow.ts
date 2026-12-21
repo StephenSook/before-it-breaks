@@ -6,7 +6,7 @@ import { confluenceNotice } from './diff.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { atReplacement, daysLeft, entryNamed, entryOf, hasPassed, removalDay, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, practiceAdvice, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, UNTRACED, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, practiceAdvice, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -308,6 +308,7 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
     if (paging.length) return MOVED.paging;
     if (report.calls.length) return MOVED.title;
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
+    if (report.untraced?.length) return UNTRACED.title;
     if (held > 0) return notSent(held);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
   }
@@ -734,7 +735,7 @@ export class Flow {
 
   checkRepository = async (project: string): Promise<void> => {
     const row = this.state.sweep?.results.get(project);
-    if (row && 'commit' in row && (row.count > 0 || row.moved)) {
+    if (row && 'commit' in row && (row.count > 0 || row.moved || row.untraced)) {
       await this.scan({ kind: 'repo', url: 'https://github.com/' + project, ref: row.commit });
     }
   };

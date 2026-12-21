@@ -180,3 +180,169 @@ fn stops_with_a_sentence_when_there_is_nothing_to_read_or_too_much() {
         assert_eq!(bib(&many, args).status.code(), Some(2), "{args:?}");
     }
 }
+
+#[test]
+fn untraced_addresses_are_notes_outside_the_call_count() {
+    let root = folder("untraced");
+    put(
+        &root,
+        "app/src/a.js",
+        "// one\nmystery('/rest/api/3/search');",
+    );
+    let (code, file, said) = scan(&root, "app");
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(bib(&root, &["scan", "app"]).status.code(), Some(0));
+    assert_eq!(
+        bib(&root, &["scan", "app", "--strict"]).status.code(),
+        Some(1)
+    );
+    assert_eq!(
+        bib(&root, &["scan", "--strict", "app", "--sarif", "out.sarif"])
+            .status
+            .code(),
+        Some(1)
+    );
+    assert!(
+        said.contains("app/src/a.js:2  /rest/api/3/search"),
+        "{said}"
+    );
+    assert!(said.contains("2025-05-01"), "{said}");
+    assert!(said.contains("/rest/api/3/search/jql"), "{said}");
+    assert!(said.contains("could not trace this address"), "{said}");
+    assert!(said.contains("by hand"), "{said}");
+    let last = said.lines().last().expect("scan result");
+    assert!(last.contains("Calls that Atlassian retires: 0"), "{last}");
+    assert!(last.contains("Untraced addresses: 1."), "{last}");
+    let run = &file["runs"][0];
+    assert_eq!(run["results"].as_array().expect("scan result").len(), 1);
+    let note = &run["results"][0];
+    assert_eq!(note["level"], "note");
+    assert_eq!(run["tool"]["driver"]["rules"][0]["id"], note["ruleId"]);
+    assert_eq!(
+        note["locations"][0]["physicalLocation"]["region"]["startLine"],
+        2
+    );
+}
+
+#[test]
+fn plural_summary_counts_all_untraced_rows_and_each_note_describes_one() {
+    let root = folder("untraced_many");
+    put(&root, "a.js", "mystery('/rest/api/3/search');\n".repeat(53));
+    let (code, file, said) = scan(&root, ".");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("check them by hand"));
+    assert!(said.contains("and 3 more"));
+    assert!(
+        said.lines()
+            .last()
+            .expect("scan result")
+            .ends_with("Untraced addresses: 53.")
+    );
+    let results = file["runs"][0]["results"].as_array().expect("scan result");
+    assert_eq!(results.len(), 50);
+    assert!(
+        results[0]["message"]["text"]
+            .as_str()
+            .expect("scan result")
+            .contains("check it by hand")
+    );
+}
+
+#[test]
+fn scan_on_stdin_only_fails_for_untraced_text_in_strict_mode() {
+    for (args, code) in [(vec!["scan", "-"], 0), (vec!["scan", "-", "--strict"], 1)] {
+        use std::{io::Write, process::Stdio};
+        let mut child = Command::new(env!("CARGO_BIN_EXE_bib"))
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("bib");
+        let input = serde_json::json!({
+            "files":[{"path":"app.ts","text":"mystery('/rest/api/3/search');"}],
+            "catalogue":serde_json::from_str::<Value>(include_str!("../../../packages/catalogue/data/core.json")).expect("catalogue")
+        });
+        child
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(input.to_string().as_bytes())
+            .expect("send");
+        let out = child.wait_with_output().expect("scan");
+        let report: Value = serde_json::from_slice(&out.stdout).expect("JSON");
+        assert_eq!(report["untraced"][0]["line"], 1);
+        assert_eq!(out.status.code(), Some(code));
+    }
+}
+
+#[test]
+fn strict_preserves_incomplete_scan_and_clean_status_and_names_every_workflow_replacement() {
+    let root = folder("strict");
+    put(&root, "a.ts", OK);
+    let args = ["scan", ".", "--sarif", "strict.sarif", "--strict"];
+    assert_eq!(bib(&root, &args).status.code(), Some(0));
+    put(&root, "a.ts", "mystery('/rest/api/3/workflow');");
+    let out = bib(&root, &args);
+    assert_eq!(out.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("a.ts:1  /rest/api/3/workflow"), "{said}");
+    assert!(said.contains("GET /rest/api/3/workflows/search"), "{said}");
+    assert!(said.contains("POST /rest/api/3/workflows/create"), "{said}");
+    put(&root, "broken.ts", "function (");
+    assert_eq!(bib(&root, &args).status.code(), Some(2));
+}
+
+#[test]
+fn json_folder_preserves_the_original_exit_codes_and_extra_arguments() {
+    let root = folder("stopped");
+    put(&root, "a.ts", GONE);
+    for args in [
+        vec!["scan", "."],
+        vec!["scan", ".", "--strict"],
+        vec!["scan", ".", "extra"],
+    ] {
+        assert_eq!(bib(&root, &args).status.code(), Some(0), "{args:?}");
+    }
+    put(&root, "broken.ts", "function (");
+    put(&root, "manual.ts", "mystery('/rest/api/3/search');");
+    assert_eq!(
+        bib(&root, &["scan", ".", "--strict"]).status.code(),
+        Some(2)
+    );
+}
+
+#[test]
+fn json_stdin_keeps_success_for_stopped_calls_and_one_for_bad_requests() {
+    use std::{io::Write, process::Stdio};
+    let input = serde_json::json!({
+        "files":[{"path":"app.ts","text":GONE}],
+        "catalogue":serde_json::from_str::<Value>(include_str!("../../../packages/catalogue/data/core.json")).expect("catalogue")
+    }).to_string();
+    for extra in [vec![], vec!["extra"], vec!["--strict"]] {
+        for (text, code) in [("bad", 1), (&input[..], 0)] {
+            let mut child = Command::new(env!("CARGO_BIN_EXE_bib"))
+                .args(["scan", "-"])
+                .args(&extra)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("bib");
+            child
+                .stdin
+                .take()
+                .expect("stdin")
+                .write_all(text.as_bytes())
+                .expect("send");
+            let out = child.wait_with_output().expect("scan");
+            assert_eq!(out.status.code(), Some(code), "{extra:?}");
+            if code == 0 {
+                let report: Value = serde_json::from_slice(&out.stdout).expect("JSON");
+                assert_eq!(
+                    report["calls"][0]["call"]["entryId"],
+                    "GET /rest/api/3/search"
+                );
+            }
+        }
+    }
+}

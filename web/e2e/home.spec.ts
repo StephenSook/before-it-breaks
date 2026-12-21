@@ -240,3 +240,28 @@ test('privacy and terms open from the home page, fit a phone and work offline', 
   await expect(page.locator('footer')).toContainText('Last changed on 20 December 2026.');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What we keep, and for how long.');
 });
+
+test('untraced text alone gets a manual check and no repair', async ({ page, site }) => {
+  await page.goto(site.origin);
+  await paste(page, "// one\n" + "mystery('/rest/api/3/search');\n".repeat(53));
+  await expect(page.locator('body')).toContainText('GET /rest/api/3/search');
+  await expect(page.locator('body')).toContainText('/rest/api/3/search/jql');
+  await expect(page.locator('body')).toContainText('1 May 2025');
+  await expect(page.locator('body')).toContainText('and 3 more');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Addresses to check');
+  await expect(page.locator('body')).toContainText('pasted.ts:2');
+  await expect(page.locator('body')).toContainText('/rest/api/3/search');
+  await expect(page.locator('body')).toContainText('could not trace');
+  await expect(page.locator('body')).toContainText('by hand');
+  await expect(page.getByRole('button', { name: 'Copy patch' })).toHaveCount(0);
+});
+
+test('untraced workflow shows every candidate and preserves month precision', async ({ page, site }) => {
+  await page.goto(site.origin);
+  await paste(page, "mystery('/rest/api/3/workflow');\nmystery('/rest/api/3/fieldconfiguration');");
+  await expect(page.getByText('/rest/api/3/workflow', { exact: true })).toBeVisible();
+  await expect(page.locator('body')).toContainText('GET /rest/api/3/workflows/search');
+  await expect(page.locator('body')).toContainText('POST /rest/api/3/workflows/create');
+  await expect(page.locator('body')).toContainText('July 2026');
+  await expect(page.locator('body')).not.toContainText('1 July 2026');
+});

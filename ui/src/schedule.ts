@@ -7,7 +7,7 @@ export { atReplacement };
  * What the page uses of one entry. The build leaves every other field out, so the page is there sooner. The method
  * and the path of a call are both in its id, so the page reads them there and they are not sent a second time.
  */
-export const PAGE_FIELDS = ['id', 'replacement', 'dates', 'planFor', 'status'] as const satisfies (keyof Entry)[];
+export const PAGE_FIELDS = ['id', 'replacement', 'replacements', 'dates', 'planFor', 'status'] as const satisfies (keyof Entry)[];
 /** Of each date the page shows the words, their address, the day and when we read them. Where they came from stays out. */
 export type PageEntry = Omit<Pick<Entry, (typeof PAGE_FIELDS)[number]>, 'dates'> & { dates: Omit<Entry['dates'][number], 'source'>[] };
 

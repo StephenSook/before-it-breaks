@@ -15,6 +15,7 @@ describe('the catalogue as the page gets it', () => {
     for (const [n, entry] of entries.entries()) {
       const whole = catalogue.entries[n]!;
       expect(Object.keys(entry).sort()).toEqual([...PAGE_FIELDS].filter((name) => name in whole).sort());
+      expect(entry.replacements).toEqual(whole.replacements.map(({ method, path }) => ({ method, path })));
       expect([entry.id, entry.planFor, entry.status, entry.replacement]).toEqual([whole.id, whole.planFor, whole.status, whole.replacement]);
     }
     expect(Object.keys(packed).sort()).toEqual(['dates', 'entries']);

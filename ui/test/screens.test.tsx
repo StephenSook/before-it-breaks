@@ -2327,3 +2327,32 @@ describe('your saved filters', () => {
     expect(markup).toContain('<button type="button" class="act act-main">Try again</button><button type="button" class="act">Back</button>');
   });
 });
+
+it('shows untraced text on its own without calling the app clean or offering a repair', async () => {
+  const untraced = ['search', 'workflow', 'fieldconfiguration'].map((name, i) => ({
+    file: 'only.ts', line: 3 + i, entryId: 'GET /rest/api/3/' + name, path: '/rest/api/3/' + name,
+  }));
+  const page = html(await reach('nothing-found', 'find', { wrap: calls => ({
+    ...calls,
+    startScan: async input => {
+      const scan = await calls.startScan(input);
+      return { ...scan, report: { ...scan.report, untraced, untracedMore: { 'GET /rest/api/3/search': 3 } } };
+    },
+  }) }));
+  expect(page).not.toContain(FIND.nothing);
+  expect(page).toContain('only.ts:3');
+  expect(page).toContain('<code>/rest/api/3/workflow</code>');
+  expect(page).toContain('GET /rest/api/3/workflows/search');
+  expect(page).toContain('POST /rest/api/3/workflows/create');
+  expect(page).toContain('July 2026');
+  expect(page).not.toContain('1 July 2026');
+  expect(page).toContain('GET /rest/api/3/search');
+  expect(page).toContain('/rest/api/3/search/jql');
+  expect(page).toContain('1 May 2025');
+  expect(page).toContain('and 3 more');
+  expect(page).toContain('/rest/api/3/search');
+  expect(page).toContain('could not trace');
+  expect(page).toContain('by hand');
+  expect(page).not.toContain(FIND.choose);
+  expect(page).not.toContain('type="radio"');
+});
