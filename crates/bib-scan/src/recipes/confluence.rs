@@ -156,6 +156,7 @@ pub(crate) fn plan(
         title: String::new(),
     };
     let mut url = String::new();
+    let mut inputs = vec![];
     for (index, part) in tag.quasi.quasis.iter().enumerate() {
         let raw = part.value.raw.as_str();
         if raw.contains(['\\', '#', '{', '}', '\n', '\r']) {
@@ -171,8 +172,19 @@ pub(crate) fn plan(
             }
             let name = format!("input{index}");
             url.push_str(&format!("${{{name}}}"));
-            plan.args.push((name, p.src(expr.span()).into()));
+            inputs.push(p.src(expr.span()));
         }
+    }
+    // A tag receives all interpolations before converting them, then the
+    // caller evaluates options. Keep the converted text for every request.
+    match inputs.as_slice() {
+        [] => {}
+        [one] => plan.args.push(("input0".into(), format!("String({one})"))),
+        [one, two] => plan.args.push((
+            "[input0, input1]".into(),
+            format!("[{one}, {two}].map(String)"),
+        )),
+        _ => return Err(REQUEST.into()),
     }
     if let Some(options) = call.arguments.get(1) {
         let Argument::ObjectExpression(obj) = options else {
@@ -586,11 +598,15 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
         let query_key = if let Some(input) =
             key.strip_prefix("${").and_then(|s| s.strip_suffix('}'))
         {
-            lines.push(format!("  if (typeof {input} !== 'string' || {input}.includes('..') || !/^(?:[A-Za-z0-9_~-]+|~[A-Za-z0-9_~.:@-]+)$/.test({input})) return failed(400);"));
+            lines.push(format!("  if ({input}.includes('..') || !/^(?:[A-Za-z0-9_~-]+|~[A-Za-z0-9_~.:@-]+)$/.test({input})) return failed(400);"));
             key.clone()
         } else {
             format!("${{'{key}'}}")
         };
+        let title = &plan.title;
+        if let Some(input) = title.strip_prefix("${").and_then(|s| s.strip_suffix('}')) {
+            lines.push(format!("  if (!{input}) return failed(400);"));
+        }
         lines.extend([
             format!(
                 "  const spaces = {};",
@@ -603,12 +619,6 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
         if kind == SPACE {
             lines.push("  const response = spaces, item = space;".into());
         } else {
-            let title = &plan.title;
-            if let Some(input) = title.strip_prefix("${").and_then(|s| s.strip_suffix('}')) {
-                lines.push(format!(
-                    "  if (typeof {input} !== 'string' || !{input}) return failed(400);"
-                ));
-            }
             lines.extend([
                 format!(
                     "  const response = {};",

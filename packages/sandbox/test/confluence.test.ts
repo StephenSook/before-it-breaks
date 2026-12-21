@@ -261,6 +261,38 @@ it.each(['~john.doe', '~123456:00000000-0000-0000-0000-000000000000', '~user@exa
     }
   });
 
+it('uses the checked content ID for both the page and blog request', async () => {
+  const files = maker(byId, 'if (!response.ok) return response.status; const d = await response.json(); return [d.id, reads];');
+  files[0]!.text = files[0]!.text.replace('const response =', `let reads = 0;
+  id = { toString() { return ++reads === 1 ? '1671211' : '1671213'; } };
+  const response =`);
+  const page = recorded(v2 + 'pages/1671211');
+  const blog = { ...page, path: v2 + 'blogposts/1671211' };
+  expect(await play(repaired(files), [{ ...page, status: 404 }, blog], [])).toEqual(['1671211', 1]);
+});
+
+it('converts a boxed space key like the original route', async () => {
+  const files = maker(byKey, 'if (!response.ok) return response.status; const d = await response.json(); return d.key;');
+  files[0]!.text = files[0]!.text.replace('const response =', "spaceKey = new String('tk'); const response =");
+  const original = await play(files, [recorded(v1 + 'space/tk')], []);
+  expect(await play(repaired(files), [recorded(v2 + 'spaces?keys=tk')], [])).toBe(original);
+});
+
+it('converts a numeric title and a key once, in route order before options', async () => {
+  const files = maker(v1 + 'content?title=${title}&spaceKey=${spaceKey}',
+    'if (!response.ok) return response.status; const d = await response.json(); return [d.size, seen];',
+    ', { headers: (seen.push("options"), {}) }');
+  files[0]!.text = files[0]!.text.replace('const response =', `const seen = [];
+  spaceKey = { toString() { seen.push('key'); return 'tk'; } };
+  const response =`);
+  const space = recorded(v2 + 'spaces?keys=tk');
+  const id = JSON.parse(space.body).results[0].id;
+  const pages = { ...space, path: v2 + 'pages?space-id=' + id + '&title=42', body: '{"results":[]}' };
+  const args = [null, null, 42];
+  const original = await play(files, [{ ...pages, path: v1 + 'content?title=42&spaceKey=tk', body: '{"size":0,"results":[]}' }], args, { headers: {} });
+  expect(await play(repaired(files), [space, pages], args, { method: 'GET', headers: {} })).toEqual(original);
+});
+
 it('rejects key separators before sending a request', async () => {
   const files = repaired(maker(byKey, 'if (!response.ok) return response.status; const d = await response.json(); return d.key;'));
   for (const key of ['~a..b', '~a/b', '~a&keys=b', '~a?b', '~a#b']) {
