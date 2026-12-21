@@ -5,7 +5,7 @@ export { SHOWCASE };
 /**
  * One check that our app made on a real Jira Cloud site, as the signed receipt it gave. The app put this receipt in
  * the public pull request below, and it is copied from there, character for character. The pages check its signature
- * in the browser and read every number and the day out of it. Nobody types them.
+ * in the browser and read the three totals and the day out of it.
  */
 export const RECORDED =
   'AQRiaWIxAE0AiBWnXyC0RHVDstv3gng4HbUNTUL-EPTA9Aa_oklXBiSCG4x-aQZ5PolrSOZIDj4RKM4jZ88p2J95McflYfoZkvZNT1I--Yp2dqnb5O-5dW29' +
@@ -37,6 +37,6 @@ export const RUN_RECORD = 'https://github.com/StephenSook/before-it-breaks/blob/
 // docs/runs/README.md records the first page separately from the signed total.
 const recordedRows = 50;
 export function unsignedCaption(total: number | null): string {
-  const short = total !== null && total > recordedRows ? `Your app would show ${recordedRows} of ${total.toLocaleString('en-US')}. ` : '';
+  const short = total !== null && total > recordedRows ? `Jira returned ${recordedRows} rows and no total. ` : '';
   return short + 'Not in the receipt';
 }
