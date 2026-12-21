@@ -227,7 +227,9 @@ it('points to the scan page when the only finding is untraced text', async () =>
   const { env } = setup();
   const files = [{ path: 'only.ts', text: "mystery('/rest/api/3/search');" }];
   await startScan(env, { source: { kind: 'files', files } });
-  expect(await nextBreaks({}, context)).toMatchObject({ known: true, complete: false, say: expect.stringContaining('by hand') });
+  const answer = await nextBreaks({}, context);
+  expect(answer).toMatchObject({ known: true, complete: false, say: expect.stringContaining('by hand') });
+  expect(answer.say).toContain('scan page');
 });
 
 it('names untraced addresses alongside the earliest retiring call', async () => {
@@ -237,7 +239,20 @@ it('names untraced addresses alongside the earliest retiring call', async () => 
   const answer = await nextBreaks({}, context);
   expect(answer.complete).toBe(false);
   expect(answer.say).toContain(call);
-  expect(answer.say).toContain('GET /rest/api/3/search');
+  expect(answer.say).toContain('/rest/api/3/search');
   expect(answer.say).toContain('both.ts, line 2');
   expect(answer.say).toContain('by hand');
+});
+
+it('keeps the unreadable warning and directs untraced addresses to the scan page', async () => {
+  const { env } = setup();
+  const files = [{ path: 'mixed.ts', text: "requestJira(unknown); mystery('/rest/api/3/workflow');" }];
+  await startScan(env, { source: { kind: 'files', files } });
+  const answer = await nextBreaks({}, context);
+  expect(answer.complete).toBe(false);
+  expect(answer.say).toContain('could not read');
+  expect(answer.say).toContain('scan page');
+  expect(answer.say).toContain('by hand');
+  expect(answer.say).toContain('GET /rest/api/3/workflows/search');
+  expect(answer.say).toContain('POST /rest/api/3/workflows/create');
 });

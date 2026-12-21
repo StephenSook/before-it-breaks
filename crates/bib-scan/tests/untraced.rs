@@ -134,13 +134,20 @@ fn a_file_with_no_reported_call_still_gets_its_address_line() {
 
 #[test]
 fn every_retiring_rest_path_matches_exactly_once_with_numbers_and_template_holes() {
+    let raw: Value =
+        serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
+            .expect("catalogue");
     let cat = catalogue();
     let mut seen = std::collections::HashSet::new();
     let entries: Vec<_> = cat
         .entries
         .iter()
         .filter(|e| {
-            (e.path.starts_with("/rest/") || e.path.starts_with("/wiki/"))
+            raw["entries"]
+                .as_array()
+                .expect("entries")
+                .iter()
+                .any(|item| item["id"] == e.id && item["product"] != "bitbucket")
                 && e.status != bib_core::types::EntryStatus::Withdrawn
                 && seen.insert(&e.path)
         })
@@ -174,15 +181,14 @@ fn source_lines_follow_builders_and_clients_but_not_unrelated_arguments() {
 const path = () => source + '?jql=x';
 requestJira(path());
 const url = '/rest/api/3/search';
-const body = '/rest/api/3/search';
-fetch(new URL(url, host), { body });
+fetch(new URL(url, host), { body: JSON.stringify({ endpoint: '/rest/api/3/search' }) });
 function send(url) { return axios({url, method:'POST'}); }
 const remote = '/rest/api/3/search';
 send(remote);"#,
     );
     assert_eq!(r["calls"][0]["line"], 3);
-    assert_eq!(r["reportOnly"][0]["line"], 6);
-    assert_eq!(r["reportOnly"][1]["line"], 9);
+    assert_eq!(r["reportOnly"][0]["line"], 5);
+    assert_eq!(r["reportOnly"][1]["line"], 8);
     assert_eq!(r["untraced"], json!([search(5)]));
 }
 
@@ -201,7 +207,8 @@ use(microsoft_teams, 'snippets', '/repositories', '/teams', 'rest/api/3/search',
 #[test]
 fn a_final_part_cannot_give_back_a_template_brace_to_match_a_longer_address() {
     let r = report(
-        r#"requestJira(route`/rest/api/3/version/${id}/removeAndSwap`);
+        r#"mystery(`/rest/api/3/version/${ready ? a : b}/removeAndSwap`);
+requestJira(route`/rest/api/3/version/${id}/removeAndSwap`);
 other(`/rest/api/3/version/${id}/relatedIssueCounts`);
 other(`/wiki/rest/api/content/${pageId}/restriction`);
 other(`/wiki/rest/api/space/${key}/settings`);
@@ -282,9 +289,11 @@ fn byte_spans_do_not_hide_a_second_mention_of_the_same_path() {
 #[test]
 fn scan_test_files_are_read_without_reporting_mocked_addresses() {
     let files = ["test/a.ts", "example.test.js", "__mocks__/api.ts"]
-        .map(|path| file(path, "requestJira('/rest/api/3/search');"));
+        .map(|path| file(path, "mystery('/rest/api/3/search');"));
     let r = serde_json::to_value(scan(&files, &catalogue())).expect("scan result");
     assert_eq!(r["filesRead"], 3);
+    assert_eq!(r["calls"], json!([]));
+    assert_eq!(r["reportOnly"], json!([]));
     assert!(r.get("untraced").is_none(), "{r}");
 }
 
@@ -303,25 +312,53 @@ fn cap_after_deduplication_counts_omitted_rows_by_entry() {
 }
 
 #[test]
-fn one_megabyte_with_addresses_stays_bounded_in_release() {
-    let mut text = "mystery(`/rest/api/3/version/${id}`);\n".repeat(65);
-    let line = "const value = { address: '/rest/api/3/myself', enabled: true };\n";
-    text.push_str(&format!(
-        "function read() {{ {} }}\n",
-        line.replace("const value", "var value").repeat(1900)
-    ));
-    text.push_str(&" ".repeat(131_072 - text.len()));
-    let files: Vec<_> = (0..8).map(|i| file(&format!("f{i}.ts"), &text)).collect();
+fn prop_one_megabyte_with_five_thousand_source_links_is_bounded() {
+    use std::fmt::Write;
+    let mut chain = String::from("const a0 = '/rest/api/3/search';\n");
+    for i in 1..=5000 {
+        writeln!(chain, "const a{i} = `/${{a{}}}`;", i - 1).expect("line");
+    }
+    chain.push_str("requestJira(a5000);");
+    let mut files = vec![file("chain.ts", &chain)];
+    let size = 1_048_576 - chain.len();
+    for i in 0..7 {
+        let n = size / 7 + usize::from(i < size % 7);
+        let mut text = "mystery(`/rest/api/3/version/${id}`);\n".repeat(65);
+        let line = "var value = { address: '/rest/api/3/myself', enabled: true };\n";
+        text.push_str(&line.repeat((n - text.len()) / line.len()));
+        text.push_str(&" ".repeat(n - text.len()));
+        files.push(file(&format!("f{i}.ts"), &text));
+    }
+    assert_eq!(files.iter().map(|f| f.text.len()).sum::<usize>(), 1_048_576);
     let cat = catalogue();
     let start = std::time::Instant::now();
     let result = scan(&files, &cat);
     let elapsed = start.elapsed();
     eprintln!("1 MiB scan took {elapsed:?}");
     assert_eq!(result.files_read, 8);
-    assert_eq!(result.untraced.expect("scan result").len(), 400);
-    if !cfg!(debug_assertions) {
-        assert!(elapsed < std::time::Duration::from_secs(1), "{elapsed:?}");
+    assert_eq!(result.untraced.expect("rows").len(), 350);
+    // Linux CI exposes the test process peak resident set, including freed allocations.
+    #[cfg(target_os = "linux")]
+    {
+        let status = std::fs::read_to_string("/proc/self/status").expect("process memory");
+        let peak = status
+            .lines()
+            .find_map(|s| {
+                s.strip_prefix("VmHWM:")?
+                    .split_whitespace()
+                    .next()?
+                    .parse::<usize>()
+                    .ok()
+            })
+            .expect("peak KiB");
+        eprintln!("Peak resident memory {peak} KiB");
+        assert!(peak < 192 * 1024, "{peak} KiB");
     }
+    let seconds = if cfg!(debug_assertions) { 10 } else { 1 };
+    assert!(
+        elapsed < std::time::Duration::from_secs(seconds),
+        "{elapsed:?}"
+    );
 }
 
 #[test]
@@ -341,10 +378,115 @@ fn a_read_address_is_covered_even_when_the_method_is_dynamic() {
 }
 
 #[test]
-fn an_interior_part_keeps_the_study_rule_for_non_slash_non_space_text() {
-    let r = report("other('/wiki/rest/api/group/one,two/member');");
-    assert_eq!(
-        r["untraced"][0]["path"],
-        "/wiki/rest/api/group/{groupName}/member"
+fn inner_parts_cannot_cross_delimiters_or_literal_boundaries() {
+    let r = report(
+        r#"mystery('/rest/agile/1.0/board/42?next=/backlog');
+mystery('/rest/agile/1.0/board/42#view/backlog');
+mystery('/rest/agile/1.0/board/42','/backlog');
+mystery('/rest/agile/1.0/board/42,43/backlog');"#,
     );
+    assert_eq!(r["filesRead"], 1);
+    assert!(r.get("untraced").is_none(), "{r}");
+}
+
+#[test]
+fn address_sources_exclude_headers_and_inline_bodies() {
+    let r = report(
+        r#"requestJira('/rest/api/3/myself', {headers:{ link: mystery('/rest/api/3/search') }});
+fetch('/rest/api/3/myself', {body:JSON.stringify({endpoint:'/rest/api/3/search'})});"#,
+    );
+    assert_eq!(r["untraced"], json!([search(1), search(2)]));
+}
+
+#[test]
+fn axios_covers_only_the_base_that_it_uses() {
+    let r = report(
+        r#"const baseURL = '/rest/api/3/search';
+const client = axios.create({baseURL});
+client.get('jql');
+axios.get('/rest/api/3/myself', {baseURL:'/rest/api/3/search'});"#,
+    );
+    assert_eq!(r["untraced"], json!([search(4)]));
+}
+
+#[test]
+fn read_aliases_and_wiki_fetches_are_confirmed_report_only() {
+    let r = report(
+        r#"fetch('/wiki/rest/api/content/42');
+requestJira('/rest/api/2/workflow');
+requestJira('/rest/api/latest/workflow');
+axios.get('/rest/api/latest/workflow');
+fetch('/wiki/api/v2/pages/42/children');
+fetch('/aql/objects');"#,
+    );
+    let ids: Vec<_> = r["reportOnly"]
+        .as_array()
+        .expect("calls")
+        .iter()
+        .map(|row| &row["entryId"])
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "GET /wiki/rest/api/content/{id}",
+            "GET /rest/api/3/workflow",
+            "GET /rest/api/3/workflow",
+            "GET /rest/api/3/workflow",
+            "GET /pages/{id}/children",
+            "GET /aql/objects"
+        ]
+    );
+    assert!(r.get("untraced").is_none(), "{r}");
+    assert_eq!(r["calls"], json!([]));
+}
+
+#[test]
+fn parsed_holes_count_as_one_segment_even_with_spaces_and_nested_expressions() {
+    let r = report(
+        r#"mystery(`/rest/agile/1.0/board/${ boardId }/backlog`);
+mystery(`/rest/agile/1.0/board/${ready ? a : b}/backlog`);
+mystery(`/rest/agile/1.0/board/${ choose({ value: '/a' }) }/backlog`);"#,
+    );
+    let rows = r["untraced"].as_array().expect("addresses");
+    assert_eq!(rows.len(), 3);
+    for row in rows {
+        assert_eq!(row["path"], "/rest/agile/1.0/board/{boardId}/backlog");
+    }
+}
+
+#[test]
+fn assets_and_confluence_v2_paths_have_their_catalogue_spelling() {
+    let r = report(
+        "mystery('/aql/objects');\nmystery('/object/navlist/aql');\nmystery('/pages/42/children');\nmystery('/wiki/api/v2/pages/42/children');",
+    );
+    let paths: Vec<_> = r["untraced"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| &row["path"])
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/aql/objects",
+            "/object/navlist/aql",
+            "/pages/{id}/children",
+            "/pages/{id}/children"
+        ]
+    );
+}
+
+#[test]
+fn reject_extensions_and_constructed_suffixes_but_keep_gateway_prefixes() {
+    let r = report(
+        r#"other('/rest/api/3/search.json');
+other('/rest/api/3/search%65d');
+other('/rest/api/3/search' + '/jql');
+other('/rest/api/3/search${suffix}');
+other(`/rest/api/3/search${suffix}`);
+other('/internal/archive/rest/api/3/search');
+other('https://api.atlassian.com/ex/jira/site/rest/api/3/search');
+other('/rest/api/3/search?jql=' + query);"#,
+    );
+    assert_eq!(r["untraced"], json!([search(6), search(7), search(8)]));
 }

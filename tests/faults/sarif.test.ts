@@ -24,7 +24,7 @@ beforeAll(() => {
 
 interface Sarif {
   version: string;
-  runs: { results: { ruleId?: string; level: string }[]; tool: { driver: { rules: { helpUri?: string }[] } }; invocations: { toolExecutionNotifications: { level: string }[] }[] }[];
+  runs: { results: { ruleId?: string; level: string }[]; tool: { driver: { rules: { id: string; helpUri?: string }[] } }; invocations: { toolExecutionNotifications: { level: string }[] }[] }[];
 }
 
 it('the schema is the one that OASIS published, byte for byte', () => {
@@ -39,6 +39,7 @@ it('a file with calls, a file that we could not read and an address that we can 
     const put = (name: string, text: string) => writeFileSync(join(cwd, 'src', name), text);
     put('one #1.js', "requestJira('/rest/agile/1.0/board/1/backlog');\nrequestJira('/rest/api/3/workflow');\n");
     put('two.js', 'export const ask = (where) => requestJira(where);\nask(location.hash);\n');
+    put('manual.ts', "mystery('/rest/api/3/workflow');");
     put('broken.js', 'function (');
     const { status } = spawnSync(exe, ['scan', '.', '--sarif', 'out.sarif'], { cwd });
     expect(status).toBe(2);
@@ -46,7 +47,10 @@ it('a file with calls, a file that we could not read and an address that we can 
     expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
     const [run] = file.runs;
     expect(run!.results.length).toBeGreaterThanOrEqual(2);
-    expect(run!.tool.driver.rules.every(({ helpUri }) => helpUri?.startsWith('https://developer.atlassian.com/'))).toBe(true);
+    expect(run!.results).toContainEqual(expect.objectContaining({ ruleId: 'untraced', level: 'note' }));
+    const rule = run!.tool.driver.rules.find(r => r.id === 'untraced');
+    expect(rule?.helpUri).toContain('docs/use-in-ci.md#untraced-addresses');
+    expect(run!.tool.driver.rules.filter(r => r.id !== 'untraced').every(({ helpUri }) => helpUri?.startsWith('https://developer.atlassian.com/'))).toBe(true);
     expect(run!.invocations[0]!.toolExecutionNotifications.map(({ level }) => level)).toEqual(['error', 'note']);
 
     // The schema says no to a file with a fault, so a yes means something.

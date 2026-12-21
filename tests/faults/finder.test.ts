@@ -16,7 +16,7 @@ function fixture() {
     mkdirSync(dirname(join(cwd, path)), { recursive: true });
     writeFileSync(join(cwd, path), text);
   }
-  const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+  const run = (...args: string[]) => spawnSync(process.execPath, [script, '--strict', ...args], { cwd, encoding: 'utf8' });
   execFileSync('git', ['init', '--quiet'], { cwd });
   return { cwd, put, run };
 }

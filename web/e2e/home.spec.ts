@@ -255,3 +255,13 @@ test('untraced text alone gets a manual check and no repair', async ({ page, sit
   await expect(page.locator('body')).toContainText('by hand');
   await expect(page.getByRole('button', { name: 'Copy patch' })).toHaveCount(0);
 });
+
+test('untraced workflow shows every candidate and preserves month precision', async ({ page, site }) => {
+  await page.goto(site.origin);
+  await paste(page, "mystery('/rest/api/3/workflow');\nmystery('/rest/api/3/fieldconfiguration');");
+  await expect(page.getByText('/rest/api/3/workflow', { exact: true })).toBeVisible();
+  await expect(page.locator('body')).toContainText('GET /rest/api/3/workflows/search');
+  await expect(page.locator('body')).toContainText('POST /rest/api/3/workflows/create');
+  await expect(page.locator('body')).toContainText('July 2026');
+  await expect(page.locator('body')).not.toContainText('1 July 2026');
+});
