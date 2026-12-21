@@ -193,14 +193,43 @@ send(remote);"#,
 }
 
 #[test]
-fn ordinary_names_imports_bitbucket_and_missing_leading_slashes_are_not_rest_addresses() {
+fn ordinary_names_imports_and_bitbucket_are_not_rest_addresses() {
     let r = report(
         r#"import { list } from './repositories';
 const teams = await loadTeams();
 const { repositories, workspaces } = props;
-use(microsoft_teams, 'snippets', '/repositories', '/teams', 'rest/api/3/search', 'wiki/rest/api/content');"#,
+use(microsoft_teams, 'snippets', '/repositories', '/teams', 'rest', 'wiki/home');"#,
     );
     assert_eq!(r["filesRead"], 1);
+    assert!(r.get("untraced").is_none(), "{r}");
+}
+
+#[test]
+fn a_client_that_adds_the_slash_still_gets_its_address_line() {
+    let r = report(
+        r#"jira(cloudId, 'rest/api/3/search', token);
+mystery(`rest/agile/1.0/board/${board}/issue?${query}`);
+other(`${base}rest/api/3/search`);
+other('wiki/rest/api/content/43/label');"#,
+    );
+    assert_eq!(
+        r["untraced"],
+        json!([
+            search(1),
+            {"file": "app.ts", "line": 2, "entryId": "GET /rest/agile/1.0/board/{boardId}/issue", "path": "/rest/agile/1.0/board/{boardId}/issue"},
+            search(3),
+            {"file": "app.ts", "line": 4, "entryId": "GET /wiki/rest/api/content/{id}/label", "path": "/wiki/rest/api/content/{id}/label"}
+        ])
+    );
+}
+
+#[test]
+fn an_address_without_its_slash_must_start_the_literal_and_end_the_path() {
+    let r = report(
+        r#"other('see rest/api/3/search');
+other('arrest/api/3/search', 'rest/api/3/searchable', 'rest/api/3/search/jql');
+other('wiki/api/v2/pages/1', `x${base}rest/api/3/search`);"#,
+    );
     assert!(r.get("untraced").is_none(), "{r}");
 }
 

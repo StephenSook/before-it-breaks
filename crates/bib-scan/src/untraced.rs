@@ -39,6 +39,17 @@ fn starts_with_slash(mut expr: &Expression<'_>) -> bool {
     }
 }
 
+// A client may add the slash itself: get('rest/api/3/search'), or join a
+// base URL that ends with one: `${base}rest/api/3/search`. Only a whole
+// literal, or a template whose first part is an expression, starts this way.
+fn bare_start(text: &str) -> Option<usize> {
+    let at = text.bytes().take_while(|b| *b == HOLE).count();
+    ["rest/", "wiki/rest/", "wiki/api/"]
+        .iter()
+        .any(|p| text[at..].starts_with(p))
+        .then_some(at)
+}
+
 fn segment(text: &str) -> &str {
     let mut braces = 0;
     for (at, ch) in text.char_indices() {
@@ -232,8 +243,15 @@ impl<'a> Check<'a> {
                     _ => break,
                 }
             }
-            for (at, _) in text.match_indices('/') {
-                let rest = &text[at..];
+            let starts = text.match_indices('/').map(|(at, _)| (at, false));
+            for (at, bare) in starts.chain(bare_start(text).map(|at| (at, true))) {
+                let slashed;
+                let rest = if bare {
+                    slashed = format!("/{}", &text[at..]);
+                    slashed.as_str()
+                } else {
+                    &text[at..]
+                };
                 let first = segment(&rest[1..]);
                 let Some(candidates) = self.addresses.get(first) else {
                     continue;
@@ -246,6 +264,8 @@ impl<'a> Check<'a> {
                     && let Some(entry) = address.entry
                     && !(continued && length == rest.len())
                 {
+                    // The added slash is not in the source.
+                    let length = length - usize::from(bare);
                     let offset = start + at as u32;
                     found.hits.push(Hit {
                         entry,
