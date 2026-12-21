@@ -536,7 +536,7 @@ Changed on 15 December: code from a folder is read in Atlassian's cloud for the 
 - docs/numbers/practice.json:2-12 and :51-54 record 60 items made and removed on 15 December.
 - docs/runs/2026-12-18.md:8-15 and :44-50 record one-press removal on both free sites.
 - app/test/practice.test.ts:287 and :380 cover filtered boards. ui/test/screens.test.tsx:336 and :370 cover later removal and retry limits.
-- ui/src/flow.ts:1614-1615 resumes the sample check after setup. app/src/proof/check.ts:232 and :763 count live checks without a separate practice flag.
+- ui/src/flow.ts:1644 resumes the sample check after setup. app/src/proof/check.ts:883-891 counts live checks without a separate practice flag.
 - app/test/metrics.test.ts:55-74 excludes simulated and deliberately broken runs. The owner's finished-check counter includes live sample checks.
 - On 20 December on the new site, Remove the practice items left 0 of 60. In a second run one item was edited first. The page said "Removed 59. We left 1." and "ST-61 Somebody changed it." Jira kept ST-61 with the edit.
 
