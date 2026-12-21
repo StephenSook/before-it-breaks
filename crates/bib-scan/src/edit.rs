@@ -270,7 +270,7 @@ pub(crate) fn finish(
         } else {
             String::new()
         };
-        diff.insert_str(0, &format!("NOT PROVEN. Checked on recorded Confluence answers from our test site, not yours.{limit}{permission}\n\n"));
+        diff.insert_str(0, &format!("NOT PROVEN. Checked on recorded Confluence answers from our test site, not yours.{limit} Missing or invalid v2 fields return 502. The JSON names the field.{permission}\n\n"));
     }
     let mut needs = vec![Need::NotEmpty];
     let holds_total = f.already_moved.is_some()

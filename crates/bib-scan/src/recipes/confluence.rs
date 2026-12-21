@@ -42,43 +42,83 @@ const REQUEST: &str = "Use the Forge client and route tag directly in the Conflu
 const ANSWER: &str = "We cannot see every field read from this Confluence answer.";
 const RESPONSE: &str = "We can keep only ok, status and one JSON read of this response.";
 
+// Use the same source and type for validation and projection. Only space
+// IDs change type between the two APIs.
+#[derive(Clone, Copy)]
+enum Scalar {
+    Text(&'static str),
+    Integer(&'static str),
+    Flag(&'static str),
+    SpaceId(&'static str),
+    Derived(&'static str),
+}
+
+impl Scalar {
+    fn expression(self) -> String {
+        match self {
+            Self::SpaceId(path) => format!("+{path}"),
+            Self::Text(s) | Self::Integer(s) | Self::Flag(s) | Self::Derived(s) => s.into(),
+        }
+    }
+
+    fn check(self) -> Option<String> {
+        let path = match self {
+            Self::Derived(_) => return None,
+            Self::Text(s) | Self::Integer(s) | Self::Flag(s) | Self::SpaceId(s) => s,
+        };
+        let (_, field) = path.split_once('.')?;
+        let value = path.replace('.', "?.");
+        let bad = match self {
+            Self::Text(_) => format!("typeof {value} !== 'string'"),
+            Self::Flag(_) => format!("typeof {value} !== 'boolean'"),
+            Self::Integer(_) => format!("!Number.isSafeInteger({value})"),
+            Self::SpaceId(_) => format!(
+                "typeof {value} !== 'string' || !/^[0-9]+$/.test({path}) || !Number.isSafeInteger(+{path})"
+            ),
+            Self::Derived(_) => return None,
+        };
+        Some(format!("if ({bad}) return failed(502, '{field}');"))
+    }
+}
+
 impl Plan {
     fn has(&self, name: &str) -> bool {
         self.expand.iter().any(|s| s == name)
     }
 
     // A single table drives both the read check and the generated projection.
-    fn source(&self, kind: &str, path: &str) -> Option<&'static str> {
+    fn source(&self, kind: &str, path: &str) -> Option<Scalar> {
+        use Scalar::*;
         match (kind, path) {
-            (SPACE, "id") => Some("+item.id"),
-            (SPACE, "key") => Some("item.key"),
-            (SPACE, "name") => Some("item.name"),
-            (SPACE, "type") => Some("item.type"),
-            (_, "status") => Some("item.status"),
+            (SPACE, "id") => Some(SpaceId("item.id")),
+            (SPACE, "key") => Some(Text("item.key")),
+            (SPACE, "name") => Some(Text("item.name")),
+            (SPACE, "type") => Some(Text("item.type")),
+            (_, "status") => Some(Text("item.status")),
             (SPACE, _) => None,
-            (_, "id") => Some("item.id"),
-            (_, "title") => Some("item.title"),
-            (CONTENT, "type") => Some("blog ? 'blogpost' : 'page'"),
-            (LIST, "type") => Some("'page'"),
-            (CONTENT, "space.id") if self.expand.is_empty() => Some("+item.spaceId"),
+            (_, "id") => Some(Text("item.id")),
+            (_, "title") => Some(Text("item.title")),
+            (CONTENT, "type") => Some(Derived("blog ? 'blogpost' : 'page'")),
+            (LIST, "type") => Some(Derived("'page'")),
+            (CONTENT, "space.id") if self.expand.is_empty() => Some(SpaceId("item.spaceId")),
             (CONTENT, "body.storage.value") if self.has("body.storage") => {
-                Some("item.body.storage.value")
+                Some(Text("item.body.storage.value"))
             }
             (CONTENT, "body.storage.representation") if self.has("body.storage") => {
-                Some("item.body.storage.representation")
+                Some(Text("item.body.storage.representation"))
             }
             (CONTENT, "body.view.representation") if self.has("body.view") => {
-                Some("view.body.view.representation")
+                Some(Text("view.body.view.representation"))
             }
             // Rendered HTML had different data-colorid tokens in two pairs.
             // Never supply body.view.value, even if the text looks the same.
             (_, field) if self.has("version") || (kind == CONTENT && self.expand.is_empty()) => {
                 match field {
-                    "version.number" => Some("item.version.number"),
-                    "version.message" => Some("item.version.message"),
-                    "version.minorEdit" => Some("item.version.minorEdit"),
-                    "version.when" => Some("item.version.createdAt"),
-                    "version.by.accountId" => Some("item.version.authorId"),
+                    "version.number" => Some(Integer("item.version.number")),
+                    "version.message" => Some(Text("item.version.message")),
+                    "version.minorEdit" => Some(Flag("item.version.minorEdit")),
+                    "version.when" => Some(Text("item.version.createdAt")),
+                    "version.by.accountId" => Some(Text("item.version.authorId")),
                     _ => None,
                 }
             }
@@ -484,7 +524,7 @@ fn trace(p: &Parsed<'_>, root: NodeId, plan: &Plan, kind: &str) -> Result<Vec<St
 
 // The leaves all come from source(). Group siblings so that two version
 // reads build one object and neither can overwrite the other.
-fn object(fields: &[(&str, &str)]) -> String {
+fn object(fields: &[(&str, Scalar)]) -> String {
     let mut groups = BTreeMap::<_, Vec<_>>::new();
     for (field, value) in fields {
         let (key, rest) = field.split_once('.').unwrap_or((field, ""));
@@ -494,7 +534,7 @@ fn object(fields: &[(&str, &str)]) -> String {
         .into_iter()
         .map(|(key, group)| {
             let value = if group[0].0.is_empty() {
-                group[0].1.to_owned()
+                group[0].1.expression()
             } else {
                 object(&group)
             };
@@ -535,7 +575,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
     let mut lines = vec![
         format!("(async ({params}) => {{"),
         format!(
-            "  const failed = (status{number}) => ({{ ok: false, status, json: async () => ({{ statusCode: status }}) }});"
+            "  const failed = (status{number}, field = '') => ({{ ok: false, status, json: async () => field ? {{ statusCode: status, field }} : {{ statusCode: status }} }});"
         ),
     ];
     // Keep one plain object and a GET method the second scan can read.
@@ -548,7 +588,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
     // The default v1 read hid trashed pages. Do not expose any unconfirmed status.
     if kind != SPACE {
         lines.push(format!(
-            "  const visible = (row{any}) => row.status === 'current' || row.status === 'archived';"
+            "  const visible = (row{any}) => row?.status === 'current' || row?.status === 'archived';"
         ));
     }
     let request =
@@ -578,8 +618,13 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
             ),
             "  if (!response.ok) return response;".into(),
             "  const item = await response.json();".into(),
-            "  if (!visible(item)) return failed(404);".into(),
         ]);
+        if items.iter().any(|(name, _)| *name == "status") {
+            lines.push(
+                "  if (typeof item?.status !== 'string') return failed(502, 'status');".into(),
+            );
+        }
+        lines.push("  if (!visible(item)) return failed(404);".into());
         if storage && view {
             let second = |resource: &str| request(&format!("{resource}/{key}?body-format=view"));
             lines.extend([
@@ -587,9 +632,11 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
                 "  if (!rendered.ok) return rendered;".into(),
                 "  const view = await rendered.json();".into(),
                 "  if (!visible(view)) return failed(404);".into(),
-                "  if (item.id !== view.id || !item.version || item.version.number !== view.version?.number) return failed(409);".into(),
+                "  if (typeof item.id !== 'string' || typeof view.id !== 'string') return failed(502, 'id');".into(),
+                "  if (!Number.isSafeInteger(item.version?.number) || !Number.isSafeInteger(view.version?.number)) return failed(502, 'version.number');".into(),
+                "  if (item.id !== view.id || item.version.number !== view.version.number) return failed(409);".into(),
             ]);
-        } else if view && items.iter().any(|(_, value)| value.starts_with("view.")) {
+        } else if view && items.iter().any(|(name, _)| name.starts_with("body.view.")) {
             lines.push("  const view = item;".into());
         }
     } else {
@@ -612,20 +659,25 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
                 request(&format!("spaces?keys={query_key}"))
             ),
             "  if (!spaces.ok) return spaces;".into(),
-            "  const space = (await spaces.json()).results[0];".into(),
-            "  if (!space) return failed(404);".into(),
+            "  const matches = (await spaces.json())?.results;".into(),
+            "  if (!Array.isArray(matches)) return failed(502, 'results');".into(),
+            "  if (!matches.length) return failed(404);".into(),
+            "  const space = matches[0];".into(),
         ]);
         if kind == SPACE {
             lines.push("  const response = spaces, item = space;".into());
         } else {
             lines.extend([
+                "  if (typeof space?.id !== 'string' || !/^[0-9]+$/.test(space.id)) return failed(502, 'id');".into(),
                 format!(
                     "  const response = {};",
                     request(&format!("pages?space-id=${{space.id}}&title={title}"))
                 ),
                 "  if (!response.ok) return response;".into(),
                 "  const page = await response.json();".into(),
+                "  if (!Array.isArray(page?.results)) return failed(502, 'results');".into(),
                 "  if (page._links?.next || page.results.length > 1) return failed(409);".into(),
+                format!("  if (page.results.some((row{any}) => typeof row?.status !== 'string')) return failed(502, 'status');"),
                 "  const rows = page.results.filter(visible);".into(),
             ]);
             let mut props = vec![];
@@ -642,6 +694,18 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
             }
             body = format!("{{ {} }}", props.join(", "));
         }
+    }
+    let checks: Vec<_> = items
+        .iter()
+        .filter(|(name, _)| kind == SPACE || *name != "status")
+        .filter_map(|(_, source)| source.check())
+        .collect();
+    if kind == LIST && !checks.is_empty() {
+        lines.push("  for (const item of rows) {".into());
+        lines.extend(checks.iter().map(|line| format!("    {line}")));
+        lines.push("  }".into());
+    } else {
+        lines.extend(checks.iter().map(|line| format!("  {line}")));
     }
     lines.extend([
         format!("  return {{ ok: true, status: response.status, json: async () => ({body}) }};"),

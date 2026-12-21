@@ -44,11 +44,21 @@ function repaired(files: ReturnType<typeof maker>) {
   if (patch.kind !== 'patched') throw Error(patch.message);
   expect(patch.diff).toMatch(/^NOT PROVEN.*recorded Confluence.*test site.*not yours/);
   if (report.calls[0]!.call.entryId.endsWith('content/{id}')) expect(patch.diff).toMatch(/Page and blog post IDs only/);
+  expect(patch.diff.split('\n')[0]).toMatch(/Missing or invalid v2 fields return 502.*JSON names the field/);
   expect(engine.offer(files, id)).toEqual(['cheap']);
   expect(applyPatch(files, patch.diff)).toEqual(patch.files);
   const after = engine.scan(patch.files);
   expect([after.calls, after.reportOnly, after.unreadable]).toEqual([[], [], []]);
   return patch.files;
+}
+
+// Select the repair using the maker's scalar read. Only then expose the
+// generated response to the test, without changing what the scanner saw.
+function inspectResponse(path: string, read: string, options = '') {
+  const use = 'const data = await response.json(); return ' + read + ';';
+  const file = repaired(maker(path, use, options))[0]!;
+  expect(file.text.split(use)).toHaveLength(2);
+  return [{ ...file, text: file.text.replace(use, 'return [response.ok, response.status, await response.json()];') }];
 }
 
 // Supply only the exact responses for this run, inside the real box. Nothing can leave through the Jira door.
@@ -186,6 +196,59 @@ it.each(extraContent)('replays a page read at $path', async old => {
   const files = maker(byId + old.path.slice((v1 + 'content/' + id).length),
     'if (!response.ok) return response.status; const d = await response.json(); return [d.title, d.status, d.' + field + '];');
   expect(await play(repaired(files), rows, [id])).toEqual(await play(files, [old], [id]));
+});
+
+const invalid = (field: string) => [false, 502, { statusCode: 502, field }];
+
+it.each([
+  ['space.id', 'spaceId', {}],
+  ['space.id', 'spaceId', { spaceId: 'abc' }],
+  ['space.id', 'spaceId', { spaceId: '9007199254740993' }],
+  ['id', 'id', { id: 7 }],
+  ['title', 'title', { title: false }],
+  ['status', 'status', {}],
+  ['version.by.accountId', 'version.authorId', { version: {} }],
+  ['version.when', 'version.createdAt', { version: { createdAt: 5 } }],
+  ['version.number', 'version.number', { version: { number: '3' } }],
+  ['version.message', 'version.message', { version: null }],
+  ['version.minorEdit', 'version.minorEdit', { version: { minorEdit: 'false' } }],
+  ['body.storage.value', 'body.storage.value', { body: {} }],
+  ['body.storage.representation', 'body.storage.representation', { body: { storage: { representation: 1 } } }],
+  ['body.view.representation', 'body.view.representation', {}],
+] as const)('names a missing or invalid v2 field for %s from %s', async (field, source, input) => {
+  const format = field.split('.')[1];
+  const bodyRead = field.startsWith('body.');
+  const files = inspectResponse(byId + (bodyRead ? '?expand=body.' + format : ''), 'data.' + field);
+  const page = recorded(v2 + 'pages/1671211');
+  const path = page.path + (bodyRead ? '?body-format=' + format : '');
+  const body = JSON.stringify(field === 'status' ? input : { status: 'current', ...input });
+  expect(await play(files, [{ ...page, path, body }], ['1671211'])).toStrictEqual(invalid(source));
+});
+
+it('checks the space lookup and each projected list field before success', async () => {
+  const { rows: [space, pages], args } = listPair(lists[0]!);
+  const read = inspectResponse(byKey, 'data.id');
+  const list = inspectResponse(byTitle + '&expand=version', 'data.results.map(row => row.version.by.accountId)');
+  const broken = { ...space!, body: '{"results":[{"id":null}]}' };
+  expect(await play(read, [broken], args)).toStrictEqual(invalid('id'));
+  expect(await play(list, [broken], args)).toStrictEqual(invalid('id'));
+  expect(await play(read, [{ ...space!, body: '{}' }], args)).toStrictEqual(invalid('results'));
+  expect(await play(list, [space!, { ...pages!, body: '{"results":null}' }], args)).toStrictEqual(invalid('results'));
+  const page = { ...pages!, body: '{"results":[{"status":"current","version":{}}]}' };
+  expect(await play(list, [space!, page], args)).toStrictEqual(invalid('version.authorId'));
+});
+
+it('checks both body replies and allows omitted fields the maker never reads', async () => {
+  const { rows, id } = pair(storage[0]!);
+  const view = recorded(v2 + 'pages/' + id + '?body-format=view');
+  const files = inspectResponse(byId + '?expand=body.storage,body.view', '[data.body.storage.value, data.body.view.representation]');
+  const other = JSON.parse(view.body);
+  delete other.body.view;
+  expect(await play(files, [...rows, { ...view, body: JSON.stringify(other) }], [id])).toStrictEqual(invalid('body.view.representation'));
+  delete other.version;
+  expect(await play(files, [...rows, { ...view, body: JSON.stringify(other) }], [id])).toStrictEqual(invalid('version.number'));
+  const page = { ...recorded(v2 + 'pages/1671211'), body: '{"status":"current","title":""}' };
+  expect(await play(inspectResponse(byId, 'data.title'), [page], ['1671211'])).toStrictEqual([true, 200, { title: '' }]);
 });
 
 it.each(['trashed', 'draft', 'deleted', 'historical', 'any', 'unknown', null])('hides unconfirmed page and blog status %s', async status => {
