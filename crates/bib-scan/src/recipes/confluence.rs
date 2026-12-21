@@ -47,14 +47,6 @@ impl Plan {
         self.expand.iter().any(|s| s == name)
     }
 
-    fn options(&self) -> &'static str {
-        if self.args.last().is_some_and(|(name, _)| name == "options") {
-            ", { ...options, method: 'GET' }"
-        } else {
-            ""
-        }
-    }
-
     // A single table drives both the read check and the generated projection.
     fn source(&self, kind: &str, path: &str) -> Option<&'static str> {
         match (kind, path) {
@@ -190,11 +182,12 @@ pub(crate) fn plan(
         let Argument::ObjectExpression(obj) = options else {
             return Err(REQUEST.into());
         };
+        const PLAIN: &str = "Use plain method and headers properties for this Confluence read.";
         for prop in &obj.properties {
             let ObjectPropertyKind::ObjectProperty(k) = prop else {
-                return Err(REQUEST.into());
+                return Err(PLAIN.into());
             };
-            let key = k.key.static_name().ok_or(REQUEST)?;
+            let key = k.key.static_name().ok_or(PLAIN)?;
             if !matches!(key.as_str(), Some("method" | "headers")) {
                 return Err(REQUEST.into());
             }
@@ -539,13 +532,19 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
         .collect::<Vec<_>>();
     let mut body = object(&items);
     let key = &plan.key;
-    let options = plan.options();
     let mut lines = vec![
         format!("(async ({params}) => {{"),
         format!(
             "  const failed = (status{number}) => ({{ ok: false, status, json: async () => ({{ statusCode: status }}) }});"
         ),
     ];
+    // Keep one plain object and a GET method the second scan can read.
+    let options = if plan.args.last().is_some_and(|(name, _)| name == "options") {
+        lines.push("  const requestOptions = { ...options, method: 'GET' };".into());
+        ", requestOptions"
+    } else {
+        ""
+    };
     // The default v1 read hid trashed pages. Do not expose any unconfirmed status.
     if kind != SPACE {
         lines.push(format!(

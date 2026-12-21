@@ -59,6 +59,7 @@ export async function run(tape, args) {
   const sent = [];
   api.asUser = () => ({ requestConfluence: async (route, options) => {
     const path = route.value;
+    if (sent.length && sent[0].options !== (options ?? null)) throw Error('Request options were rebuilt');
     sent.push({ path, options: options ?? null });
     const row = tape.find(r => r.path === path && r.method === (options?.method || 'GET'));
     if (!row) throw Error('No recording for ' + path);
@@ -317,6 +318,17 @@ it('requests both formats only at the same version', async () => {
   expect(await play(files, [...rows, { ...view, body: JSON.stringify({ ...other, status: 'trashed' }) }], [id], options)).toBe(false);
   other.version.number++;
   expect(await play(files, [...rows, { ...view, body: JSON.stringify(other) }], [id], options)).toBe(false);
+});
+
+it('refuses a headers getter instead of reading it for each request', () => {
+  const files = maker(byTitle, 'const d = await response.json(); return d.size;',
+    ", { get headers() { return {}; }, method: 'GET' }");
+  const report = engine.scan(files);
+  expect(report.calls).toEqual([]);
+  const site = report.reportOnly[0]!;
+  expect(site.reason?.message).toMatch(/plain.*headers/);
+  expect(engine.repair(files, site.id, 'cheap').kind).toBe('refused');
+  expect(engine.offer(files, site.id)).toEqual([]);
 });
 
 it('projects only the observed field and preserves options', async () => {
