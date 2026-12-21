@@ -1,5 +1,6 @@
 //! The calls that Atlassian retires, as a SARIF 2.1.0 file. A pull request or an editor can show that file on the line.
 use bib_core::types::{Catalogue, Entry, EntryStatus, ScanReport, SourceFile};
+use bib_scan::folder::BUILT;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -15,16 +16,6 @@ const MOST_FILES: usize = 400;
 const MOST_BYTES: usize = 1_048_576;
 const MOST_IN_FILE: u64 = 204_800;
 const CODE: [&str; 8] = ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"];
-/// Built files and other people's code.
-const BUILT: [&str; 7] = [
-    ".git",
-    "node_modules",
-    "target",
-    "dist",
-    "build",
-    ".venv",
-    "__pycache__",
-];
 /// The finder never names a call in a test, because no customer runs one. So these do not use up the limits.
 const TESTS: [&str; 7] = [
     "test",

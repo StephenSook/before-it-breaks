@@ -3,7 +3,7 @@ mod sarif;
 mod verify;
 
 use std::{
-    env, fs,
+    env,
     io::{self, Read},
     path::Path,
     process::ExitCode,
@@ -11,61 +11,21 @@ use std::{
 
 const USAGE: &str = "Use bib scan <folder>, bib scan <folder> --sarif <file>, bib offer <folder> <call>, bib repair <folder> <call> [cheap|fallback], bib swapOnly <folder> <call>, bib toJs <folder>, or bib verify <receipt>. Use - for a JSON request on stdin.";
 
-fn folder(root: &Path) -> Result<Vec<bib_scan::SourceFile>, String> {
-    let mut files = vec![];
-    let mut dirs = vec![root.to_path_buf()];
-    let mut bytes = 0;
-    while let Some(dir) = dirs.pop() {
-        for item in fs::read_dir(&dir).map_err(|e| e.to_string())? {
-            let item = item.map_err(|e| e.to_string())?;
-            let kind = item.file_type().map_err(|e| e.to_string())?;
-            let path = item.path();
-            if kind.is_dir() {
-                if !matches!(
-                    item.file_name().to_str(),
-                    Some(
-                        ".git"
-                            | "node_modules"
-                            | "target"
-                            | "dist"
-                            | "build"
-                            | ".venv"
-                            | "__pycache__"
-                    )
-                ) {
-                    dirs.push(path);
-                }
-                continue;
-            }
-            if !kind.is_file() {
-                continue;
-            }
-            if files.len() >= 400 {
-                return Err("The folder contains more than 400 files.".into());
-            }
-            let relative = path
-                .strip_prefix(root)
-                .map_err(|e| e.to_string())?
-                .to_str()
-                .ok_or("Unreadable file name.")?
-                .replace('\\', "/");
-            let file = fs::File::open(path).map_err(|e| format!("{relative}: {e}"))?;
-            let mut text = String::new();
-            file.take(204801)
-                .read_to_string(&mut text)
-                .map_err(|e| format!("{relative}: {e}"))?;
-            bytes += text.len();
-            if text.len() > 204800 || bytes > 1048576 {
-                return Err(format!("Size limit reached at {relative}."));
-            }
-            files.push(bib_scan::SourceFile {
-                path: relative,
-                text,
-            });
-        }
-    }
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(files)
+fn scan_folder(path: &str) -> Result<u8, String> {
+    use bib_scan::FileIssue::{CutShort, Failed};
+    let catalogue =
+        serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
+            .map_err(|e| e.to_string())?;
+    let report = bib_scan::folder::scan(Path::new(path), &catalogue).map_err(|e| e.to_string())?;
+    let incomplete = report
+        .skipped
+        .iter()
+        .any(|item| matches!(item.kind, Some(Failed | CutShort)));
+    println!(
+        "{}",
+        serde_json::to_string(&report).map_err(|e| e.to_string())?
+    );
+    Ok(if incomplete { 2 } else { 0 })
 }
 
 fn run(args: &[String]) -> Result<String, String> {
@@ -83,7 +43,7 @@ fn run(args: &[String]) -> Result<String, String> {
             .map_err(|e| e.to_string())?;
         s
     } else {
-        let files = folder(Path::new(path))?;
+        let files = bib_scan::folder::sources(Path::new(path)).map_err(|e| e.to_string())?;
         let catalogue: serde_json::Value =
             serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
                 .map_err(|e| e.to_string())?;
@@ -97,8 +57,16 @@ fn main() -> ExitCode {
         verify::run();
     }
     let args: Vec<_> = env::args().skip(1).collect();
-    if args.first().is_some_and(|op| op == "scan") && args.iter().any(|arg| arg == "--sarif") {
-        return match sarif::run(&args[1..]) {
+    if let [op, path, ..] = args.as_slice()
+        && op == "scan"
+        && path != "-"
+    {
+        let result = if args.iter().any(|arg| arg == "--sarif") {
+            sarif::run(&args[1..])
+        } else {
+            scan_folder(path)
+        };
+        return match result {
             Ok(code) => ExitCode::from(code),
             Err(e) => {
                 eprintln!("{e}");

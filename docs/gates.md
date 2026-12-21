@@ -28,7 +28,7 @@ Some check numbers are absent because they cover our own process.
 | [G-07](#g-07) | Anyone can check receipt integrity offline | PASS | 13 / 0 | None |
 | [G-20](#g-20) | Trace a live result to Jira | PASS | 8 / 0 | None |
 | [G-25](#g-25) | Dates and expiry stay separate | PASS | 7 / 0 | None |
-| [G-02](#g-02) | The finder accounts for every call | FAIL | 7 / 2 | Fix missed requests and compare all files with an independent list. |
+| [G-02](#g-02) | The finder accounts for every call | FAIL | 8 / 1 | Fix missed requests, including those in files with no findings. |
 | **Installed Jira** | | | | |
 | [G-10](#g-10) | Reopen and close approved work | NOT YET | 5 / 2 | Close a real item and read back its status. Keep unrelated, dismissed and unshipped work open. |
 | [G-13](#g-13) | Explain an empty or blocked site | NOT YET | 9 / 2 | See the reason, retry and signed example when live checks fail. |
@@ -82,14 +82,15 @@ On 15 December we limited the public record to our sample app. The run on anothe
 
 **FAIL.** The scan accounts for every file and every call: files read, files skipped with the reason, and calls it could not resolve, listed at their lines. A scan never reports clean while something went unread.
 
-**Sources** `crates/bib-scan/tests/finder.rs`, `crates/bib-scan/tests/reading.rs`, `crates/bib-scan/tests/clients.rs`, `scripts/study.mjs`, `eval/README.md`, `crates/bib-scan/tests/golden_repairs.rs`, `docs/numbers/study.json`.
+**Sources** `crates/bib-scan/tests/finder.rs`, `crates/bib-scan/tests/reading.rs`, `crates/bib-scan/tests/file_accounting.rs`, `scripts/file-accounting.mjs`, `scripts/file-accounting.test.mjs`, `crates/bib-scan/tests/clients.rs`, `scripts/study.mjs`, `eval/README.md`, `crates/bib-scan/tests/golden_repairs.rs`, `docs/numbers/study.json`.
 
 **Evidence**
 
-- crates/bib-scan/tests/finder.rs:42 counts files and calls. Line 146 lists each unresolved call once at its line.
-- crates/bib-scan/tests/reading.rs:65 gives the reason for each skipped read.
+- crates/bib-scan/tests/finder.rs:44 counts files and calls. Line 130 lists each unresolved call once at its line.
+- crates/bib-scan/tests/reading.rs:67 gives the reason for each skipped read.
+- crates/bib-scan/tests/file_accounting.rs compares a separate directory walk with the paths the scanner read, skipped, failed or cut short. It checks the reason for each unread file and rejects duplicate or missing paths. scripts/file-accounting.test.mjs checks the same four groups with the built engine.
 - crates/bib-scan/tests/clients.rs:400, :427 and :454 cover one local helper and branches.
-- Pull request #88 covers a variable sprint id in crates/bib-scan/tests/finder.rs:9. crates/bib-scan/tests/golden_repairs.rs:32 checks the reasons for refusing two page loops.
+- Pull request #88 covers a variable sprint id in crates/bib-scan/tests/finder.rs:11. crates/bib-scan/tests/golden_repairs.rs:32 checks the reasons for refusing two page loops.
 - eval/README.md:25-36 reports 136 calls and 350 warnings on 279 held-out files at cd8e3fd. All 40 sampled calls were real.
 - eval/README.md:33-36 reports real requests on 11 of 40 sampled unreported lines. Six were in files with no findings.
 - README.md under What it does not do warns that a helper passing an address to another function can hide a call.
@@ -97,7 +98,6 @@ On 15 December we limited the public record to our sample app. The run on anothe
 **Still missing**
 
 - Report or resolve the missed calls, including the ones in files with no findings.
-- Compare an independent file list with the files read, parsed, failed or cut short.
 
 ## G-03
 

@@ -1,4 +1,4 @@
-use crate::SourceFile;
+use crate::{FileIssue, SourceFile};
 use oxc::{
     allocator::Allocator,
     ast::{AstKind, ast::*},
@@ -6,6 +6,8 @@ use oxc::{
     semantic::{Semantic, SemanticBuilder, SymbolId},
     span::{SourceType, Span},
 };
+
+pub(crate) const NOT_CODE: &str = "X12: We read JavaScript and TypeScript only.";
 
 pub(crate) fn is_manifest(file: &SourceFile) -> bool {
     matches!(
@@ -32,7 +34,7 @@ pub(crate) fn source_type(file: &SourceFile) -> Option<SourceType> {
 
 // Bound nesting before entering either recursive pass. Reject ambiguous deep input.
 pub(crate) fn within_limits(text: &str) -> bool {
-    if text.len() > 204_800 {
+    if text.len() > crate::FILE_BYTES {
         return false;
     }
     // Count operations between statement boundaries, including line breaks:
@@ -244,10 +246,13 @@ pub(crate) fn with_file<T>(file: &SourceFile, run: impl FnOnce(&Parsed<'_>) -> T
 pub(crate) fn read_file<T>(
     file: &SourceFile,
     run: impl FnOnce(&Parsed<'_>) -> T,
-) -> Result<T, String> {
-    let kind = source_type(file).ok_or("X12: We read JavaScript and TypeScript only.")?;
+) -> Result<T, (FileIssue, String)> {
+    let kind = source_type(file).ok_or_else(|| (FileIssue::Skipped, NOT_CODE.into()))?;
     if !within_limits(&file.text) {
-        return Err("X12: The code nests too deep to read.".into());
+        return Err((
+            FileIssue::CutShort,
+            "X12: The code nests too deep to read.".into(),
+        ));
     }
     let broken = |error: &oxc::diagnostics::OxcDiagnostic| {
         let at = error
@@ -262,7 +267,10 @@ pub(crate) fn read_file<T>(
             .take(at as usize)
             .filter(|&b| b == b'\n')
             .count();
-        format!("X12: The code is broken at line {line}.")
+        (
+            FileIssue::Failed,
+            format!("X12: The code is broken at line {line}."),
+        )
     };
     let arena = Allocator::default();
     let result = Parser::new(&arena, &file.text, kind).parse();
@@ -270,9 +278,12 @@ pub(crate) fn read_file<T>(
         return Err(broken(error));
     }
     if result.fatal_error {
-        return Err(format!(
-            "X12: The code is incomplete on line {}.",
-            file.text.lines().count().max(1)
+        return Err((
+            FileIssue::Failed,
+            format!(
+                "X12: The code is incomplete on line {}.",
+                file.text.lines().count().max(1)
+            ),
         ));
     }
     let built = SemanticBuilder::new()
