@@ -138,6 +138,12 @@ The [manifest](app/manifest.yml) lists the modules and permissions. You set up t
 
 Every permission, and the part that uses it: [docs/permissions.md](docs/permissions.md). It reads Jira as you, so it can't see more than you can. One exception: when your own code calls Jira as the app (`asApp`), the call-only check replays that call the way your code makes it. Connect a repository: [docs/pull-requests.md](docs/pull-requests.md). Use it from a coding agent: [skills/before-it-breaks](skills/before-it-breaks/SKILL.md).
 
+## Scan from the command line
+
+`bib scan` exits with a nonzero status if it finds any retiring address it cannot trace to a request.
+Check those lines by hand, even when the retiring call count is zero.
+See [CLI exit codes and SARIF output](docs/use-in-ci.md).
+
 ## Build and test
 
 Use Node 24 to match Forge and CI. Install Rust with the version in `rust-toolchain.toml`, and Gitleaks for the key scan. CI installs the Gitleaks version named in `.github/workflows/checks.yml`.

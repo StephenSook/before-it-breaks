@@ -10,6 +10,21 @@ const roots = ['app/', 'sample/', 'scripts/live-facts/app/'];
 const intended = ['sample/', 'scripts/live-facts/app/', 'app/test/', 'app/tests/'];
 const byId = new Map(catalogue.entries.map(entry => [entry.id, entry]));
 
+// Only these exact locations and catalogue entries have been checked by hand.
+// A new address in the same file still needs review, even in the live probes.
+const intentionalAddresses = new Map([
+  ['app/src/jira/practice.ts:83 GET /rest/agile/1.0/board/{boardId}/backlog',
+    'Practice fills in the board ID and asks Jira for the old backlog.'],
+  ['app/src/proof/size.ts:40 GET /rest/agile/1.0/board/{boardId}/epic/none/issue',
+    'The path comparison selects a sizing fallback for issues without an epic.'],
+  ['scripts/live-facts/app/src/facts.js:84 GET /rest/api/3/search',
+    'The live probe reads the old search headers with a zero page size.'],
+  ['scripts/live-facts/app/src/facts.js:143 GET /rest/agile/1.0/epic/none/issue',
+    'The live probe reads retirement headers for issues without an epic.'],
+  ['scripts/live-facts/app/src/facts.js:167 GET /rest/api/3/workflow/search',
+    'The live probe compares the old and new workflow search headers.'],
+]);
+
 function onPurpose(file) {
   return intended.some(prefix => file.startsWith(prefix)) ||
     file.includes('/__tests__/') || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
@@ -68,7 +83,8 @@ execFileSync(process.execPath, [fileURLToPath(new URL('build-app.mjs', import.me
   { stdio: ['ignore', 'ignore', 'inherit'] });
 const engine = await loadEngine();
 const findings = [];
-const untraced = [];
+const intentional = [];
+const unlisted = [];
 let more = 0;
 const manual = 'We could not trace this address to a request, so check it by hand.';
 let checked = 0;
@@ -85,7 +101,7 @@ for (const files of roots.flatMap((root) => [...parts(sources(root))])) {
     unresolved++;
   }
   for (const { file, line, entryId } of report.untraced ?? []) {
-    if (untraced.length >= 500) {
+    if (intentional.length + unlisted.length >= 500) {
       more++;
       continue;
     }
@@ -94,8 +110,10 @@ for (const files of roots.flatMap((root) => [...parts(sources(root))])) {
     const date = entry.planFor ?? entry.dates.map(d => d.date).sort().at(-1) ?? 'date unknown';
     const next = entry.replacement;
     const replacement = next ? `  -> ${next.method} ${next.path}` : '';
-    const message = `${entryId}  ${date}${replacement}`;
-    untraced.push({ file, line, id: 'untraced', message, level: 'note' });
+    const reason = intentionalAddresses.get(`${file}:${line} ${entryId}`);
+    const message = `${entryId}  ${date}${replacement}` + (reason ? `  intentional  ${reason}` : '');
+    const group = reason ? intentional : unlisted;
+    group.push({ file, line, id: 'untraced', message, level: 'note' });
   }
   for (const count of Object.values(report.untracedMore ?? {})) more += count;
   // Include calls the engine can identify even when it cannot repair them.
@@ -112,15 +130,23 @@ for (const files of roots.flatMap((root) => [...parts(sources(root))])) {
 findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 for (const { file, line, message } of findings) console.log(`${file}:${line}  ${message}`);
 const unexpected = findings.filter(f => f.level === 'warning').length;
-const count = untraced.length + more;
-if (count) {
-  console.log(count === 1 ? manual : 'We could not trace these addresses to requests, so check them by hand.');
-  for (const { file, line, message } of untraced) console.log(`${file}:${line}  ${message}`);
+if (intentional.length) {
+  console.log('Intentional untraced addresses');
+  for (const { file, line, message } of intentional) console.log(`${file}:${line}  ${message}`);
+}
+// Rows beyond the cap have no locations to match against the list.
+const unlistedCount = unlisted.length + more;
+if (unlistedCount) {
+  console.log(unlistedCount === 1 ? manual : 'We could not trace these addresses to requests, so check them by hand.');
+  for (const { file, line, message } of unlisted) console.log(`${file}:${line}  ${message}`);
   if (more) console.log(`and ${more} more`);
 }
-console.log(`Checked ${checked} files. Retiring calls: ${findings.length}. Unexpected: ${unexpected}. Unresolved addresses: ${unresolved}. Untraced addresses: ${count}.`);
+console.log(
+  `Checked ${checked} files. Retiring calls: ${findings.length}. Unexpected: ${unexpected}. Unresolved addresses: ${unresolved}. ` +
+  `Untraced addresses: ${intentional.length + unlistedCount}. Intentional: ${intentional.length}. Unlisted: ${unlistedCount}.`,
+);
 if (values.sarif !== undefined) {
-  const notes = untraced.map(row => ({ ...row, message: row.message + '. ' + manual }));
-  writeFileSync(values.sarif, JSON.stringify(sarif([...findings, ...notes]), null, 2) + '\n');
+  const notes = unlisted.map(row => ({ ...row, message: row.message + '. ' + manual }));
+  writeFileSync(values.sarif, JSON.stringify(sarif([...findings, ...intentional, ...notes]), null, 2) + '\n');
 }
-if (unexpected || count) process.exitCode = 1;
+if (unexpected || unlistedCount) process.exitCode = 1;
