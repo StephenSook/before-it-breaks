@@ -46,6 +46,21 @@ The finder reported 628 calls across both parts. Text search found 1,058 lines, 
 
 On the held-out draw, 27.5% of unmatched lines led to real requests (95% Wilson interval 16.1% to 42.8%). The share of real requests among reported calls was 100% (91.2% to 100%). Neither measure tells us how many calls the text search also missed. In development, one reported call used a different search address.
 
+## Addresses to check by hand
+
+Since [#136](https://github.com/StephenSook/before-it-breaks/pull/136), the scan also lists a retiring address it cannot trace to a request, at its line, for a check by hand. We scored the same frozen cards and labels with the engine at `a3448fd` on 21 December.
+
+| Measure | Development | Held out |
+| --- | ---: | ---: |
+| Real misses listed at their line | 15/18 | 9/11 |
+| Real misses not listed | 3 | 2 |
+| Non-request lines listed | 4/22 | 4/29 |
+| Listed addresses in all files | Not counted | 102 in 53 files |
+
+Four of the five misses not listed write the address without a leading slash, such as `'rest/api/3/search'`. The text check needs the slash, so it does not list every word that looks like a path. The fifth is in a development file the finder cannot parse. The scan lists that file as skipped, with the line where the code breaks.
+
+The non-request lines listed were six addresses used for a different operation and two in documentation text. These cards and labels existed before #136 was written, so this is not a fresh held-out test.
+
 ## Repairs and checks
 
 The engine repaired 155 of 218 Forge calls and refused 63. In a draw of 20 refusals, the reader agreed with 16 and disputed 4. We carried over all 20 refusal labels unchanged from 16 December. One refusal card still showed the old X5 explanation when the reader labelled it.
