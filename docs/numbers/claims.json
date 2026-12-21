@@ -1,13 +1,20 @@
 {
   "about": "Every number on these pages, and the file it comes from. node scripts/gate.mjs light works each one out again and stops when a page says something else. A page in \"whole\" may show no number that is not here. The table in docs/cost.md is checked by node scripts/cost.mjs --check instead.",
-  "whole": ["README.md", "eval/README.md", "docs/runs/README.md"],
+  "whole": [
+    "README.md",
+    "eval/README.md",
+    "docs/runs/README.md"
+  ],
   "claims": [
     {
       "file": "README.md",
       "from": "app/manifest.yml",
       "text": "Use Node {major} to match Forge and CI.",
       "numbers": {
-        "major": { "find": "name: nodejs([0-9]+)\\.x", "as": "count" }
+        "major": {
+          "find": "name: nodejs([0-9]+)\\.x",
+          "as": "count"
+        }
       }
     },
     {
@@ -15,8 +22,14 @@
       "from": "docs/runs/2026-12-16-mcp.md",
       "text": "We checked the tools on {day} with a Streamable HTTP client sending `MCP-Protocol-Version: {version}`",
       "numbers": {
-        "day": { "find": "We checked the tools on (\\d+ [A-Za-z]+ \\d{4}) with a Streamable HTTP client", "as": "text" },
-        "version": { "find": "MCP-Protocol-Version: (\\d{4}-\\d{2}-\\d{2})", "as": "text" }
+        "day": {
+          "find": "We checked the tools on (\\d+ [A-Za-z]+ \\d{4}) with a Streamable HTTP client",
+          "as": "text"
+        },
+        "version": {
+          "find": "MCP-Protocol-Version: (\\d{4}-\\d{2}-\\d{2})",
+          "as": "text"
+        }
       }
     },
     {
@@ -24,7 +37,10 @@
       "from": "docs/runs/2026-12-20-mcp.md",
       "text": "On {day}, Codex CLI called `run-check`",
       "numbers": {
-        "day": { "find": "^# MCP run-check, ([0-9]+ December [0-9]+)", "as": "text" }
+        "day": {
+          "find": "^# MCP run-check, ([0-9]+ December [0-9]+)",
+          "as": "text"
+        }
       }
     },
     {
@@ -32,7 +48,10 @@
       "from": "ui/src/flow.ts",
       "text": "across up to {limit} public GitHub repositories.",
       "numbers": {
-        "limit": { "find": "projects\\.size === (\\d+)", "as": "count" }
+        "limit": {
+          "find": "projects\\.size === (\\d+)",
+          "as": "count"
+        }
       }
     },
     {
@@ -40,8 +59,14 @@
       "from": "docs/live-facts.md",
       "text": "the old call says {old} items are waiting. The new one sends {rows} rows and no total",
       "numbers": {
-        "old": { "find": "\\(old\\) \\| 200 \\| 1 item, `maxResults: 1`, `total: (\\d+)`", "as": "count" },
-        "rows": { "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`", "as": "count" }
+        "old": {
+          "find": "\\(old\\) \\| 200 \\| 1 item, `maxResults: 1`, `total: (\\d+)`",
+          "as": "count"
+        },
+        "rows": {
+          "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`",
+          "as": "count"
+        }
       }
     },
     {
@@ -49,7 +74,10 @@
       "from": "docs/numbers/practice.json",
       "text": "An empty Jira gets {made} practice items with one press",
       "numbers": {
-        "made": { "key": "numbers[id=practice-items-made].value", "as": "count" }
+        "made": {
+          "key": "numbers[id=practice-items-made].value",
+          "as": "count"
+        }
       }
     },
     {
@@ -57,8 +85,14 @@
       "from": "app/src/deliver/pull-git.ts",
       "text": "When the app has {limit} open sample pull requests, it can close those over {hours} hours old, oldest first.",
       "numbers": {
-        "limit": { "find": "const sampleLimit = (\\d+)", "as": "count" },
-        "hours": { "find": "const sampleAgeHours = (\\d+)", "as": "count" }
+        "limit": {
+          "find": "const sampleLimit = (\\d+)",
+          "as": "count"
+        },
+        "hours": {
+          "find": "const sampleAgeHours = (\\d+)",
+          "as": "count"
+        }
       }
     },
     {
@@ -66,9 +100,22 @@
       "from": "docs/numbers/public-apps.json",
       "text": "| {past} of {apps}, one in {share} |",
       "numbers": {
-        "past": { "key": "appsPastTheDay", "as": "count" },
-        "apps": { "key": "apps", "as": "count" },
-        "share": { "key": "apps", "divide": { "key": "appsPastTheDay" }, "round": "near", "as": "word" }
+        "past": {
+          "key": "appsPastTheDay",
+          "as": "count"
+        },
+        "apps": {
+          "key": "apps",
+          "as": "count"
+        },
+        "share": {
+          "key": "apps",
+          "divide": {
+            "key": "appsPastTheDay"
+          },
+          "round": "near",
+          "as": "word"
+        }
       }
     },
     {
@@ -76,9 +123,18 @@
       "from": "docs/numbers/public-apps.json",
       "text": "a call which stops on {day} | {stop} of {apps} |",
       "numbers": {
-        "day": { "key": "stops", "as": "day" },
-        "stop": { "key": "appsThatStop", "as": "count" },
-        "apps": { "key": "apps", "as": "count" }
+        "day": {
+          "key": "stops",
+          "as": "day"
+        },
+        "stop": {
+          "key": "appsThatStop",
+          "as": "count"
+        },
+        "apps": {
+          "key": "apps",
+          "as": "count"
+        }
       }
     },
     {
@@ -86,11 +142,30 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "| Our sample app on a real board of Atlassian's demo data, {items} items | Same answer, {same} of {checks}, in {fast} to {slow} seconds |",
       "numbers": {
-        "items": { "key": "proofs[].ourCount.items", "as": "count" },
-        "same": { "key": "proofs[repair.result=SAME]", "take": "count", "as": "count" },
-        "checks": { "key": "proofs[]", "take": "count", "as": "count" },
-        "fast": { "key": "proofs[].seconds", "take": "min", "as": "fixed1" },
-        "slow": { "key": "proofs[].seconds", "take": "max", "as": "fixed1" }
+        "items": {
+          "key": "proofs[].ourCount.items",
+          "as": "count"
+        },
+        "same": {
+          "key": "proofs[repair.result=SAME]",
+          "take": "count",
+          "as": "count"
+        },
+        "checks": {
+          "key": "proofs[]",
+          "take": "count",
+          "as": "count"
+        },
+        "fast": {
+          "key": "proofs[].seconds",
+          "take": "min",
+          "as": "fixed1"
+        },
+        "slow": {
+          "key": "proofs[].seconds",
+          "take": "max",
+          "as": "fixed1"
+        }
       }
     },
     {
@@ -98,9 +173,21 @@
       "from": "docs/runs/2026-12-14-broken-on-purpose.json",
       "text": "| A repair that we broke on purpose, in {ways} ways | Never called the same, {notSame} of {broken} |",
       "numbers": {
-        "ways": { "key": "proofs[brokenOnPurpose].brokenOnPurpose", "take": "distinct", "as": "word" },
-        "notSame": { "key": "proofs[brokenOnPurpose][repair.result!=SAME]", "take": "count", "as": "count" },
-        "broken": { "key": "proofs[brokenOnPurpose]", "take": "count", "as": "count" }
+        "ways": {
+          "key": "proofs[brokenOnPurpose].brokenOnPurpose",
+          "take": "distinct",
+          "as": "word"
+        },
+        "notSame": {
+          "key": "proofs[brokenOnPurpose][repair.result!=SAME]",
+          "take": "count",
+          "as": "count"
+        },
+        "broken": {
+          "key": "proofs[brokenOnPurpose]",
+          "take": "count",
+          "as": "count"
+        }
       }
     },
     {
@@ -108,10 +195,22 @@
       "from": "docs/numbers/study.json",
       "text": "**{missed} of {text}** unreported lines led to real requests. All **{real} of {draw}** sampled finder calls were real.",
       "numbers": {
-        "missed": { "key": "parts.holdout.missed", "as": "count" },
-        "text": { "key": "parts.holdout.textDraw", "as": "count" },
-        "real": { "key": "parts.holdout.real", "as": "count" },
-        "draw": { "key": "parts.holdout.finderDraw", "as": "count" }
+        "missed": {
+          "key": "parts.holdout.missed",
+          "as": "count"
+        },
+        "text": {
+          "key": "parts.holdout.textDraw",
+          "as": "count"
+        },
+        "real": {
+          "key": "parts.holdout.real",
+          "as": "count"
+        },
+        "draw": {
+          "key": "parts.holdout.finderDraw",
+          "as": "count"
+        }
       }
     },
     {
@@ -119,7 +218,10 @@
       "from": "docs/numbers/study.json",
       "text": "on {files} public JavaScript and TypeScript files asking Jira",
       "numbers": {
-        "files": { "key": "numbers[id=files-studied].value", "as": "count" }
+        "files": {
+          "key": "numbers[id=files-studied].value",
+          "as": "count"
+        }
       }
     },
     {
@@ -127,7 +229,10 @@
       "from": "docs/numbers/study.json",
       "text": "from `scripts/study.mjs`, {day}.",
       "numbers": {
-        "day": { "key": "measuredAt", "as": "day" }
+        "day": {
+          "key": "measuredAt",
+          "as": "day"
+        }
       }
     },
     {
@@ -135,8 +240,15 @@
       "from": "docs/numbers/study.json",
       "text": "We left out {out} file after checking for the {known} known cases",
       "numbers": {
-        "out": { "key": "numbers[id=known-cases-left-out].value", "as": "word" },
-        "known": { "key": "numbers[id=known-cases-left-out].how", "find": "the (\\d+) known cases", "as": "count" }
+        "out": {
+          "key": "numbers[id=known-cases-left-out].value",
+          "as": "word"
+        },
+        "known": {
+          "key": "numbers[id=known-cases-left-out].how",
+          "find": "the (\\d+) known cases",
+          "as": "count"
+        }
       }
     },
     {
@@ -144,7 +256,10 @@
       "from": "docs/numbers/study.json",
       "text": "looked for the same {addresses} addresses",
       "numbers": {
-        "addresses": { "key": "numbers[id=text-lines].how", "find": "the same (\\w+) addresses" }
+        "addresses": {
+          "key": "numbers[id=text-lines].how",
+          "find": "the same (\\w+) addresses"
+        }
       }
     },
     {
@@ -152,7 +267,10 @@
       "from": "docs/numbers/study.json",
       "text": "labelled the {cards} shuffled cards",
       "numbers": {
-        "cards": { "key": "numbers[id=hand-labels].value", "as": "count" }
+        "cards": {
+          "key": "numbers[id=hand-labels].value",
+          "as": "count"
+        }
       }
     },
     {
@@ -160,7 +278,10 @@
       "from": "docs/numbers/study.json",
       "text": "This run repeats the {day} December draw.",
       "numbers": {
-        "day": { "find": "This run repeats the ([0-9]+) December draw", "as": "count" }
+        "day": {
+          "find": "This run repeats the ([0-9]+) December draw",
+          "as": "count"
+        }
       }
     },
     {
@@ -168,8 +289,16 @@
       "from": "docs/numbers/study.json",
       "text": "For a separate draw with a different finder, we carried over {reused} finding labels unchanged from {day} December.",
       "numbers": {
-        "reused": { "key": "rules.labels", "find": "carried over ([0-9]+) finding labels", "as": "count" },
-        "day": { "key": "rules.labels", "find": "finding labels unchanged from ([0-9]+) December", "as": "count" }
+        "reused": {
+          "key": "rules.labels",
+          "find": "carried over ([0-9]+) finding labels",
+          "as": "count"
+        },
+        "day": {
+          "key": "rules.labels",
+          "find": "finding labels unchanged from ([0-9]+) December",
+          "as": "count"
+        }
       }
     },
     {
@@ -177,7 +306,11 @@
       "from": "docs/numbers/study.json",
       "text": "One automated reader labelled the {new} new cards in a single pass.",
       "numbers": {
-        "new": { "key": "rules.labels", "find": "labelled the ([0-9]+) new cards", "as": "count" }
+        "new": {
+          "key": "rules.labels",
+          "find": "labelled the ([0-9]+) new cards",
+          "as": "count"
+        }
       }
     },
     {
@@ -185,10 +318,22 @@
       "from": "docs/numbers/study.json",
       "text": "That separate draw reused {reused} of the {total} scored held-out labels, including {finder} finder labels and {text} text labels.",
       "numbers": {
-        "reused": { "find": "separate draw reused ([0-9]+) of the", "as": "count" },
-        "total": { "find": "of the ([0-9]+) scored held-out labels", "as": "count" },
-        "finder": { "find": "including ([0-9]+) finder labels", "as": "count" },
-        "text": { "find": "finder labels and ([0-9]+) text labels", "as": "count" }
+        "reused": {
+          "find": "separate draw reused ([0-9]+) of the",
+          "as": "count"
+        },
+        "total": {
+          "find": "of the ([0-9]+) scored held-out labels",
+          "as": "count"
+        },
+        "finder": {
+          "find": "including ([0-9]+) finder labels",
+          "as": "count"
+        },
+        "text": {
+          "find": "finder labels and ([0-9]+) text labels",
+          "as": "count"
+        }
       }
     },
     {
@@ -196,9 +341,18 @@
       "from": "docs/numbers/study.json",
       "text": "We carried over all {labels} refusal labels unchanged from {day} December. One refusal card still showed the old X{code} explanation",
       "numbers": {
-        "labels": { "find": "all ([0-9]+) refusal labels unchanged", "as": "count" },
-        "day": { "find": "refusal labels unchanged from ([0-9]+) December", "as": "count" },
-        "code": { "find": "old X([0-9]+) explanation", "as": "count" }
+        "labels": {
+          "find": "all ([0-9]+) refusal labels unchanged",
+          "as": "count"
+        },
+        "day": {
+          "find": "refusal labels unchanged from ([0-9]+) December",
+          "as": "count"
+        },
+        "code": {
+          "find": "old X([0-9]+) explanation",
+          "as": "count"
+        }
       }
     },
     {
@@ -206,8 +360,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Files | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.files", "as": "count" },
-        "held": { "key": "parts.holdout.files", "as": "count" }
+        "dev": {
+          "key": "parts.dev.files",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.files",
+          "as": "count"
+        }
       }
     },
     {
@@ -215,8 +375,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Files the finder could not read | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.notRead", "as": "count" },
-        "held": { "key": "parts.holdout.notRead", "as": "count" }
+        "dev": {
+          "key": "parts.dev.notRead",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.notRead",
+          "as": "count"
+        }
       }
     },
     {
@@ -224,8 +390,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Calls reported | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.finderHits", "as": "count" },
-        "held": { "key": "parts.holdout.finderHits", "as": "count" }
+        "dev": {
+          "key": "parts.dev.finderHits",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.finderHits",
+          "as": "count"
+        }
       }
     },
     {
@@ -233,8 +405,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Warnings in all files | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.unresolved", "as": "count" },
-        "held": { "key": "parts.holdout.unresolved", "as": "count" }
+        "dev": {
+          "key": "parts.dev.unresolved",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.unresolved",
+          "as": "count"
+        }
       }
     },
     {
@@ -242,10 +420,22 @@
       "from": "docs/numbers/study.json",
       "text": "| Real calls in the finder sample | {dev}/{devDraw} | {held}/{heldDraw} |",
       "numbers": {
-        "dev": { "key": "parts.dev.real", "as": "count" },
-        "devDraw": { "key": "parts.dev.finderDraw", "as": "count" },
-        "held": { "key": "parts.holdout.real", "as": "count" },
-        "heldDraw": { "key": "parts.holdout.finderDraw", "as": "count" }
+        "dev": {
+          "key": "parts.dev.real",
+          "as": "count"
+        },
+        "devDraw": {
+          "key": "parts.dev.finderDraw",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.real",
+          "as": "count"
+        },
+        "heldDraw": {
+          "key": "parts.holdout.finderDraw",
+          "as": "count"
+        }
       }
     },
     {
@@ -253,8 +443,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Text lines | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.textLines", "as": "count" },
-        "held": { "key": "parts.holdout.textLines", "as": "count" }
+        "dev": {
+          "key": "parts.dev.textLines",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.textLines",
+          "as": "count"
+        }
       }
     },
     {
@@ -262,8 +458,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Unreported lines | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.textNotReported", "as": "count" },
-        "held": { "key": "parts.holdout.textNotReported", "as": "count" }
+        "dev": {
+          "key": "parts.dev.textNotReported",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.textNotReported",
+          "as": "count"
+        }
       }
     },
     {
@@ -271,10 +473,22 @@
       "from": "docs/numbers/study.json",
       "text": "| Real requests in the unreported sample | {dev}/{devDraw} | {held}/{heldDraw} |",
       "numbers": {
-        "dev": { "key": "parts.dev.missed", "as": "count" },
-        "devDraw": { "key": "parts.dev.textDraw", "as": "count" },
-        "held": { "key": "parts.holdout.missed", "as": "count" },
-        "heldDraw": { "key": "parts.holdout.textDraw", "as": "count" }
+        "dev": {
+          "key": "parts.dev.missed",
+          "as": "count"
+        },
+        "devDraw": {
+          "key": "parts.dev.textDraw",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.missed",
+          "as": "count"
+        },
+        "heldDraw": {
+          "key": "parts.holdout.textDraw",
+          "as": "count"
+        }
       }
     },
     {
@@ -282,8 +496,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Sampled misses with a warning on the text line | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.missedWithWarning", "as": "count" },
-        "held": { "key": "parts.holdout.missedWithWarning", "as": "count" }
+        "dev": {
+          "key": "parts.dev.missedWithWarning",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.missedWithWarning",
+          "as": "count"
+        }
       }
     },
     {
@@ -291,8 +511,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Sampled misses in files with no findings | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.missedInCleanFiles", "as": "count" },
-        "held": { "key": "parts.holdout.missedInCleanFiles", "as": "count" }
+        "dev": {
+          "key": "parts.dev.missedInCleanFiles",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.missedInCleanFiles",
+          "as": "count"
+        }
       }
     },
     {
@@ -300,8 +526,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Forge calls repaired | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.repaired", "as": "count" },
-        "held": { "key": "parts.holdout.repaired", "as": "count" }
+        "dev": {
+          "key": "parts.dev.repaired",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.repaired",
+          "as": "count"
+        }
       }
     },
     {
@@ -309,8 +541,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Forge calls refused | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.refused", "as": "count" },
-        "held": { "key": "parts.holdout.refused", "as": "count" }
+        "dev": {
+          "key": "parts.dev.refused",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.refused",
+          "as": "count"
+        }
       }
     },
     {
@@ -318,8 +556,14 @@
       "from": "docs/numbers/study.json",
       "text": "| SAME | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.box.SAME", "as": "count" },
-        "held": { "key": "parts.holdout.box.SAME", "as": "count" }
+        "dev": {
+          "key": "parts.dev.box.SAME",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.box.SAME",
+          "as": "count"
+        }
       }
     },
     {
@@ -327,7 +571,10 @@
       "from": "docs/numbers/study.json",
       "text": "| DIFFERENT | {dev} | None |",
       "numbers": {
-        "dev": { "key": "parts.dev.box.DIFFERENT", "as": "count" }
+        "dev": {
+          "key": "parts.dev.box.DIFFERENT",
+          "as": "count"
+        }
       }
     },
     {
@@ -335,8 +582,14 @@
       "from": "docs/numbers/study.json",
       "text": "| NOT PROVEN | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.box.NOT PROVEN", "as": "count" },
-        "held": { "key": "parts.holdout.box.NOT PROVEN", "as": "count" }
+        "dev": {
+          "key": "parts.dev.box.NOT PROVEN",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.box.NOT PROVEN",
+          "as": "count"
+        }
       }
     },
     {
@@ -344,8 +597,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Box refused | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.box.refused by the box", "as": "count" },
-        "held": { "key": "parts.holdout.box.refused by the box", "as": "count" }
+        "dev": {
+          "key": "parts.dev.box.refused by the box",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.box.refused by the box",
+          "as": "count"
+        }
       }
     },
     {
@@ -353,8 +612,14 @@
       "from": "docs/numbers/study.json",
       "text": "| Box did not run | {dev} | {held} |",
       "numbers": {
-        "dev": { "key": "parts.dev.box.not run", "as": "count" },
-        "held": { "key": "parts.holdout.box.not run", "as": "count" }
+        "dev": {
+          "key": "parts.dev.box.not run",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.box.not run",
+          "as": "count"
+        }
       }
     },
     {
@@ -362,9 +627,18 @@
       "from": "docs/numbers/study.json",
       "text": "The finder reported {calls} calls across both parts. Text search found {lines} lines, including {unmatched} without a match.",
       "numbers": {
-        "calls": { "key": "numbers[id=finder-hits].value", "as": "count" },
-        "lines": { "key": "numbers[id=text-lines].value", "as": "count" },
-        "unmatched": { "key": "numbers[id=text-lines-not-reported].value", "as": "count" }
+        "calls": {
+          "key": "numbers[id=finder-hits].value",
+          "as": "count"
+        },
+        "lines": {
+          "key": "numbers[id=text-lines].value",
+          "as": "count"
+        },
+        "unmatched": {
+          "key": "numbers[id=text-lines-not-reported].value",
+          "as": "count"
+        }
       }
     },
     {
@@ -372,8 +646,14 @@
       "from": "docs/numbers/study.json",
       "text": "Of the {lines} unmatched held-out lines, {fresh} were eligible",
       "numbers": {
-        "lines": { "key": "parts.holdout.textNotReported", "as": "count" },
-        "fresh": { "key": "parts.holdout.freshText", "as": "count" }
+        "lines": {
+          "key": "parts.holdout.textNotReported",
+          "as": "count"
+        },
+        "fresh": {
+          "key": "parts.holdout.freshText",
+          "as": "count"
+        }
       }
     },
     {
@@ -381,10 +661,19 @@
       "from": "docs/numbers/study.json",
       "text": "On the held-out draw, {rate}% of unmatched lines led to real requests ({level}% Wilson interval {low}% to {high}%).",
       "numbers": {
-        "rate": { "key": "numbers[id=text-not-reported-real].value" },
-        "level": { "key": "numbers[id=text-not-reported-real-interval].how", "find": "(\\d+)% Wilson" },
-        "low": { "key": "numbers[id=text-not-reported-real-interval].value.0" },
-        "high": { "key": "numbers[id=text-not-reported-real-interval].value.1" }
+        "rate": {
+          "key": "numbers[id=text-not-reported-real].value"
+        },
+        "level": {
+          "key": "numbers[id=text-not-reported-real-interval].how",
+          "find": "(\\d+)% Wilson"
+        },
+        "low": {
+          "key": "numbers[id=text-not-reported-real-interval].value.0"
+        },
+        "high": {
+          "key": "numbers[id=text-not-reported-real-interval].value.1"
+        }
       }
     },
     {
@@ -392,9 +681,15 @@
       "from": "docs/numbers/study.json",
       "text": "among reported calls was {rate}% ({low}% to {high}%).",
       "numbers": {
-        "rate": { "key": "numbers[id=finder-precision].value" },
-        "low": { "key": "numbers[id=finder-precision-interval].value.0" },
-        "high": { "key": "numbers[id=finder-precision-interval].value.1" }
+        "rate": {
+          "key": "numbers[id=finder-precision].value"
+        },
+        "low": {
+          "key": "numbers[id=finder-precision-interval].value.0"
+        },
+        "high": {
+          "key": "numbers[id=finder-precision-interval].value.1"
+        }
       }
     },
     {
@@ -402,9 +697,18 @@
       "from": "docs/numbers/study.json",
       "text": "The engine repaired {made} of {total} Forge calls and refused {refused}.",
       "numbers": {
-        "made": { "key": "numbers[id=forge-calls-repaired].value", "as": "count" },
-        "total": { "key": "numbers[id=finder-hits-forge].value", "as": "count" },
-        "refused": { "key": "numbers[id=forge-calls-refused].value", "as": "count" }
+        "made": {
+          "key": "numbers[id=forge-calls-repaired].value",
+          "as": "count"
+        },
+        "total": {
+          "key": "numbers[id=finder-hits-forge].value",
+          "as": "count"
+        },
+        "refused": {
+          "key": "numbers[id=forge-calls-refused].value",
+          "as": "count"
+        }
       }
     },
     {
@@ -412,9 +716,18 @@
       "from": "docs/numbers/study.json",
       "text": "In a draw of {read} refusals, the reader agreed with {right} and disputed {wrong}.",
       "numbers": {
-        "read": { "key": "numbers[id=refusals-judged-right].how", "find": "Of (\\d+) refusals" },
-        "right": { "key": "numbers[id=refusals-judged-right].value", "as": "count" },
-        "wrong": { "key": "numbers[id=refusals-judged-right].how", "find": "(\\d+) should have been repaired" }
+        "read": {
+          "key": "numbers[id=refusals-judged-right].how",
+          "find": "Of (\\d+) refusals"
+        },
+        "right": {
+          "key": "numbers[id=refusals-judged-right].value",
+          "as": "count"
+        },
+        "wrong": {
+          "key": "numbers[id=refusals-judged-right].how",
+          "find": "(\\d+) should have been repaired"
+        }
       }
     },
     {
@@ -422,10 +735,26 @@
       "from": "docs/numbers/study.json",
       "text": "at {none}, {few}, {some} and {many} items.",
       "numbers": {
-        "none": { "key": "numbers[id=box-same].how", "find": "at (\\d+), \\d+, \\d+, \\d+ items", "as": "count" },
-        "few": { "key": "numbers[id=box-same].how", "find": "at \\d+, (\\d+), \\d+, \\d+ items", "as": "count" },
-        "some": { "key": "numbers[id=box-same].how", "find": "at \\d+, \\d+, (\\d+), \\d+ items", "as": "count" },
-        "many": { "key": "numbers[id=box-same].how", "find": "at \\d+, \\d+, \\d+, (\\d+) items", "as": "count" }
+        "none": {
+          "key": "numbers[id=box-same].how",
+          "find": "at (\\d+), \\d+, \\d+, \\d+ items",
+          "as": "count"
+        },
+        "few": {
+          "key": "numbers[id=box-same].how",
+          "find": "at \\d+, (\\d+), \\d+, \\d+ items",
+          "as": "count"
+        },
+        "some": {
+          "key": "numbers[id=box-same].how",
+          "find": "at \\d+, \\d+, (\\d+), \\d+ items",
+          "as": "count"
+        },
+        "many": {
+          "key": "numbers[id=box-same].how",
+          "find": "at \\d+, \\d+, \\d+, (\\d+) items",
+          "as": "count"
+        }
       }
     },
     {
@@ -433,11 +762,26 @@
       "from": "docs/numbers/study.json",
       "text": "It gave {same} SAME, {different} DIFFERENT and {notProven} NOT PROVEN results. It refused {refused} checks and could not run {notRun}.",
       "numbers": {
-        "same": { "key": "numbers[id=box-same].value", "as": "count" },
-        "different": { "key": "numbers[id=box-different].value", "as": "count" },
-        "notProven": { "key": "numbers[id=box-not-proven].value", "as": "count" },
-        "refused": { "key": "numbers[id=box-refused-by-the-box].value", "as": "count" },
-        "notRun": { "key": "numbers[id=box-not-run].value", "as": "count" }
+        "same": {
+          "key": "numbers[id=box-same].value",
+          "as": "count"
+        },
+        "different": {
+          "key": "numbers[id=box-different].value",
+          "as": "count"
+        },
+        "notProven": {
+          "key": "numbers[id=box-not-proven].value",
+          "as": "count"
+        },
+        "refused": {
+          "key": "numbers[id=box-refused-by-the-box].value",
+          "as": "count"
+        },
+        "notRun": {
+          "key": "numbers[id=box-not-run].value",
+          "as": "count"
+        }
       }
     },
     {
@@ -445,7 +789,10 @@
       "from": "docs/numbers/study.json",
       "text": "All {same} SAME results matched the baseline file, call ID and patch hash.",
       "numbers": {
-        "same": { "key": "numbers[id=box-same].value", "as": "count" }
+        "same": {
+          "key": "numbers[id=box-same].value",
+          "as": "count"
+        }
       }
     },
     {
@@ -453,10 +800,24 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "## {day}, {checks} checks\n\nThe sample app in `sample/`, build `{commit}`, one board of Atlassian's demo data with {items} items in its backlog",
       "numbers": {
-        "day": { "key": "proofs[].startedAt", "take": "min", "as": "day" },
-        "checks": { "key": "proofs[]", "take": "count", "as": "word" },
-        "commit": { "key": "commit", "as": "text" },
-        "items": { "key": "proofs[].ourCount.items", "as": "count" }
+        "day": {
+          "key": "proofs[].startedAt",
+          "take": "min",
+          "as": "day"
+        },
+        "checks": {
+          "key": "proofs[]",
+          "take": "count",
+          "as": "word"
+        },
+        "commit": {
+          "key": "commit",
+          "as": "text"
+        },
+        "items": {
+          "key": "proofs[].ourCount.items",
+          "as": "count"
+        }
       }
     },
     {
@@ -464,8 +825,16 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "| The old code and the repaired code | Same answer, {same} of {all} |",
       "numbers": {
-        "same": { "key": "proofs[repair.result=SAME]", "take": "count", "as": "count" },
-        "all": { "key": "proofs[]", "take": "count", "as": "count" }
+        "same": {
+          "key": "proofs[repair.result=SAME]",
+          "take": "count",
+          "as": "count"
+        },
+        "all": {
+          "key": "proofs[]",
+          "take": "count",
+          "as": "count"
+        }
       }
     },
     {
@@ -473,9 +842,21 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "| New address, no repair | Another answer, the same one both times, {twice} of {all}. Jira's new call gives {rows} rows and no total |",
       "numbers": {
-        "twice": { "key": "proofs[addressOnly.reason=different-twice]", "take": "count", "as": "count" },
-        "all": { "key": "proofs[]", "take": "count", "as": "count" },
-        "rows": { "from": "docs/live-facts.md", "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`", "as": "count" }
+        "twice": {
+          "key": "proofs[addressOnly.reason=different-twice]",
+          "take": "count",
+          "as": "count"
+        },
+        "all": {
+          "key": "proofs[]",
+          "take": "count",
+          "as": "count"
+        },
+        "rows": {
+          "from": "docs/live-facts.md",
+          "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`",
+          "as": "count"
+        }
       }
     },
     {
@@ -483,9 +864,20 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "| Our own count: we ask for the id of every item and count the ids | {items} ids, none twice, {counted} of {all} |",
       "numbers": {
-        "items": { "key": "proofs[].ourCount.items", "as": "count" },
-        "counted": { "key": "proofs[ourCount.failures=0]", "take": "count", "as": "count" },
-        "all": { "key": "proofs[]", "take": "count", "as": "count" }
+        "items": {
+          "key": "proofs[].ourCount.items",
+          "as": "count"
+        },
+        "counted": {
+          "key": "proofs[ourCount.failures=0]",
+          "take": "count",
+          "as": "count"
+        },
+        "all": {
+          "key": "proofs[]",
+          "take": "count",
+          "as": "count"
+        }
       }
     },
     {
@@ -493,8 +885,16 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "| One item and one count hidden on purpose | Caught, {caught} of {all} |",
       "numbers": {
-        "caught": { "key": "proofs[repair.hiddenItem=caught]", "take": "count", "as": "count" },
-        "all": { "key": "proofs[]", "take": "count", "as": "count" }
+        "caught": {
+          "key": "proofs[repair.hiddenItem=caught]",
+          "take": "count",
+          "as": "count"
+        },
+        "all": {
+          "key": "proofs[]",
+          "take": "count",
+          "as": "count"
+        }
       }
     },
     {
@@ -502,8 +902,16 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "| Time from the start of a check to its result | {fast} to {slow} seconds |",
       "numbers": {
-        "fast": { "key": "proofs[].seconds", "take": "min", "as": "fixed1" },
-        "slow": { "key": "proofs[].seconds", "take": "max", "as": "fixed1" }
+        "fast": {
+          "key": "proofs[].seconds",
+          "take": "min",
+          "as": "fixed1"
+        },
+        "slow": {
+          "key": "proofs[].seconds",
+          "take": "max",
+          "as": "fixed1"
+        }
       }
     },
     {
@@ -511,7 +919,11 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "| Requests to Jira that failed | {failed} |",
       "numbers": {
-        "failed": { "key": "proofs[].reads[state!=ok]", "take": "count", "as": "count" }
+        "failed": {
+          "key": "proofs[].reads[state!=ok]",
+          "take": "count",
+          "as": "count"
+        }
       }
     },
     {
@@ -519,12 +931,35 @@
       "from": "docs/runs/2026-12-14-broken-on-purpose.json",
       "text": "## {day}, {checks} checks with the repair broken on purpose\n\nThe same sample, board and site, code `{commit}` with {buttons} extra buttons on the page to start these checks. One check of the whole repair, then {broken} of a repair that we broke ourselves. Jira's answers are live in all {all}.",
       "numbers": {
-        "day": { "key": "proofs[].startedAt", "take": "min", "as": "day" },
-        "checks": { "key": "proofs[]", "take": "count", "as": "word" },
-        "commit": { "key": "commit", "as": "text" },
-        "buttons": { "key": "proofs[brokenOnPurpose].brokenOnPurpose", "take": "distinct", "as": "word" },
-        "broken": { "key": "proofs[brokenOnPurpose]", "take": "count", "as": "word" },
-        "all": { "key": "proofs[]", "take": "count", "as": "word" }
+        "day": {
+          "key": "proofs[].startedAt",
+          "take": "min",
+          "as": "day"
+        },
+        "checks": {
+          "key": "proofs[]",
+          "take": "count",
+          "as": "word"
+        },
+        "commit": {
+          "key": "commit",
+          "as": "text"
+        },
+        "buttons": {
+          "key": "proofs[brokenOnPurpose].brokenOnPurpose",
+          "take": "distinct",
+          "as": "word"
+        },
+        "broken": {
+          "key": "proofs[brokenOnPurpose]",
+          "take": "count",
+          "as": "word"
+        },
+        "all": {
+          "key": "proofs[]",
+          "take": "count",
+          "as": "word"
+        }
       }
     },
     {
@@ -532,7 +967,10 @@
       "from": "docs/runs/2026-12-14-broken-on-purpose.json",
       "text": "| The first item is missing from the list. Both totals still say {items} |",
       "numbers": {
-        "items": { "key": "proofs[brokenOnPurpose=lost-row].ourCount.items", "as": "count" }
+        "items": {
+          "key": "proofs[brokenOnPurpose=lost-row].ourCount.items",
+          "as": "count"
+        }
       }
     },
     {
@@ -540,10 +978,25 @@
       "from": "docs/runs/2026-12-14-broken-on-purpose.json",
       "text": "| The length of one page is shown as the total | Another answer, {different} of {tries}: {rows} and not {items} |",
       "numbers": {
-        "different": { "key": "proofs[brokenOnPurpose=page-length][repair.result=DIFFERENT]", "take": "count", "as": "count" },
-        "tries": { "key": "proofs[brokenOnPurpose=page-length]", "take": "count", "as": "count" },
-        "rows": { "from": "docs/live-facts.md", "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`", "as": "count" },
-        "items": { "key": "proofs[brokenOnPurpose=page-length].ourCount.items", "as": "count" }
+        "different": {
+          "key": "proofs[brokenOnPurpose=page-length][repair.result=DIFFERENT]",
+          "take": "count",
+          "as": "count"
+        },
+        "tries": {
+          "key": "proofs[brokenOnPurpose=page-length]",
+          "take": "count",
+          "as": "count"
+        },
+        "rows": {
+          "from": "docs/live-facts.md",
+          "find": "\\(new\\) \\| 200 \\| \\*\\*(\\d+) items\\*\\*, `isLast: false`",
+          "as": "count"
+        },
+        "items": {
+          "key": "proofs[brokenOnPurpose=page-length].ourCount.items",
+          "as": "count"
+        }
       }
     },
     {
@@ -551,7 +1004,11 @@
       "from": "docs/runs/2026-12-14-broken-on-purpose.json",
       "text": "None of the {broken} read \"same answer\".",
       "numbers": {
-        "broken": { "key": "proofs[brokenOnPurpose][repair.result!=SAME]", "take": "count", "as": "word" }
+        "broken": {
+          "key": "proofs[brokenOnPurpose][repair.result!=SAME]",
+          "take": "count",
+          "as": "word"
+        }
       }
     },
     {
@@ -559,7 +1016,10 @@
       "from": "docs/runs/2026-12-16-mcp.md",
       "text": "## {day}, MCP tools",
       "numbers": {
-        "day": { "find": "^# MCP tools, ([0-9]+ December [0-9]+)", "as": "text" }
+        "day": {
+          "find": "^# MCP tools, ([0-9]+ December [0-9]+)",
+          "as": "text"
+        }
       }
     },
     {
@@ -567,7 +1027,10 @@
       "from": "docs/runs/2026-12-20-mcp.md",
       "text": "## {day}, MCP run-check",
       "numbers": {
-        "day": { "find": "^# MCP run-check, ([0-9]+ December [0-9]+)", "as": "text" }
+        "day": {
+          "find": "^# MCP run-check, ([0-9]+ December [0-9]+)",
+          "as": "text"
+        }
       }
     },
     {
@@ -575,7 +1038,10 @@
       "from": "docs/runs/2026-12-18.md",
       "text": "## {days}, checks on the installed app and the public page",
       "numbers": {
-        "days": { "find": "^# Checks on ([0-9]+ and [0-9]+ December [0-9]+)", "as": "text" }
+        "days": {
+          "find": "^# Checks on ([0-9]+ and [0-9]+ December [0-9]+)",
+          "as": "text"
+        }
       }
     },
     {
@@ -583,7 +1049,10 @@
       "from": "docs/runs/2026-12-19.md",
       "text": "## {day}, rollback and production checks",
       "numbers": {
-        "day": { "find": "^# Production checks on ([0-9]+ December [0-9]+)", "as": "text" }
+        "day": {
+          "find": "^# Production checks on ([0-9]+ December [0-9]+)",
+          "as": "text"
+        }
       }
     },
     {
@@ -591,12 +1060,21 @@
       "from": "docs/runs/2026-12-14.json",
       "text": "One check of a list with {items} items uses about {points} points of it. So one person can run about {checks} checks of that size in an hour.",
       "numbers": {
-        "items": { "key": "proofs[].ourCount.items", "as": "count" },
-        "points": { "key": "proofs[].pointsEstimate", "as": "count" },
+        "items": {
+          "key": "proofs[].ourCount.items",
+          "as": "count"
+        },
+        "points": {
+          "key": "proofs[].pointsEstimate",
+          "as": "count"
+        },
         "checks": {
           "from": "app/src/proof/budget.ts",
           "find": "PERSON_HOUR = ([\\d_]+)",
-          "divide": { "from": "docs/runs/2026-12-14.json", "key": "proofs[].pointsEstimate" },
+          "divide": {
+            "from": "docs/runs/2026-12-14.json",
+            "key": "proofs[].pointsEstimate"
+          },
           "round": "down",
           "as": "word"
         }
@@ -607,7 +1085,10 @@
       "from": "docs/numbers/practice.json",
       "text": "The page offers to add {made} practice items",
       "numbers": {
-        "made": { "key": "numbers[id=practice-items-made].value", "as": "count" }
+        "made": {
+          "key": "numbers[id=practice-items-made].value",
+          "as": "count"
+        }
       }
     },
     {
@@ -615,16 +1096,155 @@
       "from": "app/src/proof/budget.ts",
       "text": "Our own limits come first: {person} points for one person and {site} for one site.",
       "numbers": {
-        "person": { "find": "PERSON_HOUR = ([\\d_]+)", "as": "count" },
-        "site": { "find": "SITE_HOUR = ([\\d_]+)", "as": "count" }
+        "person": {
+          "find": "PERSON_HOUR = ([\\d_]+)",
+          "as": "count"
+        },
+        "site": {
+          "find": "SITE_HOUR = ([\\d_]+)",
+          "as": "count"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "with that engine on {day}.",
+      "numbers": {
+        "day": {
+          "key": "measuredAt",
+          "as": "day"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "| Real misses listed at their line | {dev}/{devAll} | {held}/{heldAll} |",
+      "numbers": {
+        "dev": {
+          "key": "parts.dev.listed",
+          "as": "count"
+        },
+        "devAll": {
+          "key": "parts.dev.realMisses",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.listed",
+          "as": "count"
+        },
+        "heldAll": {
+          "key": "parts.holdout.realMisses",
+          "as": "count"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "| Real misses not listed | {dev} | {held} |",
+      "numbers": {
+        "dev": {
+          "key": "parts.dev.notListed",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.notListed",
+          "as": "count"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "| Lines that are not requests, listed | {dev}/{devAll} | {held}/{heldAll} |",
+      "numbers": {
+        "dev": {
+          "key": "parts.dev.notRequestsListed",
+          "as": "count"
+        },
+        "devAll": {
+          "key": "parts.dev.notRequests",
+          "as": "count"
+        },
+        "held": {
+          "key": "parts.holdout.notRequestsListed",
+          "as": "count"
+        },
+        "heldAll": {
+          "key": "parts.holdout.notRequests",
+          "as": "count"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "On the held-out files the scan listed {rows} addresses in {files} files.",
+      "numbers": {
+        "rows": {
+          "key": "parts.holdout.listedRows",
+          "as": "count"
+        },
+        "files": {
+          "key": "parts.holdout.filesWithRows",
+          "as": "count"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "Of the misses not listed, {slash} write the address",
+      "numbers": {
+        "slash": {
+          "key": "notListed.noLeadingSlash",
+          "as": "count"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "were {op} addresses used for a different operation and {doc} in documentation text.",
+      "numbers": {
+        "op": {
+          "key": "notRequestsListedWhy.differentOperation",
+          "as": "count"
+        },
+        "doc": {
+          "key": "notRequestsListedWhy.documentationText",
+          "as": "count"
+        }
       }
     }
   ],
   "notMeasured": [
-    { "file": "README.md", "text": "\"200 OK\"", "why": "an HTTP status" },
-    { "file": "README.md", "text": "pull request 3", "why": "the name of a pull request" },
-    { "file": "README.md", "text": "Version 1 code receipts", "why": "the receipt format version" },
-    { "file": "README.md", "text": "Apache-2.0", "why": "the name of a license" },
-    { "file": "eval/README.md", "text": "labels.sha256", "why": "the name of a file" }
+    {
+      "file": "README.md",
+      "text": "\"200 OK\"",
+      "why": "an HTTP status"
+    },
+    {
+      "file": "README.md",
+      "text": "pull request 3",
+      "why": "the name of a pull request"
+    },
+    {
+      "file": "README.md",
+      "text": "Version 1 code receipts",
+      "why": "the receipt format version"
+    },
+    {
+      "file": "README.md",
+      "text": "Apache-2.0",
+      "why": "the name of a license"
+    },
+    {
+      "file": "eval/README.md",
+      "text": "labels.sha256",
+      "why": "the name of a file"
+    }
   ]
 }

@@ -48,18 +48,19 @@ On the held-out draw, 27.5% of unmatched lines led to real requests (95% Wilson 
 
 ## Addresses to check by hand
 
-Since [#136](https://github.com/StephenSook/before-it-breaks/pull/136), the scan also lists a retiring address it cannot trace to a request, at its line, for a check by hand. We scored the same frozen cards and labels with the engine at `a3448fd` on 21 December.
+The scan now also lists a retiring address it cannot trace to a request, at its line, for a check by hand. We scored the same frozen cards and labels with that engine on 21 December 2026. The [counts](../docs/numbers/untraced-recall.json) name the commit.
 
 | Measure | Development | Held out |
 | --- | ---: | ---: |
 | Real misses listed at their line | 15/18 | 9/11 |
 | Real misses not listed | 3 | 2 |
-| Non-request lines listed | 4/22 | 4/29 |
-| Listed addresses in all files | Not counted | 102 in 53 files |
+| Lines that are not requests, listed | 4/22 | 4/29 |
 
-Four of the five misses not listed write the address without a leading slash, such as `'rest/api/3/search'`. The text check needs the slash, so it does not list every word that looks like a path. The fifth is in a development file the finder cannot parse. The scan lists that file as skipped, with the line where the code breaks.
+On the held-out files the scan listed 102 addresses in 53 files.
 
-The non-request lines listed were six addresses used for a different operation and two in documentation text. These cards and labels existed before #136 was written, so this is not a fresh held-out test.
+Of the misses not listed, 4 write the address without a leading slash, such as `'rest/api/3/search'`. The text check needs the slash, so it does not list every word that looks like a path. The other is in a development file the finder cannot parse. The scan lists that file as skipped, with the line where the code breaks.
+
+The lines listed that are not requests were 6 addresses used for a different operation and 2 in documentation text. These cards and labels existed before the text check was written, so this is not a fresh held-out test.
 
 ## Repairs and checks
 

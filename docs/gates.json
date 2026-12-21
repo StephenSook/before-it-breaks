@@ -73,7 +73,7 @@
         "eval/README.md:33-36 reports real requests on 11 of 40 sampled unreported lines. Six were in files with no findings.",
         "README.md under What it does not do warns that a helper passing an address to another function can hide a call.",
         "[#136](https://github.com/StephenSook/before-it-breaks/pull/136) adds a text check. crates/bib-scan/src/untraced.rs lists each retiring address in a string or template that the finder cannot trace to a request, at its file and line, for a check by hand. tests/faults/finder-parity.test.ts runs the finder fixtures from main (1,058 scans at ded2eec) and requires the same results apart from the new rows.",
-        "eval/README.md:49-62 scores the frozen recall cards with the engine at a3448fd. 9 of 11 held-out real misses and 15 of 18 development misses are now listed at their line. 4 of 29 held-out lines that are not requests are listed too. These labels existed before #136, so this is not a fresh held-out test."
+        "eval/README.md:49-63 scores the frozen recall cards with the engine at a3448fd. 9 of 11 held-out real misses and 15 of 18 development misses are now listed at their line. 4 of 29 held-out lines that are not requests are listed too. These labels existed before #136, so this is not a fresh held-out test."
       ],
       "missing": [
         "List the two held-out misses written without a leading slash, without listing more lines that are not requests.",
