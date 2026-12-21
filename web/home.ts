@@ -9,6 +9,7 @@ import { wayIn } from './way-in.ts';
 
 declare const ENGINE_BYTES: number;
 declare const SCAN_BYTES: number;
+declare const BACKLOG_STOP: string | null;
 
 const source = document.querySelector('textarea')!;
 const action = document.querySelector<HTMLButtonElement>('#sample')!;
@@ -36,8 +37,9 @@ async function showOldCall() {
     const response = await fetch('/old-call', { mode: 'same-origin', credentials: 'omit', redirect: 'error' });
     if (!response.ok) return;
     const { state, status, checkedAt } = await response.json();
-    const words = state === 'still-there' && status === 401 ? "Jira's old call still answers. Its stop date is 30 January 2027."
-      : state === 'gone' && status === 410 ? "Jira's old call is gone (410). Atlassian switched it off." : '';
+    const stop = BACKLOG_STOP ? ' The planned stop date is ' + noticeDay(BACKLOG_STOP) + '.' : '';
+    const words = state === 'still-there' && status === 401 ? 'The Jira site asked for a login (401).' + stop
+      : state === 'gone' && status === 410 ? 'The old call is gone on this Jira site (410).' : '';
     if (!words || typeof checkedAt !== 'string') return;
     const when = new Date(checkedAt);
     const day = when.toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });

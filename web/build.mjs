@@ -63,7 +63,9 @@ const assets = {
   'check.js': await bundle('check.ts'),
   'first.js': await bundle('first.ts'),
   'fonts.js': await bundle('fonts.ts'),
-  'home.js': await bundle('home.ts', { ENGINE_BYTES: String(engine.length), SCAN_BYTES: String(scan.length) }),
+  'home.js': await bundle('home.ts', {
+    ENGINE_BYTES: String(engine.length), SCAN_BYTES: String(scan.length), BACKLOG_STOP: JSON.stringify(date ?? null),
+  }),
   'scan.js': scan,
   'engine.bin': engine,
   'app.webmanifest': readFileSync(join(web, 'app.webmanifest')),
