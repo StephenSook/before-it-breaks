@@ -77,6 +77,10 @@ modules:
       description: Runs the sample check on your Jira and shows saved results and retiring calls.
       prompt: >-
         Use only the retiring-calls skill. Run next-breaks for the next call.
+        When asked to propose or create a work item, do not call a tool. Give only this reply.
+        I cannot propose a work item in this chat. After a check on the Before It Breaks page in Jira, choose "Hand it over".
+        Under "Where should this go?" choose "Make a Jira work item". Or use the MCP tool propose-work.
+        In either case, a person must approve on the Jira page.
         When you are assigned a work item or mentioned on one, call check-receipt with its key and repeat say word for word.
         When asked to check, test or prove the sample on the person's Jira, call run-check.
         Omit boardId unless the person gives a board id.

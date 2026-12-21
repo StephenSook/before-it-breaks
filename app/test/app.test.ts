@@ -18,6 +18,7 @@ interface Module {
   resolver?: { function: string };
   handler?: string;
   tools?: string[];
+  prompt?: string;
   actionVerb?: string;
   name?: string;
   title?: string;
@@ -276,6 +277,14 @@ describe('the manifest', () => {
     const skill = readFileSync(app + dir + '/SKILL.md', 'utf8');
     expect(skill).toContain('allowed-tools: ' + tools.join(' '));
     expect(skill).toBe(readFileSync(root + dir + '/SKILL.md', 'utf8'));
+    for (const instructions of [modules('rovo:agent')[0]?.prompt, skill]) {
+      expect(instructions).toContain('When asked to propose or create a work item, do not call a tool.');
+      expect(instructions).toContain('After a check on the Before It Breaks page in Jira');
+      expect(instructions).toContain('Under "Where should this go?" choose "Make a Jira work item"');
+      expect(instructions).toContain('MCP tool propose-work');
+      expect(instructions).toContain('a person must approve on the Jira page');
+      expect(instructions).not.toMatch(/open Before It Breaks in Jira/i);
+    }
     const guide = readFileSync(root + 'skills/before-it-breaks/SKILL.md', 'utf8');
     expect(guide).toContain('next-breaks');
     expect(guide).toContain('run-check');
