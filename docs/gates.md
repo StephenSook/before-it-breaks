@@ -32,9 +32,9 @@ Some check numbers are absent because they cover our own process.
 | **Installed Jira** | | | | |
 | [G-10](#g-10) | Reopen and close approved work | NOT YET | 5 / 2 | Close a real item and read back its status. Keep unrelated, dismissed and unshipped work open. |
 | [G-13](#g-13) | Explain an empty or blocked site | NOT YET | 9 / 2 | See the reason, retry and signed example when live checks fail. |
-| [G-16](#g-16) | Jira, Rovo and MCP agree | NOT YET | 6 / 2 | Compare fresh chats with Jira. Check who decides SAME. Try Jira without Rovo or credits. |
+| [G-16](#g-16) | Jira, Rovo and MCP agree | NOT YET | 7 / 2 | Compare fresh chats with Jira. Check who decides SAME. Try Jira without Rovo or credits. |
 | [G-19](#g-19) | The manifest matches the install | NOT YET | 9 / 1 | Use every module, handler, scope, schedule and tool. |
-| [G-22](#g-22) | A large check finishes on time | NOT YET | 6 / 1 | Measure peak memory and compare the longest step with the Forge limit. |
+| [G-22](#g-22) | A large check finishes on time | NOT YET | 7 / 1 | Measure peak memory and compare the longest step with the Forge limit. |
 | [G-23](#g-23) | Retries make one change | PASS | 7 / 0 | None |
 | [G-27](#g-27) | Uploaded code stays private | NOT YET | 5 / 1 | Observe file deletion within the stated time. |
 | [G-28](#g-28) | A person approves each write | NOT YET | 7 / 2 | Change a preview. Check refusals through Rovo and MCP. |
@@ -46,16 +46,16 @@ Some check numbers are absent because they cover our own process.
 | [G-31](#g-31) | A new user can decide | NOT YET | 4 / 2 | Watch a new user find the change and tell advice from completed work on a laptop. |
 | [G-33](#g-33) | Every view is accessible | NOT YET | 5 / 2 | Test keyboard, narrow layout, zoom, contrast, focus and screen reader output. |
 | **More apps, data and sources** | | | | |
-| [G-01](#g-01) | A real repair applies and matches | NOT YET | 5 / 2 | Test both versions and compare a second app on Jira. |
+| [G-01](#g-01) | A real repair applies and matches | NOT YET | 6 / 1 | Test both versions and compare a second app on Jira. |
 | [G-03](#g-03) | Each retirement has a source | NOT YET | 7 / 2 | Trace dates and replacements. Check the other headers and a failed read. |
 | [G-08](#g-08) | Measure the finder and repairs | NOT YET | 7 / 2 | Use fresh files, an independent reader and live Jira comparisons. |
 | [G-14](#g-14) | The answer follows the inputs | NOT YET | 6 / 2 | Repeat on three more boards and another site's repository. |
 | **Scheduled runs and alerts** | | | | |
 | [G-24](#g-24) | The daily read works unattended | NOT YET | 8 / 1 | Observe the metric, alert and recovery. |
 | **Build and review** | | | | |
-| [G-18](#g-18) | A clean build runs every suite | NOT YET | 7 / 2 | Build on Windows. Run omitted checks, compare outputs and remove an input. |
+| [G-18](#g-18) | A clean build runs every suite | NOT YET | 8 / 2 | Build on Windows. Run omitted checks, compare outputs and remove an input. |
 | [G-21](#g-21) | Only a checked commit can ship | PASS | 13 / 0 | None |
-| [G-30](#g-30) | Each push is safe to publish | NOT YET | 5 / 2 | Check dependency licences and private words on every push. |
+| [G-30](#g-30) | Each push is safe to publish | NOT YET | 6 / 1 | Check dependency licences and private words on every push. |
 
 ## G-01
 
@@ -70,10 +70,10 @@ Some check numbers are absent because they cover our own process.
 - app/test/patch.test.ts:8 checks clean copies. Line 20 applies the engine's patch to the sample app.
 - docs/runs/2026-12-18.md:8 and :46 record SAME ANSWER on free sites with 60 and 63 items. The correction cites the signed receipt.
 - app/test/check-pull.test.ts:79 checks the submitted code without generating a repair. The live pull requests test existing fixes.
+- On 21 December the same patch was applied to a fresh clone of the sample app at 8aaf27e: git apply --check passed and the patch changed src/backlog.js (6 lines added, 2 removed). The sample app has no tests or type checks of its own. node --check passed on every src file before and after. A type check with tsc --allowJs --checkJs gave 8 errors before the patch and the same 8 after it.
 
 **Still missing**
 
-- Type checks and the app's own tests before and after applying the patch.
 - The same patch and live comparison on a second app's code, kept private.
 
 On 15 December we limited the public record to our sample app. The run on another app's code stays private.
@@ -297,6 +297,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - docs/runs/2026-12-16-mcp.md:5-8 records six listed tools. Five answered on d7a16ed. On edfa9cb, get-proof returned SAME ANSWER for the id from next-breaks.
 - The client used MCP-Protocol-Version 2025-03-26. The gateway refused a newer header before the app received the request.
 - On 20 December on the installed app, MCP run-check and the page both gave SAME ANSWER with 4,641 on the same board. Ask the agent repeated the page's four counts word for word.
+- On 20 December a new free Jira site without Rovo installed the app. The page ran the sample check there twice (SAME, 60 items) and its result screen showed no link to the agent. Using up model access cannot be forced from outside, so that case is not shown.
 
 **Still missing**
 
@@ -318,11 +319,12 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - On Windows, 649 tests in 16 files passed with one worker in scripts and tests. The selected numbers, private-words, banned-characters and commit-messages checks passed.
 - On 20 December a clean Windows clone at dd930a1 ran npm ci and the heavy gate, and two builds gave the same bytes. Three checks failed: private-words and forge-lint needed the maker's computer, and forge-lint ran before the build. [#126](https://github.com/StephenSook/before-it-breaks/pull/126) makes a public copy report those two as not run here, keeps the push hook and the maker's worktrees strict, builds the Forge bundle in the build check, runs forge-lint after it, and names Gitleaks in the README. Its tests include a real push with no private list, which is blocked.
 - The same clone failed one browser test on Windows only: web/e2e/proof.spec.ts:267 measured a layout shift of 0.014 to 0.062 against 0.01, in 4 of 4 runs. Hosted Linux runs pass it. The shift shows on a second load in the same tab, not on a first visit.
+- On 21 December a clean Windows clone at 21894f6 ran npm ci and the heavy gate: 17 checks passed, exit 0, with the private word check and the Forge lint reported as not run here. The browser suite passed 407 tests, web/e2e/proof.spec.ts:267 included. Two builds gave the same bytes. That test had failed on Windows in earlier runs while other jobs used the machine, so it still depends on load there.
 
 **Still missing**
 
-- Make web/e2e/proof.spec.ts:267 pass on Windows, then run the full suite from a clean Windows checkout again.
 - Show that missing input fails without changing existing output.
+- Find why web/e2e/proof.spec.ts:267 shifts on Windows when the machine is busy.
 
 ## G-19
 
@@ -400,10 +402,11 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - app/test/after-end.test.ts:48 and :79 cover a dead worker's lock and the next read.
 - ui/test/flow.test.ts:226 and :747 cover timeout, overlapping checks, cancellation and restart.
 - app/test/practice.test.ts:155, :365 and :378 bound the step, board search and wait. ui/test/screens.test.tsx:1039 shows which count is late.
+- On 21 December the production logs for the past day gave these step times. The longest page step was the practice items at 4,443 ms, against the 25 second limit for a page invocation. The run-check action took at most 14,422 ms (median 13,982 ms, 4 runs), against the 55 second limit for action modules. The scan took at most 1,619 ms. Each read of a version took at most 1,206 ms.
 
 **Still missing**
 
-- Measure peak memory per round and time the longest full step against the Forge limit on the installed app.
+- Measure peak memory per round on the installed app. The Forge logs do not report it.
 
 ## G-23
 
@@ -555,10 +558,10 @@ Changed on 15 December: code from a folder is read in Atlassian's cloud for the 
 - The local push hook runs scripts/lib/pre-push.mjs:12-40. It checks the outgoing commit and runs the private-word scan.
 - scripts/gate.test.mjs:212, :268, :408 and :562 cover a planted key, private text, missing lists and a blocked push from another worktree.
 - LICENSE:2-3 gives this project the Apache License, version 2.0.
+- [#128](https://github.com/StephenSook/before-it-breaks/pull/128) adds a licence check to the heavy gate on every push: each npm package and each Rust crate the app ships must carry a licence on the allowed list, or a dated exception with its reason. The run for main at 1bc307f printed "licences ok 599 packages".
 
 **Still missing**
 
-- Check the licences of shipped dependencies on each push.
 - Confirm the private-word scan on every push. The local hook covers only pushes made with that hook installed.
 
 The 15 December change calls for scans on every push because the repository is public.
