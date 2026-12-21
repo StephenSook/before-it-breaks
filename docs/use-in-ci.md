@@ -12,6 +12,12 @@ bib scan - < request.json
 bib scan src --sarif bib.sarif
 ```
 
+In PowerShell, replace `bib scan - < request.json` with this command.
+
+```powershell
+Get-Content -Raw -Encoding utf8 .\request.json | bib scan -
+```
+
 Choose one of the three scan commands. `bib scan src` prints the folder report as JSON.
 `bib scan -` reads a JSON object with `files` (each with `path` and `text`) and `catalogue` (the contents of `packages/catalogue/data/core.json`). It prints the same report format.
 `bib scan src --sarif bib.sarif` prints a summary and writes a SARIF file.
