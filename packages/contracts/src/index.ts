@@ -65,6 +65,7 @@ export interface CallFacts {
 
 /** Bump when saved factory arguments must be checked again by the finder. */
 export const FACTORY_VERSION = 1;
+export const UNKNOWN_FUNCTION = 'We could not tell which function the app runs.';
 
 export interface EntryPoint {
   file: string;

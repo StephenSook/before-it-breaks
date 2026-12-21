@@ -95,10 +95,17 @@ pub(crate) fn function_names(p: &Parsed<'_>) -> Vec<Binding> {
         .collect()
 }
 
+// A function expression's name is visible only inside that function.
+fn declared_name(f: &Function<'_>) -> Option<String> {
+    f.id.as_ref()
+        .filter(|_| f.is_function_declaration())
+        .map(|id| id.name.to_string())
+}
+
 fn module_binding(p: &Parsed<'_>, id: NodeId) -> Option<Binding> {
     let nodes = p.sem.nodes();
     let name = match nodes.kind(id) {
-        AstKind::Function(f) if f.body.is_some() => f.id.as_ref().map(|id| id.name.to_string()),
+        AstKind::Function(f) if f.body.is_some() => declared_name(f),
         AstKind::ArrowFunctionExpression(_) => None,
         _ => return None,
     };
@@ -142,9 +149,7 @@ pub(crate) fn find<'a>(
         nodes
             .ancestor_ids(call.node_id.get())
             .filter_map(|id| match nodes.kind(id) {
-                AstKind::Function(f) => {
-                    Some((id, f.id.as_ref().map(|b| b.name.to_string()), &f.params))
-                }
+                AstKind::Function(f) => Some((id, declared_name(f), &f.params)),
                 AstKind::ArrowFunctionExpression(a) => Some((id, None, &a.params)),
                 _ => None,
             });

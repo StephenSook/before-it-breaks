@@ -46,6 +46,23 @@ pub(super) fn returned_function(p: &Parsed<'_>, outer: NodeId) -> Option<NodeId>
     }
 }
 
+// Allow console.log(...) as a statement, never a console value or method
+// passed to another function, or a call whose result affects the answer.
+fn console_statement(p: &Parsed<'_>, id: NodeId) -> bool {
+    let nodes = p.sem.nodes();
+    let AstKind::StaticMemberExpression(member) = nodes.parent_kind(id) else {
+        return false;
+    };
+    let AstKind::CallExpression(call) = nodes.parent_kind(member.node_id.get()) else {
+        return false;
+    };
+    call.callee.span() == member.span
+        && matches!(
+            nodes.parent_kind(call.node_id.get()),
+            AstKind::ExpressionStatement(_)
+        )
+}
+
 fn allowed_reference(p: &Parsed<'_>, factory: Span, id: &IdentifierReference<'_>) -> bool {
     let scope = p.sem.scoping();
     let Some(reference) = id.reference_id.get() else {
@@ -56,11 +73,17 @@ fn allowed_reference(p: &Parsed<'_>, factory: Span, id: &IdentifierReference<'_>
         return true;
     }
     let Some(symbol) = reference.symbol_id() else {
-        // A snippet may omit the Forge imports. The box still needs real bindings.
-        return matches!(
-            id.name.as_str(),
-            "api" | "route" | "requestJira" | "undefined"
-        );
+        if reference.is_write() || reference.flags().is_member_write_target() {
+            return false;
+        }
+        return match id.name.as_str() {
+            // A snippet may omit the Forge imports. The box still needs real bindings.
+            "api" | "route" | "requestJira" | "undefined" => true,
+            "Error" | "TypeError" | "RangeError" | "JSON" | "Number" | "String" | "Boolean"
+            | "Array" | "Object" | "encodeURIComponent" | "decodeURIComponent" | "Promise" => true,
+            "console" => console_statement(p, reference.node_id()),
+            _ => false,
+        };
     };
     if factory.contains_inclusive(scope.symbol_span(symbol)) {
         // A second var declaration can replace a returned function without an assignment.

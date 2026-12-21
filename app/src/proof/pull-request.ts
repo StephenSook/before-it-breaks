@@ -51,7 +51,7 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
       versions[id] = { refused: factoryRefusal };
       continue;
     }
-    // A named default can change exports. An unnamed one must stay the default.
+    // Only a named declaration has a local binding. Expressions must stay the default.
     const original = entry.fn === 'default' && base.files.find(source => source.path === entry.file);
     const fn = original ? bindings(original)?.find(binding => binding.default)?.name : entry.fn;
     const functions = bindings(file);
