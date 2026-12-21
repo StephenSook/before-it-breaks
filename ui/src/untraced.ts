@@ -2,7 +2,7 @@
 export const UNTRACED = {
   title: 'Addresses to check',
   why: [
-    'We found this address but could not trace it to a request, so check it by hand.',
-    'We found these addresses but could not trace them to requests, so check them by hand.',
+    'We could not trace this address to a request, so check it by hand.',
+    'We could not trace these addresses to requests, so check them by hand.',
   ],
 } as const;

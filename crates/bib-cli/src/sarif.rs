@@ -299,9 +299,9 @@ fn write(
         && !rows.is_empty()
     {
         let why = if rows.len() == 1 {
-            "We found this address but could not trace it to a request, so check it by hand."
+            "We could not trace this address to a request, so check it by hand."
         } else {
-            "We found these addresses but could not trace them to requests, so check them by hand."
+            "We could not trace these addresses to requests, so check them by hand."
         };
         lines.push(why.into());
         for row in rows {
