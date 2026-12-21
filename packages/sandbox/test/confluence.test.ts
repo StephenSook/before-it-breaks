@@ -298,10 +298,49 @@ it('projects only the observed field and preserves options', async () => {
   expect(text).not.toContain('/wiki/rest/api/');
 });
 
+it('keeps replacement IDs and names in both recordings, including page mentions', () => {
+  let accounts = 0, mentions = 0, labels = 0;
+  for (const answer of answers) {
+    JSON.parse(answer.body, (key, value: unknown) => {
+      if (typeof value !== 'string') return value;
+      if (['accountId', 'authorId', 'ownerId', 'lastOwnerId', 'spaceOwnerId'].includes(key)) {
+        expect(/^account-\d+$/.test(value), key).toBe(true);
+        accounts++;
+      }
+      if (key === 'displayName' || key === 'publicName') expect(/^Person \d+$/.test(value), key).toBe(true);
+      if (key === 'email') expect(value.length).toBe(0);
+      for (const [, id] of value.matchAll(/(?:ri:|data-)account-id="([^"]+)"/g)) {
+        expect(/^account-\d+$/.test(id!)).toBe(true);
+        mentions++;
+      }
+      for (const [, name] of value.matchAll(/<a [^>]*user-mention[^>]*>([^<]+)</g)) {
+        expect(/^Person \d+$/.test(name!)).toBe(true);
+        labels++;
+      }
+      return value;
+    });
+  }
+  expect([accounts, mentions, labels]).toEqual([205, 15, 6]);
+});
+
 it('checks coverage, including each excluded space expansion and both unfiltered lists', async () => {
   expect([answers.length, answers.filter(r => r.status === 200).length, answers.filter(r => r.status === 404).length]).toEqual([168, 125, 43]);
   expect([supported.length, spaces.length, lists.length, storage.length]).toEqual([51, 4, 6, 9]);
   expect([second.length, extraContent.length, missing.length]).toEqual([43, 12, 8]);
+  const v1Rows = second.filter(r => r.path.startsWith(v1));
+  const checked = [...supported, ...spaces, ...lists, ...missing];
+  const replayed = [...storage, ...spaces, ...lists, ...extraContent, ...missing.filter(r => !extraContent.includes(r))];
+  expect([checked.length, replayed.length, v1Rows.length]).toEqual([69, 33, 19]);
+  for (const old of v1Rows) {
+    expect(checked.includes(old) && replayed.includes(old), old.path).toBe(true);
+  }
+  // Repeated v2 IDs agree. The extra status-filtered HR query agrees with the default query.
+  for (const row of second.filter(r => r.path.startsWith(v2 + 'pages/'))) {
+    expect(JSON.parse(row.body)).toEqual(JSON.parse(recorded(row.path).body));
+  }
+  const filtered = second.find(r => r.path.endsWith('&status=current,archived'))!;
+  const normal = recorded(filtered.path.split('&status=')[0]!);
+  expect(JSON.parse(filtered.body).results).toEqual(JSON.parse(normal.body).results);
   const expanded = content.filter(r => r.path.endsWith('expand=space'));
   expect(expanded).toHaveLength(9);
   for (const old of expanded) {

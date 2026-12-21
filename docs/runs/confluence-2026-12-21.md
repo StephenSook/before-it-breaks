@@ -1,27 +1,52 @@
 # Confluence read repairs, 21 December 2026
 
 **NOT PROVEN on your site.** Before It Breaks runs in Jira only.
-We checked the generated repairs against [125 recorded GET answers](../../eval/confluence/answers-one-atlas-2026-12-21.json)
-from Atlassian sample content on our test site. The set contains 98 successful answers and 27 missing resources.
-The same person has the same replacement name and account ID throughout.
+We used 168 recorded GET answers from Atlassian sample content on our test site.
+[Set one](../../eval/confluence/answers-one-atlas-2026-12-21.json) has 98 HTTP 200 and 27 HTTP 404 answers.
+[Set two](../../eval/confluence/answers-one-atlas-2026-12-21-set2.json) has 27 HTTP 200 and 16 HTTP 404 answers.
+Both sets use consistent replacement names and account IDs, including mentions inside page bodies.
+Account email fields are empty.
 
 ## What matched
 
-| Read | Field checks against v1 | Old and repaired functions with equal results in the box |
+| Read | Fields or failure matched v1 | Old and repaired functions agreed in the sandbox |
 | --- | ---: | ---: |
-| Content by ID, six pages and three blog posts | 45 of 45 pairs | 9 of 9 |
-| Space by key | 3 of 3 pairs | 3 of 3 |
-| Page by space key and title | 2 of 2 pairs | 2 of 2 |
-| Total | 50 of 50 pairs | 14 of 14 |
+| Content by ID | 57 of 57 | 21 of 21 |
+| Space by key | 5 of 5 | 5 of 5 |
+| Page by space key and title | 7 of 7 | 7 of 7 |
+| Total | 69 of 69 | 33 of 33 |
 
-For each pair we scanned a function that reads all the fields listed below for its query.
-We applied the patch and compared the values it returned with the original JSON, including their types.
-The 50 pairs cover 399 individual values. Several queries share a v2 answer.
+The 61 successful pairs cover 470 individual values, including their types. The 8 failures match on
+`ok` and HTTP status. We also checked that reading their JSON exposed no page or space data.
+Several v1 queries share a v2 answer.
 
-For the second check we ran both versions of small maker functions in the sandbox.
-We checked the order and addresses of the requests. A test entry supplied the recorded answers inside the box.
-No request went to a site. The functions read a stored body and version, a numeric space ID,
-or the first page and the number of matches.
+The sandbox ran small maker functions before and after each repair. Both checks include all 19 v1 queries
+from set two. We checked the request order, addresses and options, including headers. No request left the box.
+
+## What the second set showed
+
+- Archived pages `1671211` and `1671213` returned 200 on both APIs. All 50 values matched over six reads.
+  The HR title search also returned archived page `1671211` on both APIs. The recording lacks the intermediate
+  `spaces?keys=HR` answer. For that step only, the test supplied space ID `1671183` from the recorded page.
+- Trashed pages `2097166` and `2097168` returned 404 on v1 and 200 on v2. The repair returns 404
+  with no page data. It accepts only current and archived content. Draft and deleted states have test
+  cases based on the [v2 specification](https://dac-static.atlassian.com/cloud/confluence/openapi-v2.v3.json).
+  We have no site recordings of those states.
+- Unknown key `NOSUCHKEY42` gave 404 for both v1 reads. The v2 space query returned 200 with no matches.
+  The repair returns 404 and stops there. A missing title in a known space returned 200 with zero results.
+- Both APIs resolved `tk` to `TK`. The lower-case key and lower-case title searches each found page `688183`.
+  The repair keeps the supplied case. Separate tests cover personal space keys and query encoding.
+
+## Permissions and errors
+
+The repair adds missing scopes to the maker's manifest. [Page reads](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/)
+and [blog post reads](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-blog-post/) need `read:page:confluence`.
+[Space lookups](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space/) need `read:space:confluence`.
+A title search needs both. Site admins must approve an upgrade that asks for new permissions.
+Without a manifest, the notice names the scopes to add.
+
+A failed v2 request keeps its status and JSON body. A local failure, such as a hidden page, supplies
+`{ statusCode: 404 }` for a 404. The tests check the maker's fallback without requiring identical error messages.
 
 ## Fields the repair can supply
 
@@ -39,17 +64,18 @@ and one call to `json()`.
 - **Space by key** keeps numeric `id`, `key`, `name`, `type` and `status` from the first matching space.
   An empty result gives a failed request.
 - **Page by space key and title** looks up the space ID first. It keeps `size` and `results.length`
-  from the number of current pages. For each result it keeps `id`, `title`, `status` and `type` (page).
+  from the number of current or archived pages. For each result it keeps `id`, `title`, `status` and `type` (page).
   It adds the version fields only for `expand=version`. A next page or multiple results stop the repair at run time.
 
-The five recorded queries per content ID used no expand, `body.storage`, `body.view`, `version`
+The first set's five supported queries per content ID used no expand, `body.storage`, `body.view`, `version`
 and `body.storage,version`. A separate check combined the two body formats from recordings.
-A changed version in a test answer made the combined read fail.
+A changed version or a trashed second answer made the combined read fail.
+The second set used no expand, `version` and `body.storage` for each of four page IDs.
 
 ## What stayed in the report
 
 - Two of nine rendered bodies had different `data-colorid` values. The repair refuses any read of `body.view.value`.
-- Nine `expand=space` queries and two lists without a title are outside the 50 pairs.
+- Nine `expand=space` queries and two lists without a title are outside the 69 pairs.
   We checked the four common content fields and `space.id` separately for all nine.
   Both unfiltered lists stayed in the report, including the one with `start=5`.
 - All 45 refusal examples kept their report and offered no patch. They include whole answers passed to other code,
@@ -60,6 +86,6 @@ A changed version in a test answer made the combined read fail.
 Run these commands from the repository root after installing the dependencies.
 
 ```sh
-cargo test -p bib-scan --test confluence
-npx vitest run packages/sandbox/test/confluence.test.ts app/test/confluence.test.ts ui/test/confluence.test.tsx web/tests/confluence.test.ts
+cargo test -j 1 -p bib-scan --test confluence
+npx vitest run confluence --maxWorkers=1
 ```
