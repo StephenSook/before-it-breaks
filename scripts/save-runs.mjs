@@ -1,14 +1,15 @@
 // Turns the app's own log into a record of checks on a real Jira. Every number in the record comes from the log.
 //
-// usage: forge logs -e development --since 30m --limit 400 | node scripts/save-runs.mjs <commit> <first proof,...> > docs/runs/<day>.json
+// usage: forge logs -e development --since 30m --limit 400 | node scripts/save-runs.mjs <commit> <first proof,...> --out <file>
+// Use --out for an existing record. Shell redirection truncates it before the log is checked.
 //
 // The log holds counts, times and short ids of our own. It has no text from Jira, no site and no person in it.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
-const [commit, only] = process.argv.slice(2);
-if (!/^[0-9a-f]{7,40}$/.test(commit ?? '') || !only) {
-  console.error('usage: node scripts/save-runs.mjs <commit> <proof,proof,...>, with the log on stdin');
+const [commit, only, flag, out, ...rest] = process.argv.slice(2);
+if (!/^[0-9a-f]{7,40}$/.test(commit ?? '') || !only || (flag !== undefined && (flag !== '--out' || !out || rest.length))) {
+  console.error('usage: node scripts/save-runs.mjs <commit> <proof,proof,...> [--out <file>], with the log on stdin');
   process.exit(2);
 }
 
@@ -36,4 +37,6 @@ const proofs = only.split(',').map((proof) => {
   };
 });
 
-console.log(JSON.stringify({ commit, app: 'sample/', where: 'a real Jira Cloud site, one board', proofs }, null, 2));
+const record = JSON.stringify({ commit, app: 'sample/', where: 'a real Jira Cloud site, one board', proofs }, null, 2);
+if (out) writeFileSync(out, record + '\n');
+else console.log(record);

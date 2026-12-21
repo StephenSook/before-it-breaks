@@ -465,9 +465,9 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
     ...(play.pull === undefined
       ? {}
       : {
-          pullState: () => answer('getPatch', undefined, () => (play.pull === 'open' || pulled ? { ...PULLED, state: 'open' as const } : { refused: 'No pull request saved for this check.' })),
+          pullState: () => answer('pullState', undefined, () => (play.pull === 'open' || pulled ? { ...PULLED, state: 'open' as const } : { refused: 'No pull request saved for this check.' })),
           previewPull: () =>
-            play.pull === 'asking' ? never() : answer('getPatch', undefined, () => {
+            play.pull === 'asking' ? never() : answer('previewPull', undefined, () => {
               if (play.pull === 'refused') return { refused: 'Scan a GitHub branch or open the sample first.', say: 'Scan a GitHub branch or open the sample first.' };
               const said = 'This site already has an open pull request for this patch. Your patch file is ready.';
               if (play.pull === 'other-open') return { refused: said, say: said };
@@ -487,7 +487,7 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
                 say: 'Check the full patch and branch before you approve.',
               };
             }),
-          openPull: () => answer('getPatch', undefined, () => ((pulled = true), PULLED)),
+          openPull: () => answer('openPull', undefined, () => ((pulled = true), PULLED)),
         }),
     workSpaces: (asked) =>
       answer('listSpaces', undefined, () => {
@@ -497,15 +497,11 @@ export function pretend(golden: Golden, play: Case, speed = 0): Backend {
         const found = all.filter(({ name }) => name.toLowerCase().includes(asked.search.trim().toLowerCase()));
         return { home: null, spaces: [...found.filter(({ desk }) => !desk), ...found.filter(({ desk }) => desk)].slice(0, 50).map(plain) };
       }),
-    getPatch: () => answer('getPatch', undefined, (): never => {
-      throw new Error('The pretend backend has no patch file of its own.');
-    }),
     listSpaces: () => answer('listSpaces', undefined, () => (play.workSpaces ?? SPACES).map(({ id, name, key }) => ({ id, name, key }))),
     pendingWork: () => answer('pendingWork', undefined, () => play.pending ?? []),
     reviewWork: ({ projectId }) => answer('reviewWork', undefined, () => (fits(projectId), fromAgent())),
     proposeWork: ({ proofId, projectId }) => answer('proposeWork', undefined, () => (fits(projectId), proposal(proofId !== undefined, projectId))),
     approveWork: () => answer('approveWork', undefined, () => (play.workRefused ? { refused: 'This change was already approved once.' } : { key: 'DEMO-4642', say: play.workSays ?? 'Saved as approved.' })),
-    openWork: ({ key }) => answer('openWork', undefined, () => ({ key, approvedAt: 0, checked: false, openId: 'open-1', say: 'Run a new check. Enter the commit you shipped.' })),
     checkShipped: ({ commit }) => answer('checkShipped', undefined, () => ({ closeId: 'close-1', until: 900_000, preview: `Close DEMO-4642 for commit ${commit}?` })),
     closeWork: () => answer('closeWork', undefined, () => ({ key: 'DEMO-4642', say: 'Saved as approved.' })),
     rejectWork: () => answer('rejectWork', undefined, () => ({ rejected: true as const })),

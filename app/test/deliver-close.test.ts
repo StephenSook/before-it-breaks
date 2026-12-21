@@ -1,16 +1,18 @@
 import { generateKeyPairSync } from 'node:crypto';
+import { CHECKER_URL } from '@bib/contracts';
 import { expect, it } from 'vitest';
-import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
+import { checkShipped, closeWork } from '../src/deliver/close.ts';
 import { approveWork, PREVIEW_MS, proposeWork, saveRevision, type Saved, type Source } from '../src/deliver/work-item.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import { put, take } from '../src/store/pack.ts';
 import { BEN, prove, rust, sample } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
-import { desk, key } from './deliver-help.ts';
+import { panelOf } from '../src/deliver/panel.ts';
+import { desk, key, openCheck } from './deliver-help.ts';
 
 const commit = 'a'.repeat(40);
 const url = 'https://github.com/example/sample';
-const press = { key };
+const here = { key, page: null };
 
 it('requires an open item, a fresh proof of the same change, shipped bytes and a separate Close press', { timeout: 90_000 }, async () => {
   const { env, tools, input, as, mode, posts, owner } = await desk();
@@ -28,12 +30,12 @@ it('requires an open item, a fresh proof of the same change, shipped bytes and a
     expect([address, ref]).toEqual([url, commit]);
     return { commit, label: 'test', files: shipped, skipped, found: shipped.length + skipped.length };
   };
-  await expect(openWork(as(BEN), press)).rejects.toThrow();
-  await expect(openWork(env, { key: 'OTHER-2' })).rejects.toThrow();
+  expect(await panelOf(as(BEN), {}, here)).toMatchObject({ is: 'line' });
+  expect(await panelOf(env, {}, { ...here, key: 'OTHER-2' })).toMatchObject({ is: 'not-ours' });
   mode.done = true;
-  expect(await openWork(env, press)).toMatchObject({ checked: false, say: 'Not checked since it was closed.' });
+  expect(await panelOf(env, {}, here)).toMatchObject({ next: { step: 'none', say: 'Not checked since it was closed.' } });
   mode.done = false;
-  const { openId } = await openWork(env, press);
+  const { openId } = await openCheck(env);
   const check = { openId, commit, proofId: old.proofId };
   await expect(checkShipped(env, check)).rejects.toThrow();
   const other = await prove(tools, { files: sample, args: ['2'] });
@@ -66,11 +68,12 @@ it('requires an open item, a fresh proof of the same change, shipped bytes and a
   const two = await Promise.allSettled([closeWork(env, { closeId }), closeWork(env, { closeId })]);
   expect(two.filter(one => one.status === 'fulfilled')).toEqual([{ status: 'fulfilled', value: { key, say: 'Saved as approved.' } }]);
   expect(posts).toHaveLength(2);
-  expect(await openWork(env, press)).toMatchObject({ checked: true, proofId: fresh.proofId, commit });
+  expect(await panelOf(env, {}, here)).toMatchObject({ next: { step: 'checked', commit } });
+  expect(await take(env.kv, 'work:closed:' + key, tools.clock())).toMatchObject({ proofId: fresh.proofId });
   expect(fresh.ended.receipt).toBeUndefined();
   expect(tools.jira.log.filter(r => r.method === 'PUT')).toHaveLength(0);
   mode.updated = '2026-12-14T12:01:00Z';
-  expect(await openWork(env, press)).toMatchObject({ checked: false });
+  expect(await panelOf(env, {}, here)).toMatchObject({ next: { step: 'none' } });
 });
 
 async function closable(revision: Source = { kind: 'commit', name: 'b'.repeat(40), url }, sign?: ReturnType<typeof receiptWriter>) {
@@ -86,7 +89,7 @@ async function closable(revision: Source = { kind: 'commit', name: 'b'.repeat(40
   const repair = rust.repair(sample, input.callId, 'cheap');
   if (repair.kind !== 'patched') throw new Error('No repair');
   env.repo = async () => ({ commit, label: 'test', files: repair.files, skipped: [], found: repair.files.length });
-  const { openId } = await openWork(env, press);
+  const { openId } = await openCheck(env);
   const request = async () => ({ openId, commit, proofId: await proveAgain() });
   return { ...d, request, originalProofId: proofId };
 }
@@ -161,10 +164,10 @@ it('treats each changed binding as historical and keeps both receipts after a fr
     mode.updated = updated;
     await write({});
   }
-  expect(await openWork(env, press)).toMatchObject({ checked: false, originalProofId });
+  expect(await panelOf(env, {}, here)).toMatchObject({ result: { receipt: CHECKER_URL + original }, next: { step: 'check' } });
   const renewed = await checkShipped(env, fresh);
   expect(await closeWork(env, { closeId: renewed.closeId })).toMatchObject({ say: 'Saved as approved.' });
-  expect(await openWork(env, press)).toMatchObject({ checked: true, originalProofId, proofId: fresh.proofId });
+  expect(await panelOf(env, {}, here)).toMatchObject({ result: { receipt: CHECKER_URL + original }, next: { step: 'checked' } });
   const writes = tools.jira.log.filter(r => r.method === 'PUT');
   expect(writes.map(r => [r.status, JSON.parse(r.body!).proofId])).toEqual([[201, originalProofId], [200, fresh.proofId]]);
   expect((await tools.store.openEnd(originalProofId))!.receipt).toBe(original);
@@ -208,23 +211,10 @@ it('reads Jira after a lost close reply without attributing the change or sendin
   expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('Could not check') });
   await expect(closeWork(as(BEN), { closeId })).rejects.toThrow();
   expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('Done') });
-  expect(await openWork(env, press)).toMatchObject({ checked: false });
+  expect(await panelOf(env, {}, here)).toMatchObject({ next: { step: 'none' } });
   mode.done = false;
   expect(await closeWork(env, { closeId })).toMatchObject({ key, say: expect.stringContaining('open') });
   expect(posts).toHaveLength(2);
-});
-
-it.each(['folder', 'refused', 'no proof'])('skips unusable close controls for %s', async kind => {
-  const { env, tools, input, posts } = await desk();
-  if (kind !== 'folder') await saveRevision(env, input.scanId, { kind: 'commit', name: commit, url });
-  if (kind === 'refused') tools.engine = { ...rust, repair: () => ({ kind: 'refused', code: 'X5', message: 'No repair.' }) };
-  const { proposalId } = await proposeWork(env, input);
-  expect(await approveWork(env, { proposalId })).toMatchObject({ key });
-  const opened = await openWork(env, press);
-  expect(opened.say).toBe(kind === 'no proof' ? 'Run a check of this call on the page first' :
-    "Close it in Jira yourself. We can't check this one.");
-  expect(opened).not.toHaveProperty('openId');
-  expect(posts).toHaveLength(1);
 });
 
 it('requires both the original target and arguments even after the item was opened', { timeout: 90_000 }, async () => {
@@ -254,7 +244,7 @@ it('finds the newest check by itself, and only a live one of mine for this exact
   const repair = rust.repair(sample, input.callId, 'cheap');
   if (repair.kind !== 'patched') throw new Error('No repair');
   env.repo = async () => ({ commit, label: 'test', files: repair.files, skipped: [], found: repair.files.length });
-  const { openId } = await openWork(env, press);
+  const { openId } = await openCheck(env);
   const none = 'Run a new check on the page first.';
   // The check that the item was made with does not count.
   await expect(checkShipped(env, { openId, commit })).rejects.toThrow(none);

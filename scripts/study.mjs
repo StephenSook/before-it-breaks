@@ -60,7 +60,6 @@ for (const part of ['index.json', 'files', 'known.json', 'known']) {
 // Preserve the original reader's keys, labels and exact SAME records.
 const baseline = join(corpus, 'study');
 const study = join(baseline, 'recall');
-mkdirSync(study, { recursive: true });
 
 // ---- the private files ----------------------------------------------------------------------------------------------
 
@@ -362,7 +361,9 @@ const counts = {};
 const previous = join(baseline, 'key.json');
 if (!values.seal && !existsSync(previous)) throw new Error('The previous draw is required to select fresh lines.');
 const location = ({ sha, line }) => JSON.stringify([sha, line]);
-const seen = new Set(existsSync(previous) ? JSON.parse(readFileSync(previous, 'utf8')).map(location) : []);
+const prior = existsSync(previous) ? JSON.parse(readFileSync(previous, 'utf8')) : undefined;
+if (prior !== undefined && !prior.length) throw new Error('The previous draw is empty.');
+const seen = new Set(prior?.map(location));
 const selected = [];
 for (const part of ['dev', 'holdout']) {
   const read = readAll(rows.filter(({ sha }) => partOf(sha) === part));
@@ -390,9 +391,10 @@ const fileOf = new Map(files.map((file) => [file.row.sha, file]));
 
 if (values.stage === 'sample') {
   const blind = cards.map((card, at) => cardText(at + 1, fileOf.get(card.sha), card.line, `Address: ${card.path}\nQuestion: does this line make, or lead to, a real request to this address in code that runs?`));
+  const shown = refusalDraw.map(({ file, hit, outcome }, at) => cardText(at + 1, file, hit.line, `Address: ${hit.path}\nRefused ${outcome.code}: ${outcome.message}\nQuestion: was it right to refuse, or should we have repaired it?`));
+  mkdirSync(study, { recursive: true });
   writeFileSync(join(study, 'cards.txt'), blind.join('\n'));
   writeFileSync(join(study, 'key.json'), JSON.stringify(cards.map((card, at) => ({ card: at + 1, ...card })), null, 1));
-  const shown = refusalDraw.map(({ file, hit, outcome }, at) => cardText(at + 1, file, hit.line, `Address: ${hit.path}\nRefused ${outcome.code}: ${outcome.message}\nQuestion: was it right to refuse, or should we have repaired it?`));
   writeFileSync(join(study, 'refusal-cards.txt'), shown.join('\n'));
   writeFileSync(join(study, 'refusal-key.json'), JSON.stringify(refusalDraw.map(({ file, hit, outcome }, at) => ({ card: at + 1, sha: file.row.sha, line: hit.line, code: outcome.code })), null, 1));
   console.log(`${cards.length} finding cards and ${refusalDraw.length} refusal cards are in the private folder. Label them, then freeze the hash.`);
@@ -426,16 +428,21 @@ async function runBox() {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-  // Private identities, for comparing the exact calls and patches across runs.
+  return { box, same, outcomes };
+}
+
+// Keep the previous results until the whole draw has passed its checks.
+function saveBox({ same, outcomes }) {
+  mkdirSync(study, { recursive: true });
   writeFileSync(join(study, 'same.json'), JSON.stringify(same));
   writeFileSync(join(study, 'outcomes.json'), JSON.stringify(outcomes));
-  return box;
 }
 
 if (values.stage === 'box') {
   // The box alone. It does not read the labels and writes nothing outside the private folder.
-  const box = await runBox();
-  console.log(JSON.stringify({ repaired: repaired.length, ...box }, null, 1));
+  const result = await runBox();
+  saveBox(result);
+  console.log(JSON.stringify({ repaired: repaired.length, ...result.box }, null, 1));
   process.exit(0);
 }
 
@@ -510,7 +517,8 @@ refusalDraw.forEach((_, at) => {
   else refusalJudged.unsure++;
 });
 
-const box = await runBox();
+const result = await runBox();
+const { box } = result;
 
 // ---- the numbers --------------------------------------------------------------------------------------------------------
 
@@ -587,5 +595,6 @@ const record = {
 const output = JSON.stringify(record, null, 2) + '\n';
 mustHoldNoPrivateText(output);
 const target = values.out ?? join(root, 'docs', 'numbers', 'study.json');
+saveBox(result);
 writeFileSync(target, output);
 console.log(`${counts.files} files, ${counts.finderHits} finder calls, ${counts.textLines} text lines. Held-out precision ${percent(score.real, requests)}%. Box: ${JSON.stringify(box.outcomes)}.`);

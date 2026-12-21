@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 import type { Person } from '../src/proof/check.ts';
 import { ownerOf } from '../src/proof/check.ts';
 import { ANNA, bench, rust, sample, saveApp } from './help/app.ts';
+import { panelOf } from '../src/deliver/panel.ts';
 import type { Delivery } from '../src/deliver/work-item.ts';
 import type { AfterEnd } from '../src/store/kv.ts';
 
@@ -10,6 +11,12 @@ export const key = 'WORK-41';
 export const reply = (status: number, data: unknown) => ({ status, body: JSON.stringify(data), headers: {} });
 export const mail = 'fixture-only@example.invalid';
 export const token = 'pretend-token-for-log-check';
+
+export async function openCheck(env: Delivery) {
+  const view = await panelOf(env, {}, { key, page: null });
+  if (view.is !== 'ours' || view.next.step !== 'check') throw new Error('Expected a new check on the panel');
+  return view.next;
+}
 
 export async function desk(files = sample, after?: AfterEnd) {
   const tools = bench(rust, { items: 101 }, after);

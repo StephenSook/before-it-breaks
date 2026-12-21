@@ -1,15 +1,25 @@
 import { kvs, WhereConditions } from '@forge/kvs';
 import { afterEach, expect, expectTypeOf, it, vi } from 'vitest';
-import { getPatch, listSpaces, page as resolvePage, pendingWork, startScan } from '../src/deliver/page.ts';
+import { listSpaces, page as resolvePage, pendingWork, startScan } from '../src/deliver/page.ts';
 import { approveWork, proposeWork, rejectWork, reviewWork } from '../src/deliver/work-item.ts';
-import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
+import { checkShipped, closeWork } from '../src/deliver/close.ts';
 import * as other from '../src/resolvers/index.ts';
-import { requestReview } from '../src/mcp/pending.ts';
+import * as pending from '../src/mcp/pending.ts';
 import { PROOF_MS, SCAN_MS } from '../src/store/index.ts';
 import { BEN, sample } from './help/app.ts';
 import { desk, projectId, reply } from './deliver-help.ts';
 
 afterEach(() => vi.restoreAllMocks());
+
+it.each(['getPatch', 'openWork', 'engineVersion'])('does not expose the retired %s call', async functionKey => {
+  const request = { call: { functionKey, payload: {} }, context: {} } as Parameters<typeof resolvePage>[0];
+  await expect(resolvePage(request)).rejects.toThrow(/no definition/);
+});
+
+it('accepts only item reviews from the agent', () => {
+  expect(pending).not.toHaveProperty('requestPull');
+  expect(pending.requestReview).toHaveLength(2);
+});
 
 it('keeps only the latest scan locations for the owner after the files expire', async () => {
   const { env, tools, owner } = await desk();
@@ -25,28 +35,25 @@ it('keeps only the latest scan locations for the owner after the files expire', 
   expect(await tools.store.openOwn(owner, 'last-scan')).toBeUndefined();
 });
 
-it('carries the resolved commit from the real scan call to the patch and item', async () => {
+it('carries the resolved commit from the real scan call to the item', async () => {
   const { env, as, input } = await desk();
   const commit = '1234567' + 'a'.repeat(33);
   env.repo = async () => ({ commit, files: sample, skipped: [], found: sample.length, label: 'local' });
   const { scanId } = await startScan(env, { source: { kind: 'repo', ref: 'refs/tags/v2', url: 'https://github.com/example/sample' } });
-  const patch = await getPatch(env, { scanId, callId: input.callId, level: 'cheap' });
-  expect(patch.note).toContain('commit ' + commit);
-  expect(patch.note).toContain('refs/tags/v2');
   const { preview } = await proposeWork(env, { ...input, scanId });
   expect(preview).toContain('commit ' + commit + ' (refs/tags/v2)');
   expect(preview).toContain('We did not run a type check.');
-  await expect(getPatch(as(BEN), { scanId, callId: input.callId, level: 'cheap' })).rejects.toThrow();
+  await expect(proposeWork(as(BEN), { ...input, scanId })).rejects.toThrow();
 });
 
 it('shows only my waiting calls across requests, scopes and decisions', async () => {
   const { env, tools, as, owner } = await desk();
   const facts = { file: 'main.js', line: 4, method: 'GET' as const, path: '/rest/agile/1.0/board/{boardId}/backlog', reads: ['issues'] };
   const [one, repeat] = await Promise.all([
-    requestReview(env, [facts, { ...facts, line: 5 }]), requestReview(env, [facts]),
+    pending.requestReview(env, [facts, { ...facts, line: 5 }]), pending.requestReview(env, [facts]),
   ]);
   expect(repeat.requestId).toBe(one.requestId);
-  const two = await requestReview(env, [{ ...facts, line: 6 }]);
+  const two = await pending.requestReview(env, [{ ...facts, line: 6 }]);
   expect(two.requestId).not.toBe(one.requestId);
   const results = tools.kv.keys().filter(key => key.startsWith('work:pending:')).map(key => ({ key }));
   const where = vi.fn().mockReturnThis();
@@ -109,7 +116,7 @@ it('searches the spaces I can create in, up to 50, with no extra Jira data', asy
 it('names extra fields before doing any delivery work', async () => {
   const { env, posts } = await desk();
   const raw = { uninvited: 'private' };
-  for (const call of [startScan, listSpaces, getPatch, pendingWork, proposeWork, reviewWork, rejectWork, openWork, checkShipped, closeWork]) {
+  for (const call of [startScan, listSpaces, pendingWork, proposeWork, reviewWork, rejectWork, checkShipped, closeWork]) {
     await expect(call(env, raw)).rejects.toThrow('uninvited');
   }
   await expect(startScan(env, { source: { kind: 'sample', ...raw } })).rejects.toThrow('uninvited');

@@ -1,5 +1,5 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,11 +54,6 @@ beforeAll(() => {
 }, 600_000);
 
 describe('the built app', () => {
-  it('answers the page with the engine version from Rust and the commit', () => {
-    const answer = inForgeFolder(`return app.page({ call: { functionKey: 'engineVersion' }, context: {} })`);
-    expect(answer).toEqual({ engine: '0.1.0', commit: expect.stringMatching(/^[0-9a-f]{7,}(\+changes)?$/) });
-  });
-
   it('names the missing raw field in every built tool that needs an input', () => {
     const answers = inForgeFolder(`return {
       'check-calls': await app.checkCalls({}), 'get-repair': await app.getRepair({}), 'check-repair': await app.checkRepair({}),
@@ -83,8 +78,8 @@ describe('the built app', () => {
     const built = [
       'listRepositories', 'scanRepository',
       'startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof',
-      'getPatch', 'listSpaces', 'pendingWork', 'reviewWork', 'proposeWork', 'approveWork', 'rejectWork',
-      'openWork', 'checkShipped', 'closeWork', 'makePractice', 'removePractice',
+      'listSpaces', 'pendingWork', 'reviewWork', 'proposeWork', 'approveWork', 'rejectWork',
+      'checkShipped', 'closeWork', 'makePractice', 'removePractice',
     ];
     expect(names).toEqual(expect.arrayContaining(built));
     for (const name of names) expect(answers[name]).toBe(built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`);
@@ -159,6 +154,38 @@ describe('what one use costs', () => {
     expect(status).toBe(0);
     const words = readFileSync(page, 'utf8').replace(/<!--.*?-->/g, '').split(/\s+/).filter((word) => /[A-Za-z0-9]/.test(word));
     expect(words.length).toBeLessThan(350);
+  }, 120_000);
+
+  it('keeps both cost files when a required input is missing or empty', () => {
+    // Run a private copy against the built app. All document reads and writes stay in the copy.
+    const folder = mkdtempSync(join(root, '.cost-'));
+    try {
+      for (const name of ['scripts', 'docs/numbers', 'docs/runs', 'dates']) mkdirSync(join(folder, name), { recursive: true });
+      const script = join(folder, 'scripts/cost.mjs');
+      const source = readFileSync(join(root, 'scripts/cost.mjs'), 'utf8').replaceAll('../app/', '../../app/');
+      const times = join(folder, 'docs/numbers/cost.json');
+      const copy = join(folder, 'docs/cost.md');
+      const proof = 'docs/runs/2026-12-14.json';
+      writeFileSync(join(folder, 'docs/numbers/c.json'), readFileSync(join(root, 'docs/numbers/c.json')));
+      writeFileSync(times, 'previous times');
+      for (const [problem, message] of [
+        ['missing run', 'ENOENT'], ['empty run', 'needs times'], ['empty page', 'no place'], ['empty package', 'source files'],
+      ] as const) {
+        const table = problem === 'empty page' ? '' : readFileSync(page, 'utf8');
+        writeFileSync(copy, table);
+        if (problem !== 'missing run') {
+          writeFileSync(join(folder, proof), problem === 'empty run' ? '{"proofs":[]}' : readFileSync(join(root, proof), 'utf8'));
+        }
+        writeFileSync(script, source.replace('../node_modules/date-fns/', problem === 'empty package' ? '../dates/' : '../../node_modules/date-fns/'));
+        const { status, stderr } = spawnSync(process.execPath, [script, '--write'], { encoding: 'utf8' });
+        expect(status, problem + stderr).toBe(1);
+        expect(stderr).toContain(message);
+        expect(readFileSync(times, 'utf8')).toBe('previous times');
+        expect(readFileSync(copy, 'utf8')).toBe(table);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   }, 120_000);
 
   it('a page with one wrong number fails, for a count and for a size', () => {

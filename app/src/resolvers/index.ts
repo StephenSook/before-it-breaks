@@ -1,6 +1,5 @@
 import type { PageCalls } from '@bib/contracts';
 import { makeResolver, type Request } from '@forge/resolver';
-import { COMMIT, engine } from '../engine.ts';
 import { makeCalls, type Calls } from './calls.ts';
 import { forgeKv } from '../store/forge.ts';
 import { makeFilterCalls } from './filters.ts';
@@ -37,7 +36,6 @@ const daily = makeWatchCalls({ log: (line) => console.log(JSON.stringify(line)) 
 
 /** Everything that only reads. `../deliver/page.ts` adds the rest and is what Forge starts. */
 export const page = makeResolver({
-  engineVersion: () => ({ engine: engine().version(), commit: COMMIT }),
   workSpaces: (request: Request<unknown>) => spaces.workSpaces(() => personOf(request.context), request.payload),
   getWatch: (request: Request<unknown>) => daily.getWatch(() => personOf(request.context), request.payload),
   markWatchSeen: (request: Request<unknown>) => daily.markWatchSeen(() => personOf(request.context), request.payload),

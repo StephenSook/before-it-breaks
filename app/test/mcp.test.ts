@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import { checkCalls, checkRepair, getProof, getRepair, proposeWork } from '../src/index.ts';
 import { approveWork, rejectWork, reviewWork } from '../src/deliver/work-item.ts';
-import { openWork } from '../src/deliver/close.ts';
+import { panelOf } from '../src/deliver/panel.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
 import { put, take } from '../src/store/pack.ts';
@@ -214,8 +214,10 @@ it('saves only a request, then requires the owner to pick a space and approve ea
   expect(posts).toHaveLength(0);
   expect(await approveWork(env, { proposalId: second.proposalId })).toMatchObject({ key });
   expect(posts).toHaveLength(1);
-  expect(await openWork(env, { key })).toMatchObject({ approvedAt: expect.any(Number), approvedBy: ANNA.account, proposedBy: expect.stringContaining('MCP'),
-    say: "Close it in Jira yourself. We can't check this one." });
+  expect(await panelOf(env, {}, { key, page: null })).toMatchObject({
+    approvedAt: expect.any(Number), approvedBy: ANNA.account, agent: { proposedBy: expect.stringContaining('MCP') },
+    next: { step: 'none', say: "Close it in Jira yourself. We can't check this one." },
+  });
   tools.later(86_400_001);
   await expect(reviewWork(env, input)).rejects.toThrow();
 });

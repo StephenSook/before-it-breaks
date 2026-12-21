@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { kvs, WhereConditions } from '@forge/kvs';
-import { historyOf } from '../deliver/history.ts';
 import type { Selection } from '../deliver/pull-calls.ts';
 import { ownerOf } from '../proof/check.ts';
 import type { Delivery } from '../deliver/work-item.ts';
@@ -44,22 +43,13 @@ export async function waiting(env: Delivery) {
   return result;
 }
 
-export async function requestPull(env: Delivery, proofId: string) {
-  const history = await historyOf(env, proofId);
-  if (!history || history.running || history.proof.origin !== 'live' || history.proof.planted !== undefined ||
-      history.summary.scope !== 'code' || history.summary.result !== 'SAME' || !history.summary.receipt) {
-    throw new Refusal('items_json.pull. Use your live SAME ANSWER proof for the whole repair.');
-  }
-  const { scanId, callId, level, facts: { call, file, line } } = history.proof;
-  return requestReview(env, [{ file, line, method: call.method, path: call.path, reads: [] }], { scanId, callId, proofId, level });
-}
-
 type Slot = { requestId: string; until: number; digests: string[] };
 
 /** The query used to display the list can lag a write. Count from the person's saved places under one lock. */
-async function reserve({ kv, tools }: Delivery, actor: string, requested: Facts[], pull?: Selection) {
+async function reserve({ kv, tools }: Delivery, actor: string, requested: Facts[]) {
   const key = 'work:places:' + actor;
-  const unique = new Map(requested.map(call => [sha256(JSON.stringify([call, pull])), call]));
+  // Keep the digest of existing item requests so a retry finds the same slot.
+  const unique = new Map(requested.map(call => [sha256(JSON.stringify([call, null])), call]));
   if (unique.size > 10) throw new Refusal('Send up to 10 proposals at a time.');
   for (let n = 0; n < 20; n++) {
     const now = tools.clock();
@@ -98,7 +88,7 @@ async function reserve({ kv, tools }: Delivery, actor: string, requested: Facts[
         throw new Refusal(`You can have 10 proposals waiting, so review one or try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
       }
       const slot = { requestId: randomUUID(), until: now + SCAN_MS, digests };
-      const pending = { actor, calls, until: slot.until, ...(pull ? { pull } : {}) };
+      const pending = { actor, calls, until: slot.until };
       const keep = { now, ttlMs: SCAN_MS };
       const name = prefixOf(actor) + slot.requestId;
       if (!await put(kv, name, pending, { ...keep, once: true })) throw new Error();
@@ -111,19 +101,18 @@ async function reserve({ kv, tools }: Delivery, actor: string, requested: Facts[
   throw new Refusal('Another proposal is being saved, so try again in 1 minute.');
 }
 
-export async function requestReview(env: Delivery, calls: Facts[], pull?: Selection) {
+export async function requestReview(env: Delivery, calls: Facts[]) {
   const missing = calls.findIndex(c => !retiring(c));
   if (missing >= 0) throw new Refusal('items_json[' + missing + '].path. Use a retiring call from check-calls.');
   const actor = ownerOf(await env.tools.store.salt(), env.person);
-  const proposals = await reserve(env, actor, calls, pull);
+  const proposals = await reserve(env, actor, calls);
   const existingItems = proposals.filter(p => p.existing).length;
   const newItems = proposals.length - existingItems;
   const first = proposals[0];
   const single = first && proposals.every(p => p.requestId === first.requestId);
   return { known: true, complete: true, items: proposals.length, newItems, existingItems, proposals,
     ...(single && { requestId: first.requestId, until: first.until }),
-    say: pull ? 'Open Before It Breaks in Jira to review the pull request. Nothing was sent to GitHub.' :
-      `Waiting for you. ${newItems} new, ${existingItems} already waiting. Open Before It Breaks in Jira, pick a space and review each item.` };
+    say: `Waiting for you. ${newItems} new, ${existingItems} already waiting. Open Before It Breaks in Jira, pick a space and review each item.` };
 }
 
 export async function pendingCall(env: Delivery, salt: string, requestId: string, index: number) {

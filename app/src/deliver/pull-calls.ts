@@ -1,7 +1,8 @@
-import type { Level, PageCalls } from '@bib/contracts';
+import type { Level } from '@bib/contracts';
+import type { patchFile } from './patch.ts';
 
 export type Selection = { scanId: string; callId: string; proofId: string; level?: Level; requestId?: string };
-export type Patch = Awaited<ReturnType<PageCalls['getPatch']>>;
+export type Patch = ReturnType<typeof patchFile>;
 export type PullRecord = {
   number: number; url: string; branch: string; commit: string; patchSha256: string; at: number;
 };

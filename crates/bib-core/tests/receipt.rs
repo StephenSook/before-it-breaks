@@ -201,7 +201,7 @@ fn every_bit_and_every_cut_including_a_changed_number() {
 }
 
 // Check both the original signature and the consistency of the claimed SAME result.
-fn refuse_changed_evidence(r: &Receipt, sk: &SigningKey) {
+fn refuse_changed_evidence(r: &Receipt, sk: &SigningKey, message: &str) {
     let keys = trusted(sk);
     let edited = check(&short_encode(r), &keys, NOW);
     assert_eq!(edited.word, CheckWord::ChangedAfterSigning);
@@ -209,7 +209,7 @@ fn refuse_changed_evidence(r: &Receipt, sk: &SigningKey) {
 
     let signed = inspect(&seal(r, sk), &keys, NOW);
     assert_eq!(signed.check.word, CheckWord::NotProven);
-    assert_eq!(signed.message, Some("this receipt does not add up"));
+    assert_eq!(signed.message, Some(message));
     assert!(signed.check.shown.is_none());
 }
 
@@ -232,7 +232,7 @@ fn receipt_refuses_a_substituted_run_from_another_valid_check() {
     let replacement = short_decode(&second).unwrap();
     mixed.new = replacement.new;
     mixed.executed.new = replacement.executed.new;
-    refuse_changed_evidence(&mixed, &sk);
+    refuse_changed_evidence(&mixed, &sk, "this receipt does not add up");
 }
 
 #[test]
@@ -255,7 +255,11 @@ fn receipt_refuses_an_omitted_page_in_the_independent_count() {
 
     let mut missing = short_decode(&complete).unwrap();
     missing.shown.counted = Some((pages[0] + pages[2]).into());
-    refuse_changed_evidence(&missing, &sk);
+    refuse_changed_evidence(
+        &missing,
+        &sk,
+        "The counts in this receipt do not support its answer.",
+    );
 }
 
 #[test]
@@ -332,8 +336,6 @@ fn a_real_signature_cannot_set_the_answer() {
         |r: &mut Receipt| r.control = ControlState::NotCaught,
         |r: &mut Receipt| r.control = ControlState::NotRun,
         |r: &mut Receipt| r.scope = Scope::Code,
-        |r: &mut Receipt| r.shown.counted = Some(4640.into()),
-        |r: &mut Receipt| r.shown.new = Some(4640.into()),
         |r: &mut Receipt| r.executed.new = "00".repeat(8),
     ] {
         let mut other = r.clone();
@@ -341,6 +343,19 @@ fn a_real_signature_cannot_set_the_answer() {
         let out = run(&other);
         assert_eq!(out.check.word, CheckWord::NotProven);
         assert_eq!(out.message, Some("this receipt does not add up"));
+    }
+    for edit in [
+        |r: &mut Receipt| r.shown.counted = Some(4640.into()),
+        |r: &mut Receipt| r.shown.new = Some(4640.into()),
+    ] {
+        let mut other = r.clone();
+        edit(&mut other);
+        let out = run(&other);
+        assert_eq!(out.check.word, CheckWord::NotProven);
+        assert_eq!(
+            out.message,
+            Some("The counts in this receipt do not support its answer.")
+        );
     }
     r.result = Outcome::Different;
     r.reason = ReasonId::DifferentTwice;

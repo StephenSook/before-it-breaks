@@ -131,6 +131,22 @@ describe('the quality study', () => {
     expect(cards.map(({ sha }) => sha)).toEqual(['a1']);
   }, 30_000);
 
+  it.each([
+    ['known/k01', undefined], ['known/k01', ''], ['known.json', '{"repos":[]}'],
+    ['files/c3', undefined], ['files/c3', '  '], ['index.json', '[]'], ['study/key.json', '[]'],
+  ])('preserves the draw when %s is missing or empty (%j)', (path, data) => {
+    const folder = fakeCorpus();
+    const recall = join(folder, 'study', 'recall');
+    mkdirSync(recall, { recursive: true });
+    writeFileSync(join(recall, 'key.json'), 'previous key');
+    if (data === undefined) rmSync(join(folder, path));
+    else writeFileSync(join(folder, path), data);
+    const sample = study(['--corpus', folder, '--stage', 'sample']);
+    expect(sample.status, sample.stderr).toBe(1);
+    expect(readFileSync(join(recall, 'key.json'), 'utf8')).toBe('previous key');
+    expect(existsSync(join(recall, 'cards.txt'))).toBe(false);
+  }, 30_000);
+
   it('refuses to run without the private folder, and writes nothing', () => {
     const run = study([]);
     expect(run.status).toBe(2);
@@ -195,6 +211,9 @@ describe('the quality study', () => {
     const score = study(['--corpus', folder, '--frozen', label(folder), '--out', out]);
     expect(score.status).not.toBe(0);
     expect(score.stderr).toContain('Nothing was written');
+    for (const path of ['same.json', 'outcomes.json']) {
+      expect(existsSync(join(folder, 'study', 'recall', path))).toBe(false);
+    }
     expect(existsSync(out)).toBe(false);
   }, 180_000);
 

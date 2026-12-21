@@ -29,7 +29,7 @@ export function requireCallable(entry: EntryPoint, facts: CallFacts) {
 export type Picked = BestInput & {
   /** Boards that have no list like this one, or that this person can't open. Not an error. */
   passedOver: number;
-  /** Boards that we did not get to in time. */
+  /** Boards or sprints that we did not get to in time. */
   notAsked: number;
   /** How much of the site the search covered, when it did not cover all of it. */
   searchNote?: string;
@@ -170,14 +170,19 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
     }
   }
 
-  const count = checked ?? asked;
-  // Time ran out: a second try can reach more boards. A fixed limit: a second try reaches the same ones, so we
-  // say what we checked and let the person go on.
   const searchAgain = kind !== 'jql' && (late || asked < all.length);
-  const limits = [boardsCapped && `We checked only the first ${count} ${count === 1 ? 'board' : 'boards'}.`,
-    sprintsCapped && 'We checked only 50 sprints of each board.'].filter(Boolean).join(' ');
-  const searchNote = searchAgain ? `We checked ${count} ${count === 1 ? 'board' : 'boards'}. The search stopped early. Try again.`
-    : kind !== 'jql' && !complete ? limits || `We checked ${count} ${count === 1 ? 'board' : 'boards'}, not every one.` : undefined;
+  let searchNote: string | undefined;
+  if (searchAgain || (kind !== 'jql' && !complete)) {
+    const boards = checked ?? asked;
+    const limit = boardsCapped && !searchAgain ? 'only the first ' : '';
+    const listed = `${limit}${boards} ${boards === 1 ? 'board' : 'boards'}`;
+    searchNote = kind === 'sprint'
+      ? `We looked for sprints on ${listed}. We checked the size of ${asked} ${asked === 1 ? 'sprint' : 'sprints'}.`
+      : `We checked ${listed}.`;
+    if (sprintsCapped) searchNote += ' We looked at up to 50 sprints per board.';
+    if (searchAgain) searchNote += ' The search stopped early. Try again.';
+    else if (!boardsCapped && !sprintsCapped) searchNote += ' The list was incomplete.';
+  }
   const rest = { passedOver, notAsked: all.length - asked, ...(searchNote && { searchNote }), ...(searchAgain && { searchAgain }) };
   const none = (why: 'empty-site' | 'one-page' | 'too-big' | 'too-slow'): Picked => {
     if (searchAgain && searchNote) throw new Plain(searchNote);

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Check, SourceFile } from '@bib/contracts';
 import { engine as web } from '../../web/tests/samples.ts';
-import { getPatch, startScan } from '../src/deliver/page.ts';
+import { startScan } from '../src/deliver/page.ts';
 import { proposeWork } from '../src/deliver/work-item.ts';
 import { runStep, startProof } from '../src/proof/check.ts';
 import { filesSha256 } from '../src/proof/hash.ts';
@@ -237,12 +237,11 @@ it.each([
   ['deleted file', sample.filter(file => file.path !== backbone.path), /file/],
   ['deleted last source file', [], /file/],
 ] as const)('returns NOT PROVEN for a %s without substituting a repair', async (_case, files, why) => {
-  const { tools, input, version, calls, env, repair } = await scan([...files]);
+  const { tools, input, version, calls, repair } = await scan([...files]);
   expect(version).toMatchObject({ refused: expect.stringMatching(why) });
   await expect(startProof(tools, ANNA, input)).rejects.toThrow(/NOT PROVEN/);
   await expect(startProof(tools, ANNA, { ...input, scope: 'call' })).rejects.toThrow();
   await expect(calls.getRepair(() => ANNA, input)).rejects.toThrow(/pull request/);
-  await expect(getPatch(env, { scanId: input.scanId, callId: input.callId, level: 'cheap' })).rejects.toThrow(/pull request/);
   expect(repair).not.toHaveBeenCalled();
   expect(tools.jira.log).toHaveLength(0);
 });

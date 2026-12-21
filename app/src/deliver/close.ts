@@ -7,7 +7,7 @@ import { wantsAccess } from '../jira/ask.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf } from '../proof/check.ts';
 import { filesSha256, hashParts, newestName } from '../proof/hash.ts';
-import { ANSWER_MS, PROOF_MS } from '../store/index.ts';
+import { PROOF_MS } from '../store/index.ts';
 import { lock, put, take } from '../store/pack.ts';
 import { historyOf, who } from './history.ts';
 import { issue, issueKey, read, uncertain, writeReceiptProperty } from './jira.ts';
@@ -47,28 +47,6 @@ export function closeGuidance(binding: Saved['binding']) {
   return 'agent' in binding || !sourceOf(binding) || !binding.after
     ? "Close it in Jira yourself. We can't check this one."
     : !binding.target || !binding.args ? 'Run a check of this call on the page first' : undefined;
-}
-
-export async function openWork(env: Delivery, raw: unknown) {
-  const { saved, actor, current, done } = await item(env, just(raw, ['key']).key);
-  const { key, approvedAt, binding } = saved;
-  const now = env.tools.clock();
-  const closed = await take(env.kv, 'work:closed:' + key, now) as { proofId: string; commit: string; updated?: string } | undefined;
-  const checked = done && !!closed?.updated && closed.updated === current.fields.updated;
-  const guidance = closeGuidance(binding);
-  const openId = !done && !guidance ? randomUUID() : undefined;
-  if (openId) {
-    const record: Opened = { key, actor, at: now, version: env.version };
-    if (!await put(env.kv, 'work:open:' + openId, record, { now, ttlMs: ANSWER_MS, once: true })) throw again();
-  }
-  return {
-    key, approvedAt, checked,
-    ...('agent' in binding ? { ...binding.agent, approvedBy: env.person.account, forAccount: env.person.account } :
-      binding.proofId ? { originalProofId: binding.proofId } : {}),
-    ...(checked ? { proofId: closed.proofId, commit: closed.commit } : {}),
-    ...(openId ? { openId } : {}),
-    say: checked ? 'Checked before closing.' : done ? 'Not checked since it was closed.' : guidance ?? 'Run a new check. Enter the commit you shipped.',
-  };
 }
 
 /** The newest check of this repair that this person finished. `finishProof` keeps its id. */

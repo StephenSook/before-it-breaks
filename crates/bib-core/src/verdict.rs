@@ -156,13 +156,8 @@ fn count_failed(p: &Pins, reads: &[&RunRecord], walk: Option<&Walk>) -> bool {
 }
 
 // 9. Compare Jira's original totals, even if the function returned a subset.
-fn count_disagrees(p: &Pins, reads: &[&RunRecord], walk: Option<&Walk>) -> bool {
-    p.holds_total
-        && walk.is_some_and(|w| {
-            reads
-                .iter()
-                .any(|r| old(r.which) && r.jira_total != Some(w.unique_ids))
-        })
+pub(crate) fn count_disagrees(original: Option<u64>, counted: Option<u64>) -> bool {
+    counted.is_some() && original != counted
 }
 
 // 10. A tape covers one input. It cannot show how requests grow with the
@@ -307,7 +302,11 @@ fn decide(
     if count_failed(p, reads, walk) {
         return OurCountFailed;
     }
-    if count_disagrees(p, reads, walk) {
+    if p.holds_total
+        && reads
+            .iter()
+            .any(|r| old(r.which) && count_disagrees(r.jira_total, walk.map(|w| w.unique_ids)))
+    {
         return OurCountDisagrees;
     }
     if all_agree(original, reads) {
@@ -501,6 +500,14 @@ fn say(
     .into()
 }
 
+pub(crate) fn outcome(reason: ReasonId) -> Outcome {
+    match reason {
+        ReasonId::Same => Outcome::Same,
+        ReasonId::DifferentTwice => Outcome::Different,
+        _ => Outcome::NotProven,
+    }
+}
+
 pub fn verdict(pins: &Pins, needs: &[Need], runs: &[RunRecord], walk: Option<&Walk>) -> Verdict {
     let reads: Vec<_> = runs
         .iter()
@@ -508,11 +515,7 @@ pub fn verdict(pins: &Pins, needs: &[Need], runs: &[RunRecord], walk: Option<&Wa
         .collect();
     let control = control_state(pins, runs);
     let reason = decide(pins, needs, &reads, walk, control);
-    let result = match reason {
-        ReasonId::Same => Outcome::Same,
-        ReasonId::DifferentTwice => Outcome::Different,
-        _ => Outcome::NotProven,
-    };
+    let result = outcome(reason);
     let mut cautions = Vec::new();
     if reads
         .iter()

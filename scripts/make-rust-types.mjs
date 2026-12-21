@@ -147,6 +147,7 @@ for (const [name, node] of declarations) {
   }
 }
 
+if (!definitions.size) throw Error('The contract has no data types.');
 const rust = [
   '// Run node scripts/make-rust-types.mjs after changing packages/contracts/src/index.ts.',
   'use serde::{Deserialize, Serialize};',

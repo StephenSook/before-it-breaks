@@ -29,7 +29,7 @@ export interface PanelResult {
   receipt: string | null;
 }
 
-/** The one next step on a work item. `say` is the same sentence that `openWork` gives for this item. */
+/** The one next step on a work item. */
 export type PanelNext =
   /** Closed after a new check of the shipped commit. */
   | { step: 'checked'; say: string; commit: string }

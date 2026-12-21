@@ -100,6 +100,8 @@ const notices = Object.entries(first.feed.index.items).map(([key, { words, retir
   description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words || key }] }] },
 }));
 
+if (!notices.length) throw new Error('The list of notices is empty.');
+
 function publicPage(url) {
   total.outside += 1;
   if (url.startsWith(feedUrl)) {
@@ -132,7 +134,10 @@ function largeApp() {
   const sample = json('../app/assets/sample.json');
   const folder = new URL('../node_modules/date-fns/', import.meta.url);
   const names = readdirSync(folder).filter((name) => /^(?:add|differ|end|start|format|is|set|get)\w+$/.test(name)).sort();
-  return [...sample, ...names.map((name) => ({ path: `src/dates/${name}.js`, text: readFileSync(new URL(`${name}/index.js`, folder), 'utf8') }))];
+  if (!sample.length || !names.length) throw new Error('The sample and the package both need source files.');
+  const files = [...sample, ...names.map((name) => ({ path: `src/dates/${name}.js`, text: readFileSync(new URL(`${name}/index.js`, folder), 'utf8') }))];
+  if (files.some(({ text }) => !text.trim())) throw new Error('A source file is empty.');
+  return files;
 }
 
 const sum = (parts) => parts.reduce((all, part) => Object.fromEntries(Object.keys(all).map((name) => [name, all[name] + part[name]])), nothing());
@@ -214,6 +219,7 @@ function free(row, gbSeconds = 0) {
 /** The part of docs/cost.md that comes from a run. The rest of the page is written by hand. */
 function tableOf({ rows, size }, times) {
   const live = json('../docs/runs/2026-12-14.json').proofs.map((proof) => proof.seconds).sort((a, b) => a - b);
+  if (!live.length || !live.every(Number.isFinite)) throw new Error('The saved run needs times for the checks.');
   const slowest = live.at(-1);
   const ms = (id, from = times) => from.find((one) => one.id === id).value;
   const line = (...cells) => `| ${cells.join(' | ')} |`;
@@ -259,10 +265,11 @@ async function main() {
   const measured = await measure();
   const { rows, calls } = measured;
   if (asked.calls) console.table(calls);
+  let times;
   if (asked.write) {
     const one = (id, value, how) => ({ id, value, unit: 'ms', runs: 1, how });
     const git = (...args) => execFileSync('git', args, { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) }).trim();
-    writeFileSync(TIMES, `${JSON.stringify({
+    times = {
       measuredAt: new Date().toISOString(), commit: git('rev-parse', 'HEAD'), script: 'node scripts/cost.mjs --write',
       machine: { processor: cpus()[0].model, threads: cpus().length, memoryGb: Math.round(totalmem() / 2 ** 30), system: `${process.platform} ${release()}`, node: process.version },
       note: 'One run on a desktop computer, not in Forge, with a Jira and a storage that answer at once. A Forge function has a slower processor.',
@@ -271,15 +278,19 @@ async function main() {
         one('own-extra-ms', rows.own.ms - rows.check.ms, 'A scan and a check of the larger app, less a check of our sample.'),
         one('agent-ms', rows.agent.ms, 'One next-breaks call after a check.'),
       ],
-    }, null, 2)}\n`);
+    };
+  } else {
+    times = JSON.parse(readFileSync(TIMES, 'utf8'));
   }
-  const fresh = tableOf(measured, JSON.parse(readFileSync(TIMES, 'utf8')).numbers);
+  const fresh = tableOf(measured, times.numbers);
+  const check = asked.check && asked.page !== undefined ? split(readFileSync(asked.page, 'utf8')) : undefined;
   if (asked.write) {
     const { before, after } = split(readFileSync(PAGE, 'utf8'));
+    writeFileSync(TIMES, `${JSON.stringify(times, null, 2)}\n`);
     writeFileSync(PAGE, `${before}\n${fresh}\n${after}`);
   }
   if (!asked.check) return void console.log(fresh);
-  const wrong = differences(split(readFileSync(asked.page ?? PAGE, 'utf8')).table, fresh);
+  const wrong = differences((check ?? split(readFileSync(PAGE, 'utf8'))).table, fresh);
   console.log(wrong.length ? `docs/cost.md is not what a run gives. node scripts/cost.mjs --write puts it right.\n${wrong.join('\n')}` : 'docs/cost.md says what a run gives.');
   if (wrong.length) process.exitCode = 1;
 }

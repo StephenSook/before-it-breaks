@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { CHECKER_URL } from '@bib/contracts';
-import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
+import { checkShipped, closeWork } from '../src/deliver/close.ts';
 import { panelOf, placeOf, type PanelView } from '../src/deliver/panel.ts';
 import { approveWork, proposeWork, reviewWork, saveRevision, type Delivery } from '../src/deliver/work-item.ts';
 import { requestReview } from '../src/mcp/pending.ts';
@@ -193,24 +193,16 @@ it('never shows a simulated check, a repair that we broke on purpose, another re
   expect(ours(await panelOf(env, {}, here)).result).toMatchObject({ result: 'SAME' });
 });
 
-it('gives the same next step as openWork in every state, and keeps one open check across reloads', async () => {
+it('keeps one open check across reloads and shows the next step after closing', async () => {
   const { env, tools, mode, proveAgain } = await made();
-  const press = { key };
-  const same = async () => {
-    const view = ours(await panelOf(env, {}, here));
-    const opened = await openWork(env, press);
-    expect(view.next.say).toBe(opened.say);
-    expect(view.next.step === 'checked').toBe(opened.checked);
-    expect(view.next.step === 'check').toBe('openId' in opened);
-    return view.next;
-  };
-  const open = await same();
+  const next = async () => ours(await panelOf(env, {}, here)).next;
+  const open = await next();
   if (open.step !== 'check') throw new Error('Expected a check');
   // A reload of the work item must not make the check that the person is running too old.
   const again = ours(await panelOf(env, {}, here)).next;
   expect(again).toEqual(open);
   mode.done = true;
-  expect(await same()).toEqual({ step: 'none', say: 'Not checked since it was closed.' });
+  expect(await next()).toEqual({ step: 'none', say: 'Not checked since it was closed.' });
   mode.done = false;
   const fresh = await proveAgain();
   const posts = tools.jira.log.filter(r => r.method === 'POST').length;
@@ -218,26 +210,26 @@ it('gives the same next step as openWork in every state, and keeps one open chec
   expect(preview).toBe('Close ' + key + ' for commit ' + commit + '?');
   expect(await closeWork(env, { closeId })).toEqual({ key, say: 'Saved as approved.' });
   expect(tools.jira.log.filter(r => r.method === 'POST').length).toBe(posts + 1);
-  expect(await same()).toEqual({ step: 'checked', say: 'Checked before closing.', commit });
+  expect(await next()).toEqual({ step: 'checked', say: 'Checked before closing.', commit });
   // Anything that changes the item after the close ends that: only a new check says "checked" again.
   mode.updated = '2026-12-14T12:01:00Z';
-  expect(await same()).toEqual({ step: 'none', say: 'Not checked since it was closed.' });
+  expect(await next()).toEqual({ step: 'none', say: 'Not checked since it was closed.' });
   mode.done = false;
-  const later = await same();
+  const later = await next();
   expect(later.step).toBe('check');
   tools.later(31 * 60_000);
   const expired = ours(await panelOf(env, {}, here)).next;
   expect(expired.step === 'check' && later.step === 'check' && expired.openId !== later.openId).toBe(true);
 });
 
-it.each(['folder', 'refused', 'no proof'])('gives the line of openWork and no check for an item from: %s', async kind => {
+it.each(['folder', 'refused', 'no proof'])('explains why the panel cannot check an item from %s', async kind => {
   const { env, tools, input } = await desk();
   if (kind !== 'folder') await saveRevision(env, input.scanId, { kind: 'commit', name: commit, url });
   if (kind === 'refused') tools.engine = { ...rust, repair: () => ({ kind: 'refused', code: 'X5', message: 'No repair.' }) };
   const { proposalId } = await proposeWork(env, input);
   expect(await approveWork(env, { proposalId })).toMatchObject({ key });
   const view = ours(await panelOf(env, {}, here));
-  expect(view.next).toEqual({ step: 'none', say: (await openWork(env, { key })).say });
+  expect(view.next.step).toBe('none');
   expect(view.next.say).toBe(kind === 'no proof' ? 'Run a check of this call on the page first' : "Close it in Jira yourself. We can't check this one.");
   expect(view).toMatchObject({ result: null, gone: false, line: null, file: 'src/backlog.js' });
 });
@@ -252,13 +244,11 @@ it('says who proposed an item from an agent and what the agent read, and never c
   expect(form.description.content.map(b => b.type)).toEqual(['paragraph', 'heading', 'orderedList', 'expand', 'expand']);
   expect(await approveWork(env, { proposalId })).toMatchObject({ key });
   const view = ours(await panelOf(env, {}, here));
-  const opened = await openWork(env, { key });
   expect(view).toMatchObject({
     result: null, gone: false, file: 'main.js', line: null, approvedBy: 'anna',
-    agent: { proposedBy: (opened as { proposedBy?: string }).proposedBy, read: 'issues, total' },
+    agent: { proposedBy: expect.stringContaining('MCP'), read: 'issues, total' },
     next: { step: 'none', say: "Close it in Jira yourself. We can't check this one." },
   });
-  expect(view.next.say).toBe(opened.say);
   expect(await panelOf(as(BEN), {}, here)).toMatchObject({ is: 'line' });
 });
 

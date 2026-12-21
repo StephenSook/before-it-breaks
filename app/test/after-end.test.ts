@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
+import { checkShipped, closeWork } from '../src/deliver/close.ts';
 import { approveWork, proposeWork, saveRevision } from '../src/deliver/work-item.ts';
 import { runStep } from '../src/proof/check.ts';
 import { makeStore } from '../src/store/index.ts';
 import { memoryKv, type AfterEnd } from '../src/store/kv.ts';
 import { lock } from '../src/store/pack.ts';
 import { ANNA, bench, engineFor, prove, rust, sample, saveApp, start } from './help/app.ts';
-import { desk, key } from './deliver-help.ts';
+import { panelOf } from '../src/deliver/panel.ts';
+import { desk, key, openCheck } from './deliver-help.ts';
 import { good } from './help/small.ts';
 
 // Forge may keep a value for two more days after its end, and "write only when it is not there" can still say that it is
@@ -97,7 +98,7 @@ describe.each(ways)('a value after its end is %s', (after) => {
     const repair = rust.repair(sample, input.callId, 'cheap');
     if (repair.kind !== 'patched') throw new Error('No repair');
     env.repo = async () => ({ commit, label: 'test', files: repair.files, skipped: [], found: repair.files.length });
-    const { openId } = await openWork(env, { key });
+    const { openId } = await openCheck(env);
     await prove(tools, { files: sample, args: ['1'] });
     const { closeId } = await checkShipped(env, { openId, commit });
 
@@ -123,7 +124,7 @@ describe.each(ways)('a value after its end is %s', (after) => {
     expect(await make()).toEqual({ key, say: key + ' already covers this call.' });
     tools.later(90 * DAY);
     expect(await make()).toEqual({ key, say: 'Saved as approved.' });
-    expect(await openWork(env, { key })).toMatchObject({ key });
+    expect(await panelOf(env, {}, { key, page: null })).toMatchObject({ is: 'ours', key });
     expect(posts).toHaveLength(2);
   });
 });

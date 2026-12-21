@@ -86,9 +86,9 @@ const inputs = (): Record<string, unknown> => {
   return {
     startScan: { source: { kind: 'sample' } }, getRepair: { scanId, callId, level: 'cheap' }, bestInput: { scanId, callId },
     startProof: { scanId, callId, args: ['1'], level: 'cheap', app: '' }, runStep: { proofId, which: 'old' }, walkStep: { proofId }, finishProof: { proofId },
-    makePractice: { projectId: '10000' }, removePractice: { batchId: ID }, getPatch: { scanId, callId, level: 'cheap' }, pendingWork: {},
+    makePractice: { projectId: '10000' }, removePractice: { batchId: ID }, pendingWork: {},
     proposeWork: { scanId, callId, projectId: '10000', level: 'cheap' }, reviewWork: { requestId: ID, index: 0, projectId: '10000' },
-    approveWork: { proposalId: ID }, rejectWork: { proposalId: ID }, openWork: { key: 'ABC-1' }, checkShipped: { openId: ID, commit: 'a'.repeat(40) }, closeWork: { closeId: ID },
+    approveWork: { proposalId: ID }, rejectWork: { proposalId: ID }, checkShipped: { openId: ID, commit: 'a'.repeat(40) }, closeWork: { closeId: ID },
     previewPull: { scanId, callId, proofId, level: 'cheap' }, openPull: { proposalId: ID, patchSha256: 'a'.repeat(64) }, pullState: { proofId },
     getWatch: {}, markWatchSeen: { id: 'a'.repeat(43) }, practiceSpaces: {},
     // workSpaces, listSpaces, quietFilters, countFilter and the panel ask Jira before storage. The Jira part below has them.

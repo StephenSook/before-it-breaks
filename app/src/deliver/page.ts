@@ -7,24 +7,20 @@ import { wantsAccess } from '../jira/ask.ts';
 import { rememberCheck, rememberScan } from '../mcp/last.ts';
 import { waiting } from '../mcp/pending.ts';
 import { Plain } from '../plain.ts';
-import { openScan } from '../proof/check.ts';
-import { filesSha256 } from '../proof/hash.ts';
-import { noPatch } from '../proof/pull-request.ts';
 import { makeCalls, type Calls } from '../resolvers/calls.ts';
-import { asInput, callIdIn, levelIn, proofIdIn, scanIdIn, sourceIn } from '../resolvers/edge.ts';
+import { asInput, proofIdIn, sourceIn } from '../resolvers/edge.ts';
 import { page as other } from '../resolvers/index.ts';
 import { liveTools, personOf, sample } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
-import { checkShipped, closeWork, openWork } from './close.ts';
+import { checkShipped, closeWork } from './close.ts';
 import { liveGraph } from './graph.ts';
 import { read, spaceDetails, uncertain } from './jira.ts';
 import { panelOf, placeOf, type PanelCalls } from './panel.ts';
-import { patchFile } from './patch.ts';
 import { openPull, previewPull, pullState } from './pull.ts';
 import type { PullCalls } from './pull-calls.ts';
 import { receiptItems } from './receipt-items.ts';
 import type { WorkCalls } from './work-calls.ts';
-import { approveWork, just, proposeWork, rejectWork, reviewWork, revisionOf, saveRevision, type Delivery, type Source } from './work-item.ts';
+import { approveWork, just, proposeWork, rejectWork, reviewWork, saveRevision, type Delivery, type Source } from './work-item.ts';
 
 /** Keep the resolved commit alongside the scan. Never resolve a moving branch twice. */
 export async function startScan(env: Delivery, input: unknown) {
@@ -66,16 +62,6 @@ async function finishProof(env: Delivery, input: unknown) {
   return result;
 }
 
-export async function getPatch(env: Delivery, raw: unknown) {
-  const input = just(raw, ['scanId', 'callId', 'level']);
-  const scanId = scanIdIn(input);
-  const { files, pull } = await openScan(env.tools, await env.tools.store.salt(), env.person, scanId);
-  if (pull) throw noPatch();
-  const repair = env.tools.engine.repair(files, callIdIn(input), levelIn(input));
-  if (repair.kind === 'refused') throw new Plain(repair.message);
-  return patchFile(files, repair, await revisionOf(env, scanId, filesSha256(files)));
-}
-
 export async function pendingWork(env: Delivery, raw: unknown) {
   just(raw, []);
   return waiting(env);
@@ -112,11 +98,11 @@ function pageCall<T>(run: (env: Delivery, input: unknown) => Promise<T>) {
 
 type Backend = Omit<PageCalls, keyof WorkCalls> & WorkCalls & PanelCalls & PullCalls;
 const calls = {
-  startScan: pageCall(startScan), finishProof: pageCall(finishProof), getPatch: pageCall(getPatch),
+  startScan: pageCall(startScan), finishProof: pageCall(finishProof),
   previewPull: pageCall(previewPull), openPull: pageCall(openPull), pullState: pageCall(pullState),
   listSpaces: pageCall(listSpaces), pendingWork: pageCall(pendingWork), reviewWork: pageCall(reviewWork),
   proposeWork: pageCall(proposeWork), approveWork: pageCall(approveWork), rejectWork: pageCall(rejectWork),
-  openWork: pageCall(openWork), checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
+  checkShipped: pageCall(checkShipped), closeWork: pageCall(closeWork),
   receiptItems: pageCall(receiptItems),
   // The panel asks about the work item it stands on. Forge names that item in the context.
   panel: (request: Request<unknown>) => pageCall((env, input) => panelOf(env, input, placeOf(request.context)))(request),
