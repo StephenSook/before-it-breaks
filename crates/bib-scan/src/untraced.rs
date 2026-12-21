@@ -127,9 +127,13 @@ impl<'a> Address<'a> {
             }
             rest = rest[part.len()..].strip_prefix(tail)?;
         }
+        // Latin letters can continue a path word. Text in other scripts,
+        // such as Chinese or Japanese, often follows a path with no space.
         if rest.starts_with("${")
             || rest.chars().next().is_some_and(|c| {
-                c.is_alphanumeric() || matches!(c, '_' | '/' | '-' | '.' | '%' | '+')
+                c.is_ascii_alphanumeric()
+                    || (c.is_alphabetic() && (c as u32) < 0x0370)
+                    || matches!(c, '_' | '/' | '-' | '.' | '%' | '+')
             })
         {
             return None;

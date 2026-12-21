@@ -242,6 +242,13 @@ other(host + ('/rest/api/3/search' satisfies string) + '/jql');"#,
 }
 
 #[test]
+fn text_in_another_script_right_after_the_path_still_ends_it() {
+    let r =
+        report("log('調用/rest/api/3/search失敗');\nlog(`/rest/api/3/searchの呼び出しに失敗`);");
+    assert_eq!(r["untraced"], json!([search(1), search(2)]));
+}
+
+#[test]
 fn an_address_without_its_slash_must_start_the_literal_and_end_the_path() {
     let r = report(
         r#"other('see rest/api/3/search');
