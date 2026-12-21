@@ -191,5 +191,7 @@ it('never calls a check that reached its finish out of time', async () => {
   });
   const answer = await runCheck({}, context);
   expect(answer).not.toMatchObject({ reason: 'deadline' });
+  expect(answer).toMatchObject({ complete: true, word: 'SAME ANSWER', proofId: expect.any(String) });
+  expect(tools.lines).toContainEqual(expect.objectContaining({ step: 'history', failed: true }));
   expect(JSON.stringify(answer)).not.toMatch(/ran out of time/);
 });

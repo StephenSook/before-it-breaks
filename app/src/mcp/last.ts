@@ -3,7 +3,7 @@ import { missed } from '../../../ui/src/sendable.ts';
 import { omitted } from '../../../ui/src/untraced.ts';
 import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import type { Delivery } from '../deliver/work-item.ts';
-import { ownerOf } from '../proof/check.ts';
+import { history, ownerOf } from '../proof/check.ts';
 import { sha256 } from '../proof/hash.ts';
 
 export type Home = Pick<Delivery, 'tools' | 'kv' | 'person'>;
@@ -47,7 +47,11 @@ export async function rememberScan({ person, tools }: Home, { scanId, report }: 
 }
 
 // Save only a reference. A repeat of finishProof must not make an old result the newest.
-export async function rememberCheck({ tools, person }: Home, proofId: string) {
+export function rememberCheck(home: Home, proofId: string) {
+  return history(home.tools, 'scan', () => saveCheck(home, proofId));
+}
+
+async function saveCheck({ tools, person }: Home, proofId: string) {
   const { store } = tools;
   const owner = ownerOf(await store.salt(), person);
   const proof = await store.openProof(owner, proofId);
