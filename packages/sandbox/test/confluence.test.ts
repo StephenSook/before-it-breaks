@@ -227,6 +227,15 @@ it('handles the same name in a different scope and an app request', () => {
   expect(patch[0]!.text).toContain('api.asApp()');
 });
 
+it('leaves content search out of the retirement report', () => {
+  const files = maker(v1 + 'content/search?cql=x', 'const data = await response.json(); return data.title;');
+  const report = engine.scan(files);
+  expect(report.calls).toEqual([]);
+  expect(report.reportOnly).toEqual([]);
+  expect(report.unreadable).toEqual([]);
+  expect(report.otherAtlassianCalls).toBe(1);
+});
+
 const refusals = [
   [byId, 'return response', 'response'],
   [byId, 'return data["version.number"]', 'answer'],
@@ -254,7 +263,7 @@ const refusals = [
   [byId + '?expand=body.storage', 'return data.version.number', 'version'],
   [byId + '?expand=ancestors', 'return data.title', 'expand'],
   [byId + '?expand=${title}', 'return data.title', 'expand'],
-  [v1 + 'content/search?cql=x', 'return data.title', 'content'],
+  [byId + '?expand=space', 'return data.title', 'expand'],
   [byKey, 'return data._links', '_links'],
   [byTitle + '&start=5', 'return data.size', 'start'],
   [byTitle + '&type=blogpost', 'return data.size', 'type'],

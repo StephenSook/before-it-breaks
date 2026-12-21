@@ -266,7 +266,7 @@ fn belongs_to(caller: &str, path: &str) -> bool {
     }
 }
 
-fn matches_part(pattern: &str, part: &str) -> bool {
+fn matches_part(pattern: &str, part: &str, content_ids: bool) -> bool {
     if part == pattern {
         return true;
     }
@@ -287,6 +287,7 @@ fn matches_part(pattern: &str, part: &str) -> bool {
     }
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     match pattern {
+        "{id}" if content_ids => digits(part),
         "{epicId}" | "{boardId}" | "{sprintId}" => digits(part),
         "{epicIdOrKey}" => {
             digits(part)
@@ -301,11 +302,17 @@ fn matches_part(pattern: &str, part: &str) -> bool {
 }
 
 fn matches_path(pattern: &str, path: &str) -> bool {
+    // A literal like /content/search names a separate operation. Jira also
+    // uses {id}, so limit the numeric rule to Confluence content routes.
+    let content_ids = pattern.starts_with("/wiki/rest/api/content/")
+        || pattern.starts_with("/pages/")
+        || pattern.starts_with("/blogposts/");
     let mut parts = path.split('/');
-    pattern
-        .split('/')
-        .all(|seg| parts.next().is_some_and(|part| matches_part(seg, part)))
-        && parts.next().is_none()
+    pattern.split('/').all(|seg| {
+        parts
+            .next()
+            .is_some_and(|part| matches_part(seg, part, content_ids))
+    }) && parts.next().is_none()
 }
 
 fn which(entry: &Entry) -> Endpoint {
@@ -569,7 +576,6 @@ pub(crate) fn collect(
             report.uses_moved = Some(true);
         }
         // Keep unsupported Confluence reads in the report, with a reason.
-        // A catalogue match alone cannot distinguish /content/search from an id.
         let mut reason = None;
         let mut confluence = None;
         let family = if product == "requestConfluence"
