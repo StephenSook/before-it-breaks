@@ -549,7 +549,8 @@ export interface PageCalls {
     { projects: string[]; skipped: number; more: boolean } | RepositoryLimit | { error: 'missing' | 'network' }
   >;
   scanRepository(input: { project: string }): Promise<RepositoryResult>;
-  startScan(input: { source: ScanSource }): Promise<{
+  /** `skipped`: code files the page left out that may be the maker's own. Files only. */
+  startScan(input: { source: ScanSource; skipped?: number }): Promise<{
     scanId: string;
     report: ScanReport;
     pullRequest?: PullRequest & { versions: Record<string, { holdsTotal: boolean; usesApproximate: boolean } | { refused: string }> };

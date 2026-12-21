@@ -104,7 +104,7 @@ The other tools are **Check calls**, **Get repair**, **Check repair**, **Get pro
 3. Your client opens an Atlassian page. Choose your site and approve.
 4. Ask: **What breaks next in my app?**
 
-We checked the first six tools on 16 December 2026, and `run-check` on 20 December 2026 with Codex CLI as the client. It gave **SAME ANSWER**, and `get-proof` gave back the same proof id. Our Streamable HTTP client sent `MCP-Protocol-Version: 2025-03-26`. Atlassian's gateway may refuse a newer version ("Protocol or method header mismatch").
+We checked the first six tools on 16 December 2026. On 20 December 2026 we checked `run-check` with Codex CLI as the client: it gave **SAME ANSWER**, and `get-proof` gave back the same proof id. The same day our own Streamable HTTP client ran `run-check` and `check-receipt` on the production app, and both gave **SAME ANSWER**. Our Streamable HTTP client sent `MCP-Protocol-Version: 2025-03-26`. Atlassian's gateway may refuse a newer version ("Protocol or method header mismatch").
 
 For `get-proof`, set `proof_id` to the full **Proof id** under **Details** on the result or to `proofId` from `next-breaks` or `run-check`.
 
