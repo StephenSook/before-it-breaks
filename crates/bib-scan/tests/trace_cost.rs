@@ -24,9 +24,16 @@ fn timed(name: &str, text: String, count: usize) {
     eprintln!("{name} ({count} x {} bytes) {elapsed:?}", text.len());
     assert!(result.skipped.is_empty(), "{:?}", result.skipped);
     assert_eq!(result.files_read, count as u64);
-    assert!(!result.report_only.is_empty() || !result.unreadable.is_empty());
+    assert_eq!(
+        result.report_only.len(),
+        if name == "assignments" { 0 } else { count }
+    );
+    assert_eq!(
+        result.unreadable.len(),
+        if name == "ternary" { 0 } else { count }
+    );
     assert!(
-        elapsed < Duration::from_millis(if name == "ternary" { 500 } else { 1500 }),
+        elapsed < Duration::from_millis(if count == 1 { 500 } else { 1500 }),
         "{name} took {elapsed:?}"
     );
 }

@@ -381,6 +381,15 @@ pub struct ReportedCallReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportedCallTrace {
+    pub site: String,
+    pub lines: Vec<u64>,
+    pub more: u64,
+    #[serde(rename = "requestLine")]
+    pub request_line: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportedCall {
     pub id: String,
     pub file: String,
@@ -391,6 +400,8 @@ pub struct ReportedCall {
     pub entry_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<ReportedCallReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace: Option<ReportedCallTrace>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

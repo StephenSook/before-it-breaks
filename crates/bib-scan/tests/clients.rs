@@ -125,11 +125,11 @@ requestJira(route`/rest/api/3/search?jql=${q}`);"#,
     assert_eq!(r.calls.iter().map(|c| c.line).collect::<Vec<_>>(), [12]);
     assert_eq!(
         r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
-        [1, 2, 3, 4, 5, 6, 7]
+        [3, 4, 5, 6, 7]
     );
     assert_eq!(
         r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
-        [8, 9, 11]
+        [1, 2, 8, 9, 11]
     );
     for c in r.report_only {
         let reason = c.reason.expect("reason");
@@ -343,7 +343,7 @@ fetchPath(ctx, '/rest/api/3/search');"#,
         r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
         [1, 2, 5, 7, 9, 3, 3]
     );
-    assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [3]);
+    assert!(r.unreadable.is_empty());
     assert!(r.calls.is_empty());
 }
 
@@ -443,10 +443,7 @@ fetch(`${host}${url}?q=${query}`);
 axios.get(`/status?next=${path}`);"#,
     );
     let r = scan(&files, &cat);
-    assert_eq!(
-        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
-        [3, 9, 11, 13]
-    );
+    assert!(r.unreadable.is_empty());
     assert!(r.calls.is_empty());
     assert_eq!(
         r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
@@ -463,10 +460,7 @@ axios.get(path);
 ask(api, path);"#,
     );
     let r = scan(&files, &cat);
-    assert_eq!(
-        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
-        [2, 3, 4]
-    );
+    assert!(r.unreadable.is_empty());
     assert!(r.calls.is_empty());
     assert_eq!(
         r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),

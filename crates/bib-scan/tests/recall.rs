@@ -24,13 +24,10 @@ fn check(text: &str, expected: &[(u64, &str, &[u64])]) {
         assert!(row.replacement.is_some() && row.plan_for.is_some());
         let why = found.reason.as_ref().expect("report reason");
         assert_eq!(why.plan_for, row.plan_for);
-        for source in sources {
-            assert!(
-                why.message.contains(&format!("line {source}.")),
-                "{}",
-                why.message
-            );
-        }
+        assert_eq!(why.message, "Check this call by hand.");
+        let trace = found.trace.as_ref().expect("source locations");
+        assert_eq!(trace.lines, sources);
+        assert_eq!(trace.more, 0);
         assert!(offer(&files, &found.id, &cat).is_empty());
         for level in [Level::Cheap, Level::Fallback] {
             assert!(matches!(
@@ -194,8 +191,8 @@ fetch('/status' || '/rest/api/3/search');"#,
 }
 
 fn read(text: &str) -> bib_scan::ScanReport {
-    let cat =
-        serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json")).unwrap();
+    let cat = serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
+        .expect("core catalogue");
     let r = scan(
         &[SourceFile {
             path: "read.ts".into(),
@@ -306,17 +303,26 @@ fn loop_exits_do_not_reach_the_fetch() {
 
 #[test]
 fn non_http_methods_in_callbacks_are_not_transports() {
-    check(
-        r#"function read(label, key) {
-  retry(() => redisClient.get(key));
-  retry(() => api.get(key, handler));
-  retry(() => stats.request(key));
-  retry(() => rest.get(key, handler));
-  retry(() => store.fetch(key));
-}
-read('item', '/rest/api/3/search');"#,
-        &[],
-    );
+    for call in [
+        "redisClient.get(key)",
+        "api.get(key, handler)",
+        "stats.request(key)",
+        "rest.get(key, handler)",
+        "store.fetch(key)",
+    ] {
+        check(
+            &format!(
+                "function read(label, key) {{ retry(() => {call}); }} read('item', '/rest/api/3/search');"
+            ),
+            &[],
+        );
+        check(
+            &format!(
+                "function read(label, key) {{ return {call}; }} read('item', '/rest/api/3/search');"
+            ),
+            &[],
+        );
+    }
 }
 
 #[test]
@@ -434,4 +440,61 @@ fn switch_default_displaces_the_initial_value() {
 #[test]
 fn direct_paths_do_not_enter_the_indirect_reader() {
     check("fetch(routeFromAbsolute('/rest/api/3/search'));", &[]);
+}
+
+#[test]
+fn caller_cost_is_separate_from_reference_cost() {
+    let r = read(&format!(
+        "function f(p) {{ retry(() => axios.get(p)); {} }}\nf('/rest/api/3/search');",
+        "f(p);".repeat(6000)
+    ));
+    assert!(r.report_only.is_empty());
+    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn a_cut_off_choice_does_not_claim_the_site_was_read() {
+    let r = read(&format!(
+        "let u; if (x) u = '/rest/agile/1.0/sprint/4/issue'; {}\nfetch(old ? '/rest/api/3/search' : u);",
+        "u;".repeat(20_000)
+    ));
+    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [2]);
+    assert!(r.report_only.is_empty());
+}
+
+#[test]
+fn assignment_cache_respects_the_read_position() {
+    check(
+        "let u; if (x) u = '/rest/api/3/search';\nfetch(u);\nu = '/status'; if (y) u = '/rest/agile/1.0/sprint/4/issue';\nfetch(u);",
+        &[(2, SEARCH, &[1]), (4, SPRINT, &[3])],
+    );
+}
+
+#[test]
+fn break_inside_a_case_block_still_reaches_the_request() {
+    check(
+        "let u; switch (x) { case 1: { u = '/rest/api/3/search'; break; } default: u = '/other'; } fetch(u);",
+        &[(1, SEARCH, &[1])],
+    );
+}
+
+#[test]
+fn query_builders_work_with_plain_values_and_direct_calls() {
+    check(
+        r#"const query = () => '?start=1';
+const append = () => '&start=1';
+fetch(`/rest/api/3/search${query()}`);
+fetch(`/rest/api/3/search${append()}`);"#,
+        &[(3, SEARCH, &[3]), (4, SEARCH, &[4])],
+    );
+}
+
+#[test]
+fn a_path_suffix_is_not_an_independent_address() {
+    check(
+        r#"function send(p) { retry(() => fetch(p)); }
+send(`/rest/api/3/search${flag ? '/rest/api/3/search' : '/jql'}`);
+send('/rest/api/3/search' + (flag ? '/rest/api/3/search' : '/jql'));"#,
+        &[],
+    );
 }

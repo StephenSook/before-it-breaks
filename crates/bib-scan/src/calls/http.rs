@@ -121,6 +121,38 @@ fn client<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> bool {
         )
 }
 
+// A method name or a suffix like "Client" is too weak when following
+// arbitrary arguments back through callbacks. Require a known transport.
+fn trusted_receiver<'a>(
+    p: &Parsed<'a>,
+    direct: &str,
+    receiver: Option<&'a Expression<'a>>,
+) -> bool {
+    let Some(r) = receiver else { return true };
+    if matches!(direct, "requestJira" | "requestConfluence") {
+        return true;
+    }
+    if direct == "fetch" {
+        return matches!(name(r), "globalThis" | "window" | "self")
+            || matches!(package(p, r), Some("@forge/api"));
+    }
+    if base(p, r).is_some() {
+        return true;
+    }
+    if let Expression::CallExpression(c) = p.resolve(r)
+        && matches!(name(&c.callee), "create" | "extend" | "defaults")
+    {
+        return client(p, r);
+    }
+    matches!(
+        name(r),
+        "axios" | "got" | "request" | "http" | "https" | "jira"
+    ) || matches!(
+        package(p, r),
+        Some("axios" | "got" | "request" | "http" | "https" | "node:http" | "node:https")
+    )
+}
+
 fn base<'a>(p: &Parsed<'a>, receiver: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
     let obj = match p.resolve(receiver) {
         Expression::CallExpression(c) => arg(&c.arguments, 0)?,
@@ -152,6 +184,9 @@ pub(super) fn forwarded<'a>(
     bindings: &Bindings,
 ) -> Option<(Owner<'a>, Client)> {
     let (direct, receiver, _) = request(p, c);
+    if !trusted_receiver(p, direct, receiver) {
+        return None;
+    }
     let (target, verb) = if direct == "requestJira" {
         (arg(&c.arguments, 0)?, method(p, c.arguments.get(1)))
     } else {
@@ -213,7 +248,7 @@ pub(super) fn forwarded<'a>(
     let path = params.items.iter().position(|param| {
         matches!(&param.pattern, BindingPattern::BindingIdentifier(b) if b.symbol_id.get() == Some(symbol))
     })?;
-    if p.sem.scoping().symbol_is_mutated(symbol) || prefix.contains(['?', '#']) {
+    if p.is_mutated(symbol) || prefix.contains(['?', '#']) {
         return None;
     }
     let owner = match nodes.parent_kind(id) {
@@ -301,6 +336,7 @@ impl Client {
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
         )
+        .map(Box::new)
         .map(Finding::Call)
     }
 }
@@ -479,7 +515,7 @@ fn request_parts<'a>(
 }
 
 pub(super) enum Finding {
-    Call(ReportedCall),
+    Call(Box<ReportedCall>),
     Choice,
 }
 
@@ -559,6 +595,7 @@ pub(super) fn external<'a>(
                     OUTSIDE,
                 )
             })
+            .map(Box::new)
             .map(Finding::Call);
     }
     let mut url = address(p, target, bindings, 10)?;
@@ -573,7 +610,9 @@ pub(super) fn external<'a>(
             url.trim_start_matches('/')
         );
     }
-    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
+    report(p, c, cat, &verb, &url, OUTSIDE)
+        .map(Box::new)
+        .map(Finding::Call)
 }
 
 pub(super) fn partial<'a>(
@@ -603,6 +642,7 @@ fn report(
 ) -> Option<ReportedCall> {
     let (entry, path) = lookup(cat, verb, url)?;
     Some(ReportedCall {
+        trace: None,
         id: id(p, c),
         file: p.file.path.clone(),
         line: p.line(c.span.start) as u64,
@@ -624,12 +664,11 @@ fn lookup<'a>(cat: &'a Catalogue, verb: &str, url: &str) -> Option<(&'a Entry, S
         .unwrap_or_else(|| path.to_owned());
     let start = path.find("/rest/")?;
     let original = &path[start..];
-    // A trailing expression can supply a query. Keep a slash before a
-    // hole, since /search/{resource} can be a different endpoint.
-    let original = match original.rsplit_once('{') {
-        Some((prefix, tail)) if tail.ends_with('}') && !prefix.ends_with('/') => prefix,
-        _ => original,
-    };
+    // Do not erase an unresolved suffix. It could be a different path.
+    lookup_path(cat, verb, original)
+}
+
+fn lookup_path<'a>(cat: &'a Catalogue, verb: &str, original: &str) -> Option<(&'a Entry, String)> {
     let lookup = match original {
         "/rest/api/2/search" | "/rest/api/latest/search" => "/rest/api/3/search",
         _ => original,

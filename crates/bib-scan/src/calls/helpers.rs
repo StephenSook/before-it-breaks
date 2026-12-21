@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 #[derive(Default)]
 pub(crate) struct Links {
     exports: HashMap<String, HashMap<String, Helper>>,
-    forwarded: HashSet<(String, u32)>,
+    pub(super) forwarded: HashSet<(String, u32)>,
     json_sites: HashMap<String, (String, u32)>,
     incomplete: HashSet<(String, u32)>,
     pub(super) unknown: Vec<(u32, ScanReportUnreadable)>,
@@ -131,7 +131,7 @@ impl Links {
                 match owner {
                     http::Owner::Binding(b) => {
                         if let Some(symbol) = b.symbol_id.get()
-                            && !p.sem.scoping().symbol_is_mutated(symbol)
+                            && !p.is_mutated(symbol)
                         {
                             locals.entry(symbol).or_insert(Helper::Client(client));
                         }
@@ -241,7 +241,7 @@ fn definition<'a>(
         }
         _ => return None,
     };
-    if p.sem.scoping().symbol_is_mutated(id.symbol_id.get()?) {
+    if p.is_mutated(id.symbol_id.get()?) {
         return None;
     }
     let expr = p.resolve(expr);

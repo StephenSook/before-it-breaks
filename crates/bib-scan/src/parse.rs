@@ -153,6 +153,7 @@ pub(crate) struct Parsed<'a> {
     pub file: &'a SourceFile,
     pub sem: Semantic<'a>,
     starts: Vec<u32>,
+    mutated: std::collections::HashSet<SymbolId>,
 }
 impl<'a> Parsed<'a> {
     pub fn is_test(&self) -> bool {
@@ -215,6 +216,9 @@ impl<'a> Parsed<'a> {
     pub fn decl(&self, id: &IdentifierReference<'_>) -> Option<AstKind<'a>> {
         Some(self.sem.symbol_declaration(self.symbol(id)?).kind())
     }
+    pub fn is_mutated(&self, symbol: SymbolId) -> bool {
+        self.mutated.contains(&symbol)
+    }
     pub fn resolve(&self, mut expr: &'a Expression<'a>) -> &'a Expression<'a> {
         for _ in 0..8 {
             let Expression::Identifier(i) = expr.get_inner_expression() else {
@@ -224,9 +228,7 @@ impl<'a> Parsed<'a> {
                 break;
             };
             if v.id.get_identifier_name().is_none()
-                || self
-                    .symbol(i)
-                    .is_none_or(|s| self.sem.scoping().symbol_is_mutated(s))
+                || self.symbol(i).is_none_or(|s| self.is_mutated(s))
             {
                 break;
             }
@@ -284,7 +286,15 @@ pub(crate) fn read_file<T>(
     }
     let mut starts = vec![0];
     starts.extend(file.text.match_indices('\n').map(|(i, _)| i as u32 + 1));
+    // Oxc tests mutation by scanning references. Do that once per symbol,
+    // since alias resolution runs for every use, including recursive calls.
+    let scoping = built.semantic.scoping();
+    let mutated = scoping
+        .symbol_ids()
+        .filter(|&s| scoping.symbol_is_mutated(s))
+        .collect();
     Ok(run(&Parsed {
+        mutated,
         file,
         sem: built.semantic,
         starts,

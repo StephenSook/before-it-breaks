@@ -165,8 +165,12 @@ fetch('https://example.org/');"#;
     assert_eq!(r.calls.len(), 1);
     assert_eq!(r.calls[0].line, 10);
     assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [4]
+    );
+    assert_eq!(
         r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(),
-        [4, 5, 6, 7, 8, 9]
+        [5, 6, 7, 8, 9]
     );
     assert!(
         r.unreadable

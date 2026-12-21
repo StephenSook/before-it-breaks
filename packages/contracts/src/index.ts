@@ -87,6 +87,13 @@ export interface ReportedCall {
   entryId: string;
   /** The reason we can only report this call, with the catalogue date when known. */
   reason?: { message: string; planFor: string | null };
+  /** Alternatives share a site. Show the first five distinct source lines and the number left. */
+  trace?: { site: string; lines: number[]; more: number; requestLine: number };
+}
+
+/** Count each request or helper invocation once, even when it selects several addresses. */
+export function reportedSites(rows: ReportedCall[]): number {
+  return new Set(rows.map(row => row.trace?.site ?? row.id)).size;
 }
 
 export interface ScanReport {
