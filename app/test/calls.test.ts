@@ -4,7 +4,7 @@ import { InputError } from '../src/input/index.ts';
 import { ownerOf } from '../src/proof/check.ts';
 import { argsSha256 } from '../src/proof/hash.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
-import { ANNA, bench, BEN, carryOn, rust, sample } from './help/app.ts';
+import { ANNA, bench, BEN, carryOn, rust, sample, start } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 import { pretendSpaces } from './help/spaces.ts';
 
@@ -97,11 +97,17 @@ describe('where the code comes from', () => {
 
 describe('what the page gets', () => {
   it.each([
-    'export default async function (boardId) {',
-    'export default async (boardId) => {',
-  ])('checks an unnamed default export through the board picker: %s', async declaration => {
+    ['export default async function (boardId) {', ''],
+    ['export default async (boardId) => {', ''],
+    ['export const backlogBrief = (async function backlogBrief(boardId) {', ');'],
+    ['export const backlogBrief = (async function inner(boardId) {', ');'],
+    ['export const backlogBrief = ((async (boardId) => {', '));'],
+    ['export default (async (boardId) => {', ');'],
+  ])('checks the module binding through the board picker in %s', async (declaration, suffix) => {
     const { tools, calls } = page(bench(rust, { boards: [{ id: 7, name: 'Pine', items: 101 }] }));
-    const files = sample.map(({ path, text }) => ({ path, text: text.replace('export async function backlogBrief(boardId) {', declaration) }));
+    const files = sample.map(file => file.path !== 'src/backlog.js' ? file : {
+      ...file, text: file.text.trimEnd().replace('export async function backlogBrief(boardId) {', declaration) + suffix,
+    });
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
     const callId = report.calls[0]!.id;
     const picked = await calls.bestInput(anna, { scanId, callId });
@@ -140,6 +146,44 @@ export const list = (id, ${param}) => async () => api.asUser().requestJira(route
     await expect(calls.bestInput(anna, { scanId, callId })).rejects.toThrow('inputs that only you know');
     expect(tools.jira.log).toEqual([]);
   });
+
+  const factoryFiles = [{ path: 'issues.js', text: "import api, { route } from '@forge/api';\nexport const list = id => async () => api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`);" }];
+
+  it.each([undefined, 0])('refuses a saved factory scan with version %s before Jira', async version => {
+    const { tools, calls } = page();
+    const report = rust.scan(factoryFiles);
+    const callId = report.calls[0]!.id;
+    Object.assign(report.entries[callId]!, { factoryVersion: version });
+    const owner = ownerOf(await tools.store.salt(), ANNA);
+    const scanId = await tools.store.saveScan({ owner, files: factoryFiles, report }, 'page');
+    await expect(calls.bestInput(anna, { scanId, callId })).rejects.toThrow(/scan the app again/i);
+    await expect(calls.startProof(anna, { scanId, callId, args: ['1'], level: 'cheap', app: 'Pine' })).rejects.toThrow(/scan the app again/i);
+    expect(tools.jira.log).toEqual([]);
+  });
+
+  it.each([undefined, 0])('cannot resume or finish a saved factory proof with version %s', async version => {
+    const { tools, calls } = page(bench(rust, { items: 101 }));
+    const proofId = await start(tools, { files: factoryFiles, args: ['1'] });
+    const owner = ownerOf(await tools.store.salt(), ANNA);
+    const proof = (await tools.store.openProof(owner, proofId))!;
+    Object.assign(proof.entry, { factoryVersion: version });
+    await tools.store.saveProof(proof);
+    const before = tools.jira.log.length;
+    await expect(calls.runStep(anna, { proofId, which: 'old' })).rejects.toThrow(/scan the app again/i);
+    await expect(calls.finishProof(anna, { proofId })).rejects.toThrow(/scan the app again/i);
+    expect(tools.jira.log).toHaveLength(before);
+  });
+
+  it.each([
+    ['an imported route alias', factoryFiles[0]!.text.replace('{ route }', '{ route as forgeRoute }').replace('route`', 'forgeRoute`')],
+    ['an unnamed default', factoryFiles[0]!.text.replace('export const list =', 'export default')],
+  ])('runs a direct factory scan with %s', async (_, text) => {
+    const tools = bench(rust, { items: 101 });
+    const proofId = await start(tools, { files: [{ path: 'issues.js', text }], args: ['1'] });
+    const { verdict, swap } = await carryOn(tools, proofId);
+    expect(verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+    expect(swap.result).toBe('DIFFERENT');
+  }, 30_000);
 
   it.each([
     ['sprint', '42', ['sprint', '42', 0]],

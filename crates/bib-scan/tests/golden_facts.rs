@@ -91,13 +91,79 @@ fn entry_points() {
 }
 
 fn closure_entry(source: &str) -> Value {
+    scanned_entry(&format!("import api, {{ route }} from '@forge/api';\n{source}"))
+}
+
+fn scanned_entry(source: &str) -> Value {
     let file = SourceFile {
         path: "list.ts".into(),
-        text: format!("import api, {{ route }} from '@forge/api';\n{source}"),
+        text: source.to_owned(),
     };
     let report = scan(&[file], &catalogue());
     assert_eq!(report.calls.len(), 1, "{source}");
     serde_json::to_value(&report.entries[&report.calls[0].id]).expect("an entry serializes")
+}
+
+#[test]
+fn closure_rejects_a_local_route_that_injects_an_offset() {
+    let entry = scanned_entry(
+        "import api, { route as forgeRoute } from '@forge/api';
+        export function list(id) {
+            const route = (parts, board) => forgeRoute([parts[0], parts[1] + '?startAt=', ''], board, (board - 1) * 50);
+            return async () => api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`);
+        }",
+    );
+    assert_eq!(entry["params"][0]["kind"], "unknown");
+    assert_eq!(entry["nonModule"], true);
+    assert!(entry.get("factory").is_none());
+}
+
+#[test]
+fn closure_requires_the_forge_route_import() {
+    for import in [
+        "import api from '@forge/api';",
+        "import api, { assumeTrustedRoute as route } from '@forge/api';",
+        "import api from '@forge/api'; import { route } from '@forge/bridge';",
+    ] {
+        let entry = scanned_entry(&format!(
+            "{import}
+            export const list = id => () => api.asUser().requestJira(route`/rest/agile/1.0/board/${{id}}/issue`);"
+        ));
+        assert_eq!(entry["params"][0]["kind"], "unknown", "{import}");
+        assert!(entry.get("factory").is_none());
+    }
+    unknown_closure(
+        "export const list = id => () => api.asUser().requestJira(`/rest/agile/1.0/board/${id}/issue`);",
+    );
+}
+
+#[test]
+fn closure_accepts_an_imported_route_alias() {
+    let entry = scanned_entry(
+        "import api, { route as forgeRoute } from '@forge/api';
+        export const list = id => () => api.asUser().requestJira(forgeRoute`/rest/agile/1.0/board/${id}/issue`);",
+    );
+    assert_eq!(entry["params"][0]["kind"], "board");
+    assert_eq!(entry["factory"], serde_json::json!(["input"]));
+}
+
+#[test]
+fn closure_supports_an_unnamed_default_factory() {
+    let entry = closure_entry(
+        "export default id => async () => api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`);",
+    );
+    assert_eq!(entry["fn"], "default");
+    assert_eq!(entry["exported"], true);
+    assert_eq!(entry["params"][0]["kind"], "board");
+    assert_eq!(entry["factory"], serde_json::json!(["input"]));
+}
+
+#[test]
+fn closure_marks_the_current_eligibility_rules() {
+    let entry = closure_entry(
+        "export const list = id => () => api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`);",
+    );
+    assert_eq!(entry["factoryVersion"], 1);
 }
 
 #[test]

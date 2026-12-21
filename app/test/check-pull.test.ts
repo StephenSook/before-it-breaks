@@ -84,9 +84,37 @@ it.each([
   expect(tools.jira.log).toHaveLength(0);
 });
 
-it('checks a pull request for a factory that takes just the picked id', async () => {
-  const { run } = await scan(factory('software', 'id'), factory('agile', 'id'));
-  expect((await run()).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+const directList = (api: string, guard = '') => factory(api, 'id', '', guard).map(file => ({
+  ...file, text: file.text.replace('(id) => async () =>', 'async (id) =>'),
+}));
+
+it.each([
+  ['just the picked id', factory('software', 'id')],
+  ['a new label branch', factory('software', "id, kind = 'board'", '', "if (kind === 'archive') return api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`);")],
+  ['a new paging argument', factory('software', 'id, startAt = 0', '?startAt=${startAt}')],
+  ['a redeclaration', factory('software', 'id').map(file => ({
+    ...file, text: file.text.replace('(id) => async', '(id) => { var id = 1; return async') + ' };',
+  }))],
+] as const)('refuses a pull request for a factory with %s before Jira', async (_, head) => {
+  const { run, calls, input, tools, version } = await scan(head, factory('agile', 'id'));
+  await expect(run().then(done => done.verdict.result)).rejects.toThrow(/NOT PROVEN.*factory/i);
+  expect(version).toMatchObject({ refused: expect.stringMatching(/factory/i) });
+  await expect(calls.bestInput(() => ANNA, input)).rejects.toThrow(/NOT PROVEN.*factory/i);
+  expect(tools.jira.log).toEqual([]);
+});
+
+it('refuses a direct function changed to a factory in the head', async () => {
+  const { version } = await scan(factory('software', 'id'), directList('agile'));
+  expect(version).toMatchObject({ refused: expect.stringMatching(/factory/i) });
+});
+
+it('keeps a retiring call inside an unrecognized closure in the same head function', async () => {
+  const guarded = directList('software', `const legacy = () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${id}/issue\`);
+  if (id === '9') return legacy();`);
+  const { version, tools, run } = await scan(guarded, directList('agile'));
+  await expect(run().then(done => done.verdict.result)).rejects.toThrow(/NOT PROVEN.*retiring call/);
+  expect(version).toHaveProperty('refused');
+  expect(tools.jira.log).toEqual([]);
 });
 
 it('calls the unnamed default export on both sides of a pull request', async () => {

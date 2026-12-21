@@ -3,6 +3,13 @@ import { runInBox } from '../src/index.ts';
 import { box, entry, fn, NOW, openDoor } from './helpers.ts';
 
 describe('running a function', () => {
+  it.each([undefined, 0])('refuses a stale factory plan with version %s', async version => {
+    const factory = { ...entry(), factory: ['input' as const], factoryVersion: version };
+    const { run } = await box('export const run = id => () => id;', { entry: factory, args: ['7'] });
+    expect(run).toMatchObject({ state: 'threw', errorName: 'NotInTheBox' });
+    expect(run.tagged).toBeUndefined();
+  });
+
   it('requires the factory itself to return a callable closure', async () => {
     const factory = { ...entry(), factory: ['input' as const] };
     for (const code of ['export const run = id => id;', 'export const run = async id => () => id;']) {
