@@ -90,9 +90,14 @@ pub(crate) fn newline(text: &str) -> &'static str {
     if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
-pub(crate) fn scope(text: &str) -> Option<String> {
+pub(crate) fn scope(text: &str, missing: &[&str]) -> Option<String> {
     let nl = newline(text);
-    let note = "# Customers must approve this permission again.";
+    let block = |pad: &str| missing.join(&format!("{nl}{pad}- "));
+    let note = if missing == ["read:jira-work"] {
+        "# Customers must approve this permission again."
+    } else {
+        "# Site admins must approve the upgrade."
+    };
     let mut result = text.to_string();
     let body = text.trim_start_matches('\u{feff}');
     let mut at = text.len() - body.len();
@@ -131,7 +136,7 @@ pub(crate) fn scope(text: &str) -> Option<String> {
             result.insert_str(start + code.len(), &format!(" {note}"));
             result.insert_str(
                 start + code.len() - list.len() - 1,
-                &format!("read:jira-work{comma}"),
+                &format!("{}{comma}", missing.join(", ")),
             );
         } else {
             let mut pos = start + line.trim_end_matches(['\r', '\n']).len();
@@ -150,8 +155,8 @@ pub(crate) fn scope(text: &str) -> Option<String> {
                 pos = at - (item.len() - item.trim_end_matches(['\r', '\n']).len());
             }
             let addition = match pad {
-                Some(pad) => format!("{nl}{pad}- read:jira-work"),
-                None => format!("{nl}{space}  - read:jira-work {note}"),
+                Some(pad) => format!("{nl}{pad}- {}", block(pad)),
+                None => format!("{nl}{space}  - {} {note}", block(&format!("{space}  "))),
             };
             result.insert_str(pos, &addition);
         }
@@ -163,7 +168,10 @@ pub(crate) fn scope(text: &str) -> Option<String> {
         let pos = before.strip_suffix(nl).unwrap_or(before).len();
         result.insert_str(
             pos,
-            &format!("{nl}{pad}scopes:{nl}{pad}  - read:jira-work {note}"),
+            &format!(
+                "{nl}{pad}scopes:{nl}{pad}  - {} {note}",
+                block(&format!("{pad}  "))
+            ),
         );
     } else {
         let pos = text.len() - body.len()
@@ -174,7 +182,10 @@ pub(crate) fn scope(text: &str) -> Option<String> {
             };
         result.insert_str(
             pos,
-            &format!("permissions:{nl}  scopes:{nl}    - read:jira-work {note}{nl}"),
+            &format!(
+                "permissions:{nl}  scopes:{nl}    - {} {note}{nl}",
+                block("    ")
+            ),
         );
     }
     Some(result)
@@ -223,7 +234,8 @@ pub(crate) fn finish(
             "This repair needs more than 40 changed lines or an unreadable file name. We did not change it.",
         );
     };
-    if changes_manifest(files, &new) {
+    let changed_manifest = changes_manifest(files, &new);
+    if changed_manifest && recipe != RecipeId::C1 {
         diff.insert_str(
             0,
             "Customers must approve the new permission before the count call can run.\n\n",
@@ -235,7 +247,19 @@ pub(crate) fn finish(
         } else {
             ""
         };
-        diff.insert_str(0, &format!("NOT PROVEN. Checked on recorded Confluence answers from our test site, not yours.{limit}\n\n"));
+        let scopes = recipes::confluence::missing_scopes(f).join(", ");
+        let permission = if changed_manifest {
+            format!(
+                " The app asks for new permissions ({scopes}). Site admins must approve the upgrade."
+            )
+        } else if !scopes.is_empty() {
+            format!(
+                " Add {scopes} to your manifest if missing. For new permissions, site admins must approve the upgrade."
+            )
+        } else {
+            String::new()
+        };
+        diff.insert_str(0, &format!("NOT PROVEN. Checked on recorded Confluence answers from our test site, not yours.{limit}{permission}\n\n"));
     }
     let mut needs = vec![Need::NotEmpty];
     let holds_total = f.already_moved.is_some()

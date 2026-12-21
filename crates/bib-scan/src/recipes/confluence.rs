@@ -12,6 +12,22 @@ pub(crate) fn supports(entry: &Entry) -> bool {
     matches!(entry.id.as_str(), CONTENT | SPACE | LIST)
 }
 
+pub(crate) fn missing_scopes(f: &CallFacts) -> Vec<&'static str> {
+    const PAGE_READ: &str = "read:page:confluence";
+    const SPACE_READ: &str = "read:space:confluence";
+    let required: &[&str] = match f.call.entry_id.as_str() {
+        CONTENT => &[PAGE_READ], // The page and blog post reads use the same scope.
+        SPACE => &[SPACE_READ],
+        LIST => &[SPACE_READ, PAGE_READ],
+        _ => &[],
+    };
+    required
+        .iter()
+        .copied()
+        .filter(|scope| !f.scopes.iter().any(|s| s == scope))
+        .collect()
+}
+
 pub(crate) struct Plan {
     pub fields: Vec<String>,
     pub expand: Vec<String>,

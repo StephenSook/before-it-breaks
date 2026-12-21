@@ -65,13 +65,25 @@ pub(super) fn build(
         Some((text, RecipeId::A11))
     })??;
     file.text = text;
-    if matches!(recipe, RecipeId::A2 | RecipeId::A5 | RecipeId::A11)
+    let missing = if recipe == RecipeId::C1 {
+        // A scan with two apps cannot tell us which manifest owns this call.
+        if result.iter().filter(|x| parse::is_manifest(x)).count() > 1 {
+            return None;
+        }
+        confluence::missing_scopes(f)
+    } else if matches!(recipe, RecipeId::A2 | RecipeId::A5 | RecipeId::A11)
         && level == Level::Cheap
         && matches!(f.call.which, Endpoint::V6 | Endpoint::V8 | Endpoint::Search)
         && !f.scopes.iter().any(|s| s == "read:jira-work")
+    {
+        vec!["read:jira-work"]
+    } else {
+        vec![]
+    };
+    if !missing.is_empty()
         && let Some(manifest) = result.iter_mut().find(|x| parse::is_manifest(x))
     {
-        manifest.text = edit::scope(&manifest.text)?;
+        manifest.text = edit::scope(&manifest.text, &missing)?;
     }
     Some((result, recipe))
 }
