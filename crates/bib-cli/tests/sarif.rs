@@ -42,6 +42,32 @@ fn scan(root: &Path, at: &str) -> (Option<i32>, Value, String) {
 }
 
 #[test]
+fn offset_search_warns_about_paging_and_only_the_old_address_fails() {
+    let root = folder("offset-search");
+    let shape: Value = serde_json::from_str(include_str!("../../../tests/golden/shapes/S14.json"))
+        .expect("offset search");
+    let src = &shape["files"][0];
+    put(
+        &root,
+        src["path"].as_str().expect("path"),
+        src["text"].as_str().expect("code"),
+    );
+    let (code, file, said) = scan(&root, ".");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("Calls that Atlassian retires: 0"), "{said}");
+    assert!(said.contains("startAt"), "{said}");
+    let row = &file["runs"][0]["results"][0];
+    assert_eq!(row["level"], "warning");
+    assert_eq!(row["ruleId"], "paging");
+    assert!(!file.to_string().contains("2025-05-01"));
+
+    put(&root, "old.js", GONE);
+    let (code, _, said) = scan(&root, ".");
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("Calls that Atlassian retires: 1"), "{said}");
+}
+
+#[test]
 fn names_each_call_with_its_file_its_line_and_atlassians_page() {
     let root = folder("names");
     put(&root, "src/a b.js", format!("// one\n{GONE}"));

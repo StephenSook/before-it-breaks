@@ -1,7 +1,7 @@
 import { REPOSITORY_PAGES, type PageCalls, type RepositoryResult, type ScanReport } from '@bib/contracts';
 import { catalogue } from '../../../packages/catalogue/src/index.ts';
 import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
-import { missed } from '../../../ui/src/sendable.ts';
+import { unread } from '../../../ui/src/sendable.ts';
 import { InputError } from '../input/errors.ts';
 import { githubProject, publicRepositories, type loadRepo } from '../input/github.ts';
 import { GitHubBusy } from '../input/http.ts';
@@ -62,7 +62,7 @@ export async function scanRepository(tools: Tools, person: Person, input: Record
     place = await tools.store.start(ownerOf(await tools.store.salt(), person), 'repositories');
     const { files, commit, skipped } = await load('https://github.com/' + project);
     const report = tools.engine.scan(files);
-    const partial = !report.filesRead || report.unreadable.length > 0 || missed(skipped) + missed(report.skipped) > 0;
+    const partial = !report.filesRead || report.unreadable.length > 0 || unread(skipped) + unread(report.skipped) > 0;
     const result = { commit, ...summary(report), partial };
     await place.keep();
     return result;

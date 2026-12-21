@@ -5,7 +5,7 @@ import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import { noticeDay } from '../notice-day.ts';
 import { addressDetails, omitted } from '../untraced.ts';
-import { missed } from '../sendable.ts';
+import { missed, unread } from '../sendable.ts';
 import type { StepProps } from '../site.ts';
 import { AGENT, DETAILS, FIND, MOVED, OPEN, STOP, UNTRACED, VERDICT, clock, counted, day, notSent } from '../words.ts';
 
@@ -111,7 +111,7 @@ function Found({ state, flow, site }: StepProps) {
       place="find:found"
       agent={site.agent && { ready: site.agent, label: AGENT.scan, prompt: state.sample ? AGENT.sample : AGENT.own }}
       status={<Yours>{state.appName}</Yours>}
-      ask={headline(report, site.entries, site.now(), state.gone, held)}
+      ask={headline(report, site.entries, site.now(), state.gone, held, unread(state.left))}
       actions={
         <>
           {repairable ? (
@@ -280,7 +280,7 @@ function Found({ state, flow, site }: StepProps) {
         </section>
       )}
       {held > 0 && !(clean && report.unreadable.length === 0) ? <p>{notSent(held)}</p> : null}
-      {clean && (report.unreadable.length > 0 || held > 0) ? <p>{FIND.notClean}</p> : null}
+      {clean && (report.unreadable.length > 0 || held > 0 || unread(skipped) > 0) ? <p>{FIND.notClean}</p> : null}
       {clean && report.filesRead === 0 ? <p>{FIND.noCodeWhy}</p> : null}
       <p className="quiet">{counted(report.filesRead, missed(skipped), report.unreadable.length)}</p>
     </Screen>

@@ -128,7 +128,8 @@ export async function countOn(before: Counting, { ask, clock, wait, endsAt, poin
  * part way is no count: it is never signed or said as a number.
  */
 export function finishedCount(walk: Walk | null | undefined): number | null {
-  return walk && !walk.failures && (walk.ended === 'isLast' || walk.ended === 'empty-page') ? walk.uniqueIds : null;
+  return walk && walk.pages > 0 && walk.failures === 0 && walk.items === walk.uniqueIds &&
+    (walk.ended === 'isLast' || walk.ended === 'empty-page') ? walk.uniqueIds : null;
 }
 
 export function walkOf({ attemptId, who, targetSha256, failures, ids, pages, ended, startedAt }: Counting): Walk {

@@ -130,7 +130,7 @@ export function Watch({ state, flow, site }: StepProps) {
   const waiting = watch.changes.filter(({ status }) => status !== 'seen');
   // The ones that wait come first. Marked ones keep a row while there is room.
   const shown = [...waiting, ...watch.changes.filter(({ status }) => status === 'seen')].slice(0, MOST);
-  // Changes that wait behind these, here and at our backend, which sends the newest only.
+  // Only changes that can still be marked count toward the waiting list.
   const behind = Math.max(0, waiting.length - MOST) + (watch.more ?? 0);
   const now = site.now();
   const { when, late } = readOf(watch.sources);
@@ -167,6 +167,7 @@ export function Watch({ state, flow, site }: StepProps) {
           <Yours>+{behind}</Yours>
         </p>
       ) : null}
+      {watch.dropped ? <p className="quiet">{WATCH.dropped(watch.dropped)}</p> : null}
       {when === null ? null : (
         <p className="quiet lists-read">
           {/* One square for each list. One that was not read with the others is drawn as a thing that is missing. */}

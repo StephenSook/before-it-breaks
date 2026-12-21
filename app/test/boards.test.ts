@@ -20,6 +20,26 @@ function pick(id: string, boards: PretendBoard[], more: { before?: ReturnType<ty
 const board = (id: number, items: PretendBoard['items']): PretendBoard => ({ id, name: `Board ${id}`, items });
 
 describe('which board to ask about', () => {
+  it('only calls the site empty after checking the last board', async () => {
+    const many = Array.from({ length: 200 }, (_, n) => board(n + 1, 0));
+    await expect(pick('S02', many, { clock: () => 0 }).found).resolves.toMatchObject({ none: 'empty-site' });
+    // More than 200 boards: a second try reaches the same 200, so it says what it checked and lets the person go on.
+    const capped = await pick('S02', [...many, board(201, 101)], { clock: () => 0 }).found;
+    expect(capped).toMatchObject({ none: 'empty-site', searchNote: 'We checked only the first 200 boards.' });
+    expect(capped).not.toHaveProperty('searchAgain');
+  });
+
+  it('counts only the boards it reached before time ran out', async () => {
+    let now = 0;
+    const many = Array.from({ length: 6 }, (_, n) => board(n + 1, n === 5 ? 101 : 7));
+    const { found } = pick('S02', many, {
+      clock: () => now,
+      before: ({ path }) => { if (path.includes('/board/5/')) now = 8100; },
+    });
+    await expect(found).rejects.toThrow('We checked 5 boards. The search stopped early. Try again.');
+    expect(await pick('S02', many).found).toMatchObject({ args: ['6'] });
+  });
+
   it('the largest backlog, with its cost, and passes over the boards that have none or are closed', async () => {
     const { found, jira } = pick('S02', [board(3, 7), board(1, 4641), board(4, 'none'), board(5, 'closed'), board(6, 0), board(7, 60)]);
     expect(await found).toEqual({ args: ['1'], label: 'Board 1', items: 4641, pointsEstimate: 4950, passedOver: 2, notAsked: 0 });

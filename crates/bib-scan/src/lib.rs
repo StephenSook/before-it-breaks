@@ -12,6 +12,7 @@ mod refuse;
 mod to_js;
 mod untraced;
 mod wire;
+pub use calls::at_replacement;
 pub use to_js::to_js;
 pub use wire::run_json;
 

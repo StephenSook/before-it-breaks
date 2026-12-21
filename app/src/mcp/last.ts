@@ -1,14 +1,16 @@
-import type { ScanReport } from '@bib/contracts';
+import type { ScanReport, ScanSource } from '@bib/contracts';
+import { unread } from '../../../ui/src/sendable.ts';
 import { omitted } from '../../../ui/src/untraced.ts';
 import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import type { Delivery } from '../deliver/work-item.ts';
-import { ownerOf } from '../proof/check.ts';
+import { history, ownerOf } from '../proof/check.ts';
 import { sha256 } from '../proof/hash.ts';
 
 export type Home = Pick<Delivery, 'tools' | 'kv' | 'person'>;
 type Location = { callHash: string; entryId: string; file: string; line: number; date: string | null; confluenceRead?: boolean };
 export type LastScan = {
-  owner: string; scanId: string; calls: Location[]; partial: boolean;
+  sourceKind?: ScanSource['kind'];
+  owner: string; scanId: string; calls: Location[]; partial: boolean; skipped?: number;
   // Earlier scans kept only a flag. Keep one safe example, never a source line.
   untraced?: boolean | { file: string; line: number; entryId: string; count: number };
 };
@@ -24,7 +26,7 @@ function filename(path: string) {
   return path;
 }
 
-export async function rememberScan({ person, tools }: Home, { scanId, report }: { scanId: string; report: ScanReport }) {
+export async function rememberScan({ person, tools }: Home, { scanId, report }: { scanId: string; report: ScanReport }, sourceKind: ScanSource['kind'], left = 0) {
   const owner = ownerOf(await tools.store.salt(), person);
   const entries = new Map(tools.catalogue.entries.map(e => [e.id, e]));
   const retiring = report.calls.filter(c => !c.alreadyMoved && !atReplacement(c, entries.get(c.call.entryId)));
@@ -35,19 +37,28 @@ export async function rememberScan({ person, tools }: Home, { scanId, report }: 
     return { callHash: sha256(c.id), entryId, file: filename(c.file), line: c.line,
       date: entries.get(entryId)?.planFor ?? null, ...(confluenceRead && { confluenceRead }) };
   });
-  const partial = report.unreadable.length > 0 || report.skipped.length > 0;
+  const skipped = unread(report.skipped) + left;
+  const partial = report.unreadable.length > 0 || skipped > 0;
   const rows = report.untraced ?? [];
   const row = rows[0];
   const untraced = row && { file: filename(row.file), line: row.line, entryId: row.entryId, count: rows.length + omitted(report) };
-  await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial, ...(untraced && { untraced }) } satisfies LastScan);
+  const key = sourceKind === 'sample' ? 'last-sample' : 'last-scan';
+  await tools.store.saveOwn(owner, key, { owner, scanId, sourceKind, calls, partial, skipped, ...(untraced && { untraced }) } satisfies LastScan);
 }
 
 // Save only a reference. A repeat of finishProof must not make an old result the newest.
-export async function rememberCheck({ tools, person }: Home, proofId: string) {
+export function rememberCheck(home: Home, proofId: string) {
+  return history(home.tools, 'scan', () => saveCheck(home, proofId));
+}
+
+async function saveCheck({ tools, person }: Home, proofId: string) {
   const { store } = tools;
   const owner = ownerOf(await store.salt(), person);
-  const [end, prior] = await Promise.all([store.openEnd(proofId), store.openOwn(owner, 'last-check') as Promise<LastCheck | undefined>]);
+  const proof = await store.openProof(owner, proofId);
+  if (!proof) return;
+  const key = 'last-check:' + proof.scanId;
+  const [end, prior] = await Promise.all([store.openEnd(proofId), store.openOwn(owner, key) as Promise<LastCheck | undefined>]);
   if (end && (!prior || (prior.proofId !== proofId && prior.at <= end.at))) {
-    await store.saveOwn(owner, 'last-check', { proofId, at: end.at } satisfies LastCheck);
+    await store.saveOwn(owner, key, { proofId, at: end.at } satisfies LastCheck);
   }
 }

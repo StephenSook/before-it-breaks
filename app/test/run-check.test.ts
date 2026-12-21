@@ -17,7 +17,7 @@ import { authenticationError, type Pretend } from './help/jira.ts';
 afterEach(() => vi.restoreAllMocks());
 vi.setConfig({ testTimeout: 90_000 });
 const context = { accountId: ANNA.account, installContext: ANNA.site };
-const consent = 'Open Before It Breaks in Jira once and allow it, then ask again.';
+const consent = 'Sample app. Open Before It Breaks in Jira once and allow it, then ask again.';
 const boards = [{ id: 2, name: 'Smaller', items: 71 }, { id: 9, name: 'Larger', items: 5101 }];
 
 function setup(options: Pretend = { boards }) {
@@ -45,7 +45,7 @@ it('runs the sample on the largest suitable board and returns its signed result 
     proofId: expect.any(String), checkedAt: expect.stringMatching(/Z$/), say: expect.stringContaining('approximate'),
   });
   // The agent repeats say word for word. It carries the counts in the page's words, never our names for the reads.
-  expect(answer.say).toMatch(/^App today 5,101\. New address only: no total\. Repaired about 5,101\. Counted one by one 5,101\. /);
+  expect(answer.say).toMatch(/^Sample app\. App today 5,101\. New address only: no total\. Repaired about 5,101\. Counted one by one 5,101\. /);
   expect(String(answer.say)).not.toMatch(/\b(old|swap|new|counted):/);
   expect(tools.lines.map(l => l.step)).toEqual([
     'scan', 'pick', 'start', 'old', 'swap', 'new', 'old2', 'walk', 'walk', 'old3', 'swap2', 'finish', 'run-check',
@@ -138,16 +138,33 @@ it.each(['', null])('treats an empty boardId (%j) as no board, the way models of
   expect(await runCheck({ boardId }, context)).toMatchObject({ word: 'SAME ANSWER', boardId: '9' });
 });
 
+it('limits a single board answer to the requested board', async () => {
+  const board = { id: 5, name: 'Empty', items: 0 };
+  const { tools } = setup({ boards: [board, ...boards] });
+  tools.jira.before = ({ path }) => path.endsWith('/board/5') ? { status: 200, body: JSON.stringify(board), headers: {} } : undefined;
+  const answer = await runCheck({ boardId: '5' }, context);
+  expect(answer.say).toContain('We checked only board 5.');
+  expect(answer.say).not.toMatch(/This Jira|Every backlog/);
+});
+
+it('says it checked only the first 200 boards when the site has more', async () => {
+  setup({ boards: Array.from({ length: 201 }, (_, n) => ({ id: n + 1, name: `Board ${n + 1}`, items: 0 })) });
+  const answer = await runCheck({}, context);
+  expect(answer.word).toBe('NOT PROVEN');
+  expect(answer.say).toContain('We checked only the first 200 boards. None of them has a backlog with work in it.');
+  expect(answer.say).not.toContain('This Jira has no backlog');
+});
+
 it('uses the page sentence when no board has a backlog', async () => {
   setup({ boards: [{ id: 5, name: 'No list', items: 'none' }] });
-  expect(await runCheck({}, context)).toMatchObject({ word: 'NOT PROVEN', say: 'This Jira has no backlog with work in it.' });
+  expect(await runCheck({}, context)).toMatchObject({ word: 'NOT PROVEN', say: 'Sample app. This Jira has no backlog with work in it.' });
 });
 
 it('asks for a retry when only the smaller backlog could be counted', async () => {
   const { tools } = setup({ boards: [{ id: 1, name: 'Small', items: 7 }, { id: 2, name: 'Large', items: 101 }] });
   tools.jira.before = ({ path }) => path.endsWith('/board/2/backlog/approximate-count') ? { status: 503, headers: {}, body: '' } : undefined;
   expect(await runCheck({}, context)).toMatchObject({
-    complete: false, word: 'NOT PROVEN', reason: 'failed', say: 'We could not get the size of any of these lists. Try again.',
+    complete: false, word: 'NOT PROVEN', reason: 'failed', say: 'Sample app. We could not get the size of any of these lists. Try again.',
   });
 });
 
@@ -177,10 +194,12 @@ it('never calls a check that reached its finish out of time', async () => {
   };
   const save = tools.store.saveOwn.bind(tools.store);
   vi.spyOn(tools.store, 'saveOwn').mockImplementation(async (owner, key, value) => {
-    if (key === 'last-check') throw new Error('storage');
+    if (key.startsWith('last-check:')) throw new Error('storage');
     return save(owner, key, value);
   });
   const answer = await runCheck({}, context);
   expect(answer).not.toMatchObject({ reason: 'deadline' });
+  expect(answer).toMatchObject({ complete: true, word: 'SAME ANSWER', proofId: expect.any(String) });
+  expect(tools.lines).toContainEqual(expect.objectContaining({ step: 'history', failed: true }));
   expect(JSON.stringify(answer)).not.toMatch(/ran out of time/);
 });

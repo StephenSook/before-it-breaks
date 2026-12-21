@@ -17,6 +17,13 @@ const NO_INPUT = {
   'too-big': 'Every backlog here would use too many Jira points.',
   'too-slow': 'This list is too long to read in time. Try a smaller list.',
 };
+// The same reasons after a search that reached a fixed limit. They speak only of the boards we checked.
+const CHECKED = {
+  'empty-site': 'None of them has a backlog with work in it.',
+  'one-page': "Each of their backlogs fits on one page. That can't test the repair.",
+  'too-big': 'Each of their backlogs would use too many Jira points.',
+  'too-slow': NO_INPUT['too-slow'],
+};
 
 const stopped = (reason: string, say: string) => ({
   known: false, complete: false, result: 'NOT PROVEN', word: 'NOT PROVEN', reason, say,
@@ -39,7 +46,12 @@ async function check(env: Delivery, boardId: string | undefined, withinTime: () 
   const picked = await bestInput(forSearch(tools, scan.owner), known, facts, entry, repair, boardId);
   tools.log({ step: 'pick', passedOver: picked.passedOver, notAsked: picked.notAsked, items: 'items' in picked ? picked.items : 0 });
   withinTime();
-  if ('none' in picked) return stopped(picked.none, NO_INPUT[picked.none]);
+  if ('none' in picked) {
+    if (boardId === undefined) return stopped(picked.none, picked.searchNote ? `${picked.searchNote} ${CHECKED[picked.none]}` : NO_INPUT[picked.none]);
+    const reason = { 'empty-site': 'We found no work in its backlog.', 'one-page': 'Its backlog fits on one page.',
+      'too-big': 'Its backlog would use too many Jira points.', 'too-slow': 'Its backlog is too long to read in time.' };
+    return stopped(picked.none, `We checked only board ${boardId}. ${reason[picked.none]} Try another board.`);
+  }
 
   const started = await startProof(tools, person, { scanId, callId, args: picked.args, level: repair.level, app: 'sample app' });
   if ('refused' in started) return stopped(started.refused, started.refused === 'too-slow' ? NO_INPUT['too-slow'] : 'This check would use too many Jira points.');
@@ -64,7 +76,7 @@ async function check(env: Delivery, boardId: string | undefined, withinTime: () 
   const counts = saved.totals;
   // The four counts in the words the result page uses. The agent repeats say word for word, so it never shows our
   // internal names for the reads.
-  const say = countsLine(saved) + ' ' + (result === 'SAME' && saved.approximate
+  const say = (picked.searchNote ? picked.searchNote + ' ' : '') + countsLine(saved) + ' ' + (result === 'SAME' && saved.approximate
     ? 'The repaired code used an approximate count that matched our count.'
     : verdict.say.replace(/\. .+$/, '.'));
   // The board's digits only. Its name is free text from Jira, and the agent repeats what it is given.

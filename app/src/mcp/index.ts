@@ -3,6 +3,7 @@ import { countsLine, historyOf } from '../deliver/history.ts';
 import { COMMIT } from '../engine.ts';
 import { PLANTED } from '../proof/planted.ts';
 import { SIMULATED } from '../proof/retired.ts';
+import { sourceName } from '../proof/source.ts';
 import { liveTools, personOf } from '../resolvers/live.ts';
 import { forgeKv } from '../store/forge.ts';
 import { advice, fieldText, inspect, many, one, Refusal, uuid } from './facts.ts';
@@ -46,12 +47,12 @@ function handler(tool: keyof typeof fields) {
     const meta = {
       tool, app: 'Before It Breaks', ...deployment(), commit: COMMIT, site: '',
       assumed: tool === 'run-check' ? 'Only the sample app on your Jira, as you.' :
-        tool === 'next-breaks' ? 'Only your latest scan and saved check on this site. No new check.' :
+        tool === 'next-breaks' ? 'Your latest app scan, or the sample if you have no app scan. No new check.' :
         tool === 'get-proof' ? 'Only your saved run in this install. No new check.' :
         tool === 'check-receipt' ? 'Only this work item and its receipt link, read as you. No new check.' :
         'Only the reported calls and the catalogue. No source or Jira data was read.',
     };
-    const answer = (data: Answer) => ({ ...meta, ...data });
+    const answer = (data: Answer) => ({ ...meta, ...data, say: tool === 'run-check' ? 'Sample app. ' + data.say : data.say });
     try {
       // Rovo sends two fields of its own, seen live on 14 December 2026. Neither ever names the person or the site here.
       const sent = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
@@ -89,7 +90,7 @@ function handler(tool: keyof typeof fields) {
       const history = await historyOf({ kv: forgeKv, person, tools: liveTools() }, id);
       if (!history) return answer({ known: false, complete: false, say: 'No proof saved in this install. Check the site, app and proof_id.' });
       const { origin, planted } = history.proof;
-      const told = (say: string) => [origin !== 'live' && SIMULATED, planted && PLANTED, say].filter(Boolean).join(' ');
+      const told = (say: string) => [origin !== 'live' && SIMULATED, planted && PLANTED, sourceName(history.proof), say].filter(Boolean).join(' ');
       if (history.running) return answer({ known: true, complete: false, step: history.step, proofId: id, origin, ...(planted ? { planted } : {}),
         say: told(history.expired ? 'The check expired. Start again on the page.' : 'The check is still running. Keep the page open.') });
       return answer({ known: true, complete: true, ...history.summary, origin, ...(planted ? { planted } : {}),

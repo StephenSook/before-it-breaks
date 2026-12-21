@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { catalogue } from '../../packages/catalogue/src/index.ts';
 import type { MockOptions } from '../../tests/mock-jira/index.ts';
 import { makeDescriber } from '../src/proof/describe.ts';
-import { countOn, startCounting, walkOf, type CountInput } from '../src/proof/walk.ts';
+import { countOn, finishedCount, startCounting, walkOf, type CountInput } from '../src/proof/walk.ts';
 import { authenticationError, pretendJira } from './help/jira.ts';
 
 const describer = makeDescriber(catalogue.entries.find(({ id }) => id === 'GET /rest/agile/1.0/board/{boardId}/backlog')!, []);
@@ -17,9 +17,15 @@ async function count(options: MockOptions, { size = 50, ...more }: { size?: numb
   const state = await countOn(startCounting({ attemptId: 'try-1', who: 'anna', path, targetSha256: asking.targetSha256, now: 0 }), input);
   return { state, walk: walkOf(state), jira, input };
 }
-const good = ({ items, uniqueIds, failures, ended }: Awaited<ReturnType<typeof count>>['walk']) => failures === 0 && items === uniqueIds && (ended === 'isLast' || ended === 'empty-page');
+const good = (walk: ReturnType<typeof walkOf>) => finishedCount(walk) !== null;
 
 describe('our own count, one by one', () => {
+  it('distinguishes an empty list from a count with no pages', async () => {
+    const { walk } = await count({ items: 0 });
+    expect(finishedCount(walk)).toBe(0);
+    expect(finishedCount({ ...walk, pages: 0 })).toBeNull();
+  });
+
   it.each([
     [0, 1],
     [49, 1],

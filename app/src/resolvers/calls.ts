@@ -3,6 +3,7 @@ import { loadFolder, loadPullRequest, loadRepo, requireJiraCalls, type LoadedFil
 import { bestInput } from '../jira/boards.ts';
 import { makePractice, practiceSpaces, removePractice } from '../jira/practice.ts';
 import { Plain } from '../plain.ts';
+import { costOf } from '../proof/budget.ts';
 import { oneCallOf } from '../proof/call-only.ts';
 import { finishProof, forSearch, openScan, ownerOf, runStep, startProof, walkStep, type Person, type Tools } from '../proof/check.ts';
 import { knownEntry } from '../proof/moved.ts';
@@ -73,7 +74,8 @@ export function makeCalls({ tools: make, sample, repo = loadRepo, pull = loadPul
         // The files that the engine never got to see count too, so that nothing is left out without a word.
         const report = { ...read, filesFound: found, skipped: [...skipped, ...read.skipped] };
         const compared = 'head' in loaded ? matchPull(tools.engine, report, loaded) : undefined;
-        const scanId = await tools.store.saveScan({ owner, files, report, ...(compared && { pull: compared }) }, source.kind === 'repo' ? 'repo' : 'page');
+        const scan = { owner, files, report, sourceKind: source.kind, ...(compared && { pull: compared }) };
+        const scanId = await tools.store.saveScan(scan, source.kind === 'repo' ? 'repo' : 'page');
         await place.keep();
         tools.log({ step: 'scan', from: source.kind, files: files.length, skipped: report.skipped.length, calls: report.calls.length, unreadable: report.unreadable.length, ms: Math.round(tools.clock() - started) });
         return { scanId, report, ...(compared && { pullRequest: { ...compared.source, versions: compared.versions } }) };
@@ -106,11 +108,14 @@ export function makeCalls({ tools: make, sample, repo = loadRepo, pull = loadPul
         return found;
       }
       // The quick repair costs the least, so it is the one to size the list for. `startProof` checks the chosen one again.
-      const repair = (['cheap', 'fallback'] as const).map((level) => tools.engine.repair(scan.files, callId, level)).find((one) => one.kind === 'patched');
+      const repairs = (['cheap', 'fallback'] as const).map((level) => tools.engine.repair(scan.files, callId, level)).filter((one) => one.kind === 'patched');
+      const repair = repairs[0];
       if (!entry || !known || repair?.kind !== 'patched') throw new Plain('We have no repair for this call, so there is nothing to check.');
       const found = await bestInput(forSearch(tools, scan.owner), known, facts, entry, repair);
       tools.log({ step: 'pick', passedOver: found.passedOver, notAsked: found.notAsked, items: 'items' in found ? found.items : 0 });
-      return found;
+      if ('none' in found || repairs.length < 2) return found;
+      const estimates = Object.fromEntries(repairs.map(one => [one.level, costOf(facts, one, found.items).points]));
+      return { ...found, estimates };
     }),
 
     startProof: answer<'startProof'>((tools, person, input) =>

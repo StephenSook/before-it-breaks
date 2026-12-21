@@ -76,6 +76,34 @@ it('our own count hands each page to the page as soon as it is in, also when Jir
   expect(seen.map(({ done, items }) => [items, done])).toEqual([[1_000, false], [2_000, false], [3_000, false], [4_000, true]]);
 });
 
+it('keeps the verdict and repairs missing history without repeating the check', async () => {
+  const { tools, proofId, asked } = await ready();
+  const save = tools.store.saveOwn.bind(tools.store);
+  const moved = vi.spyOn(tools.store, 'saveMoved');
+  tools.receipt = async () => 'signed';
+  let offline = true;
+  const writes = vi.spyOn(tools.store, 'saveOwn').mockImplementation(async (owner, key, value, once) => {
+    if (offline && key.startsWith('newest-')) throw Error('storage');
+    return save(owner, key, value, once);
+  });
+  await carryOn(tools, proofId);
+  const count = asked();
+  const [owner, key] = writes.mock.calls.find(([, name]) => name.startsWith('newest-'))!;
+  expect(await tools.store.openOwn(owner, key)).toBeUndefined();
+  expect(tools.lines).toContainEqual(expect.objectContaining({ step: 'history', failed: true }));
+  offline = false;
+  expect(await finishProof(tools, ANNA, { proofId })).toMatchObject({ receipt: 'signed', verdict: { result: 'SAME' } });
+  expect(await tools.store.openOwn(owner, key)).toMatchObject({ proofId });
+  expect(moved).toHaveBeenCalledTimes(1);
+  expect(asked()).toBe(count);
+});
+
+it('still reports a failure to save required accounting', async () => {
+  const { tools, proofId } = await ready();
+  vi.spyOn(tools.store, 'saveMoved').mockRejectedValue(Error('accounting'));
+  await expect(carryOn(tools, proofId)).rejects.toThrow('accounting');
+});
+
 it('finishes once across windows and gives every window the saved receipt', async () => {
   const { tools, proofId } = await ready();
   let signed = 0;

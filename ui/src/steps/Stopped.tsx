@@ -7,7 +7,7 @@ import type { StepProps } from '../site.ts';
 import { Cleanup, Remove } from './Cleanup.tsx';
 import { CallsOnly } from './CallsOnly.tsx';
 import { Ways } from './Ways.tsx';
-import { FIND, NEXT, NO_INPUT, OPEN, PRACTICE, STOP, TRY_IT, WATCH, actionFor, tooManyPoints } from '../words.ts';
+import { FIND, NEXT, OPEN, PRACTICE, STOP, TRY_IT, WATCH, actionFor, noInputSay, tooManyPoints } from '../words.ts';
 
 const pull = 'https://github.com/StephenSook/backlog-brief/pull/1';
 
@@ -72,7 +72,7 @@ export function Stopped({ state, flow, site }: StepProps) {
   const recorded = (main = false) => <Act main={main} onPress={() => site.open(CHECKER_URL + SHOWCASE)}>{PRACTICE.receipt}</Act>;
   const calls = <CallsOnly state={state} flow={flow} site={site} />;
   const mine = state.practice?.removed ? null : state.practice;
-  const ask = stop.kind === 'no-input' ? NO_INPUT[state.scan?.pullRequest && stop.none === 'one-page' ? 'pull' : stop.none] : tooManyPoints(stop.pointsEstimate, stop.limit);
+  const ask = stop.kind === 'no-input' ? noInputSay(state.scan?.pullRequest && stop.none === 'one-page' ? 'pull' : stop.none, stop.checked) : tooManyPoints(stop.pointsEstimate, stop.limit);
   if (!canPractice(state)) {
     return (
       <Screen place={place} ask={ask} actions={
@@ -127,7 +127,7 @@ export function Stopped({ state, flow, site }: StepProps) {
   return (
     <Screen
       place={place}
-      ask={state.sample && stop.kind === 'no-input' ? TRY_IT[stop.none] : ask}
+      ask={state.sample && stop.kind === 'no-input' && !stop.checked ? TRY_IT[stop.none] : ask}
       actions={
         <>
           <Act main onPress={() => void flow.addPractice(chosen.projectId)} disabled={state.busy !== null}>

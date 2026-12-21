@@ -31,6 +31,10 @@ export type Picked = BestInput & {
   passedOver: number;
   /** Boards that we did not get to in time. */
   notAsked: number;
+  /** How much of the site the search covered, when it did not cover all of it. */
+  searchNote?: string;
+  /** The search ran out of time, so a second try can reach more. A fixed limit never gets one. */
+  searchAgain?: boolean;
 };
 
 interface Choice {
@@ -48,15 +52,21 @@ const readList = (body: string): { values: Record<string, unknown>[]; isLast: bo
   return { values: [], isLast: true, complete: false };
 };
 
-/** Every row of a list that Jira gives in pages by `startAt`. A list that fails gives what came before. */
-async function rowsOf(tools: Tools, path: string, endsAt: number, most: number): Promise<{ rows: Record<string, unknown>[]; status: number; error?: string; complete: boolean }> {
+/**
+ * Every row of a list that Jira gives in pages by `startAt`. A list that fails gives what came before.
+ * `capped` says the list stopped at `most` rows, so asking again gives the same rows.
+ */
+async function rowsOf(tools: Tools, path: string, endsAt: number, most: number): Promise<{ rows: Record<string, unknown>[]; status: number; error?: string; complete: boolean; capped: boolean }> {
   const rows: Record<string, unknown>[] = [];
   for (;;) {
     const { answer } = await askPatiently({ method: 'GET', path: `${path}${path.includes('?') ? '&' : '?'}startAt=${rows.length}&maxResults=50` }, { ...tools, endsAt });
-    if (answer.status !== 200) return { rows, status: answer.status, error: errorOf(answer.body), complete: false };
+    if (answer.status !== 200) return { rows, status: answer.status, error: errorOf(answer.body), complete: false, capped: false };
     const { values, isLast, complete } = readList(answer.body);
+    if (rows.length + values.length > most) return { rows: rows.concat(values.slice(0, most - rows.length)), status: 200, complete: false, capped: true };
     rows.push(...values);
-    if (isLast || values.length === 0 || rows.length >= most || tools.clock() >= endsAt) return { rows, status: 200, complete };
+    if (isLast || values.length === 0 || rows.length >= most || tools.clock() >= endsAt) {
+      return { rows, status: 200, complete, capped: !isLast && values.length > 0 && rows.length >= most };
+    }
   }
 }
 
@@ -69,20 +79,39 @@ export async function projectBoardIds(tools: Tools, projectId: string, endsAt: n
   return { ids, complete: complete && ids.length === rows.length && ids.length > 0 };
 }
 
-async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: number): Promise<Choice[]> {
-  if (kind === 'jql') return [{ id: 'created >= "2000-01-01"', label: 'Every item you can see' }];
-  const { rows, status, error } = await rowsOf(tools, '/rest/agile/1.0/board', endsAt, MOST_BOARDS);
+interface Choices {
+  all: Choice[];
+  complete: boolean;
+  checked?: number;
+  /** Time ran out, or Jira failed a page. */
+  late?: boolean;
+  /** The fixed limits the search reached. */
+  boardsCapped?: boolean;
+  sprintsCapped?: boolean;
+}
+
+async function choices(tools: Tools, kind: 'board' | 'sprint' | 'jql', endsAt: number): Promise<Choices> {
+  if (kind === 'jql') return { all: [{ id: 'created >= "2000-01-01"', label: 'Every item you can see' }], complete: true };
+  const { rows, status, error, complete, capped } = await rowsOf(tools, '/rest/agile/1.0/board', endsAt, MOST_BOARDS);
   if (rows.length === 0 && isRestricted(status, error ?? '')) throw new Plain(RESTRICTED);
   if (rows.length === 0 && status !== 200) throw new Plain(status === 429 ? 'Jira is busy. Try again in a minute.' : 'Jira did not give us the list of your boards. Try again.');
   const boards = rows.flatMap((row) => (idOf(row) === null ? [] : [{ id: idOf(row) as string, label: nameOf(row) }]));
-  if (kind === 'board') return boards;
+  let whole = complete && boards.length === rows.length;
+  let late = !complete && !capped;
+  if (kind === 'board') return { all: boards, complete: whole, late, boardsCapped: capped };
+  let checked = 0;
+  let sprintsCapped = false;
   const sprints = new Map<string, Choice>();
   for (const board of boards) {
-    if (tools.clock() >= endsAt - PICK_MS / 2) break;
+    if (tools.clock() >= endsAt - PICK_MS / 2) { late = true; break; }
     const found = await rowsOf(tools, `/rest/agile/1.0/board/${encodeURIComponent(board.id)}/sprint?state=active,closed`, endsAt, 50);
+    checked++;
+    if (!found.complete || found.rows.some(row => idOf(row) === null)) whole = false;
+    if (!found.complete && !found.capped) late = true;
+    if (found.capped) sprintsCapped = true;
     for (const row of found.rows) if (idOf(row) !== null) sprints.set(idOf(row) as string, { id: idOf(row) as string, label: nameOf(row) });
   }
-  return [...sprints.values()];
+  return { all: [...sprints.values()], complete: whole && checked === boards.length, checked, late, boardsCapped: capped, sprintsCapped };
 }
 
 /** A requested board may be beyond the first 200. Never substitute a different board. */
@@ -107,7 +136,8 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
   const kind = kinds.length === 1 && (kinds[0] === 'board' || kinds[0] === 'sprint' || kinds[0] === 'jql') ? kinds[0] : null;
   if (kind === null) throw new Plain(UNKNOWN_INPUT);
 
-  const all = boardId === undefined ? await choices(tools, kind, endsAt) : [await oneBoard(tools, boardId, endsAt)];
+  const { all, complete, checked, late = false, boardsCapped = false, sprintsCapped = false }: Choices = boardId === undefined
+    ? await choices(tools, kind, endsAt) : { all: [await oneBoard(tools, boardId, endsAt)], complete: true, checked: 1 };
   const sized: (Choice & { items: number })[] = [];
   let passedOver = 0;
   let asked = 0;
@@ -140,17 +170,28 @@ export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, en
     }
   }
 
-  const rest = { passedOver, notAsked: all.length - asked };
-  const none = (why: 'empty-site' | 'too-big' | 'too-slow'): Picked => ({ none: why, ...rest });
+  const count = checked ?? asked;
+  // Time ran out: a second try can reach more boards. A fixed limit: a second try reaches the same ones, so we
+  // say what we checked and let the person go on.
+  const searchAgain = kind !== 'jql' && (late || asked < all.length);
+  const limits = [boardsCapped && `We checked only the first ${count} ${count === 1 ? 'board' : 'boards'}.`,
+    sprintsCapped && 'We checked only 50 sprints of each board.'].filter(Boolean).join(' ');
+  const searchNote = searchAgain ? `We checked ${count} ${count === 1 ? 'board' : 'boards'}. The search stopped early. Try again.`
+    : kind !== 'jql' && !complete ? limits || `We checked ${count} ${count === 1 ? 'board' : 'boards'}, not every one.` : undefined;
+  const rest = { passedOver, notAsked: all.length - asked, ...(searchNote && { searchNote }), ...(searchAgain && { searchAgain }) };
+  const none = (why: 'empty-site' | 'one-page' | 'too-big' | 'too-slow'): Picked => {
+    if (searchAgain && searchNote) throw new Plain(searchNote);
+    return { none: why, ...rest };
+  };
   // A small approximate count must not decide whether the moved code is correct.
   const long = sized.filter(({ items }) => facts.alreadyMoved || items > pageOf(facts));
   if (all.length > 0 && long.length === 0) {
     if (sized.length === 0) tools.log?.({ step: 'pick-sizes', lists: all.length, failed: failed.slice(0, 5).join(' | ') });
     if (moving) throw new Plain(RESTRICTED);
-    if (retry || asked === 0) throw new Plain('We could not get the size of any of these lists. Try again.');
+    if (retry || asked === 0) throw new Plain(searchAgain && searchNote ? searchNote : 'We could not get the size of any of these lists. Try again.');
   }
   if (sized.length === 0 || (!facts.alreadyMoved && sized.every(({ items }) => items === 0))) return none('empty-site');
-  if (long.length === 0) return { none: 'one-page', largest: Math.max(...sized.map(one => one.items)), ...rest };
+  if (long.length === 0) return { ...none('one-page'), largest: Math.max(...sized.map(one => one.items)) };
   const affordable = long
     .map((one) => ({ ...one, cost: costOf(facts, repair, one.items) }))
     .filter(({ cost }) => cost.points <= START_LIMIT);

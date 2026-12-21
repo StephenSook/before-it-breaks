@@ -5,6 +5,7 @@ import { ownerOf } from '../proof/check.ts';
 import { sha256 } from '../proof/hash.ts';
 import { PLANTED } from '../proof/planted.ts';
 import { SIMULATED } from '../proof/retired.ts';
+import { sourceName } from '../proof/source.ts';
 import type { Home, LastCheck, LastScan } from './last.ts';
 
 const first = 'Run a check first.';
@@ -42,8 +43,9 @@ export async function nextAnswer(env: Home) {
   const empty = { known: false, complete: false, say: first };
   if (typeof salt !== 'string') return empty;
   const owner = ownerOf(salt, person);
-  const scan = await tools.store.openOwn(owner, 'last-scan') as LastScan | undefined;
+  const scan = (await tools.store.openOwn(owner, 'last-scan') ?? await tools.store.openOwn(owner, 'last-sample')) as LastScan | undefined;
   if (scan?.owner !== owner) return empty;
+  const source = sourceName(scan) ?? 'Previous scan. Source unknown.';
   const entries = new Map(tools.catalogue.entries.map(e => [e.id, e]));
   const now = tools.clock();
   const calls = scan.calls.flatMap(location => {
@@ -54,17 +56,20 @@ export async function nextAnswer(env: Home) {
   calls.sort((a, b) => (a.plan?.date ?? 'z').localeCompare(b.plan?.date ?? 'z'));
   const earliest = calls[0];
   const manual = manualCheck(scan.untraced, entries);
-  const partial = 'The scan could not read everything.';
-  if (!earliest && manual) return { known: true, complete: false, say: scan.partial ? manual + ' ' + partial : manual };
-  if (!earliest) return { known: true, complete: false, say: scan.partial || scan.calls.length ?
-    'Open the scan page to check what we could not read.' : 'Your last scan found no retiring calls.' };
-  const last = await tools.store.openOwn(owner, 'last-check') as LastCheck | undefined;
+  const partial = scan.skipped ? `We skipped ${scan.skipped} code ${scan.skipped === 1 ? 'file' : 'files'}.` : 'The scan could not read everything.';
+  if (!earliest && manual) return { known: true, complete: false, say: source + ' ' + manual + (scan.partial ? ' ' + partial : '') };
+  // Calls that Atlassian no longer lists are not a gap in the scan, so they never get the could-not-read words.
+  if (!earliest) return { known: true, complete: false, say: source + ' ' + (scan.partial
+    ? partial + ' Open the scan page to check what we could not read.'
+    : scan.calls.length ? "The calls your last scan found are no longer on Atlassian's list. Scan again to check."
+      : 'Your last scan found no retiring calls.') };
+  const last = await tools.store.openOwn(owner, scan.sourceKind ? 'last-check:' + scan.scanId : 'last-check') as LastCheck | undefined;
   const history = last && await historyOf(env, last.proofId);
   // When dates tie, show the exact location that the person checked.
   const checked = history && !history.running && history.proof.scanId === scan.scanId && history.summary.at === last?.at
     ? sha256(history.proof.callId) : undefined;
   const { location, entry, plan } = calls.find(c => c.plan?.date === earliest.plan?.date && c.location.callHash === checked) ?? earliest;
-  const lines = [entry.method + ' ' + entry.path + ' is in ' + location.file + ', line ' + location.line + '.',
+  const lines = [source, entry.method + ' ' + entry.path + ' is in ' + location.file + ', line ' + location.line + '.',
     plan?.say ?? 'Atlassian has not given a firm date.'];
   if (plan && plan.date !== location.date) lines.push('The date changed since your scan.');
   if (manual) lines.push(manual);

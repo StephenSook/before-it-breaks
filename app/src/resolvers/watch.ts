@@ -39,17 +39,19 @@ const MAYBE_MARKED = 'Something went wrong on our side. Open the page again to s
 
 export function makeWatchCalls({ read = getWatch, mark = markWatchSeen, log }: WatchTools) {
   return {
-    /** Every change the daily read saw, the newest first, and when each page was last read. It only reads. */
+    /** Waiting changes first, newest first within each group. */
     getWatch: (person: () => Person, input: unknown) =>
       atTheEdge(async () => {
         nothingIn(asInput(input));
         onSite(person);
         const { changes, sources, since, dropped } = await read();
-        const newest = [...changes].sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt));
-        log({ step: 'watch', changes: changes.length, waits: changes.filter(({ status }) => status !== 'seen').length });
+        const newest = [...changes].sort((a, b) => Number(a.status === 'seen') - Number(b.status === 'seen') ||
+          Date.parse(b.observedAt) - Date.parse(a.observedAt));
+        const waits = changes.filter(({ status }) => status !== 'seen').length;
+        log({ step: 'watch', changes: changes.length, waits });
         return {
           changes: newest.slice(0, MOST).map(({ id, key, source, kind, before, after, words, url, observedAt, status }) => ({ id, key, source, kind, before: shown(before), after: shown(after), words, url, observedAt, status })),
-          more: Math.max(0, newest.length - MOST) + dropped,
+          more: Math.max(0, waits - MOST), dropped,
           // Since when nothing is new: the newest change, or our first look when there never was one.
           since: since ?? FIRST_LOOK ?? null,
           sources: sources.map(({ name, lastRead, failedAt, stale }) => ({ name, lastRead, failedAt, stale })),

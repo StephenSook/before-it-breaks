@@ -259,9 +259,24 @@ fn write(
         }
         json!([{ "physicalLocation": place }])
     };
+    let mut paging = vec![];
     let mut found: Vec<_> = report
         .calls
         .iter()
+        .filter(|c| {
+            if c.already_moved == Some(true) {
+                return false;
+            }
+            if catalogue
+                .entries
+                .iter()
+                .any(|e| e.id == c.call.entry_id && bib_scan::at_replacement(e, &c.call.path))
+            {
+                paging.push(*c);
+                return false;
+            }
+            true
+        })
         .map(|c| (&c.file, c.line, &c.call.entry_id))
         .chain(
             report
@@ -318,6 +333,22 @@ fn write(
         lines.push(format!("{prefix}{}:{}  {}", one.file, one.line, one.why));
     }
     let retiring = results.len();
+    if !paging.is_empty() {
+        let index = rules.len();
+        let text = "Already moved. Use nextPageToken instead of startAt for paging.";
+        rules.push(json!({
+            "id": "paging", "shortDescription": { "text": text },
+            "defaultConfiguration": { "level": "warning" },
+        }));
+        for c in paging {
+            let message = format!("{}. {text}", c.call.path);
+            lines.push(format!("{prefix}{}:{}  warning  {message}", c.file, c.line));
+            results.push(json!({
+                "ruleId": "paging", "ruleIndex": index, "level": "warning",
+                "message": { "text": message }, "locations": place(&c.file, Some(c.line)),
+            }));
+        }
+    }
     let more: u64 = report
         .untraced_more
         .iter()

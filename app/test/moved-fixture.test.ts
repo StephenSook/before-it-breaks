@@ -1,9 +1,43 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { reach } from '../../ui/test/states.ts';
 import { approveWork, proposeWork } from '../src/deliver/work-item.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
 import { desk, key, projectId } from './deliver-help.ts';
 import { ANNA } from './help/app.ts';
+
+it('hands a moved check from the page to the approved work item', async () => {
+  const files = ['manifest.yml', 'src/index.js'].map(path => ({
+    path, text: readFileSync(new URL('../../tests/fixtures/moved/' + path, import.meta.url), 'utf8'),
+  }));
+  const { env, tools, fields } = await desk(files);
+  tools.jira.set({ items: 75 });
+  const calls = makeCalls({ tools: () => tools, sample: () => [] });
+  const person = () => env.person;
+  const { flow } = await reach('film', 'open', { wrap: inner => ({
+    ...inner,
+    startScan: input => calls.startScan(person, input),
+    getRepair: input => calls.getRepair(person, input),
+    bestInput: input => calls.bestInput(person, input),
+    startProof: input => calls.startProof(person, input),
+    runStep: input => calls.runStep(person, input),
+    walkStep: input => calls.walkStep(person, input),
+    finishProof: input => calls.finishProof(person, input),
+    proposeWork: input => proposeWork(env, input),
+    approveWork: input => approveWork(env, input),
+  }) });
+  await flow.scan({ kind: 'files', files });
+  await flow.toPick();
+  await flow.prove();
+  expect(flow.state.proof?.moved).toMatchObject({ app: 25, repaired: 75, counted: 75 });
+  flow.go('change');
+  flow.go('hand');
+  await flow.proposeWork();
+  expect(flow.state.work).toMatchObject({ at: 'proposed', preview: expect.stringContaining('25 | not checked | 75 | 75') });
+  await flow.approveWork();
+  expect(flow.state.work).toMatchObject({ at: 'made', key });
+  expect(JSON.stringify(fields.description)).toContain('"table"');
+});
 
 it.each([true, false])('checks the moved fixture and makes a work item (include proof id %s)', async withProof => {
   const files = ['manifest.yml', 'src/index.js'].map((path) => ({

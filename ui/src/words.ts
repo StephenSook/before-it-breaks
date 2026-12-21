@@ -275,6 +275,7 @@ export const FIND = {
   other: NEXT['other-app'],
   noRepo: 'We could not read that repository. Check the address, or upload the folder.',
   nothing: 'Nothing in this app stops working.',
+  skipped: (n: number) => `We skipped ${number(n)} code ${plural(n, 'file', 'files')}.`,
   noCode: 'We read no code.',
   noCodeWhy: 'We read JavaScript and TypeScript only.',
   notClean: "So we can't say this app is fine.",
@@ -354,6 +355,19 @@ export const NO_INPUT = {
   'too-big': 'Every backlog here would use too many Jira points.',
   'too-slow': 'This list is too long to read in time. Try a smaller list.',
 } as const;
+
+/** The same reasons after a search that reached a fixed limit. They speak only of the boards we checked. */
+export const NO_INPUT_CHECKED: Record<keyof typeof NO_INPUT, string> = {
+  'empty-site': 'None of them has a backlog with work in it.',
+  'one-page': "Each of their backlogs fits on one page. That can't test the repair.",
+  pull: NO_INPUT.pull,
+  'too-big': 'Each of their backlogs would use too many Jira points.',
+  'too-slow': NO_INPUT['too-slow'],
+};
+
+/** Why there is nothing to check. When the search did not cover the whole site, it starts with what it covered. */
+export const noInputSay = (none: keyof typeof NO_INPUT, checked?: string): string =>
+  checked ? `${checked} ${NO_INPUT_CHECKED[none]}` : NO_INPUT[none];
 
 /**
  * The same reasons for whoever pressed the sample, when a space can take practice items. It is their first screen on a
@@ -687,6 +701,7 @@ export const WATCH = {
   /** The answer when no change waits, before the day since which that is so. Without a day it stands alone. */
   nothing: 'Nothing new since',
   nothingPlain: 'Nothing new.',
+  dropped: (n: number) => n === 1 ? '1 older change is no longer available.' : `${number(n)} older changes are no longer available.`,
   /** How many of the lists were read on the newest day, before that day. `all` is said only when some were not. */
   lists: (read: number, all: number): string => `${number(read)} of Atlassian's${read === all ? '' : ` ${number(all)}`} lists, read`,
   today: 'today',

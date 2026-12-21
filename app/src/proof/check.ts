@@ -308,7 +308,8 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
     const { read, newRead, walk } = cost;
     const list = counted && items !== null ? { targetSha256: describerOf(tools, { facts }).about({ ...counted, as: 'user' }).targetSha256, items } : null;
     if (origin === 'live') await bookHour(tools, owner, id, cost.points, cost.points);
-    await store.saveProof({ id, origin, ...(pull && { pullRequest: pull.source }), ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, untilRun: unread.untilRun, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
+    const source = 'sourceKind' in scan ? { sourceKind: scan.sourceKind } : {};
+    await store.saveProof({ id, origin, ...source, ...(pull && { pullRequest: pull.source }), ...(planted === undefined ? {} : { planted }), ...asked, app: input.app, facts, entry, needs: repair.needs, pins, untilRun: unread.untilRun, swapPatchSha256: versions.swapPatchSha256, pointsEstimate: cost.points, cost: { read, newRead, walk }, list, madeAt: now });
     saved = true;
     await place.keep();
     tools.log({ step: 'start', proof: id.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), points: cost.points, items: items ?? -1 });
@@ -610,7 +611,7 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
   const reads = runsOf(kept);
   const told = (walk: Walk, stopped: boolean) => ({
     done: stopped,
-    complete: stopped && walk.pages > 0 && walk.failures === 0 && walk.items === walk.uniqueIds && (walk.ended === 'isLast' || walk.ended === 'empty-page'),
+    complete: stopped && finishedCount(walk) !== null,
     items: walk.uniqueIds,
     origin: proof.origin,
   });
@@ -718,9 +719,21 @@ export interface Before {
 const beforeName = ({ callId, pins }: Pick<Proof, 'callId' | 'pins'>): string =>
   `before-${hashParts([pins.scope, pins.sourceSha256, callId, pins.patchSha256, pins.argsSha256])}`;
 
-async function beforeThis(store: Store, proof: Proof, verdict: Verdict): Promise<{ before?: Before }> {
+// Retry only the optional record. Never repeat Jira reads, signing or accounting.
+export async function history<T>({ log }: Tools, record: string, update: () => Promise<T>): Promise<T | undefined> {
+  for (const attempt of [1, 2]) {
+    try {
+      return await update();
+    } catch {
+      log({ step: 'history', record, attempt, failed: true });
+    }
+  }
+  return undefined;
+}
+
+async function beforeThis(tools: Tools, proof: Proof, verdict: Verdict): Promise<{ before?: Before }> {
   if (verdict.result !== 'NOT PROVEN') return {};
-  const before = (await store.openOwn(proof.owner, beforeName(proof))) as Before | undefined;
+  const before = (await history(tools, 'previous', () => tools.store.openOwn(proof.owner, beforeName(proof)))) as Before | undefined;
   return before ? { before } : {};
 }
 
@@ -748,10 +761,31 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
   const settled = pinsAfter(proof, kept);
   const watched = proof.pins.unread - settled.unread;
   const about = { oldCall, origin, ...(planted === undefined ? {} : { planted }), ...(watched > 0 && { watched }) };
+  const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: finishedCount(walk) };
+  const remember = async ({ verdict, receipt }: Pick<Finished, 'verdict' | 'receipt'>, madeAt: number, replay: boolean) => {
+    const { result } = verdict;
+    if (receipt !== undefined && result !== 'NOT PROVEN') await history(tools, 'receipt', async () => {
+      const key = beforeName(proof);
+      if (replay) {
+        const prior = await store.openOwn(proof.owner, key) as Before | undefined;
+        if (prior && (prior.receipt === receipt || prior.madeAt >= madeAt)) return;
+      }
+      await store.saveOwn(proof.owner, key, { receipt, result, madeAt, shown } satisfies Before);
+    });
+    if (origin === 'live' && planted === undefined && result === 'SAME' && verdict.scope === 'code') await history(tools, 'work', async () => {
+      const key = newestName(proof.pins);
+      if (replay) {
+        const prior = await store.openOwn(proof.owner, key) as { proofId: string } | undefined;
+        if (prior && (prior.proofId === proofId || ((await store.openEnd(prior.proofId))?.at ?? 0) >= madeAt)) return;
+      }
+      await store.saveOwn(proof.owner, key, { proofId });
+    });
+  };
   const saved = async (): Promise<Finished | undefined> => {
     const ended = await store.openEnd(proofId);
-    if (ended) return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(ended.moved ? { moved: ended.moved } : await beforeThis(store, proof, ended.verdict)) };
-    return undefined;
+    if (!ended) return undefined;
+    if (!ended.moved) await remember(ended, ended.at, true);
+    return { verdict: ended.verdict, swap: ended.swap, ...about, ...(ended.receipt === undefined ? {} : { receipt: ended.receipt }), ...(ended.moved ? { moved: ended.moved } : await beforeThis(tools, proof, ended.verdict)) };
   };
   const there = await saved();
   if (there) return there;
@@ -777,7 +811,6 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
     if (origin !== 'live' && (judged.verdict.result !== 'NOT PROVEN' || judged.swap.result !== 'NOT PROVEN')) throw new Error('A played check ended as a proof.');
     const found = { verdict: tell(judged.verdict, about), swap: tell(judged.swap, { oldCall, origin }) };
     const madeAt = tools.clock();
-    const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: finishedCount(walk) };
     // The one place where a receipt is made: after the verdict, before anything is saved or given back.
     const held = proof.pins.holdsTotal && walk !== undefined && asked !== undefined && asked.totalAt !== null;
     const receipt = origin !== 'live' || planted !== undefined ? undefined : await receiptFor(tools, {
@@ -791,22 +824,19 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
       shown: held ? shown : { old: null, new: null, counted: null },
       madeAt,
     });
-    const { result: word } = found.verdict;
-    const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(store, proof, found.verdict)) };
+    const result: Finished = { ...found, ...about, ...(receipt === undefined ? {} : { receipt }), ...(await beforeThis(tools, proof, found.verdict)) };
     // The sentence about changes to Jira names each address. The person sees them now, and what we keep has them without text.
     const lasting = judgeThese(Object.fromEntries(Object.entries(runsOf(kept)).map(([name, run]) => [name, withoutPaths(run, salt)])));
     const won = await store.saveEnd(proofId, { ...result, verdict: tell(lasting.verdict, about), swap: tell(lasting.swap, { oldCall, origin }), held });
     if (!won) return mustBeThere(saved(), NOT_THERE);
     // Only the window that saved the end counts it, so a reload or a second window never counts it again.
     if (origin === 'live' && planted === undefined) countEnd(tools, found.verdict);
-    if (receipt !== undefined && word !== 'NOT PROVEN') await store.saveOwn(proof.owner, beforeName(proof), { receipt, result: word, madeAt, shown } satisfies Before);
-    // A work item can be closed with this check, so the person never has to carry its id.
-    if (origin === 'live' && planted === undefined && word === 'SAME' && found.verdict.scope === 'code') await store.saveOwn(proof.owner, newestName(proof.pins), { proofId });
     const moved = found.verdict.reason === 'data-moved' ? (await store.countMoved(question(proof))) + 1 : 0;
     if (origin === 'live') {
       await store.saveMoved(question(proof), moved);
       await settleHour(tools, proof, runsOf(kept), walk);
     }
+    await remember(result, madeAt, false);
     tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, ...(planted === undefined ? {} : { planted }), result: found.verdict.result, reason: found.verdict.reason, control: found.verdict.control, swap: found.swap.reason, again: worthAnotherTry(found.verdict, moved) });
     return result;
   });

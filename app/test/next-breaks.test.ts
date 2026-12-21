@@ -1,7 +1,7 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CHECKER_URL } from '@bib/contracts';
-import { getProof, nextBreaks, page } from '../src/index.ts';
+import { getProof, nextBreaks, page, runCheck } from '../src/index.ts';
 import { ownerOf, startProof } from '../src/proof/check.ts';
 import { receiptWriter } from '../src/receipt.ts';
 import * as live from '../src/resolvers/live.ts';
@@ -43,6 +43,29 @@ function setup(tools = bench(rust, { items: 101 })) {
   };
   return { env, tools, scan, finish, run };
 }
+
+it('keeps the folder and its proof after successful and stopped sample runs', async () => {
+  const { env, tools, finish } = setup();
+  const files = sample.map(f => ({ ...f, path: f.path.replace('backlog.js', 'mine.js') }));
+  const { scanId, report } = await startScan(env, { source: { kind: 'files', files } });
+  const started = await startProof(tools, ANNA, { scanId, callId: report.calls[0]!.id, level: 'cheap', args: ['1'], app: 'Test' });
+  if (!('proofId' in started)) throw Error('No proof');
+  await carryOn(tools, started.proofId);
+  await finish(started.proofId);
+  const own = await nextBreaks({}, context);
+  expect(own).toMatchObject({ proofId: started.proofId, say: expect.stringContaining('mine.js') });
+  const { privateKey } = generateKeyPairSync('ed25519');
+  tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
+  const done = await runCheck({}, context);
+  expect(done.complete).toBe(true);
+  expect((await getProof({ proof_id: done.proofId }, context)).say).toContain('Sample app.');
+  expect(await nextBreaks({}, context)).toEqual(own);
+  expect(own.say).toContain('Your folder');
+  expect(done.say).toContain('Sample app');
+  tools.jira.before = ({ path }) => path.startsWith('/rest/agile/1.0/board/1/backlog') ? { status: 401, body: '{}', headers: {} } : undefined;
+  expect(await runCheck({}, context)).toMatchObject({ complete: false, say: expect.stringContaining('Sample app') });
+  expect(await nextBreaks({}, context)).toEqual(own);
+});
 
 it('keeps a folder marker out of saved results, logs, Jira, receipts and tool answers', async () => {
   const { tools, posts, owner } = await desk(sample, 'gone');
@@ -141,10 +164,10 @@ export async function read(id, startAt) {
   expect(report.calls[0]!.call.entryId).toBe(call);
   expect(report.calls[0]!.call.path).toContain('/rest/software/');
   for (const payload of [{}, { context: { jira: { issueKey: key } } }]) {
-    expect(await nextBreaks(payload, context)).toMatchObject({ known: true, say: 'Your last scan found no retiring calls.' });
+    expect(await nextBreaks(payload, context)).toMatchObject({ known: true, say: 'Your folder. Your last scan found no retiring calls.' });
   }
   await startScan(env, { source: { kind: 'files', files: [board, ...sample] } });
-  expect((await nextBreaks({}, context)).say).toBe(about + ' ' + first);
+  expect((await nextBreaks({}, context)).say).toBe('Your folder. ' + about + ' ' + first);
 });
 
 it('reads the last scan and matching check after the files expire, without Jira or any writes', async () => {
@@ -153,7 +176,7 @@ it('reads the last scan and matching check after the files expire, without Jira 
   expect(tools.kv.keys()).toEqual([]);
   await scan();
   const unchecked = await nextBreaks({}, context);
-  expect(unchecked.say).toBe(about + ' ' + first);
+  expect(unchecked.say).toBe('Sample app. ' + about + ' ' + first);
   expect(unchecked).not.toHaveProperty('proofId');
   const { privateKey } = generateKeyPairSync('ed25519');
   tools.receipt = receiptWriter(rust, JSON.stringify({ name: 'local', pkcs8: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }))!;
@@ -169,7 +192,7 @@ it('reads the last scan and matching check after the files expire, without Jira 
   expect(answer).toMatchObject({ tool: 'next-breaks', known: true, complete: true, proofId });
   expect(answer.say).not.toContain(proofId);
   expect(tools.lines.at(-1)).toEqual({ step: 'next-breaks' });
-  expect(answer.say.startsWith(about + ' Your last check found SAME ANSWER.')).toBe(true);
+  expect(answer.say.startsWith('Sample app. ' + about + ' Your last check found SAME ANSWER.')).toBe(true);
   expect(answer.say.includes('The Jira count is approximate.')).toBe(true);
   expect(answer.say.includes('Before:')).toBe(false);
   expect(answer.say.endsWith('Receipt: ' + CHECKER_URL + ended.receipt)).toBe(true);
@@ -214,7 +237,7 @@ it('takes the earliest date including calls without repairs and never reuses ano
   ] }) };
   await scan();
   const changed = await nextBreaks({}, context);
-  expect(changed.say).toBe('GET /rest/example is in other.ts, line 9. Plan for 13 January 2027, from the Atlassian API specification. ' + first);
+  expect(changed.say).toBe('Sample app. GET /rest/example is in other.ts, line 9. Plan for 13 January 2027, from the Atlassian API specification. ' + first);
   expect(changed).not.toHaveProperty('proofId');
 });
 
@@ -242,6 +265,16 @@ it('returns identical bytes apart from each proof id for instructions in reposit
     replies.push(JSON.stringify(answer));
   }
   expect(new Set(replies).size).toBe(1);
+});
+
+it('does not say the scan missed code when its calls are no longer listed', async () => {
+  const { env, tools } = setup();
+  await startScan(env, { source: { kind: 'files', files: [{ path: 'b.ts', text: "requestJira('/rest/agile/1.0/board/42/backlog');" }] } });
+  tools.catalogue = { ...tools.catalogue, entries: tools.catalogue.entries.map(e => e.id === call ? { ...e, status: 'withdrawn' as const } : e) };
+  const answer = await nextBreaks({}, context);
+  expect(answer.complete).toBe(false);
+  expect(answer.say).toContain("no longer on Atlassian's list");
+  expect(answer.say).not.toContain('could not read');
 });
 
 it('points to the scan page when the only finding is untraced text', async () => {

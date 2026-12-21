@@ -149,8 +149,9 @@ export interface Change {
 /** What the daily read holds: every change it saw, and when each page was last read. */
 export interface Watch {
   changes: Change[];
-  /** How many older changes our backend holds and did not send. */
+  /** Waiting changes the backend still holds beyond this page. */
   more?: number;
+  dropped?: number;
   /** Since when nothing is new: the day of the newest change, or of our first look at Atlassian's lists. */
   since?: string | null;
   sources: { name: string; lastRead: string; failedAt: string | null; stale: boolean }[];

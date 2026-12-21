@@ -5,8 +5,8 @@ import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { confluenceNotice } from './diff.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { atReplacement, daysLeft, entryNamed, entryOf, hasPassed, removalDay, type PageEntry } from './schedule.ts';
-import { KEY_REASON, missed } from './sendable.ts';
-import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, NO_INPUT, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, UNTRACED, VERDICT, WATCH, callOnly, couldNotRead, counted, found, notSent, number, practiceAdvice, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
+import { KEY_REASON, missed, unread } from './sendable.ts';
+import { CHANGE, FILTERS, FIND, GUESS, HAND, MOVED, NOT_RUN, OPEN, ORIGIN, PLANT, PLAY, PRACTICE, PROVE, RECEIPT, REPOSITORIES, STOP, TEST, UNTRACED, VERDICT, WATCH, callOnly, couldNotRead, counted, found, noInputSay, notSent, number, practiceAdvice, tested, tooManyPoints, type Next, type NotProven } from './words.ts';
 
 /** An offer of a pull request is asked for again when it has less than this left. */
 const OFFER_MARGIN_MS = 30_000;
@@ -27,7 +27,7 @@ export type Stop =
   /** `say` is a sentence of our backend, when it gave one. It is more exact than the general one. */
   | { kind: 'failed'; say?: string }
   | { kind: 'no-repo'; says?: string }
-  | ({ kind: 'no-input' } & Extract<BestInput, { none: string }>)
+  | ({ kind: 'no-input'; checked?: string } & Extract<BestInput, { none: string }>)
   | { kind: 'too-many-points'; pointsEstimate: number; limit: number };
 
 export type Busy = 'scan' | 'repair' | 'board' | 'practice' | 'work' | 'watch' | 'pull' | 'filters' | 'receipts';
@@ -221,7 +221,7 @@ export interface State {
   level: Level;
   repair: RepairOutcome | null;
   options: Record<Level, RepairOutcome> | null;
-  input: Extract<BestInput, { args: unknown[] }> | null;
+  input: (Extract<BestInput, { args: unknown[] }> & { searchNote?: string; searchAgain?: boolean; estimates?: Partial<Record<Level, number>> }) | null;
   proof: Proof | null;
   patchSaved: boolean;
   practice: Practice | null;
@@ -299,7 +299,7 @@ export function groupCalls(calls: CallFacts[], entries: PageEntry[]) {
  * The headline of a scan: how many calls stop, and when, from the catalogue and today's date.
  * It never says that nothing stops while a call could not be read or a file was not sent.
  */
-export function headline(report: ScanReport, entries: PageEntry[], now: number, gone: boolean, held = 0): string {
+export function headline(report: ScanReport, entries: PageEntry[], now: number, gone: boolean, held = 0, left = 0): string {
   // A call that we can't repair stops all the same, so it counts here.
   const { retiring, paging } = groupCalls(report.calls, entries);
   // The day each of them stops: the catalogue's own, or the one the engine sent with a call that is not in the catalogue.
@@ -310,6 +310,8 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
     if (report.unreadable.length > 0) return couldNotRead(report.unreadable.length);
     if (report.untraced?.length) return UNTRACED.title;
     if (held > 0) return notSent(held);
+    const skipped = unread(report.skipped) + left;
+    if (skipped) return FIND.skipped(skipped);
     return report.filesRead === 0 ? FIND.noCode : FIND.nothing;
   }
   // One date in the headline only when every call found shares it. If not, each row shows its own.
@@ -373,8 +375,8 @@ export const takesBoard = (state: State): boolean => inputKind(state) === 'board
 const pastPage = (state: State, items: number) => items + 60 > (callOf(state)?.params.maxResults.value ?? 50);
 
 /** JQL sees the whole site. A board gets the items in its own space only. */
-function noInput(state: State, { none, largest }: Extract<BestInput, { none: string }>): Stop {
-  return { kind: 'no-input', none, ...(inputKind(state) === 'jql' && largest !== undefined && { largest }) };
+function noInput(state: State, { none, largest, searchNote }: Extract<BestInput, { none: string }> & { searchNote?: string }): Stop {
+  return { kind: 'no-input', none, ...(inputKind(state) === 'jql' && largest !== undefined && { largest }), ...(searchNote && { checked: searchNote }) };
 }
 
 export function canPractice(state: State, stop = state.stop, projectId?: string): boolean {
@@ -759,7 +761,10 @@ export class Flow {
     const round = this.round;
     this.set({ busy: { what: 'scan', slow: false } });
     const slow = this.timers.set(() => round === this.round && this.state.busy && this.set({ busy: { what: 'scan', slow: true } }), SLOW_MS);
-    const answer = await ask(() => this.calls.startScan({ source }), this.timers);
+    const skipped = missed(left);
+    // Only files that may hold the maker's own code make a saved scan partial.
+    const hidden = unread(left);
+    const answer = await ask(() => this.calls.startScan({ source, ...(hidden && { skipped: hidden }) }), this.timers);
     this.timers.clear(slow);
     if (round !== this.round) return;
     this.set({ busy: null });
@@ -781,8 +786,8 @@ export class Flow {
     }
     const appName = pullRequest ? `${this.state.appName} PR #${pullRequest.url.split('/')[6]} at ${pullRequest.headSha.slice(0, 8)}` : this.state.appName;
     this.set({ scan: answer.value, callId: report.calls[0]?.id ?? null, appName });
-    const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left));
-    this.say(`${line} ${counted(report.filesRead, missed(report.skipped) + missed(left), report.unreadable.length)}`);
+    const line = headline(report, this.site.entries, this.timers.now(), this.state.gone, heldBack(left), hidden);
+    this.say(`${line} ${counted(report.filesRead, missed(report.skipped) + skipped, report.unreadable.length)}`);
     if (!auto) return;
     // With nothing to repair there is nothing to ask Jira, so the result of the scan is where this ends.
     if (report.calls.length === 0) return this.set({ auto: false });
@@ -822,9 +827,14 @@ export class Flow {
     await this.toPick();
   };
 
+  private priced(input: State['input'], level: Level) {
+    const pointsEstimate = input?.estimates?.[level];
+    return input && pointsEstimate !== undefined ? { ...input, pointsEstimate } : input;
+  }
+
   setLevel = (level: Level): void => {
     const repair = this.state.options?.[level];
-    if (repair?.kind === 'patched' && repair.level === level) this.set({ level, repair });
+    if (repair?.kind === 'patched' && repair.level === level) this.set({ level, repair, input: this.priced(this.state.input, level) });
   };
 
   private async writeRepair(scanId: string, callId: string, retry: () => Promise<void>): Promise<RepairOutcome | null> {
@@ -876,7 +886,11 @@ export class Flow {
       this.set({ input: null, auto: false });
       return this.findSpaces(noInput(this.state, input));
     }
-    this.set({ input });
+    this.set({ input: this.priced(input, this.state.level) });
+    if (this.state.input?.searchAgain && this.state.input.searchNote) {
+      this.set({ auto: false });
+      return this.say(this.state.input.searchNote);
+    }
     if (this.state.auto) await this.check({ scope: 'code', play410: false, guess: this.state.sample });
   };
 
@@ -1235,6 +1249,14 @@ export class Flow {
     if (marked !== true || this.state.watch === null) return;
     this.set({ watch: { ...this.state.watch, changes: this.state.watch.changes.map((change) => (change.id === id ? { ...change, status: 'seen' } : change)) } });
     this.say(WATCH.seen);
+    if (this.state.watch.more && this.state.watch.changes.every(change => change.status === 'seen')) await this.moreWatch();
+  };
+
+  private moreWatch = async (): Promise<void> => {
+    const get = this.calls.getWatch;
+    if (!get) return;
+    const watch = await this.call('watch', () => get({}), this.moreWatch);
+    if (watch) this.set({ watch });
   };
 
   /** What our backend can tell about saved filters at all. A backend without that call leaves no way that leads nowhere. */
@@ -1538,7 +1560,7 @@ export class Flow {
    */
   findSpaces = async (stop = this.state.stop): Promise<void> => {
     const sayWhy = () => {
-      if (stop?.kind === 'no-input') this.say(NO_INPUT[stop.none]);
+      if (stop?.kind === 'no-input') this.say(noInputSay(stop.none, stop.checked));
       if (stop?.kind === 'too-many-points') this.say(tooManyPoints(stop.pointsEstimate, stop.limit));
     };
     if (!takesBoard(this.state) && !canPractice(this.state, stop)) {
@@ -1658,7 +1680,7 @@ export class Flow {
       return this.say(why);
     }
     if (!scan || callId === null || projectId === undefined) return;
-    const proofId = proof?.verdict ? proof.proofId : undefined;
+    const proofId = proof?.verdict || proof?.moved ? proof.proofId : undefined;
     const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork, { own: this.otherSpace });
     if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, form: formOf((proposal as { form?: unknown }).form), by: 'you' } });
   };
