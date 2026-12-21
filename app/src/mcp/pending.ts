@@ -82,8 +82,14 @@ async function reserve({ kv, tools }: Delivery, actor: string, requested: Facts[
           if (!decisions[i]) waiting.set(digest, slot);
         });
       }
-      const digests = [...unique.keys()].filter(digest => !waiting.has(digest));
-      if (!digests.length) return waiting.get(unique.keys().next().value!)!;
+      const requestedKeys = [...unique.keys()];
+      const positions = (added?: Slot) => requestedKeys.map(digest => {
+        const prior = waiting.get(digest);
+        const slot = prior ?? added!;
+        return { requestId: slot.requestId, index: slot.digests.indexOf(digest), until: slot.until, existing: !!prior };
+      });
+      const digests = requestedKeys.filter(digest => !waiting.has(digest));
+      if (!digests.length) return positions();
       const calls = digests.map(digest => unique.get(digest)!);
       const ends = [...waiting.values()].map(slot => slot.until);
       const excess = ends.length + calls.length - 10;
@@ -98,7 +104,7 @@ async function reserve({ kv, tools }: Delivery, actor: string, requested: Facts[
       const name = prefixOf(actor) + slot.requestId;
       if (!await put(kv, name, pending, { ...keep, once: true })) throw new Error();
       await put(kv, key, [...active, slot], keep);
-      return slot;
+      return positions(slot);
     } finally {
       await release();
     }
@@ -110,10 +116,15 @@ export async function requestReview(env: Delivery, calls: Facts[], pull?: Select
   const missing = calls.findIndex(c => !retiring(c));
   if (missing >= 0) throw new Refusal('items_json[' + missing + '].path. Use a retiring call from check-calls.');
   const actor = ownerOf(await env.tools.store.salt(), env.person);
-  const { requestId, digests, until } = await reserve(env, actor, calls, pull);
-  return { known: true, complete: true, requestId, items: digests.length, until,
+  const proposals = await reserve(env, actor, calls, pull);
+  const existingItems = proposals.filter(p => p.existing).length;
+  const newItems = proposals.length - existingItems;
+  const first = proposals[0];
+  const single = first && proposals.every(p => p.requestId === first.requestId);
+  return { known: true, complete: true, items: proposals.length, newItems, existingItems, proposals,
+    ...(single && { requestId: first.requestId, until: first.until }),
     say: pull ? 'Open Before It Breaks in Jira to review the pull request. Nothing was sent to GitHub.' :
-      'Waiting for you. Open Before It Breaks in Jira with this request id, pick a space and review each item. Only the proposal was saved.' };
+      `Waiting for you. ${newItems} new, ${existingItems} already waiting. Open Before It Breaks in Jira, pick a space and review each item.` };
 }
 
 export async function pendingCall(env: Delivery, salt: string, requestId: string, index: number) {

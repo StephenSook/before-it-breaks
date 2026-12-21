@@ -111,6 +111,22 @@ it('fits the largest one-part hour book in one storage value', async () => {
   expect(await tools.store.book({ id: 'small', who: owner, points: 1, free: 1 }, limits)).toBeNull();
 });
 
+it('returns only the requested positions when reusing one or several requests', async () => {
+  const { env } = await desk();
+  const one = { line: 1, file: 'a.js', path: '/rest/agile/1.0/board/{boardId}/backlog', method: 'GET' as const, reads: ['issues'] };
+  const two = { ...one, line: 2 };
+  const three = { ...one, line: 3 };
+  const pair = await requestReview(env, [one, two]);
+  expect(pair.items).toBe(2);
+  const second = { requestId: pair.requestId, index: 1, existing: true };
+  expect(await requestReview(env, [two])).toMatchObject({ items: 1, newItems: 0, existingItems: 1, proposals: [second] });
+  const last = await requestReview(env, [three]);
+  const again = await requestReview(env, [three, two]);
+  expect(again).toMatchObject({ items: 2, newItems: 0, existingItems: 2,
+    proposals: [{ requestId: last.requestId, index: 0, existing: true }, second] });
+  expect(again.requestId).toBeUndefined();
+});
+
 it('counts each waiting proposal once across overlapping batches', async () => {
   const { env } = await desk();
   const one = { line: 1, file: 'a.js', path: '/rest/agile/1.0/board/{boardId}/backlog', method: 'GET' as const, reads: ['issues'] };
@@ -118,8 +134,12 @@ it('counts each waiting proposal once across overlapping batches', async () => {
   const first = await requestReview(env, [one, one]);
   expect(first.items).toBe(1);
   const rest = await requestReview(env, [one, two]);
-  expect(rest.items).toBe(1);
-  expect((await requestReview(env, [two])).requestId).toBe(rest.requestId);
+  const other = await requestReview(env, [two]);
+  expect(other.requestId).not.toBe(first.requestId);
+  expect(rest).toMatchObject({ items: 2, newItems: 1, existingItems: 1, proposals: [
+    { requestId: first.requestId, index: 0, existing: true },
+    { requestId: other.requestId, index: 0, existing: false },
+  ] });
   expect((await requestReview(env, [one])).requestId).toBe(first.requestId);
   await requestReview(env, Array.from({ length: 8 }, (_, i) => ({ ...one, line: i + 3 })));
   await expect(requestReview(env, [{ ...one, line: 11 }])).rejects.toThrow(/10.*minutes?\.$/);
