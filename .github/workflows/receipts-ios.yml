@@ -12,6 +12,11 @@ on:
       - 'web/keys.json'
       - '.github/workflows/receipts-ios.yml'
   workflow_dispatch:
+    inputs:
+      record:
+        description: Record the simulator screen while the app reads the square, and keep the video for 3 days
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -116,6 +121,32 @@ jobs:
           brew install mobile-dev-inc/tap/maestro
           maestro --version
 
+      # Only in a run started by hand with record on. simctl writes the video only when it gets SIGINT,
+      # so the next step after the read sends it and waits for the file to close. A script's background
+      # job starts with SIGINT ignored, so the recorder is started through Python, which sets it back.
+      - name: Start recording the simulator screen
+        if: inputs.record
+        run: |
+          mkdir -p film-out
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 \
+            --cellularMode active --cellularBars 4 --wifiMode active --wifiBars 3
+          xcrun simctl list devices --json | python3 -c '
+          import json, os, sys
+          for runtime, ds in json.load(sys.stdin)["devices"].items():
+              for d in ds:
+                  if d["udid"] == os.environ["UDID"]:
+                      print(d["name"], runtime, d["udid"])' | tee film-out/device.txt
+          simctl=$(xcrun -f simctl)
+          nohup python3 -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])' \
+            "$simctl" io "$UDID" recordVideo --codec=h264 --mask=black --force film-out/ios-take.mp4 > film-out/record.log 2>&1 &
+          echo "REC_PID=$!" >> "$GITHUB_ENV"
+          for i in $(seq 1 60); do
+            grep -q "Recording started" film-out/record.log && break
+            sleep 1
+          done
+          cat film-out/record.log
+          grep -q "Recording started" film-out/record.log
+
       - name: Read the printed square from a photo
         env:
           # The larger simulator can take more than Maestro's default to start its test driver.
@@ -125,6 +156,25 @@ jobs:
           maestro --device "$UDID" test mobile/e2e/read-photo.yaml \
             -e TODAY_US="$(date -u '+%B %-d')" -e TODAY_GB="$(date -u '+%-d %B')" \
             --test-output-dir e2e-out
+
+      - name: Stop the recording and keep the video
+        if: always() && inputs.record
+        run: |
+          sleep 3
+          if [ -n "${REC_PID:-}" ] && kill -0 "$REC_PID" 2>/dev/null; then
+            kill -INT "$REC_PID"
+            for i in $(seq 1 60); do
+              kill -0 "$REC_PID" 2>/dev/null || break
+              sleep 1
+            done
+          fi
+          cat film-out/record.log || true
+          mkdir -p film-out/maestro
+          cp -R e2e-out/. film-out/maestro/ 2>/dev/null || true
+          cp -R ~/.maestro/tests film-out/maestro/debug 2>/dev/null || true
+          ls -l film-out
+          if [ -n "${REC_PID:-}" ] && kill -0 "$REC_PID" 2>/dev/null; then echo "The recorder did not stop"; exit 1; fi
+          test -s film-out/ios-take.mp4
 
       - name: Keep the screen and the view tree
         if: always()
@@ -140,3 +190,10 @@ jobs:
           name: receipts-ios-simulator
           path: e2e-out
           retention-days: 30
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && inputs.record
+        with:
+          name: receipts-ios-film
+          path: film-out
+          retention-days: 3
