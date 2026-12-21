@@ -36,7 +36,7 @@ Some check numbers are absent because they cover our own process.
 | [G-19](#g-19) | The manifest matches the install | NOT YET | 9 / 1 | Use every module, handler, scope, schedule and tool. |
 | [G-22](#g-22) | A large check finishes on time | NOT YET | 7 / 1 | Measure peak memory and compare the longest step with the Forge limit. |
 | [G-23](#g-23) | Retries make one change | PASS | 7 / 0 | None |
-| [G-27](#g-27) | Uploaded code stays private | NOT YET | 5 / 1 | Observe file deletion within the stated time. |
+| [G-27](#g-27) | Uploaded code stays private | NOT YET | 6 / 1 | Observe file deletion within the stated time. |
 | [G-28](#g-28) | A person approves each write | NOT YET | 7 / 2 | Change a preview. Check refusals through Rovo and MCP. |
 | [G-32](#g-32) | Each view explains its result | NOT YET | 5 / 1 | Compare dates, revisions and coverage for all states across views. |
 | [G-34](#g-34) | Recovery keeps completed work | NOT YET | 5 / 2 | Force read and write failures. Check the explanation and retry only unfinished work. |
@@ -494,6 +494,7 @@ Changed on 15 December: two read-only POST requests are allowed, because Jira's 
 - app/test/check.test.ts:296, app/test/practice.test.ts:1064 and app/test/deliver-work.test.ts:15 check logs for private text.
 - app/test/deliver-document.test.ts:46 keeps repository text inert in document nodes.
 - On 20 December at 20:23 UTC a folder of 9 files went through Pick a folder on the installed app and was read. The three-day deletion falls after the deadline.
+- On 21 December, 24 hours after that upload, the installed app showed no key and no list of past uploads, and its agent's last-scan answer named a later scan. The upload is kept for 24 hours and refused after that, and Atlassian removes the expired copy within 3 days.
 
 **Still missing**
 

@@ -610,7 +610,8 @@
         "app/test/next-breaks.test.ts:47-108 first finds a marker in the temporary scan. It stays out of logs, Jira, receipts, tool answers and the records left after expiry.",
         "app/test/check.test.ts:296, app/test/practice.test.ts:1064 and app/test/deliver-work.test.ts:15 check logs for private text.",
         "app/test/deliver-document.test.ts:46 keeps repository text inert in document nodes.",
-        "On 20 December at 20:23 UTC a folder of 9 files went through Pick a folder on the installed app and was read. The three-day deletion falls after the deadline."
+        "On 20 December at 20:23 UTC a folder of 9 files went through Pick a folder on the installed app and was read. The three-day deletion falls after the deadline.",
+        "On 21 December, 24 hours after that upload, the installed app showed no key and no list of past uploads, and its agent's last-scan answer named a later scan. The upload is kept for 24 hours and refused after that, and Atlassian removes the expired copy within 3 days."
       ],
       "missing": [
         "Observe deletion on the installed app within the stated time."
