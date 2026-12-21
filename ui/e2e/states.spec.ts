@@ -347,7 +347,7 @@ const STATES: Record<string, Reach> = {
     await expect(page.getByRole('radio')).toHaveCount(2);
     await page.getByRole('radio').last().check();
     await expect(page.locator('main')).toContainText('We add 60 labelled items to Za\u017c\u00f3\u0142\u0107 \u958b\u767a.');
-    await expect(page.locator('.acts')).toContainText('People in this space may get notices.');
+    await expect(page.locator('.acts')).toContainText('Jira may notify people in this space.');
   },
   'pick-practice-not-counted': async (page) => {
     await toPick(page, 'practice-not-counted');

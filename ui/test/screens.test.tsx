@@ -1360,7 +1360,7 @@ describe('a stop', () => {
 
   it('says beside the button that Jira may send notices, before the press that makes the items', async () => {
     const markup = html(await reach('one-page', 'pick'));
-    expect(markup).toContain('>Add 60 practice items</button><p class="cost">People in this space may get notices.</p>');
+    expect(markup).toContain('>Add 60 practice items</button><p class="cost">Jira may notify people in this space.</p>');
   });
 
   it('lists the spaces first when the page was opened outside a space, and makes nothing by that', async () => {
@@ -1373,7 +1373,7 @@ describe('a stop', () => {
     expect(markup).toContain('<legend class="sr">Which space gets the 60 practice items?</legend>');
     expect(markup).toMatch(/<input type="radio" name="space" checked=""\/><strong><bdi>Demo<\/bdi><\/strong><bdi>Demo board: 0 items now<\/bdi>/);
     expect(markup).toContain('<bdi>Team board: 12 items now</bdi>');
-    expect(markup).toContain('People in this space may get notices.');
+    expect(markup).toContain('Jira may notify people in this space.');
     await run.flow.addPractice('10002');
     expect(run.flow.state.practice).toMatchObject({ projectId: '10002', made: 60 });
   });

@@ -295,7 +295,7 @@ it('shows the spaces first, adds only after the press, and takes the items away 
   await flow.sample();
   expect(flow.state.stop).toEqual({ kind: 'no-input', none: 'one-page' });
   expect(flow.state.spaces).toEqual({ list: [{ projectId: '10001', name: 'Shop', board: 'Shop board', items: 3 }], why: null });
-  expect([writes(), flow.state.stop, flow.state.said.text]).toEqual([0, { kind: 'no-input', none: 'one-page' }, 'Which space gets the 60 practice items? People in this space may get notices.']);
+  expect([writes(), flow.state.stop, flow.state.said.text]).toEqual([0, { kind: 'no-input', none: 'one-page' }, 'Which space gets the 60 practice items? Jira may notify people in this space.']);
 
   Object.assign(shops!.late, { count: 10_000 });
   const seen: unknown[] = [];
