@@ -249,7 +249,7 @@ fn replacements_are_excluded_even_when_a_retiring_template_would_match() {
 }
 
 #[test]
-fn read_requests_with_unlisted_methods_are_covered_including_address_sources() {
+fn unlisted_methods_without_a_report_or_warning_leave_source_rows() {
     let r = report(
         r#"requestJira('/rest/agile/1.0/sprint/7/issue', {method:'POST'});
 requestConfluence('/wiki/rest/api/content/42/label', {method:'POST'});
@@ -263,7 +263,8 @@ send('/rest/agile/1.0/sprint/8/issue');"#,
     assert_eq!(r["calls"], json!([]));
     assert_eq!(r["reportOnly"], json!([]));
     assert_eq!(r["otherAtlassianCalls"], 4);
-    assert!(r.get("untraced").is_none(), "{r}");
+    assert_eq!(r["unreadable"], json!([]));
+    assert_eq!(lines(&r), [1, 2, 3, 6, 8]);
 }
 
 #[test]
@@ -318,7 +319,7 @@ fn prop_one_megabyte_with_five_thousand_source_links_is_bounded() {
     for i in 1..=5000 {
         writeln!(chain, "const a{i} = `/${{a{}}}`;", i - 1).expect("line");
     }
-    chain.push_str("requestJira(`/rest/api/3/version/${a5000}`);");
+    chain.push_str("requestJira(`/rest/api/3/version/${a5000}`, {method: 'DELETE'});");
     let mut files = vec![file("chain.ts", &chain)];
     let size = 1_048_576 - chain.len();
     for i in 0..7 {
@@ -372,9 +373,52 @@ other(`/wiki/rest/api/content/${pages[0]}/restriction`);"#,
 
 #[test]
 fn a_read_address_is_covered_even_when_the_method_is_dynamic() {
-    let r = report("requestJira('/rest/api/3/version/42', {method: verb});");
-    assert_eq!(r["filesRead"], 1);
-    assert!(r.get("untraced").is_none(), "{r}");
+    let r = report(
+        "requestJira('/rest/api/3/version/42', {method: verb});\naxios({url:'/rest/api/3/priority',method:verb});",
+    );
+    assert_eq!(r["calls"], json!([]));
+    assert_eq!(r["reportOnly"], json!([]));
+    assert_eq!(r["unreadable"].as_array().expect("warnings").len(), 1);
+    assert_eq!(r["unreadable"][0]["line"], 1);
+    assert_eq!(lines(&r), [2]);
+    assert_eq!(r["untraced"][0]["path"], "/rest/api/3/priority");
+}
+
+fn lines(r: &Value) -> Vec<u64> {
+    r["untraced"]
+        .as_array()
+        .expect("address rows")
+        .iter()
+        .map(|row| row["line"].as_u64().expect("line"))
+        .collect()
+}
+
+#[test]
+fn clients_with_no_report_and_no_warning_leave_the_source_visible() {
+    let r = report(
+        r#"const url = '/rest/api/3/priority';
+axios(url, cfg);
+const second = '/rest/api/3/priority';
+got(second, opts);
+function send(path, init) { return axios(path, init); }
+send('/rest/api/3/priority');"#,
+    );
+    assert_eq!(r["calls"], json!([]));
+    assert_eq!(r["reportOnly"], json!([]));
+    assert_eq!(r["unreadable"], json!([]));
+    assert_eq!(lines(&r), [1, 3, 6]);
+}
+
+#[test]
+fn only_the_reported_branch_is_covered() {
+    for name in ["requestJira", "axios.get"] {
+        let r = report(&format!(
+            "{name}(old ? '/rest/api/3/priority' : '/rest/api/3/resolution');"
+        ));
+        assert_eq!(r["reportOnly"][0]["entryId"], "GET /rest/api/3/priority");
+        assert_eq!(lines(&r), [1]);
+        assert_eq!(r["untraced"][0]["path"], "/rest/api/3/resolution");
+    }
 }
 
 #[test]
@@ -401,43 +445,66 @@ fetch('/rest/api/3/myself', {body:JSON.stringify({endpoint:'/rest/api/3/search'}
 #[test]
 fn axios_covers_only_the_base_that_it_uses() {
     let r = report(
-        r#"const baseURL = '/rest/api/3/search';
+        r#"const baseURL = '/rest/api/3/workflow';
 const client = axios.create({baseURL});
-client.get('jql');
+client.get('search');
 axios.get('/rest/api/3/myself', {baseURL:'/rest/api/3/search'});"#,
+    );
+    assert_eq!(
+        r["reportOnly"][0]["entryId"],
+        "GET /rest/api/3/workflow/search"
     );
     assert_eq!(r["untraced"], json!([search(4)]));
 }
 
 #[test]
-fn read_aliases_and_wiki_fetches_are_confirmed_report_only() {
+fn aliases_and_wiki_paths_are_text_only_when_the_finder_has_no_call() {
     let r = report(
         r#"fetch('/wiki/rest/api/content/42');
 requestJira('/rest/api/2/workflow');
 requestJira('/rest/api/latest/workflow');
 axios.get('/rest/api/latest/workflow');
-fetch('/wiki/api/v2/pages/42/children');
-fetch('/aql/objects');"#,
+axios.get(`${base}/wiki/rest/api/content/${id}`);
+requestJira(route`/rest/api/2/field/${id}/context/defaultValue`);"#,
     );
-    let ids: Vec<_> = r["reportOnly"]
-        .as_array()
-        .expect("calls")
-        .iter()
-        .map(|row| &row["entryId"])
-        .collect();
-    assert_eq!(
-        ids,
-        [
-            "GET /wiki/rest/api/content/{id}",
-            "GET /rest/api/3/workflow",
-            "GET /rest/api/3/workflow",
-            "GET /rest/api/3/workflow",
-            "GET /pages/{id}/children",
-            "GET /aql/objects"
-        ]
-    );
-    assert!(r.get("untraced").is_none(), "{r}");
+    assert_eq!(r["reportOnly"], json!([]));
     assert_eq!(r["calls"], json!([]));
+    assert_eq!(r["otherAtlassianCalls"], 2);
+    assert_eq!(r["unreadable"].as_array().expect("warnings").len(), 1);
+    assert_eq!(r["unreadable"][0]["line"], 6);
+    assert_eq!(lines(&r), [1, 2, 3, 4, 5]);
+    assert_eq!(r["untraced"][1]["path"], "/rest/api/3/workflow");
+}
+
+#[test]
+fn off_host_page_and_assets_paths_are_only_other_sites() {
+    let r = report(
+        r#"fetch(`https://api.example.com/pages/${id}/children`);
+fetch('https://api.example.com/aql/objects');
+fetch('https://api.example.com/object/navlist/aql', {method:'POST'});"#,
+    );
+    assert_eq!(r["calls"], json!([]));
+    assert_eq!(r["reportOnly"], json!([]));
+    assert_eq!(r["otherUses"], json!(["other-sites"]));
+    assert_eq!(r["otherAtlassianCalls"], 0);
+    assert_eq!(lines(&r), [1, 2, 3]);
+}
+
+#[test]
+fn a_gateway_segment_does_not_hide_the_existing_rest_call() {
+    let r = report("fetch('https://gw.example.com/pages/proxy/rest/api/3/search');");
+    assert_eq!(r["reportOnly"][0]["entryId"], "GET /rest/api/3/search");
+    assert!(r.get("untraced").is_none());
+}
+
+#[test]
+fn a_text_only_write_does_not_create_a_write_then_search_refusal() {
+    let r =
+        report("axios.delete('/wiki/rest/api/content/42');\nrequestJira('/rest/api/3/search');");
+    assert_eq!(r["calls"][0]["refusalFacts"]["writesThenSearches"], false);
+    assert_eq!(r["otherUses"], json!([]));
+    assert_eq!(r["reportOnly"], json!([]));
+    assert_eq!(lines(&r), [1]);
 }
 
 #[test]
@@ -488,5 +555,25 @@ other('/internal/archive/rest/api/3/search');
 other('https://api.atlassian.com/ex/jira/site/rest/api/3/search');
 other('/rest/api/3/search?jql=' + query);"#,
     );
-    assert_eq!(r["untraced"], json!([search(6), search(7), search(8)]));
+    assert_eq!(
+        r["untraced"],
+        json!([search(5), search(6), search(7), search(8)])
+    );
+}
+
+#[test]
+fn query_and_unknown_suffixes_stay_visible_and_literal_slashes_do_not() {
+    let r = report(
+        r#"client.send(`/rest/api/3/search${qs}`);
+client.send('/rest/api/3/search' + '?jql=' + q);
+client.send(host + '/rest/api/3/search' + '/jql');
+client.send(host + ('/rest/api/3/search') + ('/jql' + q));
+client.send('/rest/api/3/search' + tail);
+client.send(`/rest/api/3/search${'/jql'}`);
+client.send('/rest/api/3/search' + `/jql?query=${q}`);
+client.send(`/rest/api/3/search${qs}` + '/jql');"#,
+    );
+    assert_eq!(r["calls"], json!([]));
+    assert_eq!(r["reportOnly"], json!([]));
+    assert_eq!(lines(&r), [1, 2, 5, 8]);
 }

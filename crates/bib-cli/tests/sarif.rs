@@ -293,8 +293,56 @@ fn strict_preserves_incomplete_scan_and_clean_status_and_names_every_workflow_re
 }
 
 #[test]
-fn folder_json_exit_for_a_stopped_call_agrees_with_sarif() {
+fn json_folder_preserves_the_original_exit_codes_and_extra_arguments() {
     let root = folder("stopped");
     put(&root, "a.ts", GONE);
-    assert_eq!(bib(&root, &["scan", "."]).status.code(), Some(1));
+    for args in [
+        vec!["scan", "."],
+        vec!["scan", ".", "--strict"],
+        vec!["scan", ".", "extra"],
+    ] {
+        assert_eq!(bib(&root, &args).status.code(), Some(0), "{args:?}");
+    }
+    put(&root, "broken.ts", "function (");
+    put(&root, "manual.ts", "mystery('/rest/api/3/search');");
+    assert_eq!(
+        bib(&root, &["scan", ".", "--strict"]).status.code(),
+        Some(2)
+    );
+}
+
+#[test]
+fn json_stdin_keeps_success_for_stopped_calls_and_one_for_bad_requests() {
+    use std::{io::Write, process::Stdio};
+    let input = serde_json::json!({
+        "files":[{"path":"app.ts","text":GONE}],
+        "catalogue":serde_json::from_str::<Value>(include_str!("../../../packages/catalogue/data/core.json")).expect("catalogue")
+    }).to_string();
+    for extra in [vec![], vec!["extra"], vec!["--strict"]] {
+        for (text, code) in [("bad", 1), (&input[..], 0)] {
+            let mut child = Command::new(env!("CARGO_BIN_EXE_bib"))
+                .args(["scan", "-"])
+                .args(&extra)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("bib");
+            child
+                .stdin
+                .take()
+                .expect("stdin")
+                .write_all(text.as_bytes())
+                .expect("send");
+            let out = child.wait_with_output().expect("scan");
+            assert_eq!(out.status.code(), Some(code), "{extra:?}");
+            if code == 0 {
+                let report: Value = serde_json::from_slice(&out.stdout).expect("JSON");
+                assert_eq!(
+                    report["calls"][0]["call"]["entryId"],
+                    "GET /rest/api/3/search"
+                );
+            }
+        }
+    }
 }
