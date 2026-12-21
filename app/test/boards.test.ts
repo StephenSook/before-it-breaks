@@ -19,6 +19,11 @@ function pick(id: string, boards: PretendBoard[], more: { before?: ReturnType<ty
 }
 const board = (id: number, items: PretendBoard['items']): PretendBoard => ({ id, name: `Board ${id}`, items });
 
+function sprintList(length: number, isLast = true) {
+  const values = Array.from({ length }, (_, n) => ({ id: n + 1, name: 'Sprint ' + (n + 1) }));
+  return { status: 200, headers: {}, body: JSON.stringify({ values, isLast }) };
+}
+
 describe('which board to ask about', () => {
   it('only calls the site empty after checking the last board', async () => {
     const many = Array.from({ length: 200 }, (_, n) => board(n + 1, 0));
@@ -38,6 +43,38 @@ describe('which board to ask about', () => {
     });
     await expect(found).rejects.toThrow('We checked 5 boards. The search stopped early. Try again.');
     expect(await pick('S02', many).found).toMatchObject({ args: ['6'] });
+  });
+
+  it('counts boards and sprint sizes separately when time runs out', async () => {
+    let now = 0;
+    const { found } = pick('S04', [board(1, 0)], {
+      clock: () => now,
+      before: ({ path }) => {
+        if (path.includes('/sprint?')) return sprintList(6);
+        if (!path.includes('/board?')) now = 8100;
+      },
+    });
+    expect(await found).toMatchObject({ notAsked: 1, searchAgain: true,
+      searchNote: 'We looked for sprints on 1 board. We checked the size of 5 sprints. The search stopped early. Try again.' });
+  });
+
+  it('counts each sprint once when the board limit stops the search', async () => {
+    const many = Array.from({ length: 201 }, (_, n) => board(n + 1, 0));
+    const { found } = pick('S04', many, { clock: () => 0, before: ({ path }) => {
+      if (path.includes('/sprint?')) return sprintList(1);
+    } });
+    const result = await found;
+    expect(result.searchNote).toBe('We looked for sprints on only the first 200 boards. We checked the size of 1 sprint.');
+    expect(result).not.toHaveProperty('searchAgain');
+  });
+
+  it('reports the sprint limit without claiming every board had 50 sprints', async () => {
+    const { found } = pick('S04', [board(1, 0), board(2, 0)], { clock: () => 0, before: ({ path }) => {
+      if (path.includes('/sprint?')) return path.includes('/board/1/') ? sprintList(50, false) : sprintList(2);
+    } });
+    const result = await found;
+    expect(result.searchNote).toBe('We looked for sprints on 2 boards. We checked the size of 50 sprints. We looked at up to 50 sprints per board.');
+    expect(result).not.toHaveProperty('searchAgain');
   });
 
   it('the largest backlog, with its cost, and passes over the boards that have none or are closed', async () => {
