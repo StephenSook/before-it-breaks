@@ -12,7 +12,7 @@ Made by `tools/writeup/make_boards.py` and `tools/writeup/render.mjs`. Every pro
 | `gallery-05-same.png` | 2400x1600 | 422 KB | real captures of the installed app | The real repair matches the old code and our own count, 67 = 67 = 67. Then it hides one item on purpose and catches it. |
 | `gallery-06-receipt.png` | 2400x1600 | 419 KB | real captures of the installed app | Every check ends in a signed receipt that anyone can verify on a phone or the public checker, with no account. |
 | `gallery-07-jira.png` | 2400x1600 | 458 KB | real captures of the installed app | After your yes, the fix becomes a Jira work item. A workflow rule holds Done until it has a SAME ANSWER receipt. |
-| `gallery-08-agents.png` | 2400x1600 | 352 KB | real captures of the installed app | Rovo and any MCP client get the same answer as the page. Code decides it, and every write waits for a person. |
+| `gallery-08-agents.png` | 2400x1600 | 352 KB | real captures of the installed app | Rovo and an MCP client get the same answer as the page. Code decides it, and every write waits for a person. |
 | `gallery-09-loop.png` | 2400x1600 | 130 KB | diagram | The loop: find the call, repair it, ask your own Jira four ways, get one of three answers, hand a person the fix. |
 | `gallery-10-architecture.png` | 2400x1600 | 170 KB | diagram | Inside Forge on Jira: a Rust finder, a sealed box that only reads, runs as you, a Rust verdict and a signed receipt. |
 | `gallery-11-results.png` | 2400x1600 | 107 KB | chart from evidence files | Measured: 5 of 5 same answers on a 4,641 item board, 0 of 7 broken repairs passed, 23 of 23 untraced calls listed. |
