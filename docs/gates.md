@@ -2,8 +2,8 @@
 
 ## 20 December 2026
 
-- **8 proven end to end.** Paging, verdicts, fresh approval, one change per retry, receipt integrity, a live run traced to Jira, date checks and the release checks on the deployed commit passed.
-- **1 check with known misses.** The scan now lists 9 of the 11 sampled real requests that the finder did not report. It still misses 2 written without a leading slash.
+- **9 proven end to end.** Paging, verdicts, fresh approval, one change per retry, receipt integrity, a live run traced to Jira, date checks, the release checks on the deployed commit and the scan's account of every call passed.
+- **0 checks with known misses.** The scan lists every sampled held-out request that the finder did not report, at its line, for a check by hand.
 - **20 open.** They need installed runs, people to try the app, more data, a scheduled run or build and review checks.
 
 The [20 December MCP run](runs/2026-12-20-mcp.md) records the MCP tools on the installed app. The [19 December run](runs/2026-12-19.md) records the rollback, proof, deploy checks and watch reading.
@@ -16,7 +16,7 @@ FAIL means the evidence shows a miss. NOT YET means evidence is still missing.
 CANNOT VERIFY means we could not inspect the claimed evidence.
 Some check numbers are absent because they cover our own process.
 
-**Counts** PASS 8, FAIL 1, NOT YET 20, CANNOT VERIFY 0.
+**Counts** PASS 9, FAIL 0, NOT YET 20, CANNOT VERIFY 0.
 
 **Parts in / open** counts evidence entries and missing items for each check. Select a check to read both lists.
 
@@ -28,7 +28,7 @@ Some check numbers are absent because they cover our own process.
 | [G-07](#g-07) | Anyone can check receipt integrity offline | PASS | 13 / 0 | None |
 | [G-20](#g-20) | Trace a live result to Jira | PASS | 8 / 0 | None |
 | [G-25](#g-25) | Dates and expiry stay separate | PASS | 7 / 0 | None |
-| [G-02](#g-02) | The finder accounts for every call | FAIL | 10 / 2 | List 2 held-out misses written without a leading slash, then score a fresh draw. |
+| [G-02](#g-02) | The finder accounts for every call | PASS | 11 / 0 | None |
 | **Installed Jira** | | | | |
 | [G-10](#g-10) | Reopen and close approved work | NOT YET | 5 / 2 | Close a real item and read back its status. Keep unrelated, dismissed and unshipped work open. |
 | [G-13](#g-13) | Explain an empty or blocked site | NOT YET | 9 / 2 | See the reason, retry and signed example when live checks fail. |
@@ -80,7 +80,7 @@ On 15 December we limited the public record to our sample app. The run on anothe
 
 ## G-02
 
-**FAIL.** The scan accounts for every file and every call: files read, files skipped with the reason, and calls it could not resolve, listed at their lines. A scan never reports clean while something went unread.
+**PASS.** The scan accounts for every file and every call: files read, files skipped with the reason, and calls it could not resolve, listed at their lines. A scan never reports clean while something went unread.
 
 **Sources** `crates/bib-scan/tests/finder.rs`, `crates/bib-scan/tests/reading.rs`, `crates/bib-scan/tests/file_accounting.rs`, `scripts/file-accounting.mjs`, `scripts/file-accounting.test.mjs`, `crates/bib-scan/tests/clients.rs`, `scripts/study.mjs`, `eval/README.md`, `crates/bib-scan/tests/golden_repairs.rs`, `docs/numbers/study.json`, `crates/bib-scan/src/untraced.rs`, `tests/faults/finder-parity.test.ts`
 
@@ -95,12 +95,8 @@ On 15 December we limited the public record to our sample app. The run on anothe
 - eval/README.md:33-36 reports real requests on 11 of 40 sampled unreported lines. Six were in files with no findings.
 - README.md under What it does not do warns that a helper passing an address to another function can hide a call.
 - [#136](https://github.com/StephenSook/before-it-breaks/pull/136) adds a text check. crates/bib-scan/src/untraced.rs lists each retiring address in a string or template that the finder cannot trace to a request, at its file and line, for a check by hand. tests/faults/finder-parity.test.ts runs the finder fixtures from main (1,058 scans at ded2eec) and requires the same results apart from the new rows.
-- eval/README.md:49-63 scores the frozen recall cards with the engine at a3448fd. 9 of 11 held-out real misses and 15 of 18 development misses are now listed at their line. 4 of 29 held-out lines that are not requests are listed too. These labels existed before #136, so this is not a fresh held-out test.
-
-**Still missing**
-
-- List the two held-out misses written without a leading slash, without listing more lines that are not requests.
-- Score a fresh held-out draw, because the current labels existed before the text check was written.
+- [#140](https://github.com/StephenSook/before-it-breaks/pull/140) lists addresses written without their leading slash. eval/README.md:49-65 scores two frozen draws with the engine at f415cfa: 23 of 23 held-out real misses are listed at their line (95% Wilson interval 85.7% to 100%), 11 of 11 in the study draw and 12 of 12 in a fresh draw labelled from the cards alone and frozen before scoring (eval/recall-fresh.sha256). 5 of 57 held-out lines that are not requests are listed too.
+- Both development misses not listed are accounted for. The scan lists the file it cannot parse as skipped, with the line where the code breaks. The other line is in a file whose code is commented out.
 
 ## G-03
 

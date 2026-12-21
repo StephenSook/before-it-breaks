@@ -1109,7 +1109,7 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/untraced-recall.json",
-      "text": "with that engine on {day}.",
+      "text": "We scored two frozen draws with that engine on {day}.",
       "numbers": {
         "day": {
           "key": "measuredAt",
@@ -1120,22 +1120,10 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/untraced-recall.json",
-      "text": "| Real misses listed at their line | {dev}/{devAll} | {held}/{heldAll} |",
+      "text": "One automated reader labelled its {cards} cards in one pass",
       "numbers": {
-        "dev": {
-          "key": "parts.dev.listed",
-          "as": "count"
-        },
-        "devAll": {
-          "key": "parts.dev.realMisses",
-          "as": "count"
-        },
-        "held": {
-          "key": "parts.holdout.listed",
-          "as": "count"
-        },
-        "heldAll": {
-          "key": "parts.holdout.realMisses",
+        "cards": {
+          "key": "draws.fresh.cards",
           "as": "count"
         }
       }
@@ -1143,14 +1131,22 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/untraced-recall.json",
-      "text": "| Real misses not listed | {dev} | {held} |",
+      "text": "| Held-out real misses listed at their line | {a}/{aa} | {b}/{bb} |",
       "numbers": {
-        "dev": {
-          "key": "parts.dev.notListed",
+        "a": {
+          "key": "draws.december18.holdout.listed",
           "as": "count"
         },
-        "held": {
-          "key": "parts.holdout.notListed",
+        "aa": {
+          "key": "draws.december18.holdout.realMisses",
+          "as": "count"
+        },
+        "b": {
+          "key": "draws.fresh.holdout.listed",
+          "as": "count"
+        },
+        "bb": {
+          "key": "draws.fresh.holdout.realMisses",
           "as": "count"
         }
       }
@@ -1158,22 +1154,22 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/untraced-recall.json",
-      "text": "| Lines that are not requests, listed | {dev}/{devAll} | {held}/{heldAll} |",
+      "text": "| Development real misses listed at their line | {a}/{aa} | {b}/{bb} |",
       "numbers": {
-        "dev": {
-          "key": "parts.dev.notRequestsListed",
+        "a": {
+          "key": "draws.december18.dev.listed",
           "as": "count"
         },
-        "devAll": {
-          "key": "parts.dev.notRequests",
+        "aa": {
+          "key": "draws.december18.dev.realMisses",
           "as": "count"
         },
-        "held": {
-          "key": "parts.holdout.notRequestsListed",
+        "b": {
+          "key": "draws.fresh.dev.listed",
           "as": "count"
         },
-        "heldAll": {
-          "key": "parts.holdout.notRequests",
+        "bb": {
+          "key": "draws.fresh.dev.realMisses",
           "as": "count"
         }
       }
@@ -1181,40 +1177,88 @@
     {
       "file": "eval/README.md",
       "from": "docs/numbers/untraced-recall.json",
-      "text": "On the held-out files the scan listed {rows} addresses in {files} files.",
+      "text": "| Held-out lines that are not requests, listed | {a}/{aa} | {b}/{bb} |",
+      "numbers": {
+        "a": {
+          "key": "draws.december18.holdout.notRequestsListed",
+          "as": "count"
+        },
+        "aa": {
+          "key": "draws.december18.holdout.notRequests",
+          "as": "count"
+        },
+        "b": {
+          "key": "draws.fresh.holdout.notRequestsListed",
+          "as": "count"
+        },
+        "bb": {
+          "key": "draws.fresh.holdout.notRequests",
+          "as": "count"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "Across both draws the scan listed {k} of {n} held-out real misses at their line ({level}% Wilson interval {low}% to {high}%).",
+      "numbers": {
+        "k": {
+          "key": "holdoutBoth.listed",
+          "as": "count"
+        },
+        "n": {
+          "key": "holdoutBoth.realMisses",
+          "as": "count"
+        },
+        "level": {
+          "key": "holdoutBoth.level"
+        },
+        "low": {
+          "key": "holdoutBoth.low"
+        },
+        "high": {
+          "key": "holdoutBoth.high"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "Before the change for addresses without a slash, it listed {a} of {aa} and {b} of {bb}.",
+      "numbers": {
+        "a": {
+          "key": "before.december18Holdout.listed",
+          "as": "count"
+        },
+        "aa": {
+          "key": "before.december18Holdout.realMisses",
+          "as": "count"
+        },
+        "b": {
+          "key": "before.freshHoldout.listed",
+          "as": "count"
+        },
+        "bb": {
+          "key": "before.freshHoldout.realMisses",
+          "as": "count"
+        }
+      }
+    },
+    {
+      "file": "eval/README.md",
+      "from": "docs/numbers/untraced-recall.json",
+      "text": "On the held-out files the scan listed {rows} addresses in {files} of {all} files.",
       "numbers": {
         "rows": {
-          "key": "parts.holdout.listedRows",
+          "key": "rows.holdoutRows",
           "as": "count"
         },
         "files": {
-          "key": "parts.holdout.filesWithRows",
-          "as": "count"
-        }
-      }
-    },
-    {
-      "file": "eval/README.md",
-      "from": "docs/numbers/untraced-recall.json",
-      "text": "Of the misses not listed, {slash} write the address",
-      "numbers": {
-        "slash": {
-          "key": "notListed.noLeadingSlash",
-          "as": "count"
-        }
-      }
-    },
-    {
-      "file": "eval/README.md",
-      "from": "docs/numbers/untraced-recall.json",
-      "text": "were {op} addresses used for a different operation and {doc} in documentation text.",
-      "numbers": {
-        "op": {
-          "key": "notRequestsListedWhy.differentOperation",
+          "key": "rows.holdoutFilesWithRows",
           "as": "count"
         },
-        "doc": {
-          "key": "notRequestsListedWhy.documentationText",
+        "all": {
+          "key": "rows.holdoutFiles",
           "as": "count"
         }
       }

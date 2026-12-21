@@ -1,34 +1,91 @@
 {
-  "measuredAt": "2026-12-21T11:43:00Z",
-  "commit": "a3448fd55f4fbd963f41b2297045a07a5eb7c798",
-  "what": "The frozen recall cards and labels from the 18 December study (eval/recall.sha256), scored again with the engine built at the commit above. A real miss counts as listed when the scan lists an address to check by hand at the card's file and line. A line labelled not a request counts as listed the same way.",
+  "measuredAt": "2026-12-21T15:11:00Z",
+  "commit": "f415cfab1a451f4c39f34397818d5a25d82d086f",
+  "what": "Two frozen draws of text-search lines from the private corpus, scored with the engine built at the commit above. A real miss counts as listed when the scan reports a call or lists an address to check by hand at the card's file and line. A line labelled not a request counts as listed when the scan lists an address to check by hand there.",
   "how": "A one-off script read the private corpus, checked the held-out seal (eval/holdout.sha256), scanned each card's file on its own and compared lines. The script is not in the repository because the corpus is private.",
-  "limits": "These cards and labels existed before the text check was written, so this is not a fresh held-out test.",
-  "parts": {
-    "dev": {
-      "realMisses": 18,
-      "listed": 15,
-      "notListed": 3,
-      "notRequests": 22,
-      "notRequestsListed": 4
+  "draws": {
+    "december18": {
+      "cards": 160,
+      "labelsSha256": "610597c7f034e83ed09ddb7273b537c3ed395212a9e649a5f9a6973dc8989b8d",
+      "dev": {
+        "realMisses": 18,
+        "listed": 17,
+        "notListed": 1,
+        "notRequests": 22,
+        "notRequestsListed": 4,
+        "notRequestsListedWhy": {
+          "different operation": 3,
+          "documentation text": 1
+        }
+      },
+      "holdout": {
+        "realMisses": 11,
+        "listed": 11,
+        "notListed": 0,
+        "notRequests": 29,
+        "notRequestsListed": 4,
+        "notRequestsListedWhy": {
+          "different operation": 3,
+          "documentation text": 1
+        }
+      },
+      "note": "The 18 December cards and labels (eval/recall.sha256). They existed before the text check was written."
     },
-    "holdout": {
-      "realMisses": 11,
-      "listed": 9,
-      "notListed": 2,
-      "notRequests": 29,
-      "notRequestsListed": 4,
-      "files": 279,
-      "listedRows": 102,
-      "filesWithRows": 53
+    "fresh": {
+      "cards": 160,
+      "labelsSha256": "7b1ad36d789cca20df33f51bb735ea6b2bd05dd21d13caae8a84a7e681734d09",
+      "dev": {
+        "realMisses": 22,
+        "listed": 21,
+        "notListed": 1,
+        "notRequests": 18,
+        "notRequestsListed": 1,
+        "notRequestsListedWhy": {
+          "different operation": 1
+        }
+      },
+      "holdout": {
+        "realMisses": 12,
+        "listed": 12,
+        "notListed": 0,
+        "notRequests": 28,
+        "notRequestsListed": 1,
+        "notRequestsListedWhy": {
+          "documentation text": 1
+        }
+      },
+      "note": "Drawn on 21 December with scripts/study.mjs --stage sample on a copy of the corpus, skipping every line drawn before. One automated reader labelled the cards in one pass, reading only the cards, and the labels were frozen (eval/recall-fresh.sha256) before scoring."
     }
   },
-  "notListed": {
-    "noLeadingSlash": 4,
-    "fileNotParsed": 1
+  "holdoutBoth": {
+    "listed": 23,
+    "realMisses": 23,
+    "level": 95,
+    "low": 85.7,
+    "high": 100
   },
-  "notRequestsListedWhy": {
-    "differentOperation": 6,
-    "documentationText": 2
+  "notListedDev": {
+    "december18": "A file the finder cannot parse. The scan lists it as skipped, with the line where the code breaks.",
+    "fresh": "A line inside a file whose code is commented out. The reader labelled it real from the card alone."
+  },
+  "rows": {
+    "files": 1393,
+    "listedRows": 510,
+    "filesWithRows": 256,
+    "holdoutFiles": 279,
+    "holdoutRows": 108,
+    "holdoutFilesWithRows": 56
+  },
+  "before": {
+    "commit": "a3448fd55f4fbd963f41b2297045a07a5eb7c798",
+    "december18Holdout": {
+      "listed": 9,
+      "realMisses": 11
+    },
+    "freshHoldout": {
+      "listed": 10,
+      "realMisses": 12
+    },
+    "listedRows": 492
   }
 }

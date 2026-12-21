@@ -14,8 +14,8 @@
     "CANNOT VERIFY": "Evidence is claimed but could not be looked at."
   },
   "counts": {
-    "PASS": 8,
-    "FAIL": 1,
+    "PASS": 9,
+    "FAIL": 0,
     "NOT YET": 20,
     "CANNOT VERIFY": 0
   },
@@ -62,7 +62,7 @@
         "crates/bib-scan/src/untraced.rs",
         "tests/faults/finder-parity.test.ts"
       ],
-      "status": "FAIL",
+      "status": "PASS",
       "evidence": [
         "crates/bib-scan/tests/finder.rs:44 counts files and calls. Line 130 lists each unresolved call once at its line.",
         "crates/bib-scan/tests/reading.rs:67 gives the reason for each skipped read.",
@@ -73,12 +73,10 @@
         "eval/README.md:33-36 reports real requests on 11 of 40 sampled unreported lines. Six were in files with no findings.",
         "README.md under What it does not do warns that a helper passing an address to another function can hide a call.",
         "[#136](https://github.com/StephenSook/before-it-breaks/pull/136) adds a text check. crates/bib-scan/src/untraced.rs lists each retiring address in a string or template that the finder cannot trace to a request, at its file and line, for a check by hand. tests/faults/finder-parity.test.ts runs the finder fixtures from main (1,058 scans at ded2eec) and requires the same results apart from the new rows.",
-        "eval/README.md:49-63 scores the frozen recall cards with the engine at a3448fd. 9 of 11 held-out real misses and 15 of 18 development misses are now listed at their line. 4 of 29 held-out lines that are not requests are listed too. These labels existed before #136, so this is not a fresh held-out test."
+        "[#140](https://github.com/StephenSook/before-it-breaks/pull/140) lists addresses written without their leading slash. eval/README.md:49-65 scores two frozen draws with the engine at f415cfa: 23 of 23 held-out real misses are listed at their line (95% Wilson interval 85.7% to 100%), 11 of 11 in the study draw and 12 of 12 in a fresh draw labelled from the cards alone and frozen before scoring (eval/recall-fresh.sha256). 5 of 57 held-out lines that are not requests are listed too.",
+        "Both development misses not listed are accounted for. The scan lists the file it cannot parse as skipped, with the line where the code breaks. The other line is in a file whose code is commented out."
       ],
-      "missing": [
-        "List the two held-out misses written without a leading slash, without listing more lines that are not requests.",
-        "Score a fresh held-out draw, because the current labels existed before the text check was written."
-      ]
+      "missing": []
     },
     {
       "id": "G-03",

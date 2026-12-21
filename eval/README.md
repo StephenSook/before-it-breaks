@@ -48,19 +48,21 @@ On the held-out draw, 27.5% of unmatched lines led to real requests (95% Wilson 
 
 ## Addresses to check by hand
 
-The scan now also lists a retiring address it cannot trace to a request, at its line, for a check by hand. We scored the same frozen cards and labels with that engine on 21 December 2026. The [counts](../docs/numbers/untraced-recall.json) name the commit.
+The scan also lists a retiring address it cannot trace to a request, at its line, for a check by hand. This includes an address a client writes without its leading slash, such as `'rest/api/3/search'`. We scored two frozen draws with that engine on 21 December 2026. The [counts](../docs/numbers/untraced-recall.json) name the commit.
 
-| Measure | Development | Held out |
+The study draw is the one above. The second draw is fresh: it skipped every line drawn before. One automated reader labelled its 160 cards in one pass, reading only the cards, and we [froze the labels](recall-fresh.sha256) before scoring.
+
+| Measure | Study draw | Fresh draw |
 | --- | ---: | ---: |
-| Real misses listed at their line | 15/18 | 9/11 |
-| Real misses not listed | 3 | 2 |
-| Lines that are not requests, listed | 4/22 | 4/29 |
+| Held-out real misses listed at their line | 11/11 | 12/12 |
+| Development real misses listed at their line | 17/18 | 21/22 |
+| Held-out lines that are not requests, listed | 4/29 | 1/28 |
 
-On the held-out files the scan listed 102 addresses in 53 files.
+Across both draws the scan listed 23 of 23 held-out real misses at their line (95% Wilson interval 85.7% to 100%). Before the change for addresses without a slash, it listed 9 of 11 and 10 of 12.
 
-Of the misses not listed, 4 write the address without a leading slash, such as `'rest/api/3/search'`. The text check needs the slash, so it does not list every word that looks like a path. The other is in a development file the finder cannot parse. The scan lists that file as skipped, with the line where the code breaks.
+The two development misses not listed are a file the finder cannot parse, which the scan lists as skipped with the line where the code breaks, and a line in a file whose code is commented out, which the reader labelled real from the card alone.
 
-The lines listed that are not requests were 6 addresses used for a different operation and 2 in documentation text. These cards and labels existed before the text check was written, so this is not a fresh held-out test.
+On the held-out files the scan listed 108 addresses in 56 of 279 files. The lines listed that are not requests were addresses used for a different operation or written in documentation text. The study draw's cards and labels existed before the text check was written. The fresh cards did not.
 
 ## Repairs and checks
 

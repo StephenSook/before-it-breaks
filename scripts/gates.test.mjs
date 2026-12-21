@@ -17,7 +17,7 @@ test('the totals in gates.md and gates.json count the same checks', () => {
   expect(page.split('\n').filter(line => line.startsWith('**Counts** '))).toEqual(['**Counts** ' + summary + '.']);
   const headlines = page.split('## G-01')[0];
   expect(headlines).toContain(`**${counts.PASS} proven end to end.`);
-  expect(headlines).toContain(`**${counts.FAIL} check with known misses.`);
+  expect(headlines).toContain(`**${counts.FAIL} ${counts.FAIL === 1 ? 'check' : 'checks'} with known misses.`);
   expect(headlines).toContain(`**${counts['NOT YET']} open.`);
 });
 
