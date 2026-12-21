@@ -1658,7 +1658,7 @@ export class Flow {
       return this.say(why);
     }
     if (!scan || callId === null || projectId === undefined) return;
-    const proofId = proof?.verdict ? proof.proofId : undefined;
+    const proofId = proof?.verdict || proof?.moved ? proof.proofId : undefined;
     const proposal = await this.call('work', () => this.calls.proposeWork({ scanId: scan.scanId, callId, projectId, ...(proofId === undefined ? {} : { proofId }) }), this.proposeWork, { own: this.otherSpace });
     if (proposal) this.set({ work: { at: 'proposed', proposalId: proposal.proposalId, preview: proposal.preview, form: formOf((proposal as { form?: unknown }).form), by: 'you' } });
   };
