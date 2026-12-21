@@ -1,7 +1,7 @@
 import { CHECKER_URL } from '@bib/contracts';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Target } from '../calls.ts';
-import { changedLines } from '../diff.ts';
+import { changedLines, confluenceNotice } from '../diff.ts';
 import { callOf, nextCallOf, versionLabels, type Pull, type State, type Work } from '../flow.ts';
 import { Act, Screen, Yours, soft } from '../parts.tsx';
 import { hasPassed, removalDay } from '../schedule.ts';
@@ -352,6 +352,7 @@ export function HandDetails({ state, site }: Pick<StepProps, 'state' | 'site'>) 
 export function Hand({ state, flow, site }: StepProps) {
   const { work, targets, pending, space, pull } = state;
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
+  const notice = repair && confluenceNotice(repair);
   // Show the picker if the page has no opening space or that space refused.
   const elsewhere = site.project === null || state.misfits.includes(site.project.id);
   const hasSpace = !elsewhere || space !== null;
@@ -410,6 +411,7 @@ export function Hand({ state, flow, site }: StepProps) {
         </>
       }
     >
+      {choosing && notice ? <p>{notice}</p> : null}
       {choosing ? (
         <div className="picks">
           <Way name={HAND.work} main off={!hasSpace || work?.at === 'refused' || state.busy !== null} onPress={() => void flow.proposeWork()}>

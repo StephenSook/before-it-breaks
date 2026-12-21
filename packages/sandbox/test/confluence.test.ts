@@ -1,0 +1,279 @@
+import { readFileSync } from 'node:fs';
+import { beforeAll, expect, it } from 'vitest';
+import { loadEngine, type Engine } from '@bib/engine';
+import { applyPatch } from '../../../app/src/proof/patch.ts';
+import { box } from './helpers.ts';
+
+interface Recording {
+  method: string;
+  path: string;
+  status: number;
+  body: string;
+}
+
+const { answers }: { answers: Recording[] } = JSON.parse(readFileSync(new URL('../../../eval/confluence/answers-one-atlas-2026-12-21.json', import.meta.url), 'utf8'));
+const recorded = (path: string): Recording => {
+  const row = answers.find(r => r.method === 'GET' && r.path === path);
+  if (!row) throw Error(path);
+  return row;
+};
+const v1 = '/wiki/rest/api/';
+const v2 = '/wiki/api/v2/';
+const content = answers.filter(r => /^\/wiki\/rest\/api\/content\/\d+($|\?)/.test(r.path));
+const spaces = answers.filter(r => r.path.startsWith(v1 + 'space/'));
+const lists = answers.filter(r => r.path.startsWith(v1 + 'content?') && r.path.includes('&title='));
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+
+function maker(path: string, use: string, options = '') {
+  return [{ path: 'read.js', text: `import api, { route } from '@forge/api';
+export async function read(id, spaceKey, title) {
+  const response = await api.asUser().requestConfluence(route\`${path}\`${options});
+  ${use}
+}` }];
+}
+
+function repaired(files: ReturnType<typeof maker>) {
+  const report = engine.scan(files);
+  expect(report.reportOnly).toEqual([]);
+  expect(report.calls).toHaveLength(1);
+  const id = report.calls[0]!.id;
+  const patch = engine.repair(files, id, 'cheap');
+  if (patch.kind !== 'patched') throw Error(patch.message);
+  expect(patch.diff).toMatch(/^NOT PROVEN.*recorded Confluence.*test site.*not yours/);
+  if (report.calls[0]!.call.entryId.endsWith('content/{id}')) expect(patch.diff).toMatch(/Page and blog post IDs only/);
+  expect(engine.offer(files, id)).toEqual(['cheap']);
+  expect(applyPatch(files, patch.diff)).toEqual(patch.files);
+  const after = engine.scan(patch.files);
+  expect([after.calls, after.reportOnly, after.unreadable]).toEqual([[], [], []]);
+  return patch.files;
+}
+
+// Supply only the exact responses for this run, inside the real box. Nothing can leave through the Jira door.
+// The entry imports the same Forge object as the maker. The request tag and the maker's source stay intact.
+const replay = `import api from '@forge/api';
+import { read } from './read.js';
+export async function run(tape, args) {
+  const sent = [];
+  api.asUser = () => ({ requestConfluence: async (route, options) => {
+    const path = route.value;
+    sent.push(path);
+    const row = tape.find(r => r.path === path && r.method === (options?.method || 'GET'));
+    if (!row) throw Error('No recording for ' + path);
+    return { status: row.status, ok: row.status === 200, json: async () => JSON.parse(row.body) };
+  }});
+  return [await read(...args), sent];
+}`;
+
+async function play(files: ReturnType<typeof maker>, rows: Recording[], args: unknown[]) {
+  const result = await box({ 'src/index.js': replay, 'src/read.js': files[0]!.text }, { args: [rows, args] });
+  expect(result.run.state, JSON.stringify(result.logs)).toBe('ok');
+  expect(result.run.refusals).toEqual([]);
+  expect(result.sent).toEqual([]);
+  const [value, sent] = result.value as [unknown, string[]];
+  expect(sent).toEqual(rows.map(r => r.path));
+  return value;
+}
+
+function pair(old: Recording) {
+  const url = new URL(old.path, 'https://example.invalid');
+  const expand = url.searchParams.get('expand') ?? '';
+  const id = url.pathname.split('/').pop()!;
+  const format = expand.includes('body.storage') ? 'storage' : expand.includes('body.view') ? 'view' : '';
+  const suffix = id + (format ? '?body-format=' + format : '');
+  const page = recorded(v2 + 'pages/' + suffix);
+  const rows = page.status === 404 ? [page, recorded(v2 + 'blogposts/' + suffix)] : [page];
+  return { id, expand, format, rows };
+}
+
+function listPair(old: Recording) {
+  const url = new URL(old.path, 'https://example.invalid');
+  const key = url.searchParams.get('spaceKey')!;
+  const space = recorded(v2 + 'spaces?keys=' + key);
+  const title = url.searchParams.get('title')!;
+  const pages = recorded(v2 + 'pages?space-id=' + JSON.parse(space.body).results[0].id + '&title=' + encodeURIComponent(title));
+  return { args: [null, key, title], rows: [space, pages] };
+}
+
+const base = ['id', 'title', 'status', 'type'];
+const version = ['version.number', 'version.message', 'version.minorEdit', 'version.when', 'version.by.accountId'];
+const spaceFields = ['id', 'key', 'name', 'type', 'status'];
+const reads = (fields: string[], object: string) => '[' + fields.map(field => object + '.' + field).join(', ') + ']';
+
+function select(value: unknown, fields: string[]) {
+  return fields.map(field => {
+    const selected = field.split('.').reduce<unknown>((item, key) => (item as Record<string, unknown>)[key], value);
+    expect(selected, field).toBeDefined();
+    return selected;
+  });
+}
+
+const supported = content.filter(r => !r.path.endsWith('expand=space'));
+it.each(supported)('maps every supported content field at $path', async old => {
+  const { rows, expand, format } = pair(old);
+  const fields = [...base];
+  if (!expand || expand.includes('version')) fields.push(...version);
+  if (!expand) fields.push('space.id');
+  if (format) fields.push('body.' + format + '.representation');
+  if (format === 'storage') fields.push('body.storage.value');
+  const files = maker(old.path, 'const data = await response.json(); return ' + reads(fields, 'data') + ';');
+  expect(await play(repaired(files), rows, [])).toEqual(select(JSON.parse(old.body), fields));
+});
+
+it.each(spaces)('maps every space field at $path', async old => {
+  const files = maker(old.path, 'const data = await response.json(); return ' + reads(spaceFields, 'data') + ';');
+  const next = recorded(v2 + 'spaces?keys=' + old.path.split('/').pop());
+  expect(await play(repaired(files), [next], [])).toEqual(select(JSON.parse(old.body), spaceFields));
+});
+
+it.each(lists)('maps each matching page and the result count at $path', async old => {
+  const fields = old.path.includes('expand=version') ? [...base, ...version] : base;
+  const files = maker(old.path, 'const data = await response.json(); return [data.size, data.results.map(item => ' + reads(fields, 'item') + ')];');
+  const before = JSON.parse(old.body);
+  expect(await play(repaired(files), listPair(old).rows, [])).toEqual([before.size, before.results.map((v: unknown) => select(v, fields))]);
+});
+
+const byId = v1 + 'content/${id}';
+const byKey = v1 + 'space/${spaceKey}';
+const byTitle = v1 + 'content?spaceKey=${spaceKey}&title=${title}';
+const storage = content.filter(r => r.path.endsWith('expand=body.storage,version'));
+
+it.each(storage)('replays a body and version read at $path', async old => {
+  const files = maker(byId + '?expand=body.storage,version', `if (!response.ok) return response.status;
+  const data = await response.json();
+  return [data.type, data.title, data.body?.storage?.value, data.version?.number];`, ", { headers: { Accept: 'application/json' } }");
+  const { id, rows } = pair(old);
+  expect(await play(repaired(files), rows, [id])).toEqual(await play(files, [old], [id]));
+});
+
+it.each(spaces)('replays a numeric space lookup at $path', async old => {
+  const files = maker(byKey, "return (await response.json())['id'];");
+  const key = old.path.split('/').pop()!;
+  expect(await play(repaired(files), [recorded(v2 + 'spaces?keys=' + key)], [null, key])).toEqual(await play(files, [old], [null, key]));
+});
+
+it.each(lists)('replays a first result read at $path', async old => {
+  const withVersion = old.path.endsWith('expand=version');
+  const files = maker(byTitle + (withVersion ? '&expand=version' : ''), 'const data = await response.json(); return [data.results.length, data.results?.[0]?.id' + (withVersion ? ', data.results[0].version.number' : '') + '];');
+  const { rows, args } = listPair(old);
+  expect(await play(repaired(files), rows, args)).toEqual(await play(files, [old], args));
+});
+
+it('keeps a double 404 and only retries a missing page', async () => {
+  const files = repaired(maker(byId, 'if (!response.ok) return response.status; const data = await response.json(); return data.title;'));
+  const failure = (kind: string, status: number) => ({ method: 'GET', path: v2 + kind + '/1', status, body: '{}' });
+  expect(await play(files, [failure('pages', 404), failure('blogposts', 404)], ['1'])).toBe(404);
+  expect(await play(files, [failure('pages', 403)], ['1'])).toBe(403);
+});
+
+it('does not turn an empty space into a successful lookup', async () => {
+  const files = repaired(maker(byKey, 'if (!response.ok) return response.status; const data = await response.json(); return data.key;'));
+  expect(await play(files, [{ method: 'GET', path: v2 + 'spaces?keys=X', status: 200, body: '{"results":[]}' }], [null, 'X'])).toBe(404);
+});
+
+it('requests both formats only at the same version', async () => {
+  const old = storage[0]!;
+  const { id, rows } = pair(old);
+  const view = recorded(v2 + 'pages/' + id + '?body-format=view');
+  const files = repaired(maker(byId + '?expand=body.view,version,body.storage',
+    'if (!response.ok) return false; const data = await response.json(); return [data.body.storage.value, data.body.view.representation, data.version.number];'));
+  const data = JSON.parse(old.body);
+  expect(await play(files, [...rows, view], [id])).toEqual([data.body.storage.value, 'view', data.version.number]);
+  const other = JSON.parse(view.body);
+  other.version.number++;
+  expect(await play(files, [...rows, { ...view, body: JSON.stringify(other) }], [id])).toBe(false);
+});
+
+it('projects only the observed field and preserves options', async () => {
+  const files = maker(byId + '?expand=version', 'const data = await response.json(); return data.version.number;', ", { method: 'GET', headers: { Accept: 'application/json' } }");
+  const text = repaired(files)[0]!.text;
+  expect(text).toContain('application/json');
+  expect(text).not.toMatch(/\b(title|authorId|createdAt|minorEdit|message)\s*:/);
+  expect(text).not.toContain('/wiki/rest/api/');
+});
+
+it('checks coverage, including each excluded space expansion and both unfiltered lists', async () => {
+  expect([answers.length, answers.filter(r => r.status === 200).length, answers.filter(r => r.status === 404).length]).toEqual([125, 98, 27]);
+  expect([supported.length, spaces.length, lists.length, storage.length]).toEqual([45, 3, 2, 9]);
+  const expanded = content.filter(r => r.path.endsWith('expand=space'));
+  expect(expanded).toHaveLength(9);
+  for (const old of expanded) {
+    const fields = [...base, 'space.id'];
+    const files = maker(old.path.split('?')[0]!, 'const data = await response.json(); return ' + reads(fields, 'data') + ';');
+    expect(await play(repaired(files), pair(old).rows, [])).toEqual(select(JSON.parse(old.body), fields));
+    const scan = engine.scan(maker(old.path, 'const data = await response.json(); return data.space.key;'));
+    expect(scan.reportOnly[0]?.reason?.message).toMatch(/expand/);
+  }
+  const unfiltered = answers.filter(r => r.path.startsWith(v1 + 'content?') && !r.path.includes('&title='));
+  expect(unfiltered).toHaveLength(2);
+  for (const old of unfiltered) {
+    const report = engine.scan(maker(old.path, 'const data = await response.json(); return data.size;'));
+    expect(report.reportOnly[0]?.reason?.message).toMatch(/limit|start/);
+  }
+});
+
+it('preserves parameter order and evaluates inputs once for a typed title lookup', async () => {
+  const old = lists[0]!;
+  const { rows, args } = listPair(old);
+  const files = maker(v1 + 'content?title=${title}&type=page&spaceKey=${spaceKey}&start=0',
+    'const data = await response.json(); return data.results[0].title;');
+  expect(await play(repaired(files), rows, args)).toEqual(JSON.parse(old.body).results[0].title);
+});
+
+it('handles the same name in a different scope and an app request', () => {
+  const files = maker(byId, 'const data = await response.json(); return data.title;');
+  files[0]!.text = files[0]!.text.replace('asUser()', 'asApp()') + '\nfunction other(data) { return data.history; }';
+  const patch = repaired(files);
+  expect(patch[0]!.text).toContain('api.asApp()');
+});
+
+const refusals = [
+  [byId, 'return response', 'response'],
+  [byId, 'return data["version.number"]', 'answer'],
+  [byId, 'return eval("data.history")', 'answer'],
+  [byId, 'return [data.title, eval("data.history")]', 'answer'],
+  [byId, 'return data.body?.view?.value', 'view'],
+  [byId + '?expand=version&expand=body.storage', 'return data.title', 'expand'],
+  [byId + '?expand=version', 'return data.space.id', 'space'],
+  [byId + '?status=draft', 'return data.title', 'status'],
+  [byKey + '?expand=description', 'return data.id', 'expand'],
+  [byTitle + '&expand=body.storage', 'return data.size', 'expand'],
+  [byTitle, 'return data.results.map(x => [x.id, x])', 'results'],
+  [byTitle, 'return data.results[id].title', 'results'],
+  [byTitle, 'return data.results.map(x => x.title) && data.results', 'results'],
+  ...['_links.webui', '_expandable', 'ancestors', 'history', 'space.name', 'children', 'metadata', 'version.by.displayName', 'body.storage.value'].map(k => [byId, 'return data.' + k, k.split('.')[0]!]),
+  [byId, 'return data', 'answer'],
+  [byId, 'return consume(data)', 'answer'],
+  [byId, 'return { ...data }', 'answer'],
+  [byId, 'return data[id]', 'answer'],
+  [byId, 'return data.version', 'version'],
+  [byId, 'return consume(data.version.by)', 'version'],
+  [byId, 'return response.text()', 'response'],
+  [byId, 'return response.headers', 'response'],
+  [byId + '?expand=body.view', 'return data.body.view.value', 'view'],
+  [byId + '?expand=body.storage', 'return data.version.number', 'version'],
+  [byId + '?expand=ancestors', 'return data.title', 'expand'],
+  [byId + '?expand=${title}', 'return data.title', 'expand'],
+  [v1 + 'content/search?cql=x', 'return data.title', 'content'],
+  [byKey, 'return data._links', '_links'],
+  [byTitle + '&start=5', 'return data.size', 'start'],
+  [byTitle + '&type=blogpost', 'return data.size', 'type'],
+  [byTitle, 'return data.results[0]', 'results'],
+  [byTitle, 'return data.results.map(x => x)', 'results'],
+  [byTitle, 'return data.results.map(x => x._links)', '_links'],
+  [byTitle, 'return data.results[0].version.number', 'version'],
+  [byTitle, 'return data.results[0].title + data.results[0].history', 'history'],
+  [byTitle, 'return data.results.map((x, i, all) => all)', 'results'],
+  [v1 + 'content?spaceKey=MC&type=page&limit=5', 'return data.size', 'limit'],
+];
+
+it.each(refusals)('keeps the report for %s reading %s', (path, use, why) => {
+  const files = maker(path!, 'const data = await response.json(); ' + use + ';');
+  const report = engine.scan(files);
+  expect(report.calls).toEqual([]);
+  expect(report.reportOnly).toHaveLength(1);
+  const site = report.reportOnly[0]!;
+  expect(site.reason?.message.toLowerCase()).toContain(why!.toLowerCase());
+  expect(engine.repair(files, site.id)).toMatchObject({ kind: 'refused', message: site.reason?.message });
+  expect(engine.offer(files, site.id)).toEqual([]);
+});

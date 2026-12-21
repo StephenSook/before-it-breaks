@@ -288,8 +288,8 @@ export const FIND = {
 } as const;
 
 /** The headline of the result. It never says "nothing" while a call could not be read. */
-export function found(stops: number, all: number, date: string | null, passed: boolean): string {
-  const calls = `${stops} of ${all} Jira ${plural(all, 'call', 'calls')}`;
+export function found(stops: number, all: number, date: string | null, passed: boolean, product: 'Jira' | 'Atlassian' = 'Jira'): string {
+  const calls = `${stops} of ${all} ${product} ${plural(all, 'call', 'calls')}`;
   if (date === null) return `${calls} ${plural(stops, 'is', 'are')} being retired.`;
   if (passed) return `${calls} ${plural(stops, 'is', 'are')} past ${plural(stops, 'its', 'their')} date, ${day(date)}.`;
   return `${calls} ${plural(stops, 'stops', 'stop')} working on ${day(date)}.`;

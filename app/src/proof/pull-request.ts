@@ -2,7 +2,7 @@ import type { CallFacts, Need, PageCalls, Pins, PullRequest, RunRecord, ScanRepo
 import type { loadPullRequest } from '../input/index.ts';
 import { Plain } from '../plain.ts';
 import { pageOf } from './budget.ts';
-import type { ProofEngine } from './engine.ts';
+import { JIRA_ONLY, type ProofEngine } from './engine.ts';
 import { filesSha256, hashParts } from './hash.ts';
 
 type Versions = NonNullable<Awaited<ReturnType<PageCalls['startScan']>>['pullRequest']>['versions'];
@@ -33,6 +33,10 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
   const versions: Versions = {};
   const runnable = engine.toJs(head.files).length > 0;
   for (const { id, call } of report.calls) {
+    if (call.family === 'confluence') {
+      versions[id] = { refused: JIRA_ONLY };
+      continue;
+    }
     const entry = report.entries[id];
     const file = entry && paths.get(entry.file);
     if (!file || !entry) {
