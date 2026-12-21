@@ -221,7 +221,7 @@ export interface State {
   level: Level;
   repair: RepairOutcome | null;
   options: Record<Level, RepairOutcome> | null;
-  input: (Extract<BestInput, { args: unknown[] }> & { searchNote?: string }) | null;
+  input: (Extract<BestInput, { args: unknown[] }> & { searchNote?: string; estimates?: Partial<Record<Level, number>> }) | null;
   proof: Proof | null;
   patchSaved: boolean;
   practice: Practice | null;
@@ -825,9 +825,14 @@ export class Flow {
     await this.toPick();
   };
 
+  private priced(input: State['input'], level: Level) {
+    const pointsEstimate = input?.estimates?.[level];
+    return input && pointsEstimate !== undefined ? { ...input, pointsEstimate } : input;
+  }
+
   setLevel = (level: Level): void => {
     const repair = this.state.options?.[level];
-    if (repair?.kind === 'patched' && repair.level === level) this.set({ level, repair });
+    if (repair?.kind === 'patched' && repair.level === level) this.set({ level, repair, input: this.priced(this.state.input, level) });
   };
 
   private async writeRepair(scanId: string, callId: string, retry: () => Promise<void>): Promise<RepairOutcome | null> {
@@ -879,7 +884,7 @@ export class Flow {
       this.set({ input: null, auto: false });
       return this.findSpaces(noInput(this.state, input));
     }
-    this.set({ input });
+    this.set({ input: this.priced(input, this.state.level) });
     if (this.state.input?.searchNote) {
       this.set({ auto: false });
       return this.say(this.state.input.searchNote);

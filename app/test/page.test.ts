@@ -5,7 +5,7 @@ import { Flow, labelsOf, offersCalls, readsOf, typedInputs } from '../../ui/src/
 import { PLAY, PRACTICE_FILTERED, why } from '../../ui/src/words.ts';
 import { COUNT_MS } from '../src/jira/practice.ts';
 import { makeCalls, type Calls } from '../src/resolvers/calls.ts';
-import { ANNA, bench, rust, sample } from './help/app.ts';
+import { ANNA, bench, rust, sample, shape } from './help/app.ts';
 import { authenticationError, pretendJira } from './help/jira.ts';
 import { pretendSpaces, type PretendSpace } from './help/spaces.ts';
 
@@ -22,6 +22,24 @@ function open({ files = sample, spaces }: { files?: typeof sample; spaces?: Pret
   const invoke = async (name: string, input: unknown) => JSON.parse(JSON.stringify(await (calls[name as keyof Calls] as (person: () => typeof ANNA, input: unknown) => Promise<unknown>)(() => ANNA, JSON.parse(JSON.stringify(input)))));
   return { tools, shops, flow: new Flow(bridgeCalls(invoke), { project: null, entries: catalogue.entries }) };
 }
+
+it('prices the selected repair without searching the board again', async () => {
+  const { flow, tools } = open({ files: shape('S02').files });
+  await flow.scan({ kind: 'sample' });
+  await flow.toPick();
+  const cheap = flow.state.input!.pointsEstimate;
+  const reads = tools.jira.log.length;
+  flow.setLevel('fallback');
+  expect(flow.state.level).toBe('fallback');
+  const exact = flow.state.input!.pointsEstimate;
+  expect(exact).toBeGreaterThan(cheap);
+  flow.setLevel('cheap');
+  expect(flow.state.input!.pointsEstimate).toBe(cheap);
+  flow.setLevel('fallback');
+  expect(tools.jira.log).toHaveLength(reads);
+  await flow.prove();
+  expect(flow.state.proof?.pointsEstimate).toBe(exact);
+});
 
 function twoQuestions() {
   const { tools, flow } = open();
