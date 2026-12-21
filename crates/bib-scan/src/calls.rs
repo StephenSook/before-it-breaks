@@ -443,11 +443,12 @@ pub(crate) fn collect(
             })
         };
         if !wrapped
-            && let Some((found, forge)) = bindings.client(p, c, links, cat).or_else(|| {
-                http::external(p, c, direct, receiver, &bindings, cat).map(|found| (found, false))
+            && let Some((found, forge)) = bindings.client(p, c, links, cat, text).or_else(|| {
+                http::external(p, c, direct, receiver, &bindings, cat, text)
+                    .map(|found| (found, false))
             })
         {
-            let http::Finding::Call(found, target) = found else {
+            let http::Finding::Call(found) = found else {
                 links.unknown.push((c.span.start, unreadable()));
                 continue;
             };
@@ -459,7 +460,6 @@ pub(crate) fn collect(
             if !forge {
                 report.other_uses.push(OtherUse::OtherSites);
             }
-            text.cover(p, c, Some(target), &bindings, &found.path);
             report.report_only.push(found);
             continue;
         }
@@ -510,15 +510,20 @@ pub(crate) fn collect(
             let target = c.arguments.get(index)?.as_expression()?;
             http::partial(p, c, cat, &bindings, target, &verb)
         };
-        if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
-            if let Some(found) = partial() {
-                text.cover(p, c, target, &bindings, &found.path);
+        let readable = path.starts_with('/') && kind != Route::NotReadable;
+        if !readable || verb == "?" {
+            let found = partial();
+            if readable || found.is_some() {
+                text.cover(p, c, target, &bindings);
+            }
+            if let Some(found) = found {
                 report.report_only.push(found);
             } else {
                 links.unknown.push((c.span.start, unreadable()));
             }
             continue;
         }
+        text.cover(p, c, target, &bindings);
         let path = product_path(product, path);
         let offset = query.split('&').any(|q| q.starts_with("startAt="));
         let entry = cat
@@ -537,7 +542,6 @@ pub(crate) fn collect(
             .filter(|e| e.status != EntryStatus::Withdrawn);
         let Some(entry) = entry else {
             if let Some(found) = partial() {
-                text.cover(p, c, target, &bindings, &found.path);
                 report.report_only.push(found);
                 continue;
             }
@@ -570,8 +574,6 @@ pub(crate) fn collect(
         let moved = !matches_path(&entry.path, path);
         if moved {
             report.uses_moved = Some(true);
-        } else {
-            text.cover(p, c, target, &bindings, &entry.path);
         }
         let Some(family) = entry.family.filter(|_| {
             (product != "fetch" || moved)

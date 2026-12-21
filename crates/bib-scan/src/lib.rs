@@ -62,6 +62,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         calls: vec![],
         report_only: vec![],
         untraced: None,
+        untraced_more: None,
         unreadable: vec![],
         entries: Default::default(),
         other_atlassian_calls: 0,
@@ -91,10 +92,10 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             Ok(())
         } else {
             parse::read_file(file, |p| {
-                text.read(p);
                 if p.is_test() {
                     return;
                 }
+                text.read(p);
                 links.index(p);
                 // A single file has no other exports to wait for. Reuse
                 // the parsed tree while its arena is still alive.
@@ -122,7 +123,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         });
     }
     links.finish(&mut report);
-    report.untraced = text.finish();
+    text.finish(&mut report);
     needs::consumers(files, &mut report);
     for c in &mut report.calls {
         c.refusal_facts.connect_sign_in |= connect;

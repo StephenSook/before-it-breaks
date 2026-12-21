@@ -443,6 +443,8 @@ pub struct ScanReport {
     pub report_only: Vec<ReportedCall>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub untraced: Option<Vec<ScanReportUntraced>>,
+    #[serde(rename = "untracedMore", skip_serializing_if = "Option::is_none")]
+    pub untraced_more: Option<std::collections::BTreeMap<String, u64>>,
     pub unreadable: Vec<ScanReportUnreadable>,
     pub entries: std::collections::BTreeMap<String, EntryPoint>,
     #[serde(rename = "otherAtlassianCalls")]

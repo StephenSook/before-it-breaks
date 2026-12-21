@@ -11,7 +11,6 @@ workspace = true
 [dependencies]
 bib-core.workspace = true
 oxc.workspace = true
-regex-lite = "0.1.9"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

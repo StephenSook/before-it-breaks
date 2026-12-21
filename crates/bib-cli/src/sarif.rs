@@ -221,6 +221,8 @@ struct Log {
     /// One line for each call, for the person who looks at the run.
     lines: Vec<String>,
     errors: usize,
+    retiring: usize,
+    untraced: u64,
 }
 
 fn write(
@@ -295,21 +297,44 @@ fn write(
         notes.push(json!({ "level": "note", "message": { "text": one.why }, "locations": place(&one.file, Some(one.line)) }));
         lines.push(format!("{prefix}{}:{}  {}", one.file, one.line, one.why));
     }
-    if let Some(rows) = &report.untraced
-        && !rows.is_empty()
-    {
-        let why = if rows.len() == 1 {
-            "We could not trace this address to a request, so check it by hand."
-        } else {
-            "We could not trace these addresses to requests, so check them by hand."
-        };
-        lines.push(why.into());
-        for row in rows {
-            lines.push(format!("{prefix}{}:{}  {}", row.file, row.line, row.path));
-            notes.push(json!({
-                "level": "note", "message": { "text": format!("{}  {why}", row.path) },
+    let retiring = results.len();
+    let more: u64 = report
+        .untraced_more
+        .iter()
+        .flat_map(|counts| counts.values())
+        .sum();
+    let addresses = report.untraced.as_deref().unwrap_or_default();
+    let untraced = addresses.len() as u64 + more;
+    if untraced > 0 {
+        let single = "We could not trace this address to a request, so check it by hand.";
+        let plural = "We could not trace these addresses to requests, so check them by hand.";
+        lines.push(if untraced == 1 { single } else { plural }.into());
+        let index = rules.len();
+        rules.push(json!({
+            "id": "untraced", "shortDescription": { "text": "Address to check by hand" },
+            "defaultConfiguration": { "level": "note" },
+        }));
+        for row in addresses {
+            let entry = catalogue
+                .entries
+                .iter()
+                .find(|e| e.id == row.entry_id)
+                .ok_or_else(|| format!("Missing catalogue entry {}", row.entry_id))?;
+            let date = last_day(entry).unwrap_or("date unknown");
+            let next = entry
+                .replacement
+                .as_ref()
+                .map_or(String::new(), |r| format!("  -> {} {}", r.method, r.path));
+            let detail = format!("{}  {date}{next}", row.entry_id);
+            lines.push(format!("{prefix}{}:{}  {detail}", row.file, row.line));
+            results.push(json!({
+                "ruleId": "untraced", "ruleIndex": index, "level": "note",
+                "message": { "text": format!("{detail}. {single}") },
                 "locations": place(&row.file, Some(row.line)),
             }));
+        }
+        if more > 0 {
+            lines.push(format!("and {more} more"));
         }
     }
     let sarif = json!({
@@ -330,10 +355,12 @@ fn write(
         sarif,
         lines,
         errors,
+        retiring,
+        untraced,
     })
 }
 
-/// 0 when nothing here stops soon, 1 when something does, and an error when not everything could be checked.
+/// Exit 1 for imminent retirements or addresses to check, 2 for an incomplete scan.
 pub fn run(args: &[String]) -> Result<u8, String> {
     let (root, out) = match args {
         [root, flag, out] | [flag, out, root] if flag == "--sarif" && !root.starts_with("--") => {
@@ -359,21 +386,20 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     for line in &log.lines {
         println!("{line}");
     }
-    let count = log.sarif["runs"][0]["results"]
-        .as_array()
-        .map_or(0, Vec::len);
     let unread = missed.len() + report.skipped.len();
+    let read = files.len() - report.skipped.len();
+    let noun = if read == 1 { "file" } else { "files" };
     println!(
-        "Read {} files. Calls that Atlassian retires: {count}. Of these stopped, or stop within {SOON} days: {}.",
-        files.len() - report.skipped.len(),
-        log.errors
+        "Read {read} {noun}. Calls that Atlassian retires: {}. Stopped or stopping within {SOON} days: {}. Untraced addresses: {}.",
+        log.retiring, log.errors, log.untraced
     );
     if unread > 0 {
+        let noun = if unread == 1 { "file" } else { "files" };
         return Err(format!(
-            "{unread} files could not be checked, so this run does not count."
+            "{unread} {noun} could not be checked, so this run does not count."
         ));
     }
-    Ok(u8::from(log.errors > 0))
+    Ok(u8::from(log.errors > 0 || log.untraced > 0))
 }
 
 #[cfg(test)]

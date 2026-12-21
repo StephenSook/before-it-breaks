@@ -25,7 +25,11 @@ fn scan_folder(path: &str) -> Result<u8, String> {
         "{}",
         serde_json::to_string(&report).map_err(|e| e.to_string())?
     );
-    Ok(if incomplete { 2 } else { 0 })
+    Ok(if incomplete {
+        2
+    } else {
+        u8::from(report.untraced.is_some())
+    })
 }
 
 fn run(args: &[String]) -> Result<String, String> {
@@ -77,6 +81,12 @@ fn main() -> ExitCode {
     match run(&args) {
         Ok(json) => {
             println!("{json}");
+            if args.first().is_some_and(|op| op == "scan")
+                && serde_json::from_str::<serde_json::Value>(&json)
+                    .is_ok_and(|report| report.get("untraced").is_some())
+            {
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
         Err(e) => {

@@ -1,4 +1,5 @@
 import type { Entry } from '@bib/contracts';
+import { addressDetails } from '../../../ui/src/untraced.ts';
 import { historyOf } from '../deliver/history.ts';
 import { ownerOf } from '../proof/check.ts';
 import { sha256 } from '../proof/hash.ts';
@@ -15,6 +16,18 @@ function dateOf(entry: Entry) {
   const from = (source: 'spec' | 'header') => entry.dates.some(d => d.source === source && d.date === date);
   const sources = [from('header') && 'the Jira response header', from('spec') && 'the Atlassian API specification'].filter(Boolean);
   if (sources.length) return { date, say: 'Plan for ' + day.format(new Date(date)) + ', from ' + sources.join(' and ') + '.' };
+}
+
+function manualCheck(row: LastScan['untraced'], entries: Map<string, Entry>) {
+  if (!row) return '';
+  const fallback = 'Open the scan page to check untraced addresses by hand.';
+  if (row === true) return fallback;
+  const entry = entries.get(row.entryId);
+  if (!entry) return fallback;
+  const { date, replacement } = addressDetails(entry);
+  const next = replacement ? ' New address ' + replacement + '.' : '';
+  const more = row.count > 1 ? ` and ${row.count - 1} more` : '';
+  return `Check the untraced address in ${row.file}, line ${row.line}${more} by hand. ${entry.id} (${date ?? 'date unknown'}).${next}`;
 }
 
 export async function nextAnswer(env: Home) {
@@ -34,7 +47,8 @@ export async function nextAnswer(env: Home) {
   });
   calls.sort((a, b) => (a.plan?.date ?? 'z').localeCompare(b.plan?.date ?? 'z'));
   const earliest = calls[0];
-  if (!earliest && scan.untraced) return { known: true, complete: false, say: 'Open the scan page to check untraced addresses by hand.' };
+  const manual = manualCheck(scan.untraced, entries);
+  if (!earliest && manual) return { known: true, complete: false, say: manual };
   if (!earliest) return { known: true, complete: false, say: scan.partial || scan.calls.length ?
     'Open the scan page to check what we could not read.' : 'Your last scan found no retiring calls.' };
   const last = await tools.store.openOwn(owner, 'last-check') as LastCheck | undefined;
@@ -46,6 +60,7 @@ export async function nextAnswer(env: Home) {
   const lines = [entry.method + ' ' + entry.path + ' is in ' + location.file + ', line ' + location.line + '.',
     plan?.say ?? 'Atlassian has not given a firm date.'];
   if (plan && plan.date !== location.date) lines.push('The date changed since your scan.');
+  if (manual) lines.push(manual);
   if (scan.partial) lines.push('The scan could not read everything.');
   if (!history || history.running || checked !== location.callHash || history.proof.facts.call.entryId !== entry.id) {
     return { known: true, complete: false, say: [...lines, first].join(' ') };
@@ -58,5 +73,5 @@ export async function nextAnswer(env: Home) {
   if (summary.scope === 'call') lines.push('Only the call was checked. Your code was not run.');
   if (history.approximate) lines.push('The Jira count is approximate.');
   lines.push(summary.receipt ? 'Receipt: ' + summary.receipt : 'No receipt is available.');
-  return { known: true, complete: !!plan && !scan.partial, proofId: summary.proofId, say: lines.join(' ') };
+  return { known: true, complete: !!plan && !scan.partial && !manual, proofId: summary.proofId, say: lines.join(' ') };
 }

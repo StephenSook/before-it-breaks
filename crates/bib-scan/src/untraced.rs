@@ -1,92 +1,153 @@
-//! The study's text search, independent of whether a request was recognized.
-//! Collect while parsing, then remove only lines used by reported calls.
-use crate::{Catalogue, Entry, calls, parse::Parsed};
-use bib_core::types::ScanReportUntraced;
+//! Search REST address text independently of the call finder. A parsed call
+//! can explain an address even when its method does not retire.
+use crate::{Catalogue, Entry, ScanReport, calls, parse::Parsed};
+use bib_core::types::{EntryStatus, ScanReportUntraced};
 use oxc::{
     ast::ast::{Argument, CallExpression, Expression},
     span::{GetSpan, Span},
 };
-use regex_lite::{Regex, escape};
 use std::{
     borrow::Cow,
-    cell::OnceCell,
+    cmp::Reverse,
     collections::{BTreeMap, HashSet},
-    ops::RangeInclusive,
 };
 
-// regex-lite's \w is ASCII like JavaScript's. Add the non-ASCII members
-// of JavaScript's \s to keep a placeholder inside one path segment.
-const PART: &str = r"[^/\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
+const PER_FILE: usize = 50;
+const PER_SCAN: usize = 500;
 
-fn pattern(mut path: &str) -> Regex {
-    let mut re = String::from("^(");
-    while let Some((prefix, tail)) = path.split_once('{')
-        && let Some((_, rest)) = tail.split_once('}')
-    {
-        re.push_str(&escape(prefix));
-        re.push_str(PART);
-        path = rest;
+// Consume a whole placeholder without backtracking. In a template, the closing
+// brace belongs to the hole, so a following slash still extends the address.
+fn final_segment(text: &str) -> &str {
+    let mut braces = 0;
+    for (at, ch) in text.char_indices() {
+        match ch {
+            '{' => braces += 1,
+            '}' if braces > 0 => braces -= 1,
+            _ if braces > 0 && ch != '/' && !ch.is_whitespace() => continue,
+            '/' | '\'' | '"' | '`' | '?' | '#' | ')' | ']' | '}' | ',' | '\u{feff}' => {
+                return &text[..at];
+            }
+            _ if ch.is_whitespace() => return &text[..at],
+            _ => {}
+        }
     }
-    re.push_str(&escape(path));
-    // Consume the delimiter outside the capture in place of (?![\w/-]).
-    re.push_str(r")($|[^\w/-])");
-    Regex::new(&re).expect("escaped catalogue path")
+    text
 }
 
 struct Address<'a> {
-    entry: &'a Entry,
-    prefix: &'a str,
-    tail: &'a str,
-    regex: OnceCell<Regex>,
+    // A replacement competes at the same start, but never produces a row.
+    entry: Option<&'a Entry>,
+    prefix: String,
+    // Each item is the literal text after a placeholder.
+    tails: Vec<&'a str>,
+}
+
+impl<'a> Address<'a> {
+    fn add(list: &mut Vec<Self>, path: &'a str, entry: Option<&'a Entry>) {
+        if !path.starts_with("/rest/") && !path.starts_with("/wiki/") {
+            return;
+        }
+        let mut pieces = path.split('{');
+        let prefix = pieces.next().unwrap_or_default();
+        let tails: Vec<_> = pieces
+            .filter_map(|s| s.split_once('}').map(|(_, tail)| tail))
+            .collect();
+        if let Some(rest) = prefix.strip_prefix("/rest/api/3/") {
+            for version in ["2", "latest"] {
+                list.push(Self {
+                    entry,
+                    prefix: format!("/rest/api/{version}/{rest}"),
+                    tails: tails.clone(),
+                });
+            }
+        }
+        list.push(Self {
+            entry,
+            prefix: prefix.to_owned(),
+            tails,
+        });
+    }
+
+    fn length(&self, text: &str) -> Option<usize> {
+        let mut rest = text.strip_prefix(&self.prefix)?;
+        for tail in &self.tails {
+            let part = if tail.is_empty() {
+                final_segment(rest)
+            } else {
+                // Interior parts follow the study's [^/\s]+ rule exactly.
+                let (part, _) = rest.split_once('/')?;
+                if part.contains(|ch: char| ch.is_whitespace() || ch == '\u{feff}') {
+                    return None;
+                }
+                part
+            };
+            if part.is_empty() {
+                return None;
+            }
+            rest = rest[part.len()..].strip_prefix(tail)?;
+        }
+        // The study's (?![\w/-]) for literals. A final placeholder has
+        // already consumed everything up to an address delimiter or slash.
+        if rest
+            .as_bytes()
+            .first()
+            .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'/' | b'-'))
+        {
+            return None;
+        }
+        Some(text.len() - rest.len())
+    }
 }
 
 struct Hit<'a> {
     entry: &'a Entry,
-    start: usize,
-    end: usize,
-    covered: bool,
+    span: Span,
+    line: usize,
+}
+
+#[derive(Default)]
+struct Matches<'a> {
+    hits: Vec<Hit<'a>>,
+    covered: Vec<Span>,
 }
 
 pub(crate) struct Check<'a> {
     addresses: Vec<Address<'a>>,
-    files: BTreeMap<String, BTreeMap<usize, Vec<Hit<'a>>>>,
+    files: BTreeMap<String, Matches<'a>>,
 }
 
 // The defining file may be gone from the parser by the time an import is used.
 #[derive(Clone)]
 pub(crate) struct Source {
     file: String,
-    lines: RangeInclusive<usize>,
+    span: Span,
 }
 
 impl Source {
     fn new(p: &Parsed<'_>, span: Span) -> Self {
         Self {
             file: p.file.path.clone(),
-            lines: p.line(span.start)..=p.line(span.end),
+            span,
         }
     }
 }
 
 impl<'a> Check<'a> {
     pub(crate) fn new(catalogue: &'a Catalogue) -> Self {
-        // Text gives no method. Keep the first id for each distinct path.
+        let mut addresses = Vec::new();
         let mut seen = HashSet::new();
-        let addresses = catalogue
-            .entries
-            .iter()
-            .filter(|entry| seen.insert(&entry.path))
-            .map(|entry| {
-                let path = entry.path.strip_prefix('/').unwrap_or(&entry.path);
-                let (prefix, tail) = path.split_at(path.find('{').unwrap_or(path.len()));
-                Address {
-                    entry,
-                    prefix,
-                    tail,
-                    regex: OnceCell::new(),
-                }
-            })
-            .collect();
+        let mut replacements = HashSet::new();
+        for entry in &catalogue.entries {
+            // Text gives no method. Keep the first active id for each path.
+            if entry.status != EntryStatus::Withdrawn && seen.insert(&entry.path) {
+                Address::add(&mut addresses, &entry.path, Some(entry));
+            }
+            if let Some(next) = &entry.replacement
+                && replacements.insert(&next.path)
+            {
+                Address::add(&mut addresses, &next.path, None);
+            }
+        }
         Self {
             addresses,
             files: BTreeMap::new(),
@@ -100,36 +161,29 @@ impl<'a> Check<'a> {
             text.to_mut()[comment.span.start as usize..comment.span.end as usize].fill(b' ');
         }
         let text = std::str::from_utf8(&text).expect("comments end on character boundaries");
-        let mut lines = BTreeMap::<usize, Vec<Hit>>::new();
-        for address in &self.addresses {
-            // Look for the literal prefix first. A large file with a single
-            // Bitbucket URL need not run every repository regex over the file.
-            for (start, _) in text.match_indices(address.prefix) {
-                let after = start + address.prefix.len();
-                let regex = address.regex.get_or_init(|| pattern(address.tail));
-                let Some(captures) = regex.captures(&text[after..]) else {
-                    continue;
-                };
-                lines.entry(p.line(start as u32)).or_default().push(Hit {
-                    entry: address.entry,
-                    start,
-                    end: after + captures[1].len(),
-                    covered: false,
+        let mut found = Matches::default();
+        for (at, _) in text.match_indices('/') {
+            let rest = &text[at..];
+            if !rest.starts_with("/rest/") && !rest.starts_with("/wiki/") {
+                continue;
+            }
+            let best = self
+                .addresses
+                .iter()
+                .filter_map(|a| Some((a.length(rest)?, a)))
+                .max_by_key(|(len, a)| (*len, a.entry.is_none(), Reverse(a.tails.len())));
+            if let Some((length, address)) = best
+                && let Some(entry) = address.entry
+            {
+                found.hits.push(Hit {
+                    entry,
+                    span: Span::new(at as u32, (at + length) as u32),
+                    line: p.line(at as u32),
                 });
             }
         }
-        if !lines.is_empty() {
-            self.files.insert(p.file.path.clone(), lines);
-        }
-    }
-
-    fn mark(&mut self, source: &Source, path: &str) {
-        if let Some(lines) = self.files.get_mut(&source.file) {
-            for (_, hits) in lines.range_mut(source.lines.clone()) {
-                for hit in hits {
-                    hit.covered |= hit.entry.path == path;
-                }
-            }
+        if !found.hits.is_empty() {
+            self.files.insert(p.file.path.clone(), found);
         }
     }
 
@@ -139,46 +193,53 @@ impl<'a> Check<'a> {
         call: &CallExpression<'b>,
         target: Option<&'b Expression<'b>>,
         bindings: &calls::Bindings,
-        path: &str,
     ) {
         if self.files.is_empty() {
             return;
         }
-        self.mark(&Source::new(p, call.span), path);
+        if let Some(found) = self.files.get_mut(&p.file.path) {
+            found.covered.push(call.span);
+        }
         if let Some(target) = target {
             for source in sources(p, target, bindings) {
-                self.mark(&source, path);
+                if let Some(found) = self.files.get_mut(&source.file) {
+                    found.covered.push(source.span);
+                }
             }
         }
     }
 
-    pub(crate) fn finish(self) -> Option<Vec<ScanReportUntraced>> {
-        let mut rows = vec![];
-        for (file, lines) in self.files {
-            for (line, mut hits) in lines {
-                // One occurrence can match both a literal and a template
-                // (e.g. epic/none/issue). Prefer the reported or more specific one.
-                hits.sort_by_key(|h| (h.start, !h.covered, h.entry.path.matches('{').count()));
-                let mut seen = HashSet::new();
-                hits.dedup_by_key(|hit| hit.start);
-                let mut ends = HashSet::new();
-                for hit in hits {
-                    // A suffix such as "repositories" can match on its own, too.
-                    if !ends.insert(hit.end) {
-                        continue;
-                    }
-                    if !hit.covered && seen.insert(&hit.entry.path) {
-                        rows.push(ScanReportUntraced {
-                            file: file.clone(),
-                            line: line as u64,
-                            entry_id: hit.entry.id.clone(),
-                            path: hit.entry.path.clone(),
-                        });
-                    }
+    pub(crate) fn finish(self, report: &mut ScanReport) {
+        let mut rows = Vec::new();
+        let mut more = BTreeMap::new();
+        for (file, Matches { hits, mut covered }) in self.files {
+            // Hits arrive in byte order. Sweep the spans once, then deduplicate
+            // by line so a second mention outside a request stays visible.
+            covered.sort_unstable_by_key(|span| span.start);
+            let mut spans = covered.into_iter().peekable();
+            let mut end = 0;
+            let mut seen = HashSet::new();
+            for hit in hits {
+                while let Some(span) = spans.next_if(|s| s.start <= hit.span.start) {
+                    end = end.max(span.end);
                 }
+                if hit.span.end <= end || !seen.insert((hit.line, &hit.entry.path)) {
+                    continue;
+                }
+                if seen.len() > PER_FILE || rows.len() >= PER_SCAN {
+                    *more.entry(hit.entry.id.clone()).or_default() += 1;
+                    continue;
+                }
+                rows.push(ScanReportUntraced {
+                    file: file.clone(),
+                    line: hit.line as u64,
+                    entry_id: hit.entry.id.clone(),
+                    path: hit.entry.path.clone(),
+                });
             }
         }
-        (!rows.is_empty()).then_some(rows)
+        report.untraced = (!rows.is_empty()).then_some(rows);
+        report.untraced_more = (!more.is_empty()).then_some(more);
     }
 }
 

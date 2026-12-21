@@ -358,7 +358,8 @@ impl Bindings {
         c: &'a CallExpression<'a>,
         links: &mut Links,
         cat: &Catalogue,
-    ) -> Option<(http::Finding<'a>, bool)> {
+        text: &mut untraced::Check<'_>,
+    ) -> Option<(http::Finding, bool)> {
         let client = match self.get(p, &c.callee) {
             Some(Helper::Client(client)) => client,
             _ if matches!(
@@ -370,7 +371,7 @@ impl Bindings {
             }
             _ => return None,
         };
-        let found = client.read(p, c, self, cat)?;
+        let found = client.read(p, c, self, cat, text)?;
         links.forwarded.insert(client.site.clone());
         Some((found, client.forge))
     }

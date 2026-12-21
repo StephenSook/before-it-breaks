@@ -3,6 +3,7 @@ import { DotField } from '../DotField.tsx';
 import { groupCalls, headline, heldBack, stopsOf, type Reported } from '../flow.ts';
 import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
+import { addressDetails, omitted } from '../untraced.ts';
 import { missed } from '../sendable.ts';
 import type { StepProps } from '../site.ts';
 import { AGENT, DETAILS, FIND, MOVED, OPEN, STOP, UNTRACED, VERDICT, clock, counted, day, notSent } from '../words.ts';
@@ -100,6 +101,7 @@ function Found({ state, flow, site }: StepProps) {
   for (const call of named) groups.set(call.reason?.message ?? '', [...(groups.get(call.reason?.message ?? '') ?? []), call]);
   const grouped = [...groups].sort(([a], [b]) => Number(a !== '') - Number(b !== ''));
   const untraced = report.untraced ?? [];
+  const more = omitted(report);
   const clean = !repairable && named.length === 0 && !untraced.length;
   const held = heldBack(state.left);
 
@@ -256,15 +258,23 @@ function Found({ state, flow, site }: StepProps) {
       ))}
       {untraced.length > 0 && (
         <section className="named-group">
-          <p className="named-why">{UNTRACED.why[untraced.length === 1 ? 0 : 1]}</p>
+          <p className="named-why">{UNTRACED.why[untraced.length + more === 1 ? 0 : 1]}</p>
           <ul className="frame calls named">
-            {untraced.map(({ file, line, entryId, path }) => (
-              <li className="call" key={`${file}:${line}:${entryId}`}>
-                <Yours>{file}:{line}</Yours>
-                <code>{path}</code>
-              </li>
-            ))}
+            {untraced.map(({ file, line, entryId }) => {
+              const { date, replacement } = addressDetails(entryNamed(site.entries, entryId));
+              return (
+                <li className="call" key={`${file}:${line}:${entryId}`}>
+                  <Yours>{file}:{line}</Yours>
+                  <span className="addresses">
+                    <code>{entryId}</code>
+                    {replacement && <code className="to" aria-label={`${DETAILS.newAddress}: ${replacement}`}>{replacement}</code>}
+                  </span>
+                  <Yours>{date ? day(date) : UNTRACED.noDate}</Yours>
+                </li>
+              );
+            })}
           </ul>
+          {more > 0 && <p>{UNTRACED.more(more)}</p>}
         </section>
       )}
       {held > 0 && !(clean && report.unreadable.length === 0) ? <p>{notSent(held)}</p> : null}

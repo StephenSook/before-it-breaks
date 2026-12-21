@@ -106,6 +106,8 @@ export interface ScanReport {
   reportOnly: ReportedCall[];
   /** Address text we could not trace to a request. The entry names a path, never an inferred method. */
   untraced?: { file: string; line: number; entryId: string; path: string }[];
+  /** Counts by catalogue id beyond 50 rows per file or 500 per scan. */
+  untracedMore?: Record<string, number>;
   /** Calls to Atlassian whose address is made at run time, so we can't tell which call it is. Always shown. */
   unreadable: { file: string; line: number; why: string }[];
   /** By call id. */

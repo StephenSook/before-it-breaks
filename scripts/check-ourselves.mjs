@@ -48,8 +48,8 @@ function* parts(files) {
 
 function sarif(findings) {
   const rules = [...new Set(findings.map(f => f.id))].map(id => ({ id }));
-  const results = findings.map(({ file, line, id, message, allowed }) => ({
-    ruleId: id, level: allowed ? 'note' : 'warning', message: { text: message },
+  const results = findings.map(({ file, line, id, message, level }) => ({
+    ruleId: id, level, message: { text: message },
     locations: [{ physicalLocation: {
       artifactLocation: { uri: file.split('/').map(encodeURIComponent).join('/') },
       region: { startLine: line },
@@ -68,6 +68,9 @@ execFileSync(process.execPath, [fileURLToPath(new URL('build-app.mjs', import.me
   { stdio: ['ignore', 'ignore', 'inherit'] });
 const engine = await loadEngine();
 const findings = [];
+const untraced = [];
+let more = 0;
+const manual = 'We could not trace this address to a request, so check it by hand.';
 let checked = 0;
 let unresolved = 0;
 for (const files of roots.flatMap((root) => [...parts(sources(root))])) {
@@ -81,6 +84,20 @@ for (const files of roots.flatMap((root) => [...parts(sources(root))])) {
     console.warn(`${file}:${line}  Cannot determine this call's address.`);
     unresolved++;
   }
+  for (const { file, line, entryId } of report.untraced ?? []) {
+    if (untraced.length >= 500) {
+      more++;
+      continue;
+    }
+    const entry = byId.get(entryId);
+    if (!entry) throw new Error(`Missing catalogue entry for ${file}:${line}`);
+    const date = entry.planFor ?? entry.dates.map(d => d.date).sort().at(-1) ?? 'date unknown';
+    const next = entry.replacement;
+    const replacement = next ? `  -> ${next.method} ${next.path}` : '';
+    const message = `${entryId}  ${date}${replacement}`;
+    untraced.push({ file, line, id: 'untraced', message, level: 'note' });
+  }
+  for (const count of Object.values(report.untracedMore ?? {})) more += count;
   // Include calls the engine can identify even when it cannot repair them.
   for (const call of [...report.calls, ...report.reportOnly]) {
     const { file, line } = call;
@@ -89,12 +106,21 @@ for (const files of roots.flatMap((root) => [...parts(sources(root))])) {
     if (!entry) throw new Error(`Missing catalogue entry for ${file}:${line}`);
     const allowed = onPurpose(file);
     const message = `${id}  ${entry.planFor ?? 'date unknown'}  ${allowed ? 'intentional' : 'unexpected'}`;
-    findings.push({ file, line, id, message, allowed });
+    findings.push({ file, line, id, message, level: allowed ? 'note' : 'warning' });
   }
 }
 findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 for (const { file, line, message } of findings) console.log(`${file}:${line}  ${message}`);
-const unexpected = findings.filter(f => !f.allowed).length;
-console.log(`Checked ${checked} files. Retiring calls: ${findings.length}. Unexpected: ${unexpected}. Unresolved addresses: ${unresolved}.`);
-if (values.sarif !== undefined) writeFileSync(values.sarif, JSON.stringify(sarif(findings), null, 2) + '\n');
-if (unexpected) process.exitCode = 1;
+const unexpected = findings.filter(f => f.level === 'warning').length;
+const count = untraced.length + more;
+if (count) {
+  console.log(count === 1 ? manual : 'We could not trace these addresses to requests, so check them by hand.');
+  for (const { file, line, message } of untraced) console.log(`${file}:${line}  ${message}`);
+  if (more) console.log(`and ${more} more`);
+}
+console.log(`Checked ${checked} files. Retiring calls: ${findings.length}. Unexpected: ${unexpected}. Unresolved addresses: ${unresolved}. Untraced addresses: ${count}.`);
+if (values.sarif !== undefined) {
+  const notes = untraced.map(row => ({ ...row, message: row.message + '. ' + manual }));
+  writeFileSync(values.sarif, JSON.stringify(sarif([...findings, ...notes]), null, 2) + '\n');
+}
+if (unexpected || count) process.exitCode = 1;

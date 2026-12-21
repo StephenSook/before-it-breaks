@@ -118,7 +118,7 @@ function select(row: HTMLElement, finding: Finding) {
   worker!.postMessage({ id: finding.id });
 }
 
-function showList({ findings, untraced, issues, builtAt }: Extract<Reply, { kind: 'list' }>) {
+function showList({ findings, untraced, more, issues, builtAt }: Extract<Reply, { kind: 'list' }>) {
   const count = findings.length;
   const title = count ? count + (count === 1 ? ' retiring call' : ' retiring calls')
     : untraced.length ? UNTRACED.title : issues.length ? 'Could not check' : 'No retiring call found';
@@ -140,12 +140,15 @@ function showList({ findings, untraced, issues, builtAt }: Extract<Reply, { kind
   }
   if (untraced.length) {
     const group = add(calls, 'section');
-    add(group, 'p', UNTRACED.why[untraced.length === 1 ? 0 : 1]);
-    for (const { file, line, path } of untraced) {
+    add(group, 'p', UNTRACED.why[untraced.length + more === 1 ? 0 : 1]);
+    for (const { file, line, entryId, date, replacement } of untraced) {
       const row = add(group, 'div', '', 'frame address');
       add(row, 'span', file + ':' + line);
-      add(row, 'code', path);
+      add(row, 'code', entryId);
+      add(row, 'span', date ? longDay(date) : UNTRACED.noDate);
+      if (replacement) add(row, 'code', 'New address ' + replacement);
     }
+    if (more) add(group, 'p', UNTRACED.more(more));
   }
   for (const issue of issues) add(calls, 'p', issue, 'problem');
   add(calls, 'p', "This page's copy of Atlassian's dates was read on " + longDay(builtAt) + '.', 'quiet');

@@ -280,7 +280,8 @@ impl Client {
         c: &'a CallExpression<'a>,
         bindings: &Bindings,
         cat: &Catalogue,
-    ) -> Option<Finding<'a>> {
+        text: &mut untraced::Check<'_>,
+    ) -> Option<Finding> {
         let target = arg(&c.arguments, self.path)?;
         if choice(p, target, bindings, cat, 6)
             || matches!(p.resolve(target), Expression::ConditionalExpression(t)
@@ -290,6 +291,7 @@ impl Client {
             return Some(Finding::Choice);
         }
         let path = address(p, target, bindings, 10)?;
+        text.cover(p, c, Some(target), bindings);
         let url = format!("{}{}", self.prefix, path);
         let verb = client_method(p, c, &self.verb);
         report(
@@ -300,7 +302,7 @@ impl Client {
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
         )
-        .map(|found| Finding::Call(found, target))
+        .map(Finding::Call)
     }
 }
 
@@ -477,8 +479,8 @@ fn request_parts<'a>(
     Some(Request { target, verb, base })
 }
 
-pub(super) enum Finding<'a> {
-    Call(ReportedCall, &'a Expression<'a>),
+pub(super) enum Finding {
+    Call(ReportedCall),
     Choice,
 }
 
@@ -540,7 +542,8 @@ pub(super) fn external<'a>(
     receiver: Option<&'a Expression<'a>>,
     bindings: &Bindings,
     cat: &Catalogue,
-) -> Option<Finding<'a>> {
+    text: &mut untraced::Check<'_>,
+) -> Option<Finding> {
     let Request { target, verb, base } = request_parts(p, c, direct, receiver, bindings)?;
     if choice(p, target, bindings, cat, 6) {
         return Some(Finding::Choice);
@@ -558,7 +561,10 @@ pub(super) fn external<'a>(
                     OUTSIDE,
                 )
             })
-            .map(|found| Finding::Call(found, target));
+            .map(|found| {
+                text.cover(p, c, Some(target), bindings);
+                Finding::Call(found)
+            });
     }
     let mut url = address(p, target, bindings, 10)?;
     if !url.contains("://")
@@ -572,7 +578,8 @@ pub(super) fn external<'a>(
             url.trim_start_matches('/')
         );
     }
-    report(p, c, cat, &verb, &url, OUTSIDE).map(|found| Finding::Call(found, target))
+    text.cover(p, c, Some(target), bindings);
+    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
 }
 
 pub(super) fn partial<'a>(

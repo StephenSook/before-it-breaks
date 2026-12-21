@@ -48,7 +48,9 @@ function summary(report: ScanReport) {
     const day = jira.get(call.entryId)?.planFor ?? ('reason' in call && call.reason?.planFor);
     return day ? [day] : [];
   });
-  return { count: retiring.length, ...(moved && { moved }), ...(report.untraced?.length && { untraced: true }), earliest: days.sort()[0] ?? null };
+  const untraced = report.untraced?.some(row => jira.has(row.entryId)) ||
+    Object.keys(report.untracedMore ?? {}).some(id => jira.has(id));
+  return { count: retiring.length, ...(moved && { moved }), ...(untraced && { untraced }), earliest: days.sort()[0] ?? null };
 }
 
 /** Count repository reads separately from scans. Keep no code or results and leave the last scan alone. */
