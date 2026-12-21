@@ -10,7 +10,7 @@ pub(crate) struct Links {
     forwarded: HashSet<(String, u32)>,
     json_sites: HashMap<String, (String, u32)>,
     incomplete: HashSet<(String, u32)>,
-    pub(super) unknown: Vec<(u32, ScanReportUnreadable)>,
+    pub(super) unknown: Vec<(u32, ScanReportUnreadable, Option<usize>)>,
 }
 
 #[derive(Clone)]
@@ -187,7 +187,7 @@ impl Links {
         values
     }
 
-    pub(crate) fn finish(self, report: &mut ScanReport) {
+    pub(crate) fn finish(self, report: &mut ScanReport, text: &mut untraced::Check<'_>) {
         for f in &mut report.calls {
             if f.caller == Caller::Wrapper
                 && self
@@ -200,8 +200,12 @@ impl Links {
         }
         // Count each invocation where its address was supplied. Keep the
         // unresolved inner site when we couldn't find any invocation.
-        for (start, unknown) in self.unknown {
+        for (start, unknown, source) in self.unknown {
             if !self.forwarded.contains(&(unknown.file.clone(), start)) {
+                // An inner warning discarded for a forwarded call cannot cover its address.
+                if let Some(id) = source {
+                    text.cover_source(id);
+                }
                 report.unreadable.push(unknown);
             }
         }

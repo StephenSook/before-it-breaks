@@ -216,29 +216,6 @@ fn prefix(root: &str) -> String {
     }
 }
 
-fn calls(report: &ScanReport) -> impl Iterator<Item = (&String, u64, &String)> {
-    report
-        .calls
-        .iter()
-        .map(|c| (&c.file, c.line, &c.call.entry_id))
-        .chain(
-            report
-                .report_only
-                .iter()
-                .map(|c| (&c.file, c.line, &c.entry_id)),
-        )
-}
-
-pub(super) fn stopping(report: &ScanReport, catalogue: &Catalogue) -> Result<bool, String> {
-    let day = today()?;
-    Ok(calls(report).any(|(_, _, id)| {
-        catalogue
-            .entries
-            .iter()
-            .any(|e| e.id == *id && level(e, day) == "error")
-    }))
-}
-
 fn details(path: &str, catalogue: &Catalogue) -> String {
     let mut detail = path.to_owned();
     for entry in catalogue
@@ -282,7 +259,17 @@ fn write(
         }
         json!([{ "physicalLocation": place }])
     };
-    let mut found: Vec<_> = calls(report).collect();
+    let mut found: Vec<_> = report
+        .calls
+        .iter()
+        .map(|c| (&c.file, c.line, &c.call.entry_id))
+        .chain(
+            report
+                .report_only
+                .iter()
+                .map(|c| (&c.file, c.line, &c.entry_id)),
+        )
+        .collect();
     found.sort();
     let (mut rules, mut results, mut lines) = (vec![], vec![], vec![]);
     let mut ids: Vec<&String> = vec![];

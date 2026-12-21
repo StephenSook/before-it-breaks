@@ -143,7 +143,8 @@ Every permission, and the part that uses it: [docs/permissions.md](docs/permissi
 Use `bib scan src` for a JSON report, `bib scan -` for a JSON request on standard input,
 or `bib scan src --sarif bib.sarif` for a summary and a SARIF file.
 The `untraced` SARIF rule marks retiring addresses that need a manual check as notes.
-By default, only stopped or soon-stopping calls fail a complete scan.
+Only the SARIF command fails a complete scan for stopped or soon-stopping calls.
+The JSON commands report those calls without changing their exit status.
 Add `--strict` to any form to fail on untraced addresses too.
 See [CLI exit codes and matching limits](docs/use-in-ci.md).
 

@@ -122,7 +122,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             calls::collect(p, files, catalogue, &mut links, &mut report, &mut text)
         });
     }
-    links.finish(&mut report);
+    links.finish(&mut report, &mut text);
     text.finish(&mut report);
     needs::consumers(files, &mut report);
     for c in &mut report.calls {

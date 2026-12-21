@@ -18,9 +18,26 @@ use std::{
 const PER_FILE: usize = 50;
 const PER_SCAN: usize = 500;
 
-// Parser-delimited template holes are masked byte for byte. A hole can be
-// a segment, but cannot turn a literal prefix into a complete endpoint.
+// Mask each expression byte for byte to preserve source positions.
 const HOLE: u8 = 1;
+
+// A dynamic suffix might supply a query. Only a known leading slash
+// proves that the next operand continues the path.
+fn starts_with_slash(mut expr: &Expression<'_>) -> bool {
+    loop {
+        match expr.get_inner_expression() {
+            Expression::StringLiteral(s) => return s.value.starts_with('/'),
+            Expression::TemplateLiteral(t) => {
+                return t
+                    .quasis
+                    .first()
+                    .is_some_and(|q| q.value.raw.starts_with('/'));
+            }
+            Expression::BinaryExpression(b) if b.operator.as_str() == "+" => expr = &b.left,
+            _ => return false,
+        }
+    }
+}
 
 fn segment(text: &str) -> &str {
     let mut braces = 0;
@@ -87,8 +104,7 @@ impl<'a> Address<'a> {
         }
         if rest.starts_with("${")
             || rest.as_bytes().first().is_some_and(|b| {
-                b.is_ascii_alphanumeric()
-                    || matches!(*b, b'_' | b'/' | b'-' | b'.' | b'%' | b'+' | HOLE)
+                b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'/' | b'-' | b'.' | b'%' | b'+')
             })
         {
             return None;
@@ -188,24 +204,34 @@ impl<'a> Check<'a> {
             }
             let mut bytes = std::borrow::Cow::Borrowed(raw.as_bytes());
             if let Some(t) = template {
-                for pair in t.quasis.windows(2) {
+                for (pair, expr) in t.quasis.windows(2).zip(&t.expressions) {
                     let lo = (pair[0].span.end - start) as usize;
                     let hi = (pair[1].span.start - start) as usize;
                     bytes.to_mut()[lo..hi].fill(HOLE);
+                    if starts_with_slash(expr) {
+                        bytes.to_mut()[lo] = b'/';
+                    }
                 }
             }
             let text = std::str::from_utf8(&bytes).expect("template boundaries");
-            let parent = p.sem.nodes().ancestor_kinds(node.id()).find(|kind| {
-                !matches!(
-                    kind,
+            // In host + path + suffix, path is the right operand of the
+            // inner addition. Walk out to the first following operand.
+            let mut continued = false;
+            for parent in p.sem.nodes().ancestor_kinds(node.id()) {
+                match parent {
                     AstKind::ParenthesizedExpression(_)
-                        | AstKind::TaggedTemplateExpression(_)
-                        | AstKind::TSAsExpression(_)
-                        | AstKind::TSNonNullExpression(_)
-                )
-            });
-            let concatenated = matches!(parent, Some(AstKind::BinaryExpression(b))
-                if b.operator.as_str() == "+" && b.left.span().contains_inclusive(span));
+                    | AstKind::TaggedTemplateExpression(_)
+                    | AstKind::TSAsExpression(_)
+                    | AstKind::TSNonNullExpression(_) => continue,
+                    AstKind::BinaryExpression(b) if b.operator.as_str() == "+" => {
+                        if b.left.span().contains_inclusive(span) {
+                            continued = starts_with_slash(&b.right);
+                            break;
+                        }
+                    }
+                    _ => break,
+                }
+            }
             for (at, _) in text.match_indices('/') {
                 let rest = &text[at..];
                 let first = segment(&rest[1..]);
@@ -218,7 +244,7 @@ impl<'a> Check<'a> {
                     .max_by_key(|(len, a)| (*len, a.entry.is_none(), Reverse(a.tails.len())));
                 if let Some((length, address)) = best
                     && let Some(entry) = address.entry
-                    && !(concatenated && length == rest.len())
+                    && !(continued && length == rest.len())
                 {
                     let offset = start + at as u32;
                     found.hits.push(Hit {
@@ -248,10 +274,22 @@ impl<'a> Check<'a> {
         target: &'b Expression<'b>,
         bindings: &calls::Bindings,
     ) {
-        if self.files.is_empty() {
-            return;
+        if let Some(id) = self.source(p, target, bindings) {
+            self.cover_source(id);
         }
-        let mut pending = vec![self.sources.add(p, target, bindings)];
+    }
+
+    pub(crate) fn source<'b>(
+        &mut self,
+        p: &Parsed<'b>,
+        target: &'b Expression<'b>,
+        bindings: &calls::Bindings,
+    ) -> Option<usize> {
+        (!self.files.is_empty()).then(|| self.sources.add(p, target, bindings))
+    }
+
+    pub(crate) fn cover_source(&mut self, id: usize) {
+        let mut pending = vec![id];
         while let Some(id) = pending.pop() {
             // Taking the node also marks it visited across all requests.
             let Some(source) = self.sources.nodes[id].take() else {

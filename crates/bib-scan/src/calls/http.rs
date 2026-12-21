@@ -301,7 +301,7 @@ impl Client {
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
         );
-        if found.is_some() || known_address(cat, &url) {
+        if found.is_some() {
             text.cover(p, target, bindings);
         }
         found.map(Finding::Call)
@@ -562,11 +562,9 @@ pub(super) fn external<'a>(
                     &address(p, branch, bindings, 10)?,
                     OUTSIDE,
                 )
+                .inspect(|_| text.cover(p, branch, bindings))
             })
-            .map(|found| {
-                text.cover(p, target, bindings);
-                Finding::Call(found)
-            });
+            .map(Finding::Call);
     }
     let mut url = address(p, target, bindings, 10)?;
     let mut used_base = None;
@@ -583,7 +581,7 @@ pub(super) fn external<'a>(
         );
     }
     let found = report(p, c, cat, &verb, &url, OUTSIDE);
-    if found.is_some() || known_address(cat, &url) {
+    if found.is_some() {
         text.cover(p, target, bindings);
         if let Some(prefix) = used_base {
             text.cover(p, prefix, bindings);
@@ -599,8 +597,9 @@ pub(super) fn partial<'a>(
     bindings: &Bindings,
     target: &'a Expression<'a>,
     verb: &str,
-) -> Option<ReportedCall> {
-    let check = |e| report(p, c, cat, verb, &address(p, e, bindings, 10)?, PARTIAL);
+) -> Option<(ReportedCall, &'a Expression<'a>)> {
+    let check =
+        |e| report(p, c, cat, verb, &address(p, e, bindings, 10)?, PARTIAL).map(|found| (found, e));
     match p.resolve(target) {
         Expression::ConditionalExpression(choice) => {
             check(&choice.consequent).or_else(|| check(&choice.alternate))
@@ -618,9 +617,6 @@ fn report(
     message: &str,
 ) -> Option<ReportedCall> {
     let (entry, path) = lookup(cat, verb, url)?;
-    if message == PARTIAL && !belongs_to("requestJira", &entry.path) {
-        return None;
-    }
     Some(ReportedCall {
         id: id(p, c),
         file: p.file.path.clone(),
@@ -635,24 +631,13 @@ fn report(
     })
 }
 
-fn address_path(url: &str) -> Option<String> {
+fn lookup<'a>(cat: &'a Catalogue, verb: &str, url: &str) -> Option<(&'a Entry, String)> {
     let path = url.split(['?', '#']).next()?.trim_end_matches('/');
     let path = path
         .strip_prefix("rest/")
         .map(|rest| format!("/rest/{rest}"))
         .unwrap_or_else(|| path.to_owned());
-    // A Confluence prefix is part of its address, even behind a gateway.
-    let start = [
-        "/wiki/rest/",
-        "/wiki/api/v2/",
-        "/rest/",
-        "/pages/",
-        "/aql/",
-        "/object/",
-    ]
-    .into_iter()
-    .filter_map(|part| path.find(part))
-    .min()?;
+    let start = path.find("/rest/")?;
     let original = &path[start..];
     // A trailing expression can supply a query. Keep a slash before a
     // hole, since /search/{resource} can be a different endpoint.
@@ -660,34 +645,17 @@ fn address_path(url: &str) -> Option<String> {
         Some((prefix, tail)) if tail.ends_with('}') && !prefix.ends_with('/') => prefix,
         _ => original,
     };
-    Some(original.into())
-}
-
-// A recognized non-retiring method or a replacement explains the text too.
-fn known_address(cat: &Catalogue, url: &str) -> bool {
-    let Some(original) = address_path(url) else {
-        return false;
+    let lookup = match original {
+        "/rest/api/2/search" | "/rest/api/latest/search" => "/rest/api/3/search",
+        _ => original,
     };
-    let path = canonical_path(&original);
-    cat.entries.iter().any(|entry| {
-        matches_path(&entry.path, &path)
-            || entry
-                .replacement
-                .as_ref()
-                .is_some_and(|r| matches_path(&r.path, &path))
-    })
-}
-
-fn lookup<'a>(cat: &'a Catalogue, verb: &str, url: &str) -> Option<(&'a Entry, String)> {
-    let original = address_path(url)?;
-    let lookup = canonical_path(&original);
     let entry = cat
         .entries
         .iter()
         .filter(|e| {
             (e.method == verb || (verb == "?" && e.family.is_some()))
                 && e.status != EntryStatus::Withdrawn
-                && matches_path(&e.path, &lookup)
+                && matches_path(&e.path, lookup)
         })
         .min_by_key(|e| (e.path.matches('{').count(), e.method != "GET"))?;
     Some((

@@ -241,19 +241,15 @@ fn literal_route<'a>(
     (kind, url)
 }
 
-// Both request readers look up version aliases in the same catalogue.
-// Keep aliases out of the editor, which expects the spelling it can rewrite.
-fn canonical_path(path: &str) -> std::borrow::Cow<'_, str> {
-    if let Some(rest) = path
-        .strip_prefix("/rest/api/2/")
-        .or_else(|| path.strip_prefix("/rest/api/latest/"))
-    {
-        return format!("/rest/api/3/{rest}").into();
-    }
-    path.strip_prefix("/wiki/api/v2")
+fn product_path<'a>(caller: &str, path: &'a str) -> &'a str {
+    let prefix = match caller {
+        "requestBitbucket" => "/2.0",
+        "requestConfluence" => "/wiki/api/v2",
+        _ => return path,
+    };
+    path.strip_prefix(prefix)
         .filter(|s| s.starts_with('/'))
         .unwrap_or(path)
-        .into()
 }
 
 fn belongs_to(caller: &str, path: &str) -> bool {
@@ -451,7 +447,7 @@ pub(crate) fn collect(
             })
         {
             let http::Finding::Call(found) = found else {
-                links.unknown.push((c.span.start, unreadable()));
+                links.unknown.push((c.span.start, unreadable(), None));
                 continue;
             };
             if found.method != "GET" && !(found.method == "POST" && found.path.ends_with("/search"))
@@ -469,7 +465,7 @@ pub(crate) fn collect(
             "requestConfluence" | "requestBitbucket" | "requestGraph" | "requestJira" | "fetch" => {
             }
             "" if receiver.is_some() && who != Identity::Unknown => {
-                links.unknown.push((c.span.start, unreadable()));
+                links.unknown.push((c.span.start, unreadable(), None));
                 continue;
             }
             _ => continue,
@@ -477,7 +473,7 @@ pub(crate) fn collect(
         let target = c.arguments.get(index).and_then(Argument::as_expression);
         if product == "requestJira" && target.is_some_and(|e| http::choice(p, e, &bindings, cat, 6))
         {
-            links.unknown.push((c.span.start, unreadable()));
+            links.unknown.push((c.span.start, unreadable(), None));
             continue;
         }
         let (kind, url) = route(p, target, &bindings);
@@ -512,41 +508,25 @@ pub(crate) fn collect(
             let target = c.arguments.get(index)?.as_expression()?;
             http::partial(p, c, cat, &bindings, target, &verb)
         };
-        let cover = |text: &mut untraced::Check<'_>| {
-            if let Some(target) = target {
-                text.cover(p, target, &bindings);
-            }
-        };
-        let readable = path.starts_with('/') && kind != Route::NotReadable;
-        if !readable || verb == "?" {
-            let found = partial();
-            if readable || found.is_some() {
-                cover(text);
-            }
-            if let Some(found) = found {
+        if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
+            if let Some((found, branch)) = partial() {
+                text.cover(p, branch, &bindings);
                 report.report_only.push(found);
             } else {
-                links.unknown.push((c.span.start, unreadable()));
+                let source = target
+                    .filter(|_| path.starts_with('/') && kind != Route::NotReadable)
+                    .and_then(|e| text.source(p, e, &bindings));
+                links.unknown.push((c.span.start, unreadable(), source));
             }
             continue;
         }
-        let normalized = canonical_path(path);
-        let alias = matches!(normalized, std::borrow::Cow::Owned(_));
-        let path = match product {
-            "requestBitbucket" => path
-                .strip_prefix("/2.0")
-                .filter(|s| s.starts_with('/'))
-                .unwrap_or(path),
-            "requestJira" | "requestConfluence" | "fetch" => normalized.as_ref(),
-            _ => path,
-        };
+        let path = product_path(product, path);
         let offset = query.split('&').any(|q| q.starts_with("startAt="));
         let entry = cat
             .entries
             .iter()
             .filter(|e| {
-                !alias
-                    && e.method == verb
+                e.method == verb
                     && belongs_to(product, &e.path)
                     && (matches_path(&e.path, path)
                         || (matches!(e.family, Some(Family::BoardIssues | Family::Search))
@@ -557,8 +537,8 @@ pub(crate) fn collect(
             .min_by_key(|e| e.path.matches('{').count())
             .filter(|e| e.status != EntryStatus::Withdrawn);
         let Some(entry) = entry else {
-            if let Some(found) = partial() {
-                cover(text);
+            if let Some((found, branch)) = partial() {
+                text.cover(p, branch, &bindings);
                 report.report_only.push(found);
                 continue;
             }
@@ -581,14 +561,13 @@ pub(crate) fn collect(
                             .is_some_and(|r| matches_path(&r.path, path))
                 });
             if path.contains('{') && !known {
-                links.unknown.push((c.span.start, unreadable()));
+                let source = target.and_then(|e| text.source(p, e, &bindings));
+                links.unknown.push((c.span.start, unreadable(), source));
             } else {
-                cover(text);
                 report.other_atlassian_calls += 1;
             }
             continue;
         };
-        cover(text);
         // Derive our moved catalogue from the same ten replacements as the page.
         let moved = !matches_path(&entry.path, path);
         if moved {
@@ -599,6 +578,9 @@ pub(crate) fn collect(
                 && entry.status != EntryStatus::Unknown
                 && matches!(verb.as_str(), "GET" | "POST")
         }) else {
+            if let Some(target) = target {
+                text.cover(p, target, &bindings);
+            }
             report.report_only.push(ReportedCall {
                 id: id(p, c),
                 file: p.file.path.clone(),
@@ -692,10 +674,12 @@ pub(crate) fn collect(
                 // The existing offset-loop repair has a different cause.
                 facts.already_moved = None;
             } else {
-                cover(text);
                 report.other_atlassian_calls += 1;
                 continue;
             }
+        }
+        if let Some(target) = target {
+            text.cover(p, target, &bindings);
         }
         let entry = entry::find(p, c.node_id.get(), facts.r#loop.kind == LoopKind::Recursion);
         report.entries.insert(facts.id.clone(), entry);

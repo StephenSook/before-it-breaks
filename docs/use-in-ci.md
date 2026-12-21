@@ -17,13 +17,15 @@ Choose one of the three scan commands. `bib scan src` prints the folder report a
 `bib scan src --sarif bib.sarif` prints a summary and writes a SARIF file.
 [Upload SARIF](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github) to show the results on GitHub.
 
-| Exit code | Meaning |
+| Command | Default exit codes |
 |---|---|
-| 0 | The scan completed with no calls that have stopped or stop within 60 days. In strict mode there are also no untraced addresses. |
-| 1 | A call has stopped or stops within 60 days, or strict mode found an untraced address. |
-| 2 | The scan could not finish. This takes precedence over findings. |
+| `bib scan src` | 0 for a complete folder scan, 2 for an incomplete scan or folder error. |
+| `bib scan -` | 0 for a valid request, 1 for a bad request. Read `skipped` in the JSON report to check completeness. |
+| `bib scan src --sarif bib.sarif` | 0 by default, 1 if a call has stopped or stops within 60 days, 2 if the scan could not finish. |
 
 Append `--strict` to any form, for example `bib scan src --sarif bib.sarif --strict`.
+This changes a successful exit to 1 if the report includes any untraced address.
+Incomplete folder scans still return 2. The JSON commands never fail just because a call stops.
 One run reads up to 400 JavaScript or TypeScript files, 1 MB together.
 
 ## Untraced addresses
@@ -38,7 +40,12 @@ When several methods share a path, check which one the code uses before choosing
 
 The text check looks inside individual strings and templates in non-test code.
 It accepts a path after a host or gateway prefix, including `/internal/archive/rest/api/3/search`.
-A template hole can stand for a path segment. Comments, withdrawn entries, Bitbucket paths and replacements are excluded.
+A template hole can stand for a path segment. A following hole or concatenation can add a query, so
+`` `/rest/api/3/search${qs}` `` and `'/rest/api/3/search' + '?jql=' + q` still count.
+A following literal that starts with a slash continues the path, so `host + '/rest/api/3/search' + '/jql'` does not count.
+Comments, withdrawn entries, Bitbucket paths and replacements are excluded.
+An address without a reported call or warning remains visible even when a client or method looks familiar.
+Text alone cannot tell which host or method the code uses.
 The text check cannot join pieces such as `'/rest/api/3/' + 'search'`, decode URL-encoded spellings or match upper-case variants.
 The request finder can still resolve some constructed paths.
 

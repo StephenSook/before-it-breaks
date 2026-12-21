@@ -1,6 +1,6 @@
 // Run after building the native debug tool and the release WebAssembly module.
 import { readFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 import { openTransport } from '../../../packages/engine/src/open.ts';
@@ -17,20 +17,11 @@ let comparisons = 0;
 function compare(op, args) {
   const input = Buffer.from(JSON.stringify(args));
   const output = Buffer.from(send(op, args));
-  const { stdout: native, status } = spawnSync(exe, [op, '-'], { input });
-  const result = JSON.parse(output);
-  // Complete scans of the golden fixtures still obey the CLI deadline.
-  const stops = op === 'scan' && [...result.calls, ...result.reportOnly].some(row => {
-    const entry = catalogue.entries.find(e => e.id === (row.call?.entryId ?? row.entryId));
-    const date = entry.planFor ?? entry.dates.map(d => d.date).sort().at(-1);
-    const days = Math.floor(Date.parse(date) / 86400000) - Math.floor(Date.now() / 86400000);
-    return entry.status === 'gone' || (date?.length === 10 && days < 60);
-  });
-  assert.equal(status, stops ? 1 : 0, op);
+  const native = execFileSync(exe, [op, '-'], { input });
   assert.equal(native.at(-1), 10);
   assert.deepEqual(output, native.subarray(0, -1), op);
   comparisons++;
-  return result;
+  return JSON.parse(output);
 }
 
 const sites = catalogue.entries.map(({ product, path, method }, i) => {
