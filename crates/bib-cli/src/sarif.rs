@@ -295,6 +295,23 @@ fn write(
         notes.push(json!({ "level": "note", "message": { "text": one.why }, "locations": place(&one.file, Some(one.line)) }));
         lines.push(format!("{prefix}{}:{}  {}", one.file, one.line, one.why));
     }
+    if let Some(rows) = &report.untraced
+        && !rows.is_empty()
+    {
+        let why = if rows.len() == 1 {
+            "We found this address but could not trace it to a request, so check it by hand."
+        } else {
+            "We found these addresses but could not trace them to requests, so check them by hand."
+        };
+        lines.push(why.into());
+        for row in rows {
+            lines.push(format!("{prefix}{}:{}  {}", row.file, row.line, row.path));
+            notes.push(json!({
+                "level": "note", "message": { "text": format!("{}  {why}", row.path) },
+                "locations": place(&row.file, Some(row.line)),
+            }));
+        }
+    }
     let sarif = json!({
         "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json",
         "version": "2.1.0",

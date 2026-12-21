@@ -156,3 +156,30 @@ fn every_catalogue_path_is_checked_even_in_parsed_test_code() {
         );
     }
 }
+
+#[test]
+fn source_lines_follow_builders_and_clients_but_not_unrelated_arguments() {
+    let r = report(
+        r#"const source = '/rest/api/3/search';
+const path = () => source + '?jql=x';
+requestJira(path());
+const url = '/rest/api/3/search';
+const body = '/rest/api/3/search';
+fetch(new URL(url, host), { body });"#,
+    );
+    assert_eq!(r["calls"][0]["line"], 3);
+    assert_eq!(r["reportOnly"][0]["line"], 6);
+    assert_eq!(r["untraced"], json!([search(5)]));
+}
+
+#[test]
+fn a_covered_template_does_not_hide_a_different_address_on_the_same_line() {
+    let r = report("requestConfluence('/wiki/rest/api/content/12');other('snippets');");
+    assert_eq!(r["reportOnly"][0]["line"], 1);
+    assert_eq!(
+        r["untraced"],
+        json!([{
+            "file": "app.ts", "line": 1, "entryId": "GET /snippets", "path": "/snippets"
+        }])
+    );
+}

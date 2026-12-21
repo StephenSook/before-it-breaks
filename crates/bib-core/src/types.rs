@@ -412,6 +412,15 @@ pub struct ScanReportSkipped {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScanReportUntraced {
+    pub file: String,
+    pub line: u64,
+    #[serde(rename = "entryId")]
+    pub entry_id: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanReportUnreadable {
     pub file: String,
     pub line: u64,
@@ -432,6 +441,8 @@ pub struct ScanReport {
     pub calls: Vec<CallFacts>,
     #[serde(rename = "reportOnly")]
     pub report_only: Vec<ReportedCall>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub untraced: Option<Vec<ScanReportUntraced>>,
     pub unreadable: Vec<ScanReportUnreadable>,
     pub entries: std::collections::BTreeMap<String, EntryPoint>,
     #[serde(rename = "otherAtlassianCalls")]
@@ -1420,6 +1431,8 @@ pub struct RepositoryResultCommit {
     pub count: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub untraced: Option<bool>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub earliest: Option<String>,
     pub partial: bool,

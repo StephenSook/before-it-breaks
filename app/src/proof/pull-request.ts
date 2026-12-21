@@ -21,7 +21,7 @@ export const noPatch = () => new Plain("Use the pull request's version for this 
 
 export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, head }: Awaited<ReturnType<typeof loadPullRequest>>): PullScan {
   report.calls = report.calls.filter(call => !call.alreadyMoved);
-  if (!report.calls.length && !report.reportOnly.length) throw new Plain('We found no retiring Jira call in the base of this pull request.');
+  if (!report.calls.length && !report.reportOnly.length && !report.untraced?.length) throw new Plain('We found no retiring Jira call in the base of this pull request.');
   const read = engine.scan(head.files);
   const skipped = [...head.skipped, ...read.skipped];
   const names = new Map<SourceFile, ReturnType<ProofEngine['functionNames']>>();

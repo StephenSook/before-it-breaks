@@ -16,8 +16,8 @@ pub(crate) struct Links {
 #[derive(Clone)]
 enum Helper {
     Client(http::Client),
-    Value(Route, String),
-    Builder(Route, String, Vec<(usize, String)>),
+    Value(Route, String, Vec<untraced::Source>),
+    Builder(Route, String, Vec<(usize, String)>, Vec<untraced::Source>),
     Forward {
         site: (String, u32),
         product: String,
@@ -36,7 +36,7 @@ enum Verb {
 }
 
 #[derive(Default)]
-pub(super) struct Bindings(
+pub(crate) struct Bindings(
     HashMap<SymbolId, Helper>,
     HashMap<u32, HashMap<String, http::Client>>,
     HashSet<SymbolId>,
@@ -327,6 +327,7 @@ fn definition<'a>(
     if kind == Route::NotReadable || !url.starts_with('/') {
         return None;
     }
+    let sources = untraced::sources(p, expr, imports);
     Some((
         id,
         if let Some(params) = params {
@@ -339,9 +340,9 @@ fn definition<'a>(
                     url.contains(&key).then_some((i, key))
                 })
                 .collect();
-            Helper::Builder(kind, url, holes)
+            Helper::Builder(kind, url, holes, sources)
         } else {
-            Helper::Value(kind, url)
+            Helper::Value(kind, url, sources)
         },
     ))
 }
@@ -357,7 +358,7 @@ impl Bindings {
         c: &'a CallExpression<'a>,
         links: &mut Links,
         cat: &Catalogue,
-    ) -> Option<(http::Finding, bool)> {
+    ) -> Option<(http::Finding<'a>, bool)> {
         let client = match self.get(p, &c.callee) {
             Some(Helper::Client(client)) => client,
             _ if matches!(
@@ -381,13 +382,20 @@ impl Bindings {
         self.0.get(&p.symbol(i)?)
     }
 
+    pub(crate) fn sources(&self, p: &Parsed<'_>, expr: &Expression<'_>) -> &[untraced::Source] {
+        match self.get(p, expr) {
+            Some(Helper::Value(_, _, sources) | Helper::Builder(_, _, _, sources)) => sources,
+            _ => &[],
+        }
+    }
+
     pub(super) fn value<'a>(
         &'a self,
         p: &Parsed<'_>,
         e: &Expression<'_>,
     ) -> Option<(Route, &'a str)> {
         match self.get(p, e)? {
-            Helper::Value(kind, path) => Some((*kind, path)),
+            Helper::Value(kind, path, _) => Some((*kind, path)),
             _ => None,
         }
     }
@@ -398,7 +406,7 @@ impl Bindings {
         c: &CallExpression<'_>,
     ) -> Option<(Route, String)> {
         match self.get(p, &c.callee)? {
-            Helper::Builder(kind, path, holes) => {
+            Helper::Builder(kind, path, holes, _) => {
                 let mut path = path.clone();
                 for (i, key) in holes {
                     if let Some(Expression::StringLiteral(s)) = c

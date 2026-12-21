@@ -104,6 +104,8 @@ export interface ScanReport {
   calls: CallFacts[];
   /** Calls that stop and have no repair yet. Never left out, and never counted as fine. */
   reportOnly: ReportedCall[];
+  /** Address text we could not trace to a request. The entry names a path, never an inferred method. */
+  untraced?: { file: string; line: number; entryId: string; path: string }[];
   /** Calls to Atlassian whose address is made at run time, so we can't tell which call it is. Always shown. */
   unreadable: { file: string; line: number; why: string }[];
   /** By call id. */
@@ -525,7 +527,7 @@ type RepositoryLimit = { error: 'limited'; retryAt?: string };
 
 /** A finder result has no saved scan id. The ordinary scan opens the exact commit on request. */
 export type RepositoryResult =
-  | { commit: string; count: number; moved?: number; earliest: string | null; partial: boolean }
+  | { commit: string; count: number; moved?: number; untraced?: boolean; earliest: string | null; partial: boolean }
   | RepositoryLimit
   | { error: 'empty-repo' | 'network' | 'not-found' | 'too-big' | 'no-code' | 'timeout' };
 

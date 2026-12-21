@@ -10,6 +10,7 @@ mod parse;
 mod recipes;
 mod refuse;
 mod to_js;
+mod untraced;
 mod wire;
 pub use to_js::to_js;
 pub use wire::run_json;
@@ -60,6 +61,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         skipped: vec![],
         calls: vec![],
         report_only: vec![],
+        untraced: None,
         unreadable: vec![],
         entries: Default::default(),
         other_atlassian_calls: 0,
@@ -77,6 +79,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             })
     });
     let mut links = calls::Links::default();
+    let mut text = untraced::Check::new(catalogue);
     let mut readable = Vec::new();
     let mut read_paths = Vec::new();
     let mut bytes = 0;
@@ -88,6 +91,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             Ok(())
         } else {
             parse::read_file(file, |p| {
+                text.read(p);
                 if p.is_test() {
                     return;
                 }
@@ -95,7 +99,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
                 // A single file has no other exports to wait for. Reuse
                 // the parsed tree while its arena is still alive.
                 if files.len() == 1 {
-                    calls::collect(p, files, catalogue, &mut links, &mut report);
+                    calls::collect(p, files, catalogue, &mut links, &mut report, &mut text);
                 } else {
                     readable.push(file);
                 }
@@ -114,10 +118,11 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     report.read_paths = Some(read_paths);
     for file in readable {
         parse::with_file(file, |p| {
-            calls::collect(p, files, catalogue, &mut links, &mut report)
+            calls::collect(p, files, catalogue, &mut links, &mut report, &mut text)
         });
     }
     links.finish(&mut report);
+    report.untraced = text.finish();
     needs::consumers(files, &mut report);
     for c in &mut report.calls {
         c.refusal_facts.connect_sign_in |= connect;

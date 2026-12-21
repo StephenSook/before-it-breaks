@@ -280,7 +280,7 @@ impl Client {
         c: &'a CallExpression<'a>,
         bindings: &Bindings,
         cat: &Catalogue,
-    ) -> Option<Finding> {
+    ) -> Option<Finding<'a>> {
         let target = arg(&c.arguments, self.path)?;
         if choice(p, target, bindings, cat, 6)
             || matches!(p.resolve(target), Expression::ConditionalExpression(t)
@@ -300,7 +300,7 @@ impl Client {
             &url,
             if self.forge { PARTIAL } else { OUTSIDE },
         )
-        .map(Finding::Call)
+        .map(|found| Finding::Call(found, target))
     }
 }
 
@@ -477,8 +477,8 @@ fn request_parts<'a>(
     Some(Request { target, verb, base })
 }
 
-pub(super) enum Finding {
-    Call(ReportedCall),
+pub(super) enum Finding<'a> {
+    Call(ReportedCall, &'a Expression<'a>),
     Choice,
 }
 
@@ -540,7 +540,7 @@ pub(super) fn external<'a>(
     receiver: Option<&'a Expression<'a>>,
     bindings: &Bindings,
     cat: &Catalogue,
-) -> Option<Finding> {
+) -> Option<Finding<'a>> {
     let Request { target, verb, base } = request_parts(p, c, direct, receiver, bindings)?;
     if choice(p, target, bindings, cat, 6) {
         return Some(Finding::Choice);
@@ -558,7 +558,7 @@ pub(super) fn external<'a>(
                     OUTSIDE,
                 )
             })
-            .map(Finding::Call);
+            .map(|found| Finding::Call(found, target));
     }
     let mut url = address(p, target, bindings, 10)?;
     if !url.contains("://")
@@ -572,7 +572,7 @@ pub(super) fn external<'a>(
             url.trim_start_matches('/')
         );
     }
-    report(p, c, cat, &verb, &url, OUTSIDE).map(Finding::Call)
+    report(p, c, cat, &verb, &url, OUTSIDE).map(|found| Finding::Call(found, target))
 }
 
 pub(super) fn partial<'a>(

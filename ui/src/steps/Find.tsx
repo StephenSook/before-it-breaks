@@ -5,7 +5,7 @@ import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import { missed } from '../sendable.ts';
 import type { StepProps } from '../site.ts';
-import { AGENT, DETAILS, FIND, MOVED, OPEN, STOP, VERDICT, clock, counted, day, notSent } from '../words.ts';
+import { AGENT, DETAILS, FIND, MOVED, OPEN, STOP, UNTRACED, VERDICT, clock, counted, day, notSent } from '../words.ts';
 
 /** No more lines than this are drawn above the call. A longer file fades out at the top. */
 const LINES_MOST = 48;
@@ -99,7 +99,8 @@ function Found({ state, flow, site }: StepProps) {
   const groups = new Map<string, Reported[]>();
   for (const call of named) groups.set(call.reason?.message ?? '', [...(groups.get(call.reason?.message ?? '') ?? []), call]);
   const grouped = [...groups].sort(([a], [b]) => Number(a !== '') - Number(b !== ''));
-  const clean = !repairable && named.length === 0;
+  const untraced = report.untraced ?? [];
+  const clean = !repairable && named.length === 0 && !untraced.length;
   const held = heldBack(state.left);
 
   return (
@@ -253,6 +254,19 @@ function Found({ state, flow, site }: StepProps) {
           </ul>
         </section>
       ))}
+      {untraced.length > 0 && (
+        <section className="named-group">
+          <p className="named-why">{UNTRACED.why[untraced.length === 1 ? 0 : 1]}</p>
+          <ul className="frame calls named">
+            {untraced.map(({ file, line, entryId, path }) => (
+              <li className="call" key={`${file}:${line}:${entryId}`}>
+                <Yours>{file}:{line}</Yours>
+                <code>{path}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {held > 0 && !(clean && report.unreadable.length === 0) ? <p>{notSent(held)}</p> : null}
       {clean && (report.unreadable.length > 0 || held > 0) ? <p>{FIND.notClean}</p> : null}
       {clean && report.filesRead === 0 ? <p>{FIND.noCodeWhy}</p> : null}

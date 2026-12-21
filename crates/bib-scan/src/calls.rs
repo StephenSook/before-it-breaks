@@ -6,7 +6,7 @@ use bib_core::types::{
     CallFactsParamsFields, CallFactsParamsJql, CallFactsParamsMaxResults, CallFactsParamsStartAt,
     CallFactsReads, CallFactsRefusalFacts, EntryStatus, OtherUse, ScanReportUnreadable,
 };
-use helpers::Bindings;
+pub(crate) use helpers::Bindings;
 pub(crate) use helpers::Links;
 use oxc::{
     ast::{AstKind, ast::*},
@@ -392,6 +392,7 @@ pub(crate) fn collect(
     cat: &Catalogue,
     links: &mut Links,
     report: &mut ScanReport,
+    text: &mut untraced::Check<'_>,
 ) {
     let bindings = links.bindings(p, files);
     let mut writes = std::collections::HashSet::new();
@@ -446,7 +447,7 @@ pub(crate) fn collect(
                 http::external(p, c, direct, receiver, &bindings, cat).map(|found| (found, false))
             })
         {
-            let http::Finding::Call(found) = found else {
+            let http::Finding::Call(found, target) = found else {
                 links.unknown.push((c.span.start, unreadable()));
                 continue;
             };
@@ -458,6 +459,7 @@ pub(crate) fn collect(
             if !forge {
                 report.other_uses.push(OtherUse::OtherSites);
             }
+            text.cover(p, c, Some(target), &bindings, &found.path);
             report.report_only.push(found);
             continue;
         }
@@ -510,6 +512,7 @@ pub(crate) fn collect(
         };
         if !path.starts_with('/') || verb == "?" || kind == Route::NotReadable {
             if let Some(found) = partial() {
+                text.cover(p, c, target, &bindings, &found.path);
                 report.report_only.push(found);
             } else {
                 links.unknown.push((c.span.start, unreadable()));
@@ -534,6 +537,7 @@ pub(crate) fn collect(
             .filter(|e| e.status != EntryStatus::Withdrawn);
         let Some(entry) = entry else {
             if let Some(found) = partial() {
+                text.cover(p, c, target, &bindings, &found.path);
                 report.report_only.push(found);
                 continue;
             }
@@ -566,6 +570,8 @@ pub(crate) fn collect(
         let moved = !matches_path(&entry.path, path);
         if moved {
             report.uses_moved = Some(true);
+        } else {
+            text.cover(p, c, target, &bindings, &entry.path);
         }
         let Some(family) = entry.family.filter(|_| {
             (product != "fetch" || moved)

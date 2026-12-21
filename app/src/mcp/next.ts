@@ -34,6 +34,7 @@ export async function nextAnswer(env: Home) {
   });
   calls.sort((a, b) => (a.plan?.date ?? 'z').localeCompare(b.plan?.date ?? 'z'));
   const earliest = calls[0];
+  if (!earliest && scan.untraced) return { known: true, complete: false, say: 'Open the scan page to check untraced addresses by hand.' };
   if (!earliest) return { known: true, complete: false, say: scan.partial || scan.calls.length ?
     'Open the scan page to check what we could not read.' : 'Your last scan found no retiring calls.' };
   const last = await tools.store.openOwn(owner, 'last-check') as LastCheck | undefined;

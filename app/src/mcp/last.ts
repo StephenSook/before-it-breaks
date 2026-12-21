@@ -6,7 +6,7 @@ import { sha256 } from '../proof/hash.ts';
 
 export type Home = Pick<Delivery, 'tools' | 'kv' | 'person'>;
 type Location = { callHash: string; entryId: string; file: string; line: number; date: string | null };
-export type LastScan = { owner: string; scanId: string; calls: Location[]; partial: boolean };
+export type LastScan = { owner: string; scanId: string; calls: Location[]; partial: boolean; untraced?: boolean };
 export type LastCheck = { proofId: string; at: number };
 
 // Names are data. Never give the agent free text, even from a directory or a signed app name.
@@ -28,7 +28,7 @@ export async function rememberScan({ person, tools }: Home, { scanId, report }: 
     return { callHash: sha256(c.id), entryId, file: filename(c.file), line: c.line, date: entries.get(entryId)?.planFor ?? null };
   });
   const partial = report.unreadable.length > 0 || report.skipped.length > 0;
-  await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial } satisfies LastScan);
+  await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial, ...(report.untraced?.length && { untraced: true }) } satisfies LastScan);
 }
 
 // Save only a reference. A repeat of finishProof must not make an old result the newest.

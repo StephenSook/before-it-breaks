@@ -1,6 +1,7 @@
 // Every sentence the page says. Screens hold no text of their own, so one test can count and check all of it.
 import type { Need, OtherUse, ReasonId, RefusalId, StepResult, Verdict } from '@bib/contracts';
 import type { Origin } from './calls.ts';
+export { UNTRACED } from './untraced.ts';
 
 export const number = (n: number): string => n.toLocaleString('en-US');
 export const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);

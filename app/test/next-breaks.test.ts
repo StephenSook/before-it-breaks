@@ -222,3 +222,10 @@ it('returns identical bytes apart from each proof id for instructions in reposit
   }
   expect(new Set(replies).size).toBe(1);
 });
+
+it('points to the scan page when the only finding is untraced text', async () => {
+  const { env } = setup();
+  const files = [{ path: 'only.ts', text: "mystery('/rest/api/3/search');" }];
+  await startScan(env, { source: { kind: 'files', files } });
+  expect(await nextBreaks({}, context)).toMatchObject({ known: true, complete: false, say: expect.stringContaining('by hand') });
+});

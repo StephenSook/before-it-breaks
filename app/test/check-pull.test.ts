@@ -275,3 +275,12 @@ it('refuses a renamed function even when both versions use the default export', 
   const { version } = await scan([{ ...backbone, text: text.replace('count', 'renamed') }], [{ ...backbone, text }]);
   expect(version).toMatchObject({ refused: expect.stringMatching(/function/) });
 });
+
+it('keeps untraced text in a pull request base without offering a proof', () => {
+  const files = [{ path: 'only.ts', text: "mystery('/rest/api/3/search');" }];
+  const side = (commit: string) => ({ commit, label: commit, found: files.length, files, skipped: [] });
+  const report = rust.scan(files);
+  const pull = matchPull(rust, report, { url: source.url, base: side(baseSha), head: side(headSha) } as Parameters<typeof matchPull>[2]);
+  expect(pull.versions).toEqual({});
+  expect(report.untraced).toMatchObject([{ file: 'only.ts', line: 1 }]);
+});

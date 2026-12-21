@@ -1,5 +1,5 @@
 import { catalogue } from '@bib/catalogue';
-import type { Entry, SourceFile, RepairOutcome } from '@bib/contracts';
+import type { Entry, SourceFile, RepairOutcome, ScanReport } from '@bib/contracts';
 import { openEngine } from '../packages/engine/src/open.ts';
 
 declare const SAMPLE: SourceFile[];
@@ -15,7 +15,7 @@ export interface Finding {
 }
 
 export type Reply =
-  | { kind: 'list'; findings: Finding[]; issues: string[]; builtAt: string }
+  | { kind: 'list'; findings: Finding[]; untraced: NonNullable<ScanReport['untraced']>; issues: string[]; builtAt: string }
   | { kind: 'repair'; id: string; result: RepairOutcome }
   /** The engine file is here. `open` says whether it is also ready to answer. */
   | { kind: 'engine'; open: boolean }
@@ -74,7 +74,7 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string
       ...report.skipped.map(item => item.path + ': ' + item.why.replace(/^X\d+: /, '')),
       ...report.unreadable.map(item => item.file + ':' + item.line + ' ' + item.why),
     ];
-    send({ kind: 'list', findings, issues, builtAt: catalogue.builtAt });
+    send({ kind: 'list', findings, untraced: report.untraced ?? [], issues, builtAt: catalogue.builtAt });
   } catch {
     send({ kind: 'failed' });
   }
