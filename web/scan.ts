@@ -1,4 +1,5 @@
 import { catalogue } from '@bib/catalogue';
+import { atReplacement } from '../packages/catalogue/src/replacement.ts';
 import type { Entry, SourceFile, RepairOutcome, ScanReport } from '@bib/contracts';
 import { addressDetails, omitted } from '../ui/src/untraced.ts';
 import { openEngine } from '../packages/engine/src/open.ts';
@@ -6,6 +7,7 @@ import { openEngine } from '../packages/engine/src/open.ts';
 declare const SAMPLE: SourceFile[];
 
 export interface Finding {
+  group: 'retiring' | 'paging' | 'moved';
   location: string;
   address: string;
   day: string | null;
@@ -61,14 +63,17 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string } | { id: string
     files = data.source ? [{ path: 'pasted.ts', text: data.source }] : SAMPLE;
     const report = rust.scan(files);
     const matched = [...report.calls, ...report.reportOnly].sort((a, b) => a.line - b.line);
-    const findings = matched.map(item => {
+    const findings = matched.map((item): Finding => {
       const call = 'call' in item ? item.call : item;
       const entry = catalogue.entries.find(entry => entry.id === call.entryId);
+      const group = 'call' in item && item.alreadyMoved ? 'moved'
+        : 'call' in item && atReplacement(item, entry) ? 'paging' : 'retiring';
       return {
+        group,
         location: item.file + ':' + item.line,
         address: call.method + ' ' + call.path,
-        day: entry?.planFor ?? null,
-        notices: entry?.datesDisagree ? entry.dates.map(({ source, date }) => ({ source, date })) : [],
+        day: group === 'retiring' ? entry?.planFor ?? null : null,
+        notices: group === 'retiring' && entry?.datesDisagree ? entry.dates.map(({ source, date }) => ({ source, date })) : [],
         id: 'call' in item ? item.id : null,
         why: 'call' in item ? null : item.reason?.message ?? 'No repair yet.',
       };

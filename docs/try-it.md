@@ -29,7 +29,7 @@ When the sample reaches 20 open pull requests, the app can close its own request
 
 Type the address of a public GitHub or Bitbucket repository, or pick a folder. A folder goes to our app inside Atlassian and is deleted within 3 days. A file that may hold a key stays on your computer, unless you tick it.
 
-The app reports Confluence calls but does not repair them.
+The app can repair selected Confluence reads. We tested the repair patterns on [recorded answers from our test site](runs/confluence-2026-12-21.md). The app runs only in Jira, so the result on your Confluence site stays **NOT PROVEN**.
 
 ### Check a fix
 
@@ -63,7 +63,11 @@ The app checks up to 30 public repositories, latest pushes first. It skips forks
 
 In Rovo chat you can also pick **Before It Breaks Receipts** and send a work item key. That agent runs on our own server and gives the same answer. On our test sites Jira offered it in chat only, not for assigning work.
 
-For **SAME ANSWER**, apply the patch and move the item to **Done**. For **DIFFERENT ANSWER** or **NOT PROVEN**, check the fix again.
+A **SAME ANSWER** receipt alone cannot close the item through the app. If the check covered one call, run it on your actual code. If the check used a person's access instead of the app's, test the repair with the app's own access.
+
+To close through Before It Breaks, open the work item first. Run a fresh live check of the same repair on your code with the same inputs. Only a **SAME ANSWER** without either limit qualifies. Enter the commit you shipped and select **Check the commit**. Review the result before you select **Close this item**.
+
+For **DIFFERENT ANSWER** or **NOT PROVEN**, check the fix again.
 If the receipt is missing or fails verification, the agent asks you to run the check. It never edits your code. If it cannot find or open the work item, it says so and names the key it tried.
 
 ## Close only with a SAME receipt

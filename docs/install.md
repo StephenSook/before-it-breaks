@@ -12,7 +12,7 @@ You must be a Jira site admin to install. No site? [Make a free one](https://www
 
 ## What it does to your Jira
 
-Nothing, until you press a button that says so. It only reads. Two buttons write: the one that adds practice items, and the one that makes a work item. You see the exact text of a work item before you approve it.
+You can add practice items or remove unchanged practice items. The app shows you the exact text before you approve creating a work item. After a fresh check, you can confirm moving the item to **Done**. See [Jira permissions](permissions.md#jira) for details.
 
 ## How much it asks of Jira
 

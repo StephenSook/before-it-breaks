@@ -19,7 +19,7 @@ Every Jira read and write is made as the signed-in person. The app can never see
 | `read:jira-work` | Searches and counts work items, reads one work item, lists projects, and reads your saved filters. When Jira's answer to adding a receipt link is lost, it reads that link back once |
 | `read:jira-user` | Reads who is signed in, so that a result belongs to one person |
 | `read:app-user-token` | Lets the remote agent read the work item, its receipt link and who you are, with your Jira access |
-| `write:jira-work` | Makes or updates a work item after you approve it. Adds a receipt link to new items with a signed check. Saves the result, proof ID and check time on the item for the workflow. Adds and removes practice items when you ask |
+| `write:jira-work` | Makes a work item after you approve it. Moves it to Done when you confirm after a fresh check of the repair and the shipped commit. Adds a receipt link to new items with a signed check. Saves the result, proof ID and check time on the item for the workflow. Adds and removes practice items when you ask |
 | `storage:app` | Keeps your scans, results and receipts in the app's own storage inside Atlassian. The files of a scan can be used for 24 hours and are gone within 3 days. A short summary of your latest scan, without any code, stays for 90 days, like your results. Also counts how much each person asks of Jira in an hour, so that one person can not use up what everybody shares. A count of a saved filter that you asked for stays for 90 days |
 
 Jira sends agent requests to `https://beforeitbreaks.vercel.app`.

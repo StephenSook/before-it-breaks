@@ -7,7 +7,7 @@ import { Refusal } from '../src/mcp/facts.ts';
 import { itemReceipt } from '../src/mcp/receipt.ts';
 
 const wasm = readFileSync(new URL('../assets/bib.wasm', import.meta.url));
-const { cases, keys } = samples();
+const { cases, keys, signed } = samples();
 const check = () => makeReceiptCheck(wasm, keys);
 const receipt = (name: string) => cases.find(([label]) => label === name)![1];
 const item = '/rest/api/3/issue/DESIGN-9?fields=issuetype';
@@ -37,9 +37,21 @@ describe('the work item receipt action', () => {
     expect(calls).toEqual(['GET ' + item, 'GET ' + linkPath]);
     expect(answer).toMatchObject({ known: true, complete: true, key: 'DESIGN-9' });
     expect(answer.say).toMatch(/^Work item DESIGN-9\nSAME ANSWER\nApp today 4,641\. Repaired 4,641\. Counted one by one 4,641\.\n/);
-    expect(answer.say).toContain('Apply the patch from Before It Breaks, then move this work item to Done.');
+    expect(answer.say).toContain('Open this work item. Run a fresh live check of the same repair on your code. If it passes, check the commit you shipped before closing.');
     expect(answer.say).toContain(CHECKER_URL + receipt('good'));
     expect(answer.say).not.toMatch(/private|DIFFERENT/);
+  });
+
+  it.each([
+    ['one call', receipt('call'), 'Run a live check on your actual code.'],
+    ['user access', signed({ cautions: ['asked-as-you-not-as-the-app'] }), "Test the repair with the app's own access."],
+    ['both limits', receipt('cautions'), 'Run a live check on your actual code.'],
+  ])('keeps the item open after SAME with %s', async (_, value, step) => {
+    const { ask } = jira({ status: 200 }, { status: 200, body: JSON.stringify(link(value)) });
+    const { say } = await itemReceipt(ask, 'DESIGN-9', check);
+    expect(say.split('\n')[1]).toBe('SAME ANSWER');
+    expect(say).not.toMatch(/\bDone\b|before closing|apply the patch/i);
+    expect(say).toContain(step);
   });
 
   it.each([['different', 'DIFFERENT ANSWER'], ['partial', 'NOT PROVEN']])('says check the fix again for %s', async (name, word) => {

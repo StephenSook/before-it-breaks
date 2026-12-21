@@ -99,9 +99,9 @@ export function many(text: string, field: string) {
 }
 
 export const retiring = (call: Facts) => lookup(call.method, call.path);
-function replacement(call: Facts) {
+function originalsFor(call: Facts) {
   const address = call.path.split('/');
-  return catalogue.entries.find(({ replacement: next }) => {
+  return catalogue.entries.filter(({ replacement: next }) => {
     if (!next || next.method !== call.method) return false;
     const parts = next.path.split('/');
     return parts.length === address.length && parts.every((part, i) => {
@@ -132,7 +132,12 @@ export function inspect(calls: Facts[]) {
 
 export function advice(call: Facts, check: boolean) {
   const original = retiring(call);
-  const entry = original ?? (check ? replacement(call) : undefined);
+  const matches = check ? originalsFor(call) : [];
+  if (matches.length > 1) return {
+    known: true, complete: false, kept: [], originals: matches.map(entry => entry.id),
+    say: 'Several calls share this replacement. Use check-calls on the original call to see which fields it loses.',
+  };
+  const entry = original ?? matches[0];
   if (!entry) return { known: false, complete: false, closest: closest(call), say: 'facts_json.path. Use a listed call. Check the closest ids.' };
   const { replacement: next, family, countCall } = entry;
   const lost = call.reads.filter(r => entry.lost.some(l => l === r));
@@ -146,9 +151,16 @@ export function advice(call: Facts, check: boolean) {
         'Compared reported reads with the catalogue only. Run a proof in Jira to compare answers.',
     };
   }
-  if (!next || family === 'workflow-search') return {
-    known: true, complete: false, say: 'The workflow or scope may change. Review the replacement by hand.',
-  };
+  if (!next) return { known: true, complete: false, say: 'No replacement is listed. Review this call by hand.' };
+  if (family !== 'board-issues' && family !== 'search') {
+    const destination = entry.replacements.find(r => r.method === next.method && r.path === next.path)?.product ?? entry.product;
+    const names: Record<string, string> = {
+      jira: 'Jira', 'jira-software': 'Jira Software', jsm: 'Jira Service Management', bitbucket: 'Bitbucket', confluence: 'Confluence',
+    };
+    const product = names[destination.toLowerCase()] ?? destination;
+    const warning = family === 'workflow-search' ? 'The workflow or scope may change. ' : '';
+    return { known: true, complete: false, say: warning + `Review the move to ${product} ${next.method} ${next.path} by hand.` };
+  }
   const steps = [
     'Keep the same filters and requested fields.',
     'Follow nextPageToken until the last page. Do not use startAt.',

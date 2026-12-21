@@ -1,5 +1,6 @@
 import { Window } from 'happy-dom';
 import { expect, it, vi } from 'vitest';
+import type { Finding } from '../scan.ts';
 
 vi.mock('../proof.ts', () => ({}));
 vi.mock('../offline.ts', () => ({ offline: Promise.resolve() }));
@@ -24,7 +25,9 @@ it('offers the Confluence patch with its notice and no link to a Jira proof', as
     if (!(sample instanceof browser.HTMLButtonElement)) throw Error('Missing sample button');
     sample.click();
     await Promise.resolve();
-    const finding = { id: 'one', location: 'src/app.ts:1', address: 'GET /wiki/rest/api/content/123', day: null, notices: [] };
+    const finding: Finding = {
+      id: 'one', group: 'retiring', location: 'src/app.ts:1', address: 'GET /wiki/rest/api/content/123', day: null, notices: [], why: null,
+    };
     receive({ data: { kind: 'list', findings: [finding], untraced: [], more: 0, issues: [], builtAt: '2026-12-13' } });
     const note = 'NOT PROVEN. Checked on recorded Confluence answers from our test site, not yours. Page and blog post IDs only.';
     receive({ data: { kind: 'repair', id: 'one', result: { kind: 'patched', recipe: 'C1', diff: note + '\n\n' } } });

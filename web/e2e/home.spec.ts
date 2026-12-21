@@ -3,6 +3,7 @@ import { test, expect, picture, fit, ready, read, capture } from '../tests/site.
 import type { Page } from '@playwright/test';
 import type { RepairOutcome, ScanReport } from '@bib/contracts';
 import { catalogue } from '@bib/catalogue';
+import { noticeDay } from '../verify.ts';
 
 const sample = ['manifest.yml', 'src/backlog.js'].map(path => ({
   path, text: readFileSync(new URL('../../sample/' + path, import.meta.url), 'utf8'),
@@ -24,12 +25,43 @@ async function paste(page: Page, text: string) {
   }, text);
 }
 
+test('only counts retiring calls when a moved call loses the total or still uses startAt', async ({ page, site }) => {
+  const moved = readFileSync(new URL('../../tests/fixtures/moved/src/index.js', import.meta.url), 'utf8');
+  const paging = source.replace('/agile/', '/software/').replace('fields=summary', 'startAt=10')
+    .replace('waiting: page.total,', '');
+  await page.goto(site.origin);
+  await paste(page, moved);
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toHaveText('Already moved, and the total is gone');
+  await expect(page.locator('.address')).not.toContainText(/Plan for|No date given/);
+  await expect(page.getByRole('button', { name: 'Copy patch' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await paste(page, paging);
+  await expect(title).toHaveText('Already moved, still paging with startAt');
+  await expect(page.locator('.address')).not.toContainText(/January|November|Plan for|No date given/);
+
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await paste(page, moved + '\n' + paging.slice(paging.indexOf('export')) + '\n' + everything);
+  await expect(title).toHaveText('1 retiring call');
+  await expect(page.locator('.address')).toHaveCount(3);
+  await expect(page.locator('.address').filter({ hasText: 'Already moved' })).toHaveCount(2);
+  await expect(page.locator('.address').filter({ hasText: 'Plan for' })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await paste(page, moved.replace('count: batch.issues.length,', ''));
+  await expect(title).toHaveText('No retiring call found');
+  await expect(page.locator('.address')).toHaveCount(0);
+});
+
 test('the old call line shows the UTC check time and stays empty for an unknown result', async ({ page, site }) => {
   const line = page.locator('#old-call');
+  const date = catalogue.entries.find(entry => entry.id === 'GET /rest/agile/1.0/board/{boardId}/backlog')?.planFor;
+  const stop = date ? ' The planned stop date is ' + noticeDay(date) + '.' : '';
   const checkedAt = '2027-01-29T13:05:31.000Z';
   for (const [state, status, words] of [
-    ['still-there', 401, "Jira's old call still answers. Its stop date is 30 January 2027."],
-    ['gone', 410, "Jira's old call is gone (410). Atlassian switched it off."],
+    ['still-there', 401, 'The Jira site asked for a login (401).' + stop],
+    ['gone', 410, 'The old call is gone on this Jira site (410).'],
     ['unknown', 401, ''],
   ] as const) {
     site.files.set('/old-call', Buffer.from(JSON.stringify({ state, status, checkedAt })));

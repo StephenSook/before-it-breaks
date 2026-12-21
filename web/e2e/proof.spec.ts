@@ -4,7 +4,7 @@ import { test, expect, fit, picture, read, stacks } from '../tests/site.ts';
 import { PULL_REQUEST, RECORDED_SET, RUN_RECORD, SHOWCASE } from '../recorded.ts';
 
 // The home page shows one check that our app made on a real Jira, as its signed receipt. These tests hold it to
-// that: the browser checks the signature itself, and every number on the page comes out of the checker.
+// that: the browser checks the signature itself, and the three totals come out of the checker.
 
 const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
 /** The install link as the README gives it. The page must carry the same one. */
@@ -46,11 +46,11 @@ test('the home page checks the recorded receipt in the browser and shows what it
   await expect(proof(page).locator('time')).toHaveAttribute('datetime', '2026-12-16');
   await expect(proof(page)).toContainText("A real Jira Cloud site. The items are Atlassian's demo data.");
   await expect(proof(page)).toContainText('Your browser checked the signature.');
-  // The second picture compares the recorded page with the signed total.
+  // The second picture describes the separate run record.
   const outside = page.locator('#proof figure.unsigned');
   await expect(outside).toHaveCount(1);
   await expect(outside.locator('strong')).toHaveText('No total');
-  await expect(outside.locator('span')).toHaveText('Your app would show 50 of 4,641. Not in the receipt');
+  await expect(outside.locator('span')).toHaveText('Jira returned 50 rows and no total. Not in the receipt');
   // The page's own text holds no count. Without the checker there is none to see.
   expect(read('index.html').toString()).not.toMatch(/4,?641/);
   expect(read('home.js').toString()).not.toMatch(/4,?641/);
@@ -79,11 +79,12 @@ test('the home page checks the recorded receipt in the browser and shows what it
 
 test('the home page gives the caution of the recorded receipt under its repaired count, in the words of the receipt page', async ({ page, site }) => {
   const lines = page.locator('#proof figure span');
+  const caption = 'Jira returned 50 rows and no total. Not in the receipt';
   const caution = 'Atlassian calls the repaired count approximate.';
   const counted = 'The one-by-one count settles SAME.';
   await page.goto(site.origin);
   await expect(said(page)).toHaveText('SAME ANSWER');
-  await expect(lines).toHaveText(['', 'Your app would show 50 of 4,641. Not in the receipt', caution, counted]);
+  await expect(lines).toHaveText(['', caption, caution, counted]);
   // The page's own text does not hold it. It is there only after the receipt was checked.
   expect(read('index.html').toString()).not.toContain('approximate');
   for (const [width, height] of sizes) {
@@ -92,9 +93,9 @@ test('the home page gives the caution of the recorded receipt under its repaired
   }
   // A changed copy says that it was changed, and gives no caution for a number that nobody signed.
   await proof(page).getByRole('button').click();
-  await expect(lines).toHaveText(['', 'Your app would show 50 of 4,641. Not in the receipt', 'Changed', '']);
+  await expect(lines).toHaveText(['', caption, 'Changed', '']);
   await proof(page).getByRole('button').click();
-  await expect(lines).toHaveText(['', 'Your app would show 50 of 4,641. Not in the receipt', caution, counted]);
+  await expect(lines).toHaveText(['', caption, caution, counted]);
   // The receipt page says the same sentence for the same receipt.
   await page.getByRole('link', { name: 'Open the receipt' }).click();
   await expect(page.locator('#word')).toHaveText('SAME ANSWER');

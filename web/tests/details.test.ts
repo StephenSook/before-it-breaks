@@ -2,8 +2,8 @@ import { expect, test } from 'vitest';
 import { unsignedCaption } from '../recorded.ts';
 import { detailLines, noticeDay, retirementLine } from '../verify.ts';
 
-test('the unsigned page compares the recorded rows with the checked total only when it falls short', () => {
-  expect(unsignedCaption(2345)).toBe('Your app would show 50 of 2,345. Not in the receipt');
+test('the unsigned caption reports the recorded rows and missing total', () => {
+  expect(unsignedCaption(2345)).toBe('Jira returned 50 rows and no total. Not in the receipt');
   expect(unsignedCaption(12)).toBe('Not in the receipt');
   expect(unsignedCaption(null)).toBe('Not in the receipt');
 });

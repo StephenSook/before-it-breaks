@@ -18,7 +18,7 @@ const named = (text: string, key = 'AW26-11') => 'Work item ' + key + '\n' + tex
 const rpc = '/a2a/json-rpc';
 const installed = '/atlassian/installed';
 const none = 'This work item has no signed Before It Breaks receipt. Open Before It Breaks on it and run the check.';
-const done = 'Apply the patch from Before It Breaks, then move this work item to Done.';
+const recheck = 'Open this work item. Run a fresh live check of the same repair on your code. If it passes, check the commit you shipped before closing.';
 const retry = 'Open Before It Breaks on this work item and check the fix again.';
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 
@@ -121,7 +121,7 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
     });
 
     test.each([
-      ['good', 'SAME ANSWER', done], ['different', 'DIFFERENT ANSWER', retry], ['partial', 'NOT PROVEN', retry],
+      ['good', 'SAME ANSWER', recheck], ['different', 'DIFFERENT ANSWER', retry], ['partial', 'NOT PROVEN', retry],
       ['edited', '', ''], ['other', '', ''], ['conflict', '', ''], ['missing', '', ''],
     ])('answers from the signed fields for %s', async (name, word, step) => {
       const receipt = data().cases.find(([label]) => label === name)?.[1] ?? '';
@@ -147,6 +147,9 @@ export function agentTests(data: () => ReturnType<typeof samples>) {
       expect(text).toContain('This check covers one call.');
       expect(text).toContain('The check used the access of the person who ran it. The result as the app is not proven.');
       expect(text).not.toContain('your access');
+      expect(text).toContain('Your code was not run.');
+      expect(text).toContain("Test the repair with the app's own access.");
+      expect(text).not.toContain('Done');
     });
 
     test('uses an issue id on a mention and distinguishes zero from a missing count', async () => {

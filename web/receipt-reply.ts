@@ -21,16 +21,21 @@ export function receiptReply(check: ReturnType<typeof checker>, links: unknown):
   // Rust also says NOT PROVEN for unreadable data. Only a signed result has a date and counts.
   if (!fields || !shown || madeAt === undefined || !['SAME ANSWER', 'DIFFERENT ANSWER', 'NOT PROVEN'].includes(word)) return NO_RECEIPT;
   const count = (n: number | null) => n?.toLocaleString('en-US') ?? 'no count';
+  const callOnly = scope === 'call' || cautions.includes('call-only');
+  const asPerson = cautions.includes('asked-as-you-not-as-the-app');
   const about = approximate(record) && shown.new !== null ? 'about ' : '';
   return [
     word,
     'App today ' + count(shown.old) + '. Repaired ' + about + count(shown.new) + '. Counted one by one ' + count(shown.counted) + '.',
     'Checked on ' + longDay(madeAt) + '.',
     fields.callEnds !== null && 'The call stops on ' + longDay(fields.callEnds) + '.',
-    scope === 'call' && 'This check covers one call.',
-    cautions.includes('asked-as-you-not-as-the-app') && 'The check used the access of the person who ran it. The result as the app is not proven.',
-    word === 'SAME ANSWER' ? 'Apply the patch from Before It Breaks, then move this work item to Done.'
-      : 'Open Before It Breaks on this work item and check the fix again.',
+    callOnly && 'This check covers one call. Your code was not run.',
+    asPerson && 'The check used the access of the person who ran it. The result as the app is not proven.',
+    callOnly && 'Run a live check on your actual code.',
+    asPerson && "Test the repair with the app's own access.",
+    word === 'SAME ANSWER' && scope === 'code' && !callOnly && !asPerson &&
+      'Open this work item. Run a fresh live check of the same repair on your code. If it passes, check the commit you shipped before closing.',
+    word !== 'SAME ANSWER' && 'Open Before It Breaks on this work item and check the fix again.',
     url,
   ].filter(Boolean).join('\n');
 }

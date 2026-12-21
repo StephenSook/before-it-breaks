@@ -112,8 +112,8 @@ it('reports dated calls and repair limits, even in an empty install, without a J
   expect(recipe).toMatchObject({ known: true, steps: expect.any(Array), template: { before: expect.any(String), after: expect.any(String) } });
   expect(JSON.stringify(recipe)).toContain('approximate');
   expect(await checkRepair({ facts_json: JSON.stringify(after) }, context)).toMatchObject({ known: true, kept: ['issues'], lost: ['total'], complete: false });
-  const search = { ...after, path: '/rest/api/3/search/jql', method: 'POST', reads: ['issues'] };
-  expect(await checkRepair({ facts_json: JSON.stringify(search) }, context)).toMatchObject({ known: true, kept: ['issues'], lost: [] });
+  const search = { ...after, path: '/rest/api/3/search/jql', method: 'GET', reads: ['issues'] };
+  expect(await checkRepair({ facts_json: JSON.stringify(search) }, context)).toMatchObject({ known: true, complete: true, kept: ['issues'], lost: [] });
   const unknown = { ...facts, path: facts.path + 's' };
   expect(await checkCalls({ calls_json: JSON.stringify([unknown]) }, context)).toMatchObject({ known: false, complete: false, calls: [{ closest: expect.arrayContaining(['GET ' + facts.path]) }] });
   expect(await getProof({ proof_id: randomUUID() }, context)).toMatchObject({ app: 'Before It Breaks', site: ANNA.site, say: expect.stringContaining('No proof saved in this install') });
@@ -121,6 +121,41 @@ it('reports dated calls and repair limits, even in an empty install, without a J
   expect(forgeKv.set).not.toHaveBeenCalled();
   expect(forgeKv.delete).not.toHaveBeenCalled();
   expect(tools.kv.keys()).toEqual([]);
+  expect(tools.ask).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['GET', '/rest/api/3/workflows/search', 'scope', ['/rest/api/3/workflow', '/rest/api/3/workflow/search']],
+  ['POST', '/rest/api/3/search/jql', 'issues', ['/rest/api/3/search', '/rest/api/3/search/id']],
+] as const)('leaves a shared replacement incomplete for %s %s', async (method, path, field, originals) => {
+  const tools = bench(rust);
+  install(tools);
+  const result = await checkRepair({ facts_json: JSON.stringify({ ...facts, method, path, reads: [field] }) }, context);
+  expect(result).toMatchObject({
+    known: true, complete: false, kept: [], originals: expect.arrayContaining(originals.map(old => method + ' ' + old)),
+    say: expect.stringContaining('original call'),
+  });
+  expect(tools.ask).not.toHaveBeenCalled();
+});
+
+it('asks for manual review in the destination product outside Jira issue searches', async () => {
+  const tools = bench(rust);
+  install(tools);
+  const get = (path: string) => getRepair({ facts_json: JSON.stringify({ ...facts, path }) }, context);
+  for (const [path, destination] of [
+    ['/rest/devinfo/0.10/repository/{repositoryId}', 'Bitbucket GET /repositories/{workspace}/{repo_slug}'],
+    ['/rest/api/3/project', 'Jira GET /rest/api/3/project/search'],
+    ['/rest/api/3/workflow/search', 'Jira GET /rest/api/3/workflows/search'],
+  ] as const) {
+    const reply = await get(path);
+    expect(reply).toMatchObject({ known: true, complete: false, say: expect.stringContaining(destination) });
+    expect(reply.say).toContain('by hand');
+    expect(reply).not.toHaveProperty('steps');
+    expect(JSON.stringify(reply)).not.toMatch(/nextPageToken|startAt/);
+  }
+  for (const path of [facts.path, '/rest/api/3/search']) {
+    expect(await get(path)).toMatchObject({ complete: true, steps: expect.arrayContaining([expect.stringContaining('nextPageToken')]) });
+  }
   expect(tools.ask).not.toHaveBeenCalled();
 });
 
