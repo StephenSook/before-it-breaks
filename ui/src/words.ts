@@ -1,5 +1,5 @@
 // Every sentence the page says. Screens hold no text of their own, so one test can count and check all of it.
-import type { Need, OtherUse, ReasonId, RefusalId, StepResult, Verdict } from '@bib/contracts';
+import type { Need, OtherUse, ReasonId, RefusalId, ReportedCall, StepResult, Verdict } from '@bib/contracts';
 import type { Origin } from './calls.ts';
 
 export const number = (n: number): string => n.toLocaleString('en-US');
@@ -286,6 +286,14 @@ export const FIND = {
   position: (at: number, total: number) => `Call ${number(at)} of ${number(total)}.`,
   noRepair: ['We have no repair for this one yet.', 'We have no repair for these yet.'],
 } as const;
+
+export function addressLines({ trace, line }: ReportedCall): string {
+  if (!trace) return '';
+  const { lines, more, requestLine } = trace;
+  const extra = more ? ` and ${number(more)} more` : '';
+  const helper = requestLine === line ? '' : ` The helper sends the request on line ${requestLine}.`;
+  return `Address on ${plural(lines.length, 'line', 'lines')} ${lines.join(', ')}${extra}.${helper}`;
+}
 
 /** The headline of the result. It never says "nothing" while a call could not be read. */
 export function found(stops: number, all: number, date: string | null, passed: boolean): string {

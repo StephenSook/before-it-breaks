@@ -1,4 +1,4 @@
-import { REPOSITORY_PAGES, type PageCalls, type RepositoryResult, type ScanReport } from '@bib/contracts';
+import { REPOSITORY_PAGES, reportedSites, type PageCalls, type RepositoryResult, type ScanReport } from '@bib/contracts';
 import { catalogue } from '../../../packages/catalogue/src/index.ts';
 import { atReplacement } from '../../../packages/catalogue/src/replacement.ts';
 import { missed } from '../../../ui/src/sendable.ts';
@@ -42,13 +42,14 @@ const jira = new Map(catalogue.entries
 function summary(report: ScanReport) {
   const old = report.calls.filter(call => !call.alreadyMoved && !atReplacement(call, jira.get(call.call.entryId)));
   const moved = report.calls.length - old.length;
-  const calls = [...old.map(call => call.call), ...report.reportOnly];
-  const retiring = calls.filter(call => jira.has(call.entryId));
+  const repairs = old.map(call => call.call).filter(call => jira.has(call.entryId));
+  const named = report.reportOnly.filter(call => jira.has(call.entryId));
+  const retiring = [...repairs, ...named];
   const days = retiring.flatMap(call => {
     const day = jira.get(call.entryId)?.planFor ?? ('reason' in call && call.reason?.planFor);
     return day ? [day] : [];
   });
-  return { count: retiring.length, ...(moved && { moved }), earliest: days.sort()[0] ?? null };
+  return { count: repairs.length + reportedSites(named), ...(moved && { moved }), earliest: days.sort()[0] ?? null };
 }
 
 /** Count repository reads separately from scans. Keep no code or results and leave the last scan alone. */

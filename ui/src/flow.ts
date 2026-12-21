@@ -1,5 +1,5 @@
 // The one journey, as plain data and plain functions. No screen code in here, so a test can walk it without a browser.
-import { OTHER_SPACE, REPOSITORY_PAGES, type BestInput, type CallFacts, type Level, type RepairOutcome, type RepositoryResult, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
+import { OTHER_SPACE, REPOSITORY_PAGES, reportedSites, type BestInput, type CallFacts, type Level, type RepairOutcome, type RepositoryResult, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
 import { formOf, type WorkForm } from './form.ts';
@@ -316,8 +316,9 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
   const date = dates.size === 1 ? only : null;
   const passed = hasPassed(date, now);
   // A call that was switched off early is not past its date, and it does not wait for that date either.
-  const all = report.calls.length + report.reportOnly.length + report.otherAtlassianCalls;
-  return found(days.length, all, gone && !passed ? null : date, passed);
+  const named = reportedSites(report.reportOnly);
+  const all = report.calls.length + named + report.otherAtlassianCalls;
+  return found(retiring.length + named, all, gone && !passed ? null : date, passed);
 }
 
 const START: State = {

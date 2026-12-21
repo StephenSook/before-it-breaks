@@ -5,7 +5,7 @@ import { Act, Fact, Screen, Seconds, Yours } from '../parts.tsx';
 import { entryNamed, entryOf } from '../schedule.ts';
 import { missed } from '../sendable.ts';
 import type { StepProps } from '../site.ts';
-import { AGENT, DETAILS, FIND, MOVED, OPEN, STOP, VERDICT, clock, counted, day, notSent } from '../words.ts';
+import { AGENT, DETAILS, FIND, MOVED, OPEN, STOP, VERDICT, addressLines, clock, counted, day, notSent } from '../words.ts';
 
 /** No more lines than this are drawn above the call. A longer file fades out at the top. */
 const LINES_MOST = 48;
@@ -97,7 +97,12 @@ function Found({ state, flow, site }: StepProps) {
   const named: Reported[] = report.reportOnly;
   // The calls that share a reason stand together, so the reason is said once. The ones with no reason come first.
   const groups = new Map<string, Reported[]>();
-  for (const call of named) groups.set(call.reason?.message ?? '', [...(groups.get(call.reason?.message ?? '') ?? []), call]);
+  for (const call of named) {
+    const reason = call.reason?.message ?? '';
+    const group = groups.get(reason);
+    if (group) group.push(call);
+    else groups.set(reason, [call]);
+  }
   const grouped = [...groups].sort(([a], [b]) => Number(a !== '') - Number(b !== ''));
   const clean = !repairable && named.length === 0;
   const held = heldBack(state.left);
@@ -245,6 +250,7 @@ function Found({ state, flow, site }: StepProps) {
                         {known.replacement.method} {known.replacement.path}
                       </code>
                     ) : null}
+                    {call.trace ? <small>{addressLines(call)}</small> : null}
                   </span>
                   <Yours>{day(stopsOf(call, site.entries) ?? '')}</Yours>
                 </li>
