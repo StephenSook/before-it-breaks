@@ -170,7 +170,7 @@ fetch('https://example.org/');"#;
     );
     assert_eq!(
         r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(),
-        [5, 6, 7, 8, 9]
+        [4, 5, 6, 7, 8, 9]
     );
     assert!(
         r.unreadable

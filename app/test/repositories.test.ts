@@ -209,6 +209,6 @@ it('counts sites on the same line separately and uses every alternative for the 
   const choice = "fetch(x ? '/rest/agile/1.0/sprint/4/issue' : '/rest/api/3/search');";
   const { calls } = setup([{ path: 'read.js', text: choice + choice }]);
   expect(await calls.scanRepository(person, { project: 'Maker/app' })).toEqual({
-    commit, count: 2, earliest: '2025-05-01', partial: false,
+    commit, count: 2, earliest: '2025-05-01', partial: true,
   });
 });

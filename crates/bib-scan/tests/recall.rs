@@ -1,7 +1,9 @@
 use bib_scan::{Catalogue, Level, RepairOutcome, SourceFile, offer, repair, scan, swap_only};
 use std::collections::HashSet;
 
-fn check(text: &str, expected: &[(u64, &str, &[u64])]) {
+// Pin the direct finder's warnings as well as the trace rows, even on negative cases.
+#[track_caller]
+fn check(unreadable: &[u64], text: &str, expected: &[(u64, &str, &[u64])]) {
     let files = [SourceFile {
         path: "read.ts".into(),
         text: text.into(),
@@ -11,6 +13,11 @@ fn check(text: &str, expected: &[(u64, &str, &[u64])]) {
             .expect("core catalogue");
     let r = scan(&files, &cat);
     assert!(r.skipped.is_empty() && r.calls.is_empty() && r.entries.is_empty());
+    assert_eq!(
+        r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(),
+        unreadable,
+        "{text}"
+    );
     assert_eq!(r.report_only.len(), expected.len(), "{:?}", r.report_only);
     let mut ids = HashSet::new();
     for (found, &(line, entry, sources)) in r.report_only.iter().zip(expected) {
@@ -45,6 +52,7 @@ const SPRINT: &str = "GET /rest/agile/1.0/sprint/{sprintId}/issue";
 #[test]
 fn follows_two_local_helpers_to_the_request_argument() {
     check(
+        &[1],
         r#"const send = url => fetch(url);
 function load(p) { return send(p + '?x=1'); }
 const target = '/rest/api/3/search';
@@ -56,6 +64,7 @@ load(target);"#,
 #[test]
 fn follows_the_third_argument_through_a_callback() {
     check(
+        &[2],
         r#"function read(label, method, address) {
   return retry(() => fetch(address, {method}));
 }
@@ -69,6 +78,7 @@ read('ignored', 'POST', '/rest/agile/1.0/sprint/4/issue');"#,
 #[test]
 fn reports_distinct_choices_at_the_request_with_all_source_lines() {
     check(
+        &[4, 6, 13],
         r#"let dest;
 if (done) dest = '/rest/api/3/search';
 else dest = '/rest/agile/1.0/sprint/4/issue';
@@ -95,6 +105,7 @@ fetch(host + route);"#,
 #[test]
 fn ignores_logs_fixtures_wrong_arguments_and_overwritten_choices() {
     check(
+        &[2, 8, 11, 13],
         r#"const unused = '/rest/api/3/search';
 function record(a, b) { console.log(b); return fetch(a); }
 record('/health', unused);
@@ -116,6 +127,7 @@ fake(unused);"#,
 #[test]
 fn rejects_test_callbacks_and_conditional_writes() {
     check(
+        &[2, 5],
         r#"import {it} from 'local-runner';
 const relay = p => fetch(new URL(origin + p));
 it('fake', () => relay('/rest/api/3/search'));
@@ -130,6 +142,7 @@ save('/rest/agile/1.0/sprint/1/issue', {id:1});"#,
 #[test]
 fn follows_a_query_builder_but_never_drops_a_path_suffix() {
     check(
+        &[1],
         r#"const send = (verb, p) => fetch(base + p, {method:verb});
 const query = args => args ? `?n=${args.n}` : '';
 const suffix = args => args ? '/jql' : '/count';
@@ -145,6 +158,7 @@ send('GET', `/rest/api/3/search${jql()}`);"#,
 #[test]
 fn recognizes_a_typed_request_and_ignores_its_sibling() {
     check(
+        &[],
         r#"function start({send, log}: {send: JiraRequest, log: Logger}) {
   log('/rest/api/3/search');
   return send(
@@ -157,6 +171,7 @@ fn recognizes_a_typed_request_and_ignores_its_sibling() {
 #[test]
 fn follows_an_address_with_an_optional_query_into_a_retry() {
     check(
+        &[],
         r#"import {apiRequest} from './net';
 function send(host, addr, method) {
     let url = host + addr;
@@ -171,6 +186,7 @@ send(site, '/rest/api/3/search', 'GET');"#,
 #[test]
 fn ignores_paths_that_cannot_reach_the_request() {
     check(
+        &[3, 8, 12, 15],
         r#"let path = '/rest/api/3/search';
 if (active) path = '/active'; else path = '/closed';
 fetch(path);
@@ -231,7 +247,7 @@ fn retry_does_not_starve_other_requests_in_either_order() {
                 SEARCH
             ]
         );
-        assert!(r.unreadable.is_empty());
+        assert_eq!(r.unreadable.len(), 2);
     }
 }
 
@@ -246,18 +262,18 @@ fn non_call_references_can_exhaust_only_their_own_request() {
         r.report_only.iter().map(|h| h.line).collect::<Vec<_>>(),
         [4, 4]
     );
-    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [1]);
+    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [4]);
 }
 
 #[test]
-fn depth_limit_keeps_the_unresolved_request() {
+fn depth_limit_adds_no_synthetic_warning() {
     let mut text = "function f0(p) { retry(() => axios.get(p)); }\n".to_string();
     for i in 1..=15 {
         text.push_str(&format!("function f{i}(p) {{ f{}(p); }}\n", i - 1));
     }
     let r = read(&format!("{text}f15('/rest/api/3/search');"));
     assert!(r.report_only.is_empty());
-    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [1]);
+    assert!(r.unreadable.is_empty());
     let r = read(&format!("{text}f14('/rest/api/3/search');"));
     assert_eq!(r.report_only.len(), 1);
 }
@@ -265,6 +281,7 @@ fn depth_limit_keeps_the_unresolved_request() {
 #[test]
 fn refuse_unproven_direct_and_traced_suffixes() {
     check(
+        &[2, 6, 7, 8],
         r#"const jql = () => '/jql';
 function read(label, method, address) { return retry(() => fetch(address, {method})); }
 read('new search', 'GET', `/rest/api/3/search${jql()}`);
@@ -280,12 +297,13 @@ fetch('/rest/api/3/search' + jql());"#,
 #[test]
 fn query_suffix_must_be_safe_on_every_return() {
     check(
+        &[3],
         r#"const query = n => { if (n) return '/jql'; return n ? '?q' : ''; };
 const append = n => n ? '&n=1' : '';
 function send(p) { retry(() => fetch(p)); }
 send(`/rest/api/3/search${query(1)}`);
 send(`/rest/api/3/search${append({})}`);"#,
-        &[(5, SEARCH, &[5])],
+        &[],
     );
 }
 
@@ -293,6 +311,7 @@ send(`/rest/api/3/search${append({})}`);"#,
 fn loop_exits_do_not_reach_the_fetch() {
     for exit in ["continue", "break"] {
         check(
+            &[1],
             &format!(
                 "for (const item of items) {{ let url; if (item.legacy) {{ url = '/rest/api/3/search'; {exit}; }} else url = '/rest/api/3/search/jql'; await fetch(base + url); }}"
             ),
@@ -311,17 +330,23 @@ fn non_http_methods_in_callbacks_are_not_transports() {
         "store.fetch(key)",
     ] {
         check(
+            if call == "store.fetch(key)" {
+                &[1]
+            } else {
+                &[]
+            },
             &format!(
                 "function read(label, key) {{ retry(() => {call}); }} read('item', '/rest/api/3/search');"
             ),
             &[],
         );
-        check(
-            &format!(
-                "function read(label, key) {{ return {call}; }} read('item', '/rest/api/3/search');"
-            ),
-            &[],
-        );
+        // Main already summarizes these direct forwarders. Tracing must
+        // neither remove their existing rows nor add its own.
+        let r = read(&format!(
+            "function read(label, key) {{ return {call}; }} read('item', '/rest/api/3/search');"
+        ));
+        assert_eq!(r.report_only.len(), 1);
+        assert!(r.report_only[0].trace.is_none() && r.unreadable.is_empty());
     }
 }
 
@@ -359,7 +384,7 @@ fn alternatives_share_a_site_but_not_a_warning_with_their_neighbor() {
     let r =
         read("fetch(a ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/4/issue'); fetch(unknown);");
     assert_eq!(r.report_only.len(), 2);
-    assert_eq!(r.unreadable.len(), 1);
+    assert_eq!(r.unreadable.len(), 2);
     let rows = serde_json::to_value(r.report_only).unwrap();
     assert!(rows[0]["trace"]["site"].is_string());
     assert_eq!(rows[0]["trace"]["site"], rows[1]["trace"]["site"]);
@@ -384,6 +409,7 @@ fn source_lines_are_separate_sorted_and_bounded() {
 #[test]
 fn plain_write_clears_earlier_choices() {
     check(
+        &[1],
         "let u; if (x) u = '/rest/api/3/search'; u = '/new'; if (y) u = '/other'; fetch(u);",
         &[],
     );
@@ -392,6 +418,7 @@ fn plain_write_clears_earlier_choices() {
 #[test]
 fn later_write_cannot_reach_the_read() {
     check(
+        &[1],
         "let u; if (x) u = '/rest/api/3/search'; fetch(u); u = '/new';",
         &[(1, SEARCH, &[1])],
     );
@@ -400,6 +427,7 @@ fn later_write_cannot_reach_the_read() {
 #[test]
 fn assignment_in_a_different_function_is_not_a_choice() {
     check(
+        &[1],
         "let u; function other() { if (x) u = '/rest/api/3/search'; } fetch(u);",
         &[],
     );
@@ -408,6 +436,7 @@ fn assignment_in_a_different_function_is_not_a_choice() {
 #[test]
 fn spread_before_address_changes_the_parameter_index() {
     check(
+        &[1],
         "function f(label, p) { retry(() => fetch(p)); } f(...args, '/rest/api/3/search');",
         &[],
     );
@@ -416,6 +445,7 @@ fn spread_before_address_changes_the_parameter_index() {
 #[test]
 fn reassigned_helper_cannot_bind_the_address() {
     check(
+        &[1],
         "let f = (label, p) => retry(() => fetch(p)); f = log; f(1, '/rest/api/3/search');",
         &[],
     );
@@ -424,6 +454,7 @@ fn reassigned_helper_cannot_bind_the_address() {
 #[test]
 fn imported_api_request_needs_both_headers_and_method() {
     check(
+        &[],
         "import { apiRequest } from './net'; apiRequest('/rest/api/3/search', {headers}); apiRequest('/rest/api/3/search', {method:'GET'});",
         &[],
     );
@@ -432,6 +463,7 @@ fn imported_api_request_needs_both_headers_and_method() {
 #[test]
 fn switch_default_displaces_the_initial_value() {
     check(
+        &[1],
         "let u = '/rest/api/3/search'; switch (x) { case 1: u = '/new'; break; default: u = '/other'; } fetch(u);",
         &[],
     );
@@ -439,7 +471,7 @@ fn switch_default_displaces_the_initial_value() {
 
 #[test]
 fn direct_paths_do_not_enter_the_indirect_reader() {
-    check("fetch(routeFromAbsolute('/rest/api/3/search'));", &[]);
+    check(&[1], "fetch(routeFromAbsolute('/rest/api/3/search'));", &[]);
 }
 
 #[test]
@@ -449,7 +481,7 @@ fn caller_cost_is_separate_from_reference_cost() {
         "f(p);".repeat(6000)
     ));
     assert!(r.report_only.is_empty());
-    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [1]);
+    assert!(r.unreadable.is_empty());
 }
 
 #[test]
@@ -465,6 +497,7 @@ fn a_cut_off_choice_does_not_claim_the_site_was_read() {
 #[test]
 fn assignment_cache_respects_the_read_position() {
     check(
+        &[2, 4],
         "let u; if (x) u = '/rest/api/3/search';\nfetch(u);\nu = '/status'; if (y) u = '/rest/agile/1.0/sprint/4/issue';\nfetch(u);",
         &[(2, SEARCH, &[1]), (4, SPRINT, &[3])],
     );
@@ -473,6 +506,7 @@ fn assignment_cache_respects_the_read_position() {
 #[test]
 fn break_inside_a_case_block_still_reaches_the_request() {
     check(
+        &[1],
         "let u; switch (x) { case 1: { u = '/rest/api/3/search'; break; } default: u = '/other'; } fetch(u);",
         &[(1, SEARCH, &[1])],
     );
@@ -481,20 +515,202 @@ fn break_inside_a_case_block_still_reaches_the_request() {
 #[test]
 fn query_builders_work_with_plain_values_and_direct_calls() {
     check(
+        &[3, 4],
         r#"const query = () => '?start=1';
 const append = () => '&start=1';
 fetch(`/rest/api/3/search${query()}`);
 fetch(`/rest/api/3/search${append()}`);"#,
-        &[(3, SEARCH, &[3]), (4, SEARCH, &[4])],
+        &[(3, SEARCH, &[3])],
     );
 }
 
 #[test]
 fn a_path_suffix_is_not_an_independent_address() {
     check(
+        &[1],
         r#"function send(p) { retry(() => fetch(p)); }
 send(`/rest/api/3/search${flag ? '/rest/api/3/search' : '/jql'}`);
 send('/rest/api/3/search' + (flag ? '/rest/api/3/search' : '/jql'));"#,
         &[],
     );
+}
+
+#[test]
+fn named_got_delete_still_refuses_the_search_with_x9() {
+    let files = [SourceFile {
+        path: "page.js".into(),
+        text: r#"import { got as client } from 'got';
+function remove(p) { return client.delete(p); }
+export async function page() {
+    await remove('https://x.atlassian.net/rest/api/3/version/7');
+    const res = await requestJira('/rest/api/3/search?jql=project=X');
+    const data = await res.json();
+    return data.issues.map(i => i.key);
+}"#
+        .into(),
+    }];
+    let cat = serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
+        .expect("catalogue");
+    let report = scan(&files, &cat);
+    let search = &report.calls[0];
+    assert!(search.refusal_facts.writes_then_searches);
+    assert!(
+        report
+            .report_only
+            .iter()
+            .any(|r| r.method == "DELETE" && r.trace.is_none())
+    );
+    for level in [Level::Cheap, Level::Fallback] {
+        assert!(
+            matches!(repair(&files, &search.id, level, &cat), RepairOutcome::Refused(r) if r.code == bib_core::types::RefusalId::X9)
+        );
+    }
+}
+
+#[test]
+fn named_and_namespace_clients_trace_only_real_packages() {
+    let r = read(
+        r#"import {got as net} from 'got';
+import * as ax from 'axios';
+function g(p) { retry(() => net.get(p)); }
+function a(p) { retry(() => ax.get(p)); }
+g('/rest/api/3/search');
+a('/rest/api/3/search');"#,
+    );
+    assert_eq!(
+        r.report_only.iter().map(|h| h.line).collect::<Vec<_>>(),
+        [5, 6]
+    );
+}
+
+#[test]
+fn tracing_one_invocation_preserves_the_unresolved_transport() {
+    let r = read(
+        "function send(p) { retry(() => fetch(p)); }\nsend('/rest/api/3/search');\nsend(buildUnknownAddress());",
+    );
+    assert_eq!(r.report_only.len(), 1);
+    assert_eq!(r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn interrupted_helper_choices_are_atomic_in_both_orders() {
+    for choice in [
+        "flag ? '/rest/api/3/search' : u",
+        "flag ? u : '/rest/api/3/search'",
+    ] {
+        let r = read(&format!(
+            "function send(p) {{ retry(() => fetch(p)); }}\nlet u; {}\nsend({choice});\nfetch(x ? '/rest/api/3/search' : '/rest/agile/1.0/sprint/3/issue');",
+            "u;".repeat(20_000)
+        ));
+        assert_eq!(
+            r.report_only.iter().map(|h| h.line).collect::<Vec<_>>(),
+            [4, 4]
+        );
+        assert_eq!(
+            r.unreadable.iter().map(|u| u.line).collect::<Vec<_>>(),
+            [1, 4]
+        );
+    }
+}
+
+#[test]
+fn mixed_local_and_caller_alternatives_share_one_request() {
+    let r = read(
+        "function send(p) { retry(() => fetch(base + (flag ? p : '/rest/api/3/search'))) }\nsend('/rest/agile/1.0/sprint/4/issue');",
+    );
+    assert_eq!(r.report_only.len(), 2);
+    let sites: HashSet<_> = r
+        .report_only
+        .iter()
+        .map(|h| &h.trace.as_ref().unwrap().site)
+        .collect();
+    assert_eq!(sites.len(), 1);
+    assert_ne!(r.report_only[0].id, r.report_only[1].id);
+}
+
+#[test]
+fn a_nonassigning_branch_preserves_the_initial_address() {
+    for branch in [
+        "switch (kind) { case 'legacy': break; default: u = '/rest/api/3/search/jql'; }",
+        "if (modern) { u = '/rest/api/3/search/jql'; } else { log(); }",
+        "if (modern) { if (ok) u = '/new'; } else { u = '/new'; }",
+    ] {
+        check(
+            &[3],
+            &format!("let u = '/rest/api/3/search';\n{branch}\nfetch(u);"),
+            &[(3, SEARCH, &[1])],
+        );
+    }
+}
+
+#[test]
+fn msw_http_is_not_a_request() {
+    check(
+        &[],
+        "import { http } from 'msw'; function send(p) { retry(() => http.get(p, handler)); } send('/rest/api/3/search');",
+        &[],
+    );
+}
+
+#[test]
+fn ampersand_alone_cannot_start_a_query() {
+    check(
+        &[2, 5],
+        r#"const suffix = () => '&start=1';
+function send(p) { retry(() => fetch(p)); }
+send(`/rest/api/3/search${suffix()}`);
+send('/rest/api/3/search' + '&start=1');
+function append(p) { retry(() => fetch(`${p}&start=1`)); }
+append('/rest/api/3/search');"#,
+        &[],
+    );
+}
+
+#[test]
+fn both_nested_arms_jump_over_the_request() {
+    for jump in ["continue", "break outer"] {
+        check(
+            &[1],
+            &format!(
+                "outer: for (const item of items) {{ let u; if (item.legacy) {{ u = '/rest/api/3/search'; if (a) {{ {jump}; }} else {{ {jump}; }} }} else u = '/new'; fetch(u); }}"
+            ),
+            &[],
+        );
+    }
+}
+
+#[test]
+fn configured_clients_never_lose_their_base() {
+    for factory in [
+        "axios.create({baseURL: '/proxy'})",
+        "got.extend({prefixUrl: origin})",
+    ] {
+        check(
+            &[],
+            &format!(
+                "const c = {factory}; function send(p) {{ retry(() => c.get(p)); }} send('/rest/api/3/search');"
+            ),
+            &[],
+        );
+    }
+}
+
+#[test]
+fn oversized_template_never_publishes_a_sibling_hit() {
+    let r = read(&format!(
+        "const a = '{}'; function send(p) {{ retry(() => fetch(p)); }} send(flag ? '/rest/api/3/search' : `${{a}}${{a}}`);",
+        "x".repeat(4097)
+    ));
+    assert!(r.report_only.is_empty());
+}
+
+#[test]
+fn repeated_expansions_share_the_request_byte_limit() {
+    let r = read(&format!(
+        "const a = '{}'; function send(p) {{ retry(() => fetch(p)); }} send('/rest/api/3/search'); {}",
+        "x".repeat(7000),
+        "send(`${a}`);".repeat(50)
+    ));
+    assert!(r.report_only.is_empty());
+    assert_eq!(r.unreadable.len(), 1);
 }

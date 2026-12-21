@@ -343,7 +343,7 @@ fetchPath(ctx, '/rest/api/3/search');"#,
         r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
         [1, 2, 5, 7, 9, 3, 3]
     );
-    assert!(r.unreadable.is_empty());
+    assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [3]);
     assert!(r.calls.is_empty());
 }
 
@@ -443,7 +443,10 @@ fetch(`${host}${url}?q=${query}`);
 axios.get(`/status?next=${path}`);"#,
     );
     let r = scan(&files, &cat);
-    assert!(r.unreadable.is_empty());
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [3, 9, 11, 13]
+    );
     assert!(r.calls.is_empty());
     assert_eq!(
         r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
@@ -460,7 +463,10 @@ axios.get(path);
 ask(api, path);"#,
     );
     let r = scan(&files, &cat);
-    assert!(r.unreadable.is_empty());
+    assert_eq!(
+        r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
     assert!(r.calls.is_empty());
     assert_eq!(
         r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),

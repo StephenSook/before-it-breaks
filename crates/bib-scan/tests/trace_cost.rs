@@ -30,7 +30,11 @@ fn timed(name: &str, text: String, count: usize) {
     );
     assert_eq!(
         result.unreadable.len(),
-        if name == "ternary" { 0 } else { count }
+        if matches!(name, "ternary" | "assignments") {
+            count
+        } else {
+            0
+        }
     );
     assert!(
         elapsed < Duration::from_millis(if count == 1 { 500 } else { 1500 }),
@@ -91,4 +95,27 @@ fn large_call() {
         format!("function send(p) {{ fetch(p); }} send({tree});"),
         1,
     );
+}
+
+#[test]
+fn repeated_template_binding_is_bounded_before_expansion() {
+    let text = format!(
+        "const a = '{}'; function send(p){{retry(()=>fetch(p))}} send(`{}`);",
+        "x".repeat(96_000),
+        "${a},".repeat(20_000)
+    );
+    let files = [SourceFile {
+        path: "page.js".into(),
+        text,
+    }];
+    let cat: Catalogue =
+        serde_json::from_str(include_str!("../../../packages/catalogue/data/core.json"))
+            .expect("core catalogue");
+    let start = Instant::now();
+    let r = scan(&files, &cat);
+    let elapsed = start.elapsed();
+    eprintln!("template ({} bytes) {elapsed:?}", files[0].text.len());
+    assert!(elapsed < Duration::from_millis(500));
+    assert!(r.skipped.is_empty() && r.report_only.is_empty());
+    assert_eq!(r.unreadable.len(), 1);
 }
