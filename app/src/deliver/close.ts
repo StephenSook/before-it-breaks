@@ -4,7 +4,7 @@ import samplePackage from '../../../sample/package.json' with { type: 'json' };
 import { isCode } from '../../../ui/src/sendable.ts';
 import { InputError, loadRepo } from '../input/index.ts';
 import { wantsAccess } from '../jira/ask.ts';
-import { CHECK_AGAIN, MISSING_COMMIT, WRONG_COMMIT } from '../panel/words.ts';
+import { CHECK_AGAIN, MISSING_COMMIT, PANEL_OLD, WRONG_COMMIT } from '../panel/words.ts';
 import { Plain } from '../plain.ts';
 import { ownerOf } from '../proof/check.ts';
 import { filesSha256, hashParts, newestName } from '../proof/hash.ts';
@@ -21,6 +21,8 @@ type Opened = { key: string; actor: string; at: number; version: string };
 type Check = { openId: string; proofId: string; commit: string };
 type Asked = Omit<Check, 'proofId'> & { proofId?: string };
 const again = () => new Plain(CHECK_AGAIN);
+// The panel's open record or close preview expired, or the app was deployed again. A reload gives a new one.
+const stale = () => new Plain(PANEL_OLD);
 const id = (value: unknown): string => {
   if (typeof value !== 'string' || !/^[a-f0-9-]{36}$/.test(value)) throw invalid();
   return value;
@@ -70,7 +72,7 @@ async function readCommit(env: Delivery, url: string, commit: string) {
 async function check(env: Delivery, asked: Asked, fetchCommit: boolean) {
   const { tools, kv } = env;
   const opened = await take(kv, 'work:open:' + asked.openId, tools.clock()) as Opened | undefined;
-  if (!opened || opened.version !== env.version) throw again();
+  if (!opened || opened.version !== env.version) throw stale();
   const { saved, current, actor, done } = await item(env, opened.key);
   const { key, binding } = saved;
   const url = sourceOf(binding);
@@ -126,10 +128,11 @@ export async function closeWork(env: Delivery, raw: unknown) {
   const closeId = id(just(raw, ['closeId']).closeId);
   const { kv, tools } = env;
   const draft = await take(kv, 'work:close:' + closeId, tools.clock()) as { input: Check; seal: string; until: number } | undefined;
-  if (!draft) throw again();
+  if (!draft) throw stale();
   const now = tools.clock();
   const opened = await take(kv, 'work:open:' + draft.input.openId, now) as Opened | undefined;
-  if (!opened || opened.actor !== who(await tools.store.salt(), env.person)) throw again();
+  if (!opened) throw stale();
+  if (opened.actor !== who(await tools.store.salt(), env.person)) throw again();
   // Serialize the live status check as well as the write. The lease outlasts the page invocation.
   const handBack = await lock(kv, 'work:closing:' + opened.key, { now, ttlMs: 30_000 });
   if (!handBack) throw new Plain('Closing is in progress. Check again in a minute.');

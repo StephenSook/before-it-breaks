@@ -16,6 +16,7 @@ export const CLOSE_BUTTON = 'Close this item';
 export const WRONG_COMMIT = 'Enter the full commit you shipped.';
 export const MISSING_COMMIT = 'We could not find that commit. Check the commit ID and repository.';
 export const CHECK_AGAIN = 'We could not verify this change. Run a new check and try again.';
+export const PANEL_OLD = 'This panel is out of date. Reload the work item, then check the commit again.';
 
 /** Green only for a proof. Red for a proven difference. Anything else is yellow: look before you ship. */
 export const lozengeOf = (result: Result): { text: string; appearance: 'success' | 'removed' | 'moved' } =>

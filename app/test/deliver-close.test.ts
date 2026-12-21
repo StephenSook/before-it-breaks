@@ -159,11 +159,16 @@ it('treats each changed binding as historical and keeps both receipts after a fr
   for (const [label, change, context = env] of cases) {
     const { closeId } = await checkShipped(env, fresh);
     await change?.();
-    await expect(closeWork(context, { closeId }), label).rejects.toThrow('We could not verify this change. Run a new check and try again.');
+    // An expired preview or a redeployed app needs a reload of the panel, not a new check.
+    const want = label === 'version' || label === 'time window'
+      ? 'This panel is out of date. Reload the work item, then check the commit again.'
+      : 'We could not verify this change. Run a new check and try again.';
+    await expect(closeWork(context, { closeId }), label).rejects.toThrow(want);
     expect(posts, label).toHaveLength(1);
     mode.updated = updated;
     await write({});
   }
+  await expect(checkShipped({ ...env, version: 'next' }, fresh)).rejects.toThrow('This panel is out of date. Reload the work item, then check the commit again.');
   expect(await panelOf(env, {}, here)).toMatchObject({ result: { receipt: CHECKER_URL + original }, next: { step: 'check' } });
   const renewed = await checkShipped(env, fresh);
   expect(await closeWork(env, { closeId: renewed.closeId })).toMatchObject({ say: 'Saved as approved.' });
