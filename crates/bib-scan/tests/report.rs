@@ -57,6 +57,42 @@ fn reports_both_locations_without_offering_a_patch() {
 }
 
 #[test]
+fn confluence_content_ids_accept_digits_and_holes_but_not_words() {
+    let source = file(
+        r#"requestConfluence('/wiki/rest/api/content/search?cql=type=page');
+requestConfluence('/wiki/rest/api/content/abc');
+requestConfluence('/wiki/rest/api/content/12a/child/comment');
+requestConfluence(route`/wiki/rest/api/content/${'search'}`);
+requestConfluence('/wiki/api/v2/pages/abc/children');
+requestConfluence('/wiki/rest/api/content/123');
+requestConfluence(route`/wiki/rest/api/content/${id}`);
+requestConfluence('/wiki/rest/api/content/' + id);
+requestConfluence(route`/wiki/rest/api/content/${id}/child/page`);
+requestJira('/rest/api/3/fieldconfiguration/PROJ-1/fields');
+requestJira('/rest/agile/1.0/epic/PROJ-1/issue');"#,
+    );
+    let report = scan(&[source], &catalogue());
+    assert_eq!(
+        report
+            .report_only
+            .iter()
+            .map(|c| (c.line, c.entry_id.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (6, "GET /wiki/rest/api/content/{id}"),
+            (7, "GET /wiki/rest/api/content/{id}"),
+            (8, "GET /wiki/rest/api/content/{id}"),
+            (9, "GET /wiki/rest/api/content/{id}/child/{type}"),
+            (10, "GET /rest/api/3/fieldconfiguration/{id}/fields"),
+        ]
+    );
+    assert_eq!(report.other_atlassian_calls, 5);
+    assert!(report.unreadable.is_empty());
+    assert_eq!(report.calls.len(), 1);
+    assert_eq!(report.calls[0].line, 11);
+}
+
+#[test]
 fn every_site_has_one_outcome() {
     let source = file(
         r#"requestJira('/rest/api/3/search');

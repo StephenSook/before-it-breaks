@@ -217,6 +217,23 @@ impl<'a> Parsed<'a> {
     pub fn decl(&self, id: &IdentifierReference<'_>) -> Option<AstKind<'a>> {
         Some(self.sem.symbol_declaration(self.symbol(id)?).kind())
     }
+
+    /// Only a named value import is the Forge tag. A local helper called
+    /// "route" can append a query that is invisible in the template.
+    pub fn is_forge_route(&self, tag: &Expression<'_>) -> bool {
+        let Expression::Identifier(id) = tag.get_inner_expression() else {
+            return false;
+        };
+        let Some(AstKind::ImportSpecifier(spec)) = self.decl(id) else {
+            return false;
+        };
+        spec.imported.name() == "route"
+            && spec.import_kind == ImportOrExportKind::Value
+            && matches!(self.sem.nodes().parent_kind(spec.node_id.get()),
+                AstKind::ImportDeclaration(d) if d.source.value == "@forge/api"
+                    && d.import_kind == ImportOrExportKind::Value)
+    }
+
     pub fn resolve(&self, mut expr: &'a Expression<'a>) -> &'a Expression<'a> {
         for _ in 0..8 {
             let Expression::Identifier(i) = expr.get_inner_expression() else {

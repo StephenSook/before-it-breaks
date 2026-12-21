@@ -1,5 +1,5 @@
 import { EvalFlags, JSException, JSValueHandle, QuickJS } from 'quickjs-wasi';
-import type { BoxRun, EntryPoint, Limits, Refusal, SourceFile } from '@bib/contracts';
+import { FACTORY_VERSION, UNKNOWN_FUNCTION, type BoxRun, type EntryPoint, type Limits, type Refusal, type SourceFile } from '@bib/contracts';
 import { makeResolver, tidyPath } from './files.ts';
 import { makeStandIns } from './inside/forge.ts';
 import { start, type Setup } from './inside/start.ts';
@@ -354,7 +354,7 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
   // Our own parts first. The maker's code has not been read yet, so nothing here can be changed by it.
   enter(() => {
     const open = vm.evalCode(PRELUDE, 'sealed-box');
-    const setup = vm.newString(JSON.stringify({ seed: job.seed, limits, maxPath: MAX_PATH, maxMethod: MAX_METHOD, answerHeaders: ANSWER_HEADERS, maxText: MAX_LANGUAGE_TEXT } satisfies Setup));
+    const setup = vm.newString(JSON.stringify({ seed: job.seed, limits, factory: entry.factory !== undefined, maxPath: MAX_PATH, maxMethod: MAX_METHOD, answerHeaders: ANSWER_HEADERS, maxText: MAX_LANGUAGE_TEXT } satisfies Setup));
     controls = vm.callFunction(open, vm.undefined, hands, setup);
     hands.dispose();
     const names = JSON.parse(vm.callFunction(controls.getProp('names'), vm.undefined).toString()) as [string, string[]][];
@@ -373,6 +373,8 @@ export async function openMachine(machine: Machine, job: Job, outside: Outside):
     begin() {
       // The time limit starts here. What came before is our own code.
       cpu = 0;
+      if (entry.factory && entry.factoryVersion !== FACTORY_VERSION) return end(failed('NotInTheBox', 'Scan this factory again before running it.'));
+      if (entry.nonModule) return end(failed('NotInTheBox', UNKNOWN_FUNCTION));
       if (!files.has(tidyPath(entry.file))) return end(failed('NotInTheBox', `The file ${entry.file} is not in the files we were given.`));
       if (!/^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(entry.fn)) return end(failed('NotInTheBox', 'The function has no name that we can call.'));
       try {

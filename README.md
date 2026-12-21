@@ -104,7 +104,9 @@ We can't say how many of those public apps are still in use.
 - It does not repair every call. When it can't, it names the call, the line and the reason, and changes nothing.
 - The finder can miss a Jira call when a helper passes the address to another function.
 - On other people's code it often names the call and the date but cannot run the function when it needs inputs only its maker knows.
-- It names retiring Confluence and Bitbucket calls too, but it repairs and proves Jira calls only.
+- It can repair some Confluence reads by content ID, space key, or page title and space key. Content IDs must belong to pages or blog posts.
+- This app runs in Jira only. Confluence repairs are **NOT PROVEN** on your site. We checked them on [recorded answers from our test site](docs/runs/confluence-2026-12-21.md).
+- It reports retiring Bitbucket calls and Confluence writes without repairing them.
 - We ran it as site admins and with one outside tester on their own site. We have not watched a regular member with less Jira access use it.
 - It reads JavaScript and TypeScript. It does not read code that builds an address while it runs. It lists those places.
 - A signed receipt records the result and time of one check. It cannot tell you whether the result still holds.

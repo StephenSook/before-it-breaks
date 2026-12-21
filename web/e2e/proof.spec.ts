@@ -28,6 +28,12 @@ async function countMoves(page: Page) {
 }
 const movedOf = (page: Page) => page.evaluate(() => (window as unknown as { moved: () => number }).moved());
 
+test('the retirement notice takes its space before the page script loads', async ({ page, site }) => {
+  site.files.set('/home.js', new Promise(() => {}));
+  await page.goto(site.origin, { waitUntil: 'commit' });
+  await expect(page.locator('#retirement')).toHaveText('Atlassian switches off 8 Jira calls on 30 January 2027. The new call answers 200 OK and leaves the total out.');
+});
+
 test('the home page checks the recorded receipt in the browser and shows what it signed', async ({ page, site }) => {
   await page.goto(site.origin);
   await expect(said(page)).toHaveText('SAME ANSWER');

@@ -11,7 +11,7 @@ export interface SourceFile {
   text: string;
 }
 
-export type Family = 'board-issues' | 'search' | 'workflow-search';
+export type Family = 'board-issues' | 'search' | 'workflow-search' | 'confluence';
 
 /** What the code does with the old call and what it reads from the answer. One entry in `unread` means we refuse. */
 export interface CallFacts {
@@ -27,9 +27,9 @@ export interface CallFacts {
     path: string;
     /** The catalogue entry this call matches. */
     entryId: string;
-    which: '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | 'search' | 'workflow-search';
+    which: '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | 'search' | 'workflow-search' | 'confluence';
   };
-  caller: 'requestJira' | 'bridge.requestJira' | 'fetch' | 'wrapper';
+  caller: 'requestConfluence' | 'requestJira' | 'bridge.requestJira' | 'fetch' | 'wrapper';
   as: 'user' | 'app' | 'unknown';
   route: 'route-tag' | 'trusted-route' | 'string' | 'url-params' | 'not-readable';
   params: {
@@ -63,12 +63,21 @@ export interface CallFacts {
   unread: string[];
 }
 
+/** Bump when saved factory arguments must be checked again by the finder. */
+export const FACTORY_VERSION = 1;
+export const UNKNOWN_FUNCTION = 'We could not tell which function the app runs.';
+
 export interface EntryPoint {
   file: string;
   fn: string;
   exported: boolean;
   /** A method or local function can share a name with a callable module binding. */
   nonModule?: boolean;
+  /** A nested call still belongs to its enclosing module function when comparing a pull request. */
+  enclosingFn?: string;
+  /** Call the factory with these arguments in order, then call its result with no arguments. Only the picked input appears in params. */
+  factory?: ('input' | 'kind' | 'startAt')[];
+  factoryVersion?: number;
   params: { name: string; kind: 'board' | 'sprint' | 'epic' | 'jql' | 'text' | 'number' | 'unknown'; field?: string }[];
 }
 
@@ -120,7 +129,7 @@ export interface ScanReport {
 export type Need = 'not-empty' | 'total-over-one-page' | 'two-pages' | 'walk-request-count' | 'zero-and-some' | 'fields-present' | 'scope-seen';
 
 export type Level = 'cheap' | 'fallback';
-export type RecipeId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'W1';
+export type RecipeId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'W1' | 'C1';
 export type RefusalId = 'X1' | 'X2' | 'X3' | 'X4' | 'X5' | 'X6' | 'X7' | 'X8' | 'X9' | 'X10' | 'X11' | 'X12';
 
 export interface Patched {

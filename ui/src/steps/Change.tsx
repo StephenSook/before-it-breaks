@@ -1,5 +1,5 @@
 import { Fragment, useEffect } from 'react';
-import { changedLines, sidesOf, type Part } from '../diff.ts';
+import { changedLines, confluenceNotice, sidesOf, type Part } from '../diff.ts';
 import { Act, Fact, Screen, Yours, soft } from '../parts.tsx';
 import type { StepProps } from '../site.ts';
 import { loadSquare } from '../square.ts';
@@ -26,6 +26,7 @@ export function Change({ state, flow, site }: StepProps) {
   const repair = state.repair?.kind === 'patched' ? state.repair : null;
   if (repair === null) return null;
   const changes = changedLines(repair.diff);
+  const notice = confluenceNotice(repair);
   const hasReceipt = state.proof?.receipt != null;
   // The file is ready before the click, because the frame only lets a download start straight from one.
   const save = (): void => {
@@ -63,6 +64,7 @@ export function Change({ state, flow, site }: StepProps) {
         </dl>
       }
     >
+      {notice ? <p>{notice}</p> : null}
       {changes.map((change) => {
         const { shape, gone, came } = sidesOf(change);
         // A patch can insert several statements immediately before replacing a return.

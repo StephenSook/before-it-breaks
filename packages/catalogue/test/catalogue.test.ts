@@ -113,6 +113,13 @@ describe('retiring calls', () => {
 });
 
 describe('lookup', () => {
+  it('keeps numeric and dynamic content IDs and literal Jira keys', () => {
+    const content = '/wiki/rest/api/content/';
+    expect(lookup('GET', content + '123')?.path).toBe(content + '{id}');
+    expect(lookup('GET', content + '${id}/child/page')?.path).toBe(content + '{id}/child/{type}');
+    expect(lookup('GET', '/rest/api/3/fieldconfiguration/PROJ-1/fields')?.path).toBe('/rest/api/3/fieldconfiguration/{id}/fields');
+  });
+
   it.each([
     ['board/12/backlog?x=1', 'board/{boardId}/backlog'],
     ['board/12/issue', 'board/{boardId}/issue'],
@@ -135,6 +142,10 @@ describe('lookup', () => {
     ['POST', agile + '/board/12/backlog'],
     ['PUT', '/rest/api/3/search'],
     ['GET', '/wiki/rest/api/3/search'],
+    ['GET', '/wiki/rest/api/content/search?cql=type=page'],
+    ['GET', '/wiki/rest/api/content/abc'],
+    ['GET', '/wiki/rest/api/content/12a/child/comment'],
+    ['GET', '/wiki/api/v2/pages/abc/children'],
     ['GET', 'https://example.org/rest/api/3/search'],
     ['GET', '/rest/api/3/search/jql'],
     ['GET', '/rest/api/3/searching'],

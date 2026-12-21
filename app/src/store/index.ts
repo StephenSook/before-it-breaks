@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { CallFacts, EntryPoint, Level, Need, Pins, PullRequest, RunRecord, ScanReport, SourceFile, Verdict, Walk, Which } from '@bib/contracts';
 import type { PullScan } from '../proof/pull-request.ts';
+import { requireCurrentFactory } from '../proof/factory.ts';
 import { Plain } from '../plain.ts';
 import type { Origin } from '../proof/retired.ts';
 import type { MovedResult } from '../proof/moved.ts';
@@ -222,7 +223,9 @@ export function makeStore(kv: Kv, now: () => number) {
 
     async openProof(owner: string, id: string): Promise<Proof | undefined> {
       const proof = (await take(kv, keys.proof(id), now())) as Proof | undefined;
-      return proof?.owner === owner ? proof : undefined;
+      if (proof?.owner !== owner) return undefined;
+      requireCurrentFactory(proof.entry);
+      return proof;
     },
 
     /**

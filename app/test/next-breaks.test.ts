@@ -108,6 +108,27 @@ it('keeps a folder marker out of saved results, logs, Jira, receipts and tool an
   expect(await nextBreaks({}, context)).toEqual(latest);
 });
 
+it.each(['title', 'history'])('names the Confluence date source and live limit for %s', async field => {
+  const { env, tools } = setup();
+  const file = { path: 'page.js', text: `import api, { route } from '@forge/api';
+export async function read() {
+  const res = await api.asUser().requestConfluence(route\`/wiki/rest/api/content/2097160\`);
+  return (await res.json()).${field};
+}` };
+  const { report } = await startScan(env, { source: { kind: 'files', files: [file, ...sample] } });
+  expect(report.reportOnly.some(c => c.file === file.path)).toBe(field === 'history');
+  tools.later(SCAN_MS + 1);
+  const answer = await nextBreaks({}, context);
+  expect(answer).toMatchObject({ known: true, complete: false });
+  expect(answer.say).toContain('GET /wiki/rest/api/content/{id} is in page.js, line 3.');
+  expect(answer.say).toMatch(/removal date has passed.*31 March 2025.*Confluence response header/);
+  expect(answer.say).not.toMatch(/Jira|Run a check first|Plan for|receipt/i);
+  expect(answer.say).toContain('cannot run a live Confluence check here');
+  if (field === 'title') expect(answer.say).toContain('checked this repair on recorded Confluence answers');
+  else expect(answer.say).not.toContain('checked this repair');
+  expect(tools.jira.log).toEqual([]);
+});
+
 it('keeps moved backlog paging out of the next retirement for both tool callers', async () => {
   const { env } = setup();
   const board = { path: 'board.js', text: `import api, { route } from '@forge/api';

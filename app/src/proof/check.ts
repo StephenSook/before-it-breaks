@@ -1,8 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import type { Catalogue, Entry, Level, Limits, Pins, PullRequest, RecipeId, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
+import type { Catalogue, Entry, EntryPoint, Level, Limits, Pins, PullRequest, RecipeId, RunRecord, ScanReport, SourceFile, StepResult, Tagged, Verdict, Walk, Which } from '@bib/contracts';
 import { askPatiently, pointsOf, type Booked } from '../jira/door.ts';
 import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
+import { requireCallable } from '../jira/boards.ts';
 import { Plain } from '../plain.ts';
 import { withoutPaths } from '../store/hide.ts';
 import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, type ReadName, type Reads, type Scan, type Store } from '../store/index.ts';
@@ -10,7 +11,7 @@ import { costOf, HARD_LIMIT, PERSON_HOUR, SITE_HOUR, START_LIMIT, walkCost } fro
 import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
-import type { ProofEngine } from './engine.ts';
+import { requireJiraProof, type ProofEngine } from './engine.ts';
 import { argsSha256, filesSha256, hashParts, newestName, sha256 } from './hash.ts';
 import { applyPatch } from './patch.ts';
 import { plant, PLANTED, type PlantId } from './planted.ts';
@@ -213,30 +214,47 @@ export type Started = { proofId: string; pointsEstimate: number; origin: Origin 
 /** The only place that decides who answers the questions of a check. */
 const askerOf = (tools: Tools, { origin, facts }: Pick<Proof, 'origin' | 'facts'>): AskJira => (origin === 'live' ? tools.ask : playedJira(describerOf(tools, { facts }).about));
 
+/** Size the list with the picked value. Save and hash the arguments that the box will use. */
+function boxArgs(entry: EntryPoint, picked: unknown[]): unknown[] {
+  if (entry.factory) {
+    const [id] = picked;
+    const kind = entry.params[0]?.kind;
+    if (picked.length !== 1 || (kind !== 'board' && kind !== 'sprint')
+      || (typeof id !== 'string' && !Number.isSafeInteger(id)) || !/^\d{1,19}$/.test(String(id))) {
+      throw new Plain('Pick one board or sprint for this function.');
+    }
+    // The finder only keeps a startAt slot if the parameter has no references.
+    const values = { input: id, kind, startAt: 0 };
+    return entry.factory.map(arg => values[arg]);
+  }
+  return picked.map((value, i) => {
+    const field = entry.params[i]?.field;
+    return field && (typeof value === 'string' || typeof value === 'number') ? { [field]: value } : value;
+  });
+}
+
 export async function startProof(live: Tools, person: Person, input: StartInput): Promise<Started> {
   const { store, catalogue, clock } = live;
   const salt = await store.salt();
   const owner = ownerOf(salt, person);
   const scan = await openScan(live, salt, person, input.scanId);
   const { files, report, pull } = scan;
-  if (pull && (input.scope === 'call' || input.play410 || input.planted !== undefined)) throw noPatch();
   const found = entryOf(catalogue, report, input.callId);
+  requireJiraProof(found.facts);
+  if (pull && (input.scope === 'call' || input.play410 || input.planted !== undefined)) throw noPatch();
   const { known } = found;
   if (found.facts.alreadyMoved && (input.scope === 'call' || input.play410 || input.planted !== undefined)) {
     throw new Plain('Run the app code on your Jira for this check.');
   }
   const one = input.scope === 'call' ? oneCallOf(found.facts, known) : null;
   const { facts, entry } = one ?? found;
+  requireCallable(entry, facts);
   const { planted } = input;
   if (planted !== undefined && (input.play410 || one)) throw new Plain('Pick one test at a time.');
   const origin: Origin = input.play410 ? 'simulated' : 'live';
   const tools: Tools = { ...live, ask: askerOf(live, { origin, facts }) };
   const picked = origin === 'simulated' && input.args.length === 0 ? playedArgs(entry) : input.args;
-  // Size the list with the picked value. Save and hash the arguments that the box will use.
-  const args = picked.map((value, i) => {
-    const field = entry.params[i]?.field;
-    return field && (typeof value === 'string' || typeof value === 'number') ? { [field]: value } : value;
-  });
+  const args = boxArgs(entry, picked);
   const versions = one ? callVersions(one, known, args, input.level) : versionsOf(live, scan, input.callId, input.level, planted);
   if ('refused' in versions) throw new Plain(versions.refused);
   const { repair } = versions;
@@ -468,8 +486,8 @@ export async function runStep(tools: Tools, person: Person, { proofId, which, po
   const input: ReadInput = {
     ...filesFor(proof, versions, which),
     which: which === 'control' ? 'new' : which,
-    // Call the same local binding even if the pull request changed its exports.
-    entry: proof.pullRequest && VERSION[which] === 'new' ? { ...proof.entry, exported: false } : proof.entry,
+    // Follow the local binding across export changes. An unnamed default has no local name.
+    entry: proof.pullRequest && VERSION[which] === 'new' ? { ...proof.entry, exported: proof.entry.fn === 'default' } : proof.entry,
     args: proof.args,
     facts: proof.facts,
     pins: proof.pins,

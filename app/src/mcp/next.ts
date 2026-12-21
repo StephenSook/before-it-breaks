@@ -10,12 +10,17 @@ import type { Home, LastCheck, LastScan } from './last.ts';
 const first = 'Run a check first.';
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-function dateOf(entry: Entry) {
+const confluence = (entry: Entry) => entry.path.startsWith('/wiki/') || ('product' in entry && entry.product === 'confluence');
+
+function dateOf(entry: Entry, now: number) {
   const date = entry.planFor;
   if (!date || !Number.isFinite(Date.parse(date)) || !/^\d{4}-\d\d-\d\d$/.test(date) || new Date(date).toISOString().slice(0, 10) !== date) return;
   const from = (source: 'spec' | 'header') => entry.dates.some(d => d.source === source && d.date === date);
-  const sources = [from('header') && 'the Jira response header', from('spec') && 'the Atlassian API specification'].filter(Boolean);
-  if (sources.length) return { date, say: 'Plan for ' + day.format(new Date(date)) + ', from ' + sources.join(' and ') + '.' };
+  const header = confluence(entry) ? 'the Confluence response header' : 'the Jira response header';
+  const sources = [from('header') && header, from('spec') && 'the Atlassian API specification'].filter(Boolean);
+  if (!sources.length) return;
+  const detail = day.format(new Date(date)) + ', from ' + sources.join(' and ');
+  return { date, say: now >= Date.parse(date) ? 'The removal date has passed (' + detail + ').' : 'Plan for ' + detail + '.' };
 }
 
 function manualCheck(row: LastScan['untraced'], entries: Map<string, Entry>) {
@@ -40,10 +45,11 @@ export async function nextAnswer(env: Home) {
   const scan = await tools.store.openOwn(owner, 'last-scan') as LastScan | undefined;
   if (scan?.owner !== owner) return empty;
   const entries = new Map(tools.catalogue.entries.map(e => [e.id, e]));
+  const now = tools.clock();
   const calls = scan.calls.flatMap(location => {
     const entry = entries.get(location.entryId);
     if (!entry || entry.status === 'withdrawn') return [];
-    return [{ location, entry, plan: dateOf(entry) }];
+    return [{ location, entry, plan: dateOf(entry, now) }];
   });
   calls.sort((a, b) => (a.plan?.date ?? 'z').localeCompare(b.plan?.date ?? 'z'));
   const earliest = calls[0];
@@ -63,6 +69,11 @@ export async function nextAnswer(env: Home) {
   if (plan && plan.date !== location.date) lines.push('The date changed since your scan.');
   if (manual) lines.push(manual);
   if (scan.partial) lines.push(partial);
+  if (confluence(entry)) {
+    if (location.confluenceRead) lines.push('We checked this repair on recorded Confluence answers.');
+    lines.push('NOT PROVEN. We cannot run a live Confluence check here.');
+    return { known: true, complete: false, say: lines.join(' ') };
+  }
   if (!history || history.running || checked !== location.callHash || history.proof.facts.call.entryId !== entry.id) {
     return { known: true, complete: false, say: [...lines, first].join(' ') };
   }

@@ -71,7 +71,8 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     let scopes = sorted
         .iter()
         .find(|f| parse::is_manifest(f))
-        .map_or_else(Vec::new, |f| needs::scopes(f));
+        .and_then(|f| needs::scopes(&f.text))
+        .unwrap_or_default();
     let connect = sorted.iter().any(|file| {
         parse::is_manifest(file)
             && file.text.lines().any(|line| {
@@ -168,6 +169,9 @@ pub fn repair(
             ),
         );
     }
+    if f.call.family == Family::Confluence && level == Level::Fallback {
+        return refuse::no(RefusalId::X5, "This Confluence call has one repair.");
+    }
     if let Some(stop) = refuse::check(files, f, &report.entries[call_id]) {
         return stop;
     }
@@ -217,6 +221,9 @@ pub fn swap_only(files: &[SourceFile], call_id: &str) -> Vec<SourceFile> {
     if f.caller == bib_core::types::CallFactsCaller::Wrapper
         && (!f.unread.is_empty() || !report.skipped.is_empty())
     {
+        return result;
+    }
+    if f.call.family == Family::Confluence {
         return result;
     }
     let Some(entry) = cat.entries.iter().find(|e| e.id == f.call.entry_id) else {

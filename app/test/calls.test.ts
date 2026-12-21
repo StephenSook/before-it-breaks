@@ -4,7 +4,7 @@ import { InputError } from '../src/input/index.ts';
 import { ownerOf } from '../src/proof/check.ts';
 import { argsSha256 } from '../src/proof/hash.ts';
 import { makeCalls } from '../src/resolvers/calls.ts';
-import { ANNA, bench, BEN, carryOn, rust, sample } from './help/app.ts';
+import { ANNA, bench, BEN, carryOn, rust, sample, start } from './help/app.ts';
 import { authenticationError } from './help/jira.ts';
 import { pretendSpaces } from './help/spaces.ts';
 
@@ -17,6 +17,7 @@ const anna = () => ANNA;
 const ID = '00000000-0000-4000-8000-000000000000';
 const WRONG = 'The page sent something that we do not understand. Reload the page and try again.';
 const OURS = 'Something went wrong on our side. Nothing in Jira was changed. Try again.';
+const UNKNOWN_FUNCTION = 'We could not tell which function the app runs.';
 
 async function said(run: () => Promise<unknown>): Promise<string> {
   const error = await run().then(() => new Error('it answered'), (found: Error) => found);
@@ -96,6 +97,185 @@ describe('where the code comes from', () => {
 });
 
 describe('what the page gets', () => {
+  it.each([
+    ['export default async function (boardId) {', ''],
+    ['export default async (boardId) => {', ''],
+    ['export const backlogBrief = (async function backlogBrief(boardId) {', ');'],
+    ['export const backlogBrief = (async function inner(boardId) {', ');'],
+    ['export const backlogBrief = ((async (boardId) => {', '));'],
+    ['export default (async (boardId) => {', ');'],
+  ])('checks the module binding through the board picker in %s', async (declaration, suffix) => {
+    const { tools, calls } = page(bench(rust, { boards: [{ id: 7, name: 'Pine', items: 101 }] }));
+    const files = sample.map(file => file.path !== 'src/backlog.js' ? file : {
+      ...file, text: file.text.trimEnd().replace('export async function backlogBrief(boardId) {', declaration) + suffix,
+    });
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const callId = report.calls[0]!.id;
+    const picked = await calls.bestInput(anna, { scanId, callId });
+    if ('none' in picked) throw new Error(picked.none);
+    expect(picked.args).toEqual(['7']);
+    const started = await calls.startProof(anna, { scanId, callId, args: picked.args, level: 'cheap', app: 'Pine' });
+    if ('refused' in started) throw new Error(started.refused);
+    const { verdict, swap } = await carryOn(tools, started.proofId);
+    expect(verdict).toMatchObject({ result: 'SAME', scope: 'code', control: 'caught' });
+    expect(swap.result).toBe('DIFFERENT');
+  }, 30_000);
+
+  const pagedFactory = (param: string) => [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
+export const list = (id, ${param}) => async () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${id}/issue?startAt=\${startAt}\`);` }];
+
+  it.each(['startAt', 'startAt = 0'])('refuses a factory with caller paging (%s) even if the picker is bypassed', async param => {
+    const { tools, calls } = page();
+    const files = pagedFactory(param);
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const input = { scanId, callId: report.calls[0]!.id };
+    await expect(calls.bestInput(anna, input)).rejects.toThrow(UNKNOWN_FUNCTION);
+    await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow(UNKNOWN_FUNCTION);
+    expect(tools.jira.log).toEqual([]);
+  });
+
+  it.each(['startAt', 'startAt = 0'])('does not supply zero for caller paging in a saved factory scan (%s)', async param => {
+    const { tools, calls } = page();
+    const files = pagedFactory(param);
+    const report = rust.scan(files);
+    const callId = report.calls[0]!.id;
+    // A scan saved by the previous finder can still be opened for 24 hours.
+    report.entries[callId] = { file: 'issues.js', fn: 'list', exported: true, params: [{ name: 'id', kind: 'board' }], factory: ['input', 'startAt'] };
+    const owner = ownerOf(await tools.store.salt(), ANNA);
+    const scanId = await tools.store.saveScan({ owner, files, report }, 'page');
+    await expect(calls.startProof(anna, { scanId, callId, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow('inputs that only you know');
+    await expect(calls.bestInput(anna, { scanId, callId })).rejects.toThrow('inputs that only you know');
+    expect(tools.jira.log).toEqual([]);
+  });
+
+  const factoryFiles = [{ path: 'issues.js', text: "import api, { route } from '@forge/api';\nexport const list = id => async () => api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`);" }];
+
+  it('runs a returned closure with a Jira error check and a console statement', async () => {
+    const tools = bench(rust, { items: 101 });
+    const files = sample.map(file => ({
+      ...file,
+      text: file.text.replace('export async function backlogBrief(boardId) {', 'export const backlogBrief = boardId => async () => {')
+        .replace('if (!answer.ok)', "console.log('Jira', answer.status);\n  if (!answer.ok)"),
+    }));
+    const proofId = await start(tools, { files, args: ['1'] });
+    expect((await carryOn(tools, proofId)).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+  }, 30_000);
+
+  it.each([
+    ['alone', ''],
+    ['beside a same-name module function', 'function list() { return []; }'],
+  ])('explains why a nested function cannot be picked or run %s', async (_, sibling) => {
+    const { tools, calls } = page();
+    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
+${sibling}
+class Other {
+  async list(boardId) {
+    return api.asUser().requestJira(route\`/rest/agile/1.0/board/\${boardId}/issue\`);
+  }
+}` }];
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const input = { scanId, callId: report.calls[0]!.id };
+    expect(await said(() => calls.bestInput(anna, input))).toBe(UNKNOWN_FUNCTION);
+    expect(await said(() => calls.startProof(anna, { ...input, args: ['1'], level: 'cheap', app: 'Pine' }))).toBe(UNKNOWN_FUNCTION);
+    expect(tools.jira.log).toEqual([]);
+  });
+
+  it.each([undefined, 0])('refuses a saved factory scan with version %s before Jira', async version => {
+    const { tools, calls } = page();
+    const report = rust.scan(factoryFiles);
+    const callId = report.calls[0]!.id;
+    Object.assign(report.entries[callId]!, { factoryVersion: version });
+    const owner = ownerOf(await tools.store.salt(), ANNA);
+    const scanId = await tools.store.saveScan({ owner, files: factoryFiles, report }, 'page');
+    await expect(calls.bestInput(anna, { scanId, callId })).rejects.toThrow(/scan the app again/i);
+    await expect(calls.startProof(anna, { scanId, callId, args: ['1'], level: 'cheap', app: 'Pine' })).rejects.toThrow(/scan the app again/i);
+    expect(tools.jira.log).toEqual([]);
+  });
+
+  it.each([undefined, 0])('cannot resume or finish a saved factory proof with version %s', async version => {
+    const { tools, calls } = page(bench(rust, { items: 101 }));
+    const proofId = await start(tools, { files: factoryFiles, args: ['1'] });
+    const owner = ownerOf(await tools.store.salt(), ANNA);
+    const proof = (await tools.store.openProof(owner, proofId))!;
+    Object.assign(proof.entry, { factoryVersion: version });
+    await tools.store.saveProof(proof);
+    const before = tools.jira.log.length;
+    await expect(calls.runStep(anna, { proofId, which: 'old' })).rejects.toThrow(/scan the app again/i);
+    await expect(calls.finishProof(anna, { proofId })).rejects.toThrow(/scan the app again/i);
+    expect(tools.jira.log).toHaveLength(before);
+  });
+
+  it.each([
+    ['an imported route alias', factoryFiles[0]!.text.replace('{ route }', '{ route as forgeRoute }').replace('route`', 'forgeRoute`')],
+    ['an unnamed default', factoryFiles[0]!.text.replace('export const list =', 'export default')],
+  ])('runs a direct factory scan with %s', async (_, text) => {
+    const tools = bench(rust, { items: 101 });
+    const proofId = await start(tools, { files: [{ path: 'issues.js', text }], args: ['1'] });
+    const { verdict, swap } = await carryOn(tools, proofId);
+    expect(verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+    expect(swap.result).toBe('DIFFERENT');
+  }, 30_000);
+
+  it.each([
+    ['sprint', '42', ['sprint', '42', 0]],
+    ['board', '27', ['27']],
+  ] as const)('runs the returned closure for the picked %s in all three versions', async (kind, id, args) => {
+    const { tools, calls } = page(bench(rust, { boards: [{ id: 27, name: 'Pine', items: 101 }], items: 101 }));
+    tools.jira.before = ({ path }) => {
+      if (path.startsWith('/rest/agile/1.0/board/27/sprint?')) {
+        return { status: 200, headers: {}, body: JSON.stringify({ values: [{ id: 42, name: 'June' }], isLast: true }) };
+      }
+    };
+    const read = `async () => api.asUser().requestJira(route\`/rest/agile/1.0/${kind}/\${id}/issue\`)`;
+    const factory = kind === 'sprint'
+      ? `export const issues = (kind, id, startAt) => ${read};`
+      : `export function issues(id) { const load = ${read}; return load; }`;
+    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';\n${factory}` }];
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const callId = report.calls[0]!.id;
+    const picked = await calls.bestInput(anna, { scanId, callId });
+    if ('none' in picked) throw new Error(picked.none);
+    expect(picked).toMatchObject({ args: [id], label: kind === 'board' ? 'Pine' : 'June', items: 101 });
+    const started = await calls.startProof(anna, { scanId, callId, args: picked.args, level: 'cheap', app: 'Pine' });
+    if ('refused' in started) throw new Error(started.refused);
+    const proof = await tools.store.openProof(ownerOf(await tools.store.salt(), ANNA), started.proofId);
+    expect(proof?.args).toEqual(args);
+    expect(proof?.list?.items).toBe(101);
+    const { steps, verdict, swap } = await carryOn(tools, started.proofId);
+    for (const which of ['old', 'swap', 'new'] as const) {
+      expect(steps[which]?.run).toMatchObject({ state: 'ok', argsSha256: argsSha256(args), usedOld: which === 'old', usedNew: which !== 'old' });
+    }
+    expect(tools.jira.log).toContainEqual(expect.objectContaining({ path: `/rest/agile/1.0/${kind}/${id}/issue`, query: '' }));
+    expect(swap.result).toBe('DIFFERENT');
+    expect(verdict).toMatchObject({ result: 'SAME', scope: 'code', control: 'caught' });
+  }, 30_000);
+
+  it('requires one picked id before starting the returned closure', async () => {
+    const { tools, calls } = page();
+    const files = [{ path: 'issues.js', text: "import api, { route } from '@forge/api';\nexport const list = board => () => api.asUser().requestJira(route`/rest/agile/1.0/board/${board}/issue`);" }];
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    for (const args of [[], ['7', '8'], ['undefined'], [{ board: '7' }]]) {
+      await expect(calls.startProof(anna, { scanId, callId: report.calls[0]!.id, args, level: 'cheap', app: 'Pine' })).rejects.toThrow(/pick/i);
+    }
+    expect(tools.jira.log).toEqual([]);
+  });
+
+  it('stops before Jira for a returned closure that depends on module state, even if the picker is bypassed', async () => {
+    const { tools, calls } = page();
+    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
+let enabled = true;
+export const list = board => async () => {
+  if (!enabled) return [];
+  return api.asUser().requestJira(route\`/rest/agile/1.0/board/\${board}/issue\`);
+};` }];
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    expect(report.calls[0]?.params.startAt.kind).toBe('none');
+    const input = { scanId, callId: report.calls[0]!.id };
+    await expect(calls.bestInput(anna, input)).rejects.toThrow(UNKNOWN_FUNCTION);
+    await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow(UNKNOWN_FUNCTION);
+    expect(tools.jira.log).toEqual([]);
+  });
+
   const withBoard = (param: string, setup = '') => sample.map(({ path, text }) => ({
     path,
     text: text.replace('backlogBrief(boardId) {', `backlogBrief(${param}) {${setup}`),

@@ -93,7 +93,7 @@ const partOf = <T>(fields: { [K in keyof Required<T>]: Check }): Check => exactl
 
 const need = oneOf<Need>({ 'not-empty': true, 'total-over-one-page': true, 'two-pages': true, 'walk-request-count': true, 'zero-and-some': true, 'fields-present': true, 'scope-seen': true });
 const hides = oneOf<Hid['what']>({ item: true, count: true });
-const family = oneOf<Family>({ 'board-issues': true, search: true, 'workflow-search': true });
+const family = oneOf<Family>({ 'board-issues': true, search: true, 'workflow-search': true, confluence: true });
 const refusalId = oneOf<RefusalId>({ X1: true, X2: true, X3: true, X4: true, X5: true, X6: true, X7: true, X8: true, X9: true, X10: true, X11: true, X12: true });
 const files = list(exactly<SourceFile>({ path: text, text }));
 type Params = CallFacts['params'];
@@ -108,9 +108,9 @@ const facts = partOf<CallFacts>({
     family,
     path: text,
     entryId: text,
-    which: oneOf<CallFacts['call']['which']>({ '1': true, '2': true, '3': true, '4': true, '5': true, '6': true, '7': true, '8': true, search: true, 'workflow-search': true }),
+    which: oneOf<CallFacts['call']['which']>({ '1': true, '2': true, '3': true, '4': true, '5': true, '6': true, '7': true, '8': true, search: true, 'workflow-search': true, confluence: true }),
   }),
-  caller: oneOf<CallFacts['caller']>({ requestJira: true, 'bridge.requestJira': true, fetch: true, wrapper: true }),
+  caller: oneOf<CallFacts['caller']>({ requestConfluence: true, requestJira: true, 'bridge.requestJira': true, fetch: true, wrapper: true }),
   as: oneOf<CallFacts['as']>({ user: true, app: true, unknown: true }),
   route: oneOf<CallFacts['route']>({ 'route-tag': true, 'trusted-route': true, string: true, 'url-params': true, 'not-readable': true }),
   params: partOf<Params>({
@@ -145,7 +145,7 @@ const facts = partOf<CallFacts>({
 export const shape = exactly<GoldenShape>({
   id: text,
   name: text,
-  recipe: oneOf<RecipeId>({ A1: true, A2: true, A3: true, A4: true, A5: true, A6: true, A7: true, A8: true, A9: true, A10: true, A11: true, W1: true }),
+  recipe: oneOf<RecipeId>({ A1: true, A2: true, A3: true, A4: true, A5: true, A6: true, A7: true, A8: true, A9: true, A10: true, A11: true, W1: true, C1: true }),
   family,
   files,
   facts,
@@ -154,6 +154,9 @@ export const shape = exactly<GoldenShape>({
     fn: text,
     exported: flag,
     nonModule: maybe(flag),
+    enclosingFn: maybe(text),
+    factory: maybe(list(oneOf<NonNullable<EntryPoint['factory']>[number]>({ input: true, kind: true, startAt: true }))),
+    factoryVersion: maybe(count),
     params: list(
       exactly<EntryPoint['params'][number]>({
         name: text,
