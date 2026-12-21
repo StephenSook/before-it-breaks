@@ -54,11 +54,6 @@ beforeAll(() => {
 }, 600_000);
 
 describe('the built app', () => {
-  it('answers the page with the engine version from Rust and the commit', () => {
-    const answer = inForgeFolder(`return app.page({ call: { functionKey: 'engineVersion' }, context: {} })`);
-    expect(answer).toEqual({ engine: '0.1.0', commit: expect.stringMatching(/^[0-9a-f]{7,}(\+changes)?$/) });
-  });
-
   it('names the missing raw field in every built tool that needs an input', () => {
     const answers = inForgeFolder(`return {
       'check-calls': await app.checkCalls({}), 'get-repair': await app.getRepair({}), 'check-repair': await app.checkRepair({}),
@@ -83,8 +78,8 @@ describe('the built app', () => {
     const built = [
       'listRepositories', 'scanRepository',
       'startScan', 'getRepair', 'bestInput', 'startProof', 'runStep', 'walkStep', 'finishProof',
-      'getPatch', 'listSpaces', 'pendingWork', 'reviewWork', 'proposeWork', 'approveWork', 'rejectWork',
-      'openWork', 'checkShipped', 'closeWork', 'makePractice', 'removePractice',
+      'listSpaces', 'pendingWork', 'reviewWork', 'proposeWork', 'approveWork', 'rejectWork',
+      'checkShipped', 'closeWork', 'makePractice', 'removePractice',
     ];
     expect(names).toEqual(expect.arrayContaining(built));
     for (const name of names) expect(answers[name]).toBe(built.includes(name) ? 'Sign in to Jira first. We ask Jira as you.' : `${name} is not built yet. Nothing was done.`);

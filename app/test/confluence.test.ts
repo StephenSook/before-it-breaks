@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { getPatch } from '../src/deliver/page.ts';
+import { patchFile } from '../src/deliver/patch.ts';
 import { proposeWork } from '../src/deliver/work-item.ts';
 import { runSample } from '../src/mcp/run-check.ts';
 import { applyPatch } from '../src/proof/patch.ts';
@@ -25,7 +25,7 @@ it('offers the Confluence repair and its exact patch without running the code', 
   const pick = { scanId: input.scanId, callId: input.callId, level: 'cheap' as const };
   const repair = await calls.getRepair(person, pick);
   if (repair.kind !== 'patched') throw new Error(repair.message);
-  const patch = await getPatch(env, pick);
+  const patch = patchFile(files, repair, { kind: 'snapshot', name: 'page' });
   expect(patch.diff).toMatch(/^NOT PROVEN.*recorded.*Confluence/i);
   expect(patch.diff).toBe(repair.diff);
   expect(patch.diff.split('\n')[0]).toMatch(/Add read:page:confluence.*manifest.*admins must approve the upgrade/i);
@@ -62,7 +62,7 @@ it.each([
 ])('adds only missing scopes for $path to $manifest', async ({ path, manifest, added }) => {
   const source = project(path, manifest);
   const { env, input } = await desk(source);
-  const patch = await getPatch(env, { scanId: input.scanId, callId: input.callId, level: 'cheap' });
+  const patch = repairPatch(source);
   expect(patch.addsPermission).toBe(true);
   const changed = applyPatch(source, patch.diff)[1]!.text;
   const expected = [...(parse(manifest).permissions?.scopes ?? []), ...added];
@@ -103,10 +103,15 @@ it('does not guess which of two manifests to change', () => {
   expect(rust.repair(source, callId, 'cheap').kind).toBe('refused');
 });
 
-it('leaves granted Confluence scopes alone', async () => {
+function repairPatch(source: typeof files) {
+  const repair = rust.repair(source, rust.scan(source).calls[0]!.id, 'cheap');
+  if (repair.kind !== 'patched') throw new Error(repair.message);
+  return patchFile(source, repair, { kind: 'snapshot', name: 'page' });
+}
+
+it('leaves granted Confluence scopes alone', () => {
   const source = project(byTitle, 'permissions:\n  scopes: [read:page:confluence, read:space:confluence]\n');
-  const { env, input } = await desk(source);
-  const patch = await getPatch(env, { scanId: input.scanId, callId: input.callId, level: 'cheap' });
+  const patch = repairPatch(source);
   expect(patch.addsPermission).toBe(false);
   expect(patch.diff).not.toMatch(/approve|manifest.yml/);
   expect(applyPatch(source, patch.diff)[1]).toEqual(source[1]);

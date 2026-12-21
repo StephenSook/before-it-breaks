@@ -4,13 +4,12 @@ import { CHECKER_URL } from '@bib/contracts';
 import { kvs } from '@forge/kvs';
 import { page, startScan } from '../src/deliver/page.ts';
 import { getProof, proposeWork as agent } from '../src/mcp/index.ts';
-import { requestPull } from '../src/mcp/pending.ts';
 import * as live from '../src/resolvers/live.ts';
 import { forgeKv } from '../src/store/forge.ts';
 import { remember, type Attempt } from '../src/deliver/pull-record.ts';
 import { openPull, previewPull, pullState } from '../src/deliver/pull.ts';
 import { approveWork, proposeWork } from '../src/deliver/work-item.ts';
-import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
+import { checkShipped, closeWork } from '../src/deliver/close.ts';
 import { panelOf } from '../src/deliver/panel.ts';
 import { count, readable, when } from '../src/deliver/pull-check.ts';
 import { sha256 } from '../src/proof/hash.ts';
@@ -365,7 +364,6 @@ it('closes a sample item after a new check against the merged files in its publi
   expect(work.preview).toContain('3. Run a new check, then close this item from the panel.');
   expect(await approveWork(env, { proposalId: work.proposalId })).toMatchObject({ key, say: 'Saved as approved.' });
   const here = { key, page: null };
-  expect(await openWork(env, { key })).toHaveProperty('openId');
   const panel = await panelOf(env, {}, here);
   if (panel.is !== 'ours' || panel.next.step !== 'check') throw new Error('Cannot start a new check');
   const commit = moved;
@@ -865,7 +863,11 @@ it('refuses a pull request from the agent, sends the person to the page and hide
   expect(await getProof({ proof_id: input.proofId }, context)).not.toHaveProperty('proposePull');
   expect(await invoke('pendingWork', {})).toEqual([]);
   // A request saved before this change is not listed, so nobody presses a Review that cannot work.
-  await requestPull({ kv: forgeKv, person: ANNA, tools, version: 'test' } as Parameters<typeof requestPull>[0], input.proofId);
+  const now = tools.clock();
+  await put(tools.kv, 'work:pending:' + demo.owner + ':old', {
+    actor: demo.owner, until: now + 60_000, pull: input,
+    calls: [{ file: 'main.js', line: 1, method: 'GET', path: '/rest/agile/1.0/board/{boardId}/backlog', reads: [] }],
+  }, { now, ttlMs: 60_000 });
   expect(tools.kv.keys().some((key) => key.startsWith('work:pending:'))).toBe(true);
   expect(await invoke('pendingWork', {})).toEqual([]);
   expect(fetch).not.toHaveBeenCalled();
