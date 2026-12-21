@@ -172,8 +172,8 @@ it.each(missing)('keeps the recorded failure at $path', async old => {
   const key = 'NOSUCHKEY42';
   const rows = old.path.startsWith(v1 + 'content/') ? pair(old).rows : [recorded(v2 + 'spaces?keys=' + key)];
   const field = old.path.includes('content?') ? 'size' : 'id';
-  const files = maker(old.path, `if (!response.ok) return [response.ok, response.status]; const d = await response.json(); return d.${field};`);
-  expect(await play(repaired(files), rows, [])).toEqual([false, old.status]);
+  const files = maker(old.path, `const d = await response.json(); return [response.ok, response.status, d.${field} ?? null];`);
+  expect(await play(repaired(files), rows, [])).toEqual([false, old.status, null]);
 });
 
 const extraContent = second.filter(r => r.path.startsWith(v1 + 'content/'));
@@ -192,6 +192,47 @@ it.each(['trashed', 'draft', 'deleted', 'historical', 'any', 'unknown', null])('
   expect(await play(files, [{ ...page, body }], ['1671211'])).toBe(404);
   const blog = recorded(v2 + 'blogposts/1671211');
   expect(await play(files, [{ ...page, status: 404 }, { ...blog, status: 200, body }], ['1671211'])).toBe(404);
+});
+
+it.each(missing.filter(r => !r.path.startsWith(v1 + 'content/')))('replays a missing space at $path', async old => {
+  const key = 'NOSUCHKEY42';
+  const list = old.path.includes('content?');
+  const files = maker(list ? byTitle : byKey, `const d = await response.json(); return [response.ok, response.status, d.${list ? 'size' : 'key'} ?? null];`);
+  const args = [null, key, 'Anything'];
+  const rows = [recorded(v2 + 'spaces?keys=' + key)];
+  expect(await play(repaired(files), rows, args)).toEqual(await play(files, [old], args));
+});
+
+it('lets the maker read JSON and use a fallback on a hidden page or a double 404', async () => {
+  const files = repaired(maker(byId, "const d = await response.json(); return d.title || 'Untitled';"));
+  const hidden = recorded(v2 + 'pages/2097166');
+  expect(await play(files, [hidden], ['2097166'])).toBe('Untitled');
+  const blog = recorded(v2 + 'blogposts/2097166');
+  expect(await play(files, [{ ...hidden, status: 404, body: '{}' }, blog], ['2097166'])).toBe('Untitled');
+});
+
+it('passes through the final page, blog and second body request errors', async () => {
+  const files = repaired(maker(byId + '?expand=body.storage,body.view',
+    'const d = await response.json(); return [response.ok, response.status, d.title];'));
+  const { id, rows } = pair(storage[0]!);
+  const page = rows[0]!;
+  const failure = { ...page, status: 403, body: '{"title":"No access"}' };
+  expect(await play(files, [failure], [id])).toEqual([false, 403, 'No access']);
+  const blog = { ...failure, path: page.path.replace('pages/', 'blogposts/'), status: 404, body: '{"title":"Missing blog"}' };
+  expect(await play(files, [{ ...page, status: 404 }, blog], [id])).toEqual([false, 404, 'Missing blog']);
+  const view = { ...failure, path: page.path.replace('storage', 'view'), status: 429, body: '{"title":"Retry later"}' };
+  expect(await play(files, [page, view], [id])).toEqual([false, 429, 'Retry later']);
+});
+
+it('passes through failed space and title queries with their JSON bodies', async () => {
+  const { rows, args } = listPair(lists[0]!);
+  const space = { ...rows[0]!, status: 403, body: '{"key":"blocked","size":-1}' };
+  const pages = { ...rows[1]!, status: 503, body: '{"size":-2}' };
+  const read = repaired(maker(byKey, 'const d = await response.json(); return [response.ok, response.status, d.key];'));
+  const list = repaired(maker(byTitle, 'const d = await response.json(); return [response.ok, response.status, d.size];'));
+  expect(await play(read, [space], args)).toEqual([false, 403, 'blocked']);
+  expect(await play(list, [space], args)).toEqual([false, 403, -1]);
+  expect(await play(list, [rows[0]!, pages], args)).toEqual([false, 503, -2]);
 });
 
 it('keeps a double 404 and only retries a missing page', async () => {

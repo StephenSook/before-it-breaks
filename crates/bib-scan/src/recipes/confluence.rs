@@ -526,7 +526,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
     let mut lines = vec![
         format!("(async ({params}) => {{"),
         format!(
-            "  const failed = (status{number}) => ({{ ok: false, status, json: async () => {{ throw new Error('Confluence read failed: ' + status); }} }});"
+            "  const failed = (status{number}) => ({{ ok: false, status, json: async () => ({{ statusCode: status }}) }});"
         ),
     ];
     // The default v1 read hid trashed pages. Do not expose any unconfirmed status.
@@ -560,7 +560,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
                 "  if (blog) response = {};",
                 request(&format!("blogposts/{key}{format}"))
             ),
-            "  if (!response.ok) return failed(response.status);".into(),
+            "  if (!response.ok) return response;".into(),
             "  const item = await response.json();".into(),
             "  if (!visible(item)) return failed(404);".into(),
         ]);
@@ -568,7 +568,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
             let second = |resource: &str| request(&format!("{resource}/{key}?body-format=view"));
             lines.extend([
                 format!("  const rendered = blog ? {} : {};", second("blogposts"), second("pages")),
-                "  if (!rendered.ok) return failed(rendered.status);".into(),
+                "  if (!rendered.ok) return rendered;".into(),
                 "  const view = await rendered.json();".into(),
                 "  if (!visible(view)) return failed(404);".into(),
                 "  if (item.id !== view.id || !item.version || item.version.number !== view.version?.number) return failed(409);".into(),
@@ -585,7 +585,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
                 "  const spaces = {};",
                 request(&format!("spaces?keys={key}"))
             ),
-            "  if (!spaces.ok) return failed(spaces.status);".into(),
+            "  if (!spaces.ok) return spaces;".into(),
             "  const space = (await spaces.json()).results[0];".into(),
             "  if (!space) return failed(404);".into(),
         ]);
@@ -603,7 +603,7 @@ pub(super) fn rewrite(p: &Parsed<'_>, call: &CallExpression<'_>, entry: &Entry) 
                     "  const response = {};",
                     request(&format!("pages?space-id=${{space.id}}&title={title}"))
                 ),
-                "  if (!response.ok) return failed(response.status);".into(),
+                "  if (!response.ok) return response;".into(),
                 "  const page = await response.json();".into(),
                 "  if (page._links?.next || page.results.length > 1) return failed(409);".into(),
                 "  const rows = page.results.filter(visible);".into(),
