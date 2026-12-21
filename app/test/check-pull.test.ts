@@ -63,6 +63,40 @@ async function scan(head: SourceFile[], base = sample, path = backbone.path) {
 
 const large = { id: 1, name: 'Large', items: 4641 };
 
+function factory(api: string, params: string, suffix = '', condition = '') {
+  return [{ path: backbone.path, text: `import api, { route } from '@forge/api';
+export const list = (${params}) => async () => {
+  ${condition}
+  const response = await api.asUser().requestJira(route\`/rest/${api}/1.0/board/\${id}/issue${suffix}\`);
+  const page = await response.json();
+  return page.issues.map(issue => issue.key);
+};` }];
+}
+
+it.each([
+  ['drops the paging offset', 'id, startAt', '?startAt=${startAt}', ''],
+  ['branches on the label', 'kind, id', '', "if (kind !== 'board') return [];"],
+])('stops a pull request that %s before a matching first page can earn SAME', async (_, params, query, guard) => {
+  const { run, tools, calls, input, version } = await scan(factory('software', params, '', guard), factory('agile', params, query));
+  await expect(run().then(done => done.verdict.result)).rejects.toThrow(/inputs that only you know|NOT PROVEN/);
+  expect(version).toHaveProperty('refused');
+  await expect(calls.bestInput(() => ANNA, input)).rejects.toThrow(/NOT PROVEN/);
+  expect(tools.jira.log).toHaveLength(0);
+});
+
+it('checks a pull request for a factory that takes just the picked id', async () => {
+  const { run } = await scan(factory('software', 'id'), factory('agile', 'id'));
+  expect((await run()).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+});
+
+it('calls the unnamed default export on both sides of a pull request', async () => {
+  const unnamed = (files: SourceFile[]) => files.map(({ path, text }) => ({
+    path, text: text.replace('export async function backlogBrief', 'export default async function '),
+  }));
+  const { run } = await scan(unnamed(example('correct')), unnamed(sample));
+  expect((await run()).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+});
+
 it('picks a smaller board when the pull request needs too many pages', async () => {
   const { tools, calls, input } = await scan(example('correct'));
   tools.ask = pretendJira({ boards: [large, { id: 2, name: 'Small', items: 900 }] }).ask;

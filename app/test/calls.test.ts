@@ -97,6 +97,35 @@ describe('where the code comes from', () => {
 
 describe('what the page gets', () => {
   it.each([
+    'export default async function (boardId) {',
+    'export default async (boardId) => {',
+  ])('checks an unnamed default export through the board picker: %s', async declaration => {
+    const { tools, calls } = page(bench(rust, { boards: [{ id: 7, name: 'Pine', items: 101 }] }));
+    const files = sample.map(({ path, text }) => ({ path, text: text.replace('export async function backlogBrief(boardId) {', declaration) }));
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const callId = report.calls[0]!.id;
+    const picked = await calls.bestInput(anna, { scanId, callId });
+    if ('none' in picked) throw new Error(picked.none);
+    expect(picked.args).toEqual(['7']);
+    const started = await calls.startProof(anna, { scanId, callId, args: picked.args, level: 'cheap', app: 'Pine' });
+    if ('refused' in started) throw new Error(started.refused);
+    const { verdict, swap } = await carryOn(tools, started.proofId);
+    expect(verdict).toMatchObject({ result: 'SAME', scope: 'code', control: 'caught' });
+    expect(swap.result).toBe('DIFFERENT');
+  }, 30_000);
+
+  it.each(['startAt', 'startAt = 0'])('refuses a factory with caller paging (%s) even if the picker is bypassed', async param => {
+    const { tools, calls } = page();
+    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
+export const list = (id, ${param}) => async () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${id}/issue?startAt=\${startAt}\`);` }];
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const input = { scanId, callId: report.calls[0]!.id };
+    await expect(calls.bestInput(anna, input)).rejects.toThrow('inputs that only you know');
+    await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow('inputs that only you know');
+    expect(tools.jira.log).toEqual([]);
+  });
+
+  it.each([
     ['sprint', '42', ['sprint', '42', 0]],
     ['board', '27', ['27', 0]],
   ] as const)('runs the returned closure for the picked %s in all three versions', async (kind, id, args) => {
@@ -146,6 +175,7 @@ describe('what the page gets', () => {
 let startAt = 0;
 export const list = board => () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${board}/issue?startAt=\${startAt}\`);` }];
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    expect(report.calls[0]?.params.startAt.kind).toBe('none');
     const input = { scanId, callId: report.calls[0]!.id };
     await expect(calls.bestInput(anna, input)).rejects.toThrow('inputs that only you know');
     await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow('inputs that only you know');

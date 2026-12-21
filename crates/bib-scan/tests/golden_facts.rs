@@ -146,6 +146,60 @@ fn unknown_closure(source: &str) {
 }
 
 #[test]
+fn closure_refuses_a_caller_offset() {
+    for offset in ["startAt", "start", "offset"] {
+        unknown_closure(
+            &"export const issues = (kind, id, OFFSET) => async () =>
+                api.asUser().requestJira(route`/rest/agile/1.0/sprint/${id}/issue?startAt=${OFFSET}`);"
+                .replace("OFFSET", offset),
+        );
+    }
+}
+
+#[test]
+fn closure_refuses_a_defaulted_caller_offset() {
+    for offset in ["startAt", "start", "offset"] {
+        unknown_closure(
+            &"export function issues(boardId, OFFSET = 0) {
+                const read = async () => api.asUser().requestJira(
+                    route`/rest/agile/1.0/board/${boardId}/issue?startAt=${OFFSET}`);
+                return read;
+            }"
+            .replace("OFFSET", offset),
+        );
+    }
+}
+
+#[test]
+fn closure_refuses_a_redeclared_input() {
+    unknown_closure(
+        "export function list(board) {
+            var board = 9;
+            return () => api.asUser().requestJira(route`/rest/agile/1.0/board/${board}/issue`);
+        }",
+    );
+}
+
+#[test]
+fn closure_refuses_a_redeclared_factory() {
+    unknown_closure(
+        "export var list = board => () => api.asUser().requestJira(route`/rest/agile/1.0/board/${board}/issue`);
+        var list = () => () => 9;",
+    );
+}
+
+#[test]
+fn closure_refuses_a_redeclared_return_value() {
+    unknown_closure(
+        "export function list(board) {
+            var read = () => api.asUser().requestJira(route`/rest/agile/1.0/board/${board}/issue`);
+            var read = () => 9;
+            return read;
+        }",
+    );
+}
+
+#[test]
 fn closure_with_a_second_address_input_stays_unknown() {
     unknown_closure(
         "export const issues = (boardId, kind) => async () =>
