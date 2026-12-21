@@ -59,7 +59,7 @@ export async function run(tape, args) {
   const sent = [];
   api.asUser = () => ({ requestConfluence: async (route, options) => {
     const path = route.value;
-    sent.push(path);
+    sent.push({ path, options: options ?? null });
     const row = tape.find(r => r.path === path && r.method === (options?.method || 'GET'));
     if (!row) throw Error('No recording for ' + path);
     return { status: row.status, ok: row.status === 200, json: async () => JSON.parse(row.body) };
@@ -67,13 +67,13 @@ export async function run(tape, args) {
   return [await read(...args), sent];
 }`;
 
-async function play(files: ReturnType<typeof maker>, rows: Recording[], args: unknown[]) {
+async function play(files: ReturnType<typeof maker>, rows: Recording[], args: unknown[], options: object | null = null) {
   const result = await box({ 'src/index.js': replay, 'src/read.js': files[0]!.text }, { args: [rows, args] });
   expect(result.run.state, JSON.stringify(result.logs)).toBe('ok');
   expect(result.run.refusals).toEqual([]);
   expect(result.sent).toEqual([]);
-  const [value, sent] = result.value as [unknown, string[]];
-  expect(sent).toEqual(rows.map(r => r.path));
+  const [value, sent] = result.value as [unknown, unknown[]];
+  expect(sent).toEqual(rows.map(({ path }) => ({ path, options })));
   return value;
 }
 
@@ -144,14 +144,16 @@ it.each(lists)('maps each matching page and the result count at $path', async ol
 const byId = v1 + 'content/${id}';
 const byKey = v1 + 'space/${spaceKey}';
 const byTitle = v1 + 'content?spaceKey=${spaceKey}&title=${title}';
+const headers = { Accept: 'application/json', 'X-Reader': 'page lookup' };
+const options = { method: 'GET', headers };
 const storage = content.filter(r => r.path.endsWith('expand=body.storage,version'));
 
 it.each(storage)('replays a body and version read at $path', async old => {
   const files = maker(byId + '?expand=body.storage,version', `if (!response.ok) return response.status;
   const data = await response.json();
-  return [data.type, data.title, data.body?.storage?.value, data.version?.number];`, ", { headers: { Accept: 'application/json' } }");
+  return [data.type, data.title, data.body?.storage?.value, data.version?.number];`, ', ' + JSON.stringify({ headers }));
   const { id, rows } = pair(old);
-  expect(await play(repaired(files), rows, [id])).toEqual(await play(files, [old], [id]));
+  expect(await play(repaired(files), rows, [id], options)).toEqual(await play(files, [old], [id], { headers }));
 });
 
 it.each(spaces)('replays a numeric space lookup at $path', async old => {
@@ -276,19 +278,22 @@ it('requests both formats only at the same version', async () => {
   const { id, rows } = pair(old);
   const view = recorded(v2 + 'pages/' + id + '?body-format=view');
   const files = repaired(maker(byId + '?expand=body.view,version,body.storage',
-    'if (!response.ok) return false; const data = await response.json(); return [data.body.storage.value, data.body.view.representation, data.version.number];'));
+    'if (!response.ok) return false; const data = await response.json(); return [data.body.storage.value, data.body.view.representation, data.version.number];', ', ' + JSON.stringify(options)));
   const data = JSON.parse(old.body);
-  expect(await play(files, [...rows, view], [id])).toEqual([data.body.storage.value, 'view', data.version.number]);
+  expect(await play(files, [...rows, view], [id], options)).toEqual([data.body.storage.value, 'view', data.version.number]);
   const other = JSON.parse(view.body);
-  expect(await play(files, [...rows, { ...view, body: JSON.stringify({ ...other, status: 'trashed' }) }], [id])).toBe(false);
+  expect(await play(files, [...rows, { ...view, body: JSON.stringify({ ...other, status: 'trashed' }) }], [id], options)).toBe(false);
   other.version.number++;
-  expect(await play(files, [...rows, { ...view, body: JSON.stringify(other) }], [id])).toBe(false);
+  expect(await play(files, [...rows, { ...view, body: JSON.stringify(other) }], [id], options)).toBe(false);
 });
 
 it('projects only the observed field and preserves options', async () => {
-  const files = maker(byId + '?expand=version', 'const data = await response.json(); return data.version.number;', ", { method: 'GET', headers: { Accept: 'application/json' } }");
-  const text = repaired(files)[0]!.text;
-  expect(text).toContain('application/json');
+  const old = content.find(r => r.path.endsWith('expand=version'))!;
+  const { id, rows } = pair(old);
+  const files = maker(byId + '?expand=version', 'const data = await response.json(); return data.version.number;', ', ' + JSON.stringify(options));
+  const patched = repaired(files);
+  expect(await play(patched, rows, [id], options)).toEqual(JSON.parse(old.body).version.number);
+  const text = patched[0]!.text;
   expect(text).not.toMatch(/\b(title|authorId|createdAt|minorEdit|message)\s*:/);
   expect(text).not.toContain('/wiki/rest/api/');
 });
@@ -317,9 +322,17 @@ it('checks coverage, including each excluded space expansion and both unfiltered
 it('preserves parameter order and evaluates inputs once for a typed title lookup', async () => {
   const old = lists[0]!;
   const { rows, args } = listPair(old);
-  const files = maker(v1 + 'content?title=${title}&type=page&spaceKey=${spaceKey}&start=0',
-    'const data = await response.json(); return data.results[0].title;');
-  expect(await play(repaired(files), rows, args)).toEqual(JSON.parse(old.body).results[0].title);
+  const files = maker(v1 + 'content?title=${input.title}&type=page&spaceKey=${input.key}&start=0',
+    'const data = await response.json(); return [data.results[0].title, seen];', ", { method: 'GET', headers: input.headers }");
+  files[0]!.text = files[0]!.text.replace('const response =', `const seen = [];
+  const input = {
+    get title() { seen.push('title'); return title; },
+    get key() { seen.push('key'); return spaceKey; },
+    get headers() { seen.push('headers'); return ${JSON.stringify(headers)}; }
+  };
+  const response =`);
+  const patched = repaired(files);
+  expect(await play(patched, rows, args, options)).toEqual([JSON.parse(old.body).results[0].title, ['title', 'key', 'headers']]);
 });
 
 it('handles the same name in a different scope and an app request', () => {
