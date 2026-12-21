@@ -23,6 +23,25 @@ test('each data declaration appears once, including unions and projections', () 
   }
 });
 
+test('keeps Rust types when the contract is missing or has no data types', () => {
+  const scratch = mkdtempSync(join(root, 'crates/bib-core/.types-'));
+  try {
+    mkdirSync(join(scratch, 'packages/contracts/src'), { recursive: true });
+    mkdirSync(join(scratch, 'crates/bib-core/src'), { recursive: true });
+    const input = join(scratch, 'packages/contracts/src/index.ts');
+    const output = join(scratch, 'crates/bib-core/src/types.rs');
+    writeFileSync(output, 'previous types');
+    for (const text of [undefined, '', '  ', 'export interface PageCalls {}']) {
+      if (text !== undefined) writeFileSync(input, text);
+      const result = spawnSync(process.execPath, [script], { cwd: scratch, encoding: 'utf8' });
+      expect(result.status, result.stderr).toBe(1);
+      expect(readFileSync(output, 'utf8')).toBe('previous types');
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 30_000);
+
 test('generation is stable, follows edits and refuses stale output without fixing it', () => {
   const scratch = mkdtempSync(join(root, 'crates/bib-core/.types-'));
   try {
