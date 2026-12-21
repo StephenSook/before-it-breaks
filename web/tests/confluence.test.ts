@@ -16,7 +16,6 @@ it('offers the Confluence patch with its notice and no link to a Jira proof', as
   vi.stubGlobal('window', browser);
   vi.stubGlobal('document', doc);
   vi.stubGlobal('Worker', Reader);
-  vi.stubGlobal('RETIREMENT', null);
   vi.stubGlobal('ENGINE_BYTES', 1);
   vi.stubGlobal('SCAN_BYTES', 1);
   try {
