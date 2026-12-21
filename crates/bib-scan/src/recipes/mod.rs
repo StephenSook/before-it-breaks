@@ -8,6 +8,7 @@ mod a5;
 mod a7;
 mod a8;
 mod a9;
+pub(crate) mod confluence;
 mod moved;
 mod paging;
 mod w1;
@@ -32,6 +33,13 @@ pub(super) fn build(
     let mut result = files.to_vec();
     let file = result.iter_mut().find(|x| x.path == f.file)?;
     let (text, recipe) = parse::with_file(file, |p| {
+        if f.call.family == Family::Confluence {
+            if level != Level::Cheap {
+                return None;
+            }
+            let call = edit::target(p, &f.id)?;
+            return Some((confluence::rewrite(p, call, entry)?, RecipeId::C1));
+        }
         if f.already_moved.is_some() {
             if level != Level::Cheap || entry.count_call.is_none() || !f.unread.is_empty() {
                 return None;
@@ -57,13 +65,25 @@ pub(super) fn build(
         Some((text, RecipeId::A11))
     })??;
     file.text = text;
-    if matches!(recipe, RecipeId::A2 | RecipeId::A5 | RecipeId::A11)
+    let missing = if recipe == RecipeId::C1 {
+        // A scan with two apps cannot tell us which manifest owns this call.
+        if result.iter().filter(|x| parse::is_manifest(x)).count() > 1 {
+            return None;
+        }
+        confluence::missing_scopes(f)
+    } else if matches!(recipe, RecipeId::A2 | RecipeId::A5 | RecipeId::A11)
         && level == Level::Cheap
         && matches!(f.call.which, Endpoint::V6 | Endpoint::V8 | Endpoint::Search)
         && !f.scopes.iter().any(|s| s == "read:jira-work")
+    {
+        vec!["read:jira-work"]
+    } else {
+        vec![]
+    };
+    if !missing.is_empty()
         && let Some(manifest) = result.iter_mut().find(|x| parse::is_manifest(x))
     {
-        manifest.text = edit::scope(&manifest.text)?;
+        manifest.text = edit::scope(&manifest.text, &missing)?;
     }
     Some((result, recipe))
 }

@@ -90,9 +90,25 @@ pub(crate) fn newline(text: &str) -> &'static str {
     if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
-pub(crate) fn scope(text: &str) -> Option<String> {
+pub(crate) fn scope(text: &str, missing: &[&str]) -> Option<String> {
+    let mut expected = needs::scopes(text)?;
+    expected.extend(missing.iter().map(|s| s.to_string()));
+    let result = insert_scopes(text, missing)?;
+    let mut actual = needs::scopes(&result)?;
+    // Inline lists prepend, block lists append. Compare with multiplicity.
+    expected.sort_unstable();
+    actual.sort_unstable();
+    (actual == expected).then_some(result)
+}
+
+fn insert_scopes(text: &str, missing: &[&str]) -> Option<String> {
     let nl = newline(text);
-    let note = "# Customers must approve this permission again.";
+    let block = |pad: &str| missing.join(&format!("{nl}{pad}- "));
+    let note = if missing == ["read:jira-work"] {
+        "# Customers must approve this permission again."
+    } else {
+        "# Site admins must approve the upgrade."
+    };
     let mut result = text.to_string();
     let body = text.trim_start_matches('\u{feff}');
     let mut at = text.len() - body.len();
@@ -131,7 +147,7 @@ pub(crate) fn scope(text: &str) -> Option<String> {
             result.insert_str(start + code.len(), &format!(" {note}"));
             result.insert_str(
                 start + code.len() - list.len() - 1,
-                &format!("read:jira-work{comma}"),
+                &format!("{}{comma}", missing.join(", ")),
             );
         } else {
             let mut pos = start + line.trim_end_matches(['\r', '\n']).len();
@@ -150,8 +166,8 @@ pub(crate) fn scope(text: &str) -> Option<String> {
                 pos = at - (item.len() - item.trim_end_matches(['\r', '\n']).len());
             }
             let addition = match pad {
-                Some(pad) => format!("{nl}{pad}- read:jira-work"),
-                None => format!("{nl}{space}  - read:jira-work {note}"),
+                Some(pad) => format!("{nl}{pad}- {}", block(pad)),
+                None => format!("{nl}{space}  - {} {note}", block(&format!("{space}  "))),
             };
             result.insert_str(pos, &addition);
         }
@@ -163,7 +179,10 @@ pub(crate) fn scope(text: &str) -> Option<String> {
         let pos = before.strip_suffix(nl).unwrap_or(before).len();
         result.insert_str(
             pos,
-            &format!("{nl}{pad}scopes:{nl}{pad}  - read:jira-work {note}"),
+            &format!(
+                "{nl}{pad}scopes:{nl}{pad}  - {} {note}",
+                block(&format!("{pad}  "))
+            ),
         );
     } else {
         let pos = text.len() - body.len()
@@ -174,7 +193,10 @@ pub(crate) fn scope(text: &str) -> Option<String> {
             };
         result.insert_str(
             pos,
-            &format!("permissions:{nl}  scopes:{nl}    - read:jira-work {note}{nl}"),
+            &format!(
+                "permissions:{nl}  scopes:{nl}    - {} {note}{nl}",
+                block("    ")
+            ),
         );
     }
     Some(result)
@@ -199,6 +221,13 @@ pub(crate) fn finish(
     let check = scan(&new, catalogue);
     let unchanged = |c: &CallFacts| (c.file.clone(), c.call.entry_id.clone(), c.call.path.clone());
     if check.files_read != report.files_read
+        || (recipe == RecipeId::C1 && check.unreadable.len() != report.unreadable.len())
+        || (recipe == RecipeId::C1
+            && check
+                .report_only
+                .iter()
+                .map(|c| (&c.file, &c.entry_id))
+                .ne(report.report_only.iter().map(|c| (&c.file, &c.entry_id))))
         || check.calls.iter().map(unchanged).ne(report
             .calls
             .iter()
@@ -216,11 +245,32 @@ pub(crate) fn finish(
             "This repair needs more than 40 changed lines or an unreadable file name. We did not change it.",
         );
     };
-    if changes_manifest(files, &new) {
+    let changed_manifest = changes_manifest(files, &new);
+    if changed_manifest && recipe != RecipeId::C1 {
         diff.insert_str(
             0,
             "Customers must approve the new permission before the count call can run.\n\n",
         );
+    }
+    if recipe == RecipeId::C1 {
+        let limit = if f.call.entry_id == "GET /wiki/rest/api/content/{id}" {
+            " Page and blog post IDs only."
+        } else {
+            ""
+        };
+        let scopes = recipes::confluence::missing_scopes(f).join(", ");
+        let permission = if changed_manifest {
+            format!(
+                " The app asks for new permissions ({scopes}). Site admins must approve the upgrade."
+            )
+        } else if !scopes.is_empty() {
+            format!(
+                " Add {scopes} to your manifest if missing. For new permissions, site admins must approve the upgrade."
+            )
+        } else {
+            String::new()
+        };
+        diff.insert_str(0, &format!("NOT PROVEN. Checked on recorded Confluence answers from our test site, not yours.{limit} Missing or invalid v2 fields return 502. The JSON names the field.{permission}\n\n"));
     }
     let mut needs = vec![Need::NotEmpty];
     let holds_total = f.already_moved.is_some()
@@ -253,7 +303,8 @@ pub(crate) fn finish(
         || (matches!(recipe, RecipeId::A11 | RecipeId::A5) && level == Level::Cheap);
     let mut must_catch = vec![];
     // A page length replaced by a count no longer depends on any list item.
-    if f.reads.issues == Issues::Items
+    if recipe == RecipeId::C1
+        || f.reads.issues == Issues::Items
         || (f.already_moved.is_none() && f.reads.issues == Issues::Length)
         || matches!(recipe, RecipeId::A3 | RecipeId::A6 | RecipeId::A10)
         || (recipe == RecipeId::A11

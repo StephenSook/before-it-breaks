@@ -1,6 +1,5 @@
 import { CHECKER_URL, MAX_RECEIPT_LENGTH, type Entry, type PullRequest, type Result } from '@bib/contracts';
 import { Plain } from '../plain.ts';
-import { SCAN_MS } from '../store/index.ts';
 import { oneLine } from './jira.ts';
 import { describeRevision, type Revision } from './patch.ts';
 import type { Block, Inline, Paragraph, WorkForm } from './work-calls.ts';
@@ -20,6 +19,7 @@ interface Finding {
   binding: { revision: Revision; agent?: { proposedBy: string; read: string } };
   check?: Check;
   refusal?: string;
+  notice?: string;
   approximate?: boolean;
   pull?: string;
   pullRequest?: PullRequest;
@@ -45,7 +45,10 @@ export function receiptLink(url: string, pullRequest?: PullRequest): Inline {
 }
 
 const pullLabel = "The pull request's version";
-function outcome({ check, pullRequest }: Finding) {
+const product = (entry: Entry) => entry.path.startsWith('/wiki/') ? 'Confluence' : 'Jira';
+
+function outcome({ check, pullRequest, notice }: Finding) {
+  if (notice) return notice;
   if (!check) return 'Nothing was checked.';
   const { result, scope } = check.summary;
   if (result === 'NOT PROVEN') return 'We could not confirm that the answers match on this Jira.';
@@ -65,10 +68,14 @@ function table(row: string[], pullRequest?: PullRequest): Block {
   };
 }
 
-function actions({ check, panel, refusal, pull, pullRequest, binding }: Finding): Block {
+function actions({ entry, check, panel, refusal, pull, pullRequest, binding }: Finding): Block {
   const steps: Paragraph[] = [];
   const close = panel ? 'close this item from the panel.' : 'close this item in Jira.';
-  if (pullRequest) {
+  if (product(entry) === 'Confluence') {
+    steps.push(paragraph('Review the call in your code.'),
+      paragraph('Test the repair on your Confluence site before you ship it.'),
+      paragraph('After you ship the repair, ' + close));
+  } else if (pullRequest) {
     steps.push(paragraph('Review the checked commit in the pull request.'),
       paragraph(check?.summary.result === 'SAME' ? 'Check again if the pull request changes.' : 'Check the pull request on Jira until the answers match.'),
       paragraph('After you ship this version, ' + close));
@@ -92,7 +99,7 @@ function actions({ check, panel, refusal, pull, pullRequest, binding }: Finding)
 
 function sources({ entry, addsPermission }: Finding): Block {
   const content = entry.dates.map(d => {
-    const label = d.source === 'header' ? 'Jira response header' : d.source === 'spec' ? 'API specification' : 'Atlassian changelog';
+    const label = d.source === 'header' ? product(entry) + ' response header' : d.source === 'spec' ? 'API specification' : 'Atlassian changelog';
     const source = /^https:\/\/developer\.atlassian\.com\/[^\s\\]+$/.test(d.url) ? link(label, d.url) : text(label);
     return paragraph(source, ' (read ' + day(Date.parse(d.readAt)) + '). ', d.words || 'No wording available.');
   });
@@ -134,14 +141,25 @@ function limits(data: Finding, fullPath?: string): Block {
   return { type: 'expand', attrs: { title: 'What we did not check' }, content };
 }
 
+// Only these GET routes have answers in the two December recordings.
+const recordedReads = new Set([
+  'GET /wiki/rest/api/content/{id}',
+  'GET /wiki/rest/api/space/{spaceKey}',
+  'GET /wiki/rest/api/content',
+]);
+
 export function itemDocument(data: Finding, now: number) {
   const { entry, check, moved } = data;
   const date = moved ? null : entry.planFor;
   const time = date ? Date.parse(date) : NaN;
   const dated = Number.isFinite(time) && iso(time) === date;
-  const due = data.addsPermission ? iso(now) : dated ? iso(time - 7 * SCAN_MS) : undefined;
+  // Like the scan page, count the removal day from midnight UTC.
+  const overdue = dated && now >= time;
+  const week = 7 * 86_400_000;
+  const due = data.addsPermission ? iso(now) : dated ? iso(Math.max(now, time - week)) : undefined;
   const prefix = moved ? 'Fix paging for a Jira call that already moved ('
-    : 'Replace a Jira call that ' + (dated ? 'stops on ' + day(time) : 'Atlassian is retiring') + ' (';
+    : overdue ? 'Replace a ' + product(entry) + ' call past its removal date ('
+    : 'Replace a ' + product(entry) + ' call that ' + (dated ? 'stops on ' + day(time) : 'Atlassian is retiring') + ' (';
   const path = oneLine(data.file) + ':' + data.line;
   const long = prefix.length + path.length + 1 > 255;
   const short = long ? '...' + path.slice(-(255 - prefix.length - 4)).replace(/^[\uDC00-\uDFFF]/, '') : path;
@@ -150,6 +168,8 @@ export function itemDocument(data: Finding, now: number) {
   const method: Inline = { type: 'text', text: oneLine(address.method + ' ' + address.path), marks: [{ type: 'code' }] };
   const content: Block[] = [moved
     ? paragraph('This call already moved to ', method, '. Use nextPageToken instead of startAt for paging. ' + outcome(data))
+    : overdue ? paragraph("Atlassian's removal date has passed (" + day(time, 'long') + '). ', method,
+      (recordedReads.has(entry.id) ? ' still answered when we recorded it on our test site.' : ' needs review.') + ' ' + outcome(data))
     : paragraph(dated ? 'Atlassian stops ' : 'Atlassian is retiring ', method,
       (dated ? ' on ' + day(time, 'long') : '') + '. ' + outcome(data))];
   if (data.pullRequest) {

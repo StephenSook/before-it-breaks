@@ -109,6 +109,7 @@ async function finding(env: Delivery, salt: string, input: ScanInput) {
     entry, file: facts.file, line: facts.line, addsPermission: patch?.addsPermission ?? false, binding, board: history?.board,
     panel: !!(repository && binding.after && binding.target && binding.args),
     ...(compared && { pullRequest: compared.source }),
+    ...(facts.call.family === 'confluence' && repair.kind === 'patched' && { notice: repair.diff.split('\n', 1)[0]! }),
     ...(repository && { repository }), ...(pull && { pull }), ...(history && { check: history }),
     ...(repair.kind === 'refused' ? { refusal: repair.code + ': ' + repair.message } : { approximate: repair.usesApproximate }),
   };

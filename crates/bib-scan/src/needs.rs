@@ -8,44 +8,117 @@ use oxc::{
     span::GetSpan,
 };
 
-pub(crate) fn scopes(file: &SourceFile) -> Vec<String> {
+// This is the subset the line editor understands, not a general YAML parser.
+// Only plain keys at the root and directly under permissions can own scopes.
+pub(crate) fn scopes(text: &str) -> Option<Vec<String>> {
+    fn member(key: &str) -> Option<(&str, &str)> {
+        let (name, rest) = key.split_once(':')?;
+        (!name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            && (rest.is_empty() || rest.starts_with(' ')))
+        .then_some((name, rest))
+    }
+
+    fn value(raw: &str) -> Option<String> {
+        let s = raw.trim();
+        let s = match s.chars().next()? {
+            q @ ('\'' | '"') => s.strip_prefix(q)?.strip_suffix(q)?,
+            _ => s,
+        };
+        (s.contains(':')
+            && !s.ends_with(':')
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b":_-.".contains(&b)))
+        .then(|| s.to_owned())
+    }
+
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut permissions = false;
+    let mut seen_permissions = false;
+    let mut seen_scopes = false;
     let mut indent = None;
+    let mut in_scopes = false;
+    let mut block = false;
+    let mut pad = None;
     let mut scopes = vec![];
-    for line in file.text.trim_start_matches('\u{feff}').lines() {
-        let text = line.split('#').next().unwrap_or("").trim();
-        if text.is_empty() {
+    for (n, line) in body.lines().enumerate() {
+        if n == 0 && line == "---" {
             continue;
         }
-        let level = line.len() - line.trim_start().len();
+        let prefix = line.split('#').next()?;
+        if prefix.len() != line.len() && !prefix.is_empty() && !prefix.ends_with(' ') {
+            return None;
+        }
+        // The editor treats spaces as indentation. A nonbreaking space can
+        // be part of a YAML scalar, including a scope name.
+        if prefix.chars().any(|c| c.is_whitespace() && c != ' ') {
+            return None;
+        }
+        let code = prefix.trim_end_matches(' ');
+        if code.is_empty() {
+            continue;
+        }
+        let key = code.trim_start_matches(' ');
+        let level = code.len() - key.len();
+        if code.contains(['&', '*', '\u{feff}'])
+            || code.trim_end_matches(" {}").contains(['{', '}'])
+            || key.starts_with(['\'', '"', '!', '?', '%'])
+        {
+            return None;
+        }
         if level == 0 {
-            permissions = text == "permissions:";
-            indent = None;
+            let (name, rest) = member(key)?;
+            permissions = name == "permissions";
+            if permissions && (seen_permissions || !rest.is_empty()) {
+                return None;
+            }
+            seen_permissions |= permissions;
+            continue;
         }
         if !permissions {
             continue;
         }
-        if let Some(values) = text.strip_prefix("scopes:") {
-            indent = Some(level);
-            scopes.extend(
-                values
-                    .trim()
-                    .trim_matches(['[', ']'])
-                    .split(',')
-                    .map(|s| s.trim().trim_matches(['\'', '"']).to_string())
-                    .filter(|s| !s.is_empty()),
-            );
-        } else if let Some(i) = indent {
-            if level >= i
-                && let Some(s) = text.strip_prefix("- ")
-            {
-                scopes.push(s.trim().trim_matches(['\'', '"']).to_string());
-            } else if level <= i {
-                indent = None;
+        let child = *indent.get_or_insert(level);
+        if block
+            && level >= child
+            && let Some(item) = key.strip_prefix("- ")
+        {
+            if *pad.get_or_insert(level) != level {
+                return None;
+            }
+            scopes.push(value(item)?);
+            continue;
+        }
+        if level > child && !in_scopes && !key.starts_with("scopes:") {
+            continue;
+        }
+        if level != child {
+            return None;
+        }
+        block = false;
+        let (name, rest) = member(key)?;
+        in_scopes = name == "scopes";
+        if !in_scopes {
+            continue;
+        }
+        if seen_scopes {
+            return None;
+        }
+        seen_scopes = true;
+        if rest.is_empty() {
+            block = true;
+        } else {
+            let list = rest.trim().strip_prefix('[')?.strip_suffix(']')?;
+            if !list.trim().is_empty() {
+                for item in list.split(',') {
+                    scopes.push(value(item)?);
+                }
             }
         }
     }
-    scopes
+    Some(scopes)
 }
 
 fn object_value<'a>(obj: &'a Expression<'a>, key: &str) -> Option<&'a Expression<'a>> {

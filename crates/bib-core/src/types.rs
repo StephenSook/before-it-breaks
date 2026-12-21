@@ -16,6 +16,8 @@ pub enum Family {
     Search,
     #[serde(rename = "workflow-search")]
     WorkflowSearch,
+    #[serde(rename = "confluence")]
+    Confluence,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -48,6 +50,8 @@ pub enum CallFactsCallWhich {
     Search,
     #[serde(rename = "workflow-search")]
     WorkflowSearch,
+    #[serde(rename = "confluence")]
+    Confluence,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,6 +66,8 @@ pub struct CallFactsCall {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CallFactsCaller {
+    #[serde(rename = "requestConfluence")]
+    RequestConfluence,
     #[serde(rename = "requestJira")]
     RequestJira,
     #[serde(rename = "bridge.requestJira")]
@@ -508,6 +514,8 @@ pub enum RecipeId {
     A11,
     #[serde(rename = "W1")]
     W1,
+    #[serde(rename = "C1")]
+    C1,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

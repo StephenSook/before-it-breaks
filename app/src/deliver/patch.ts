@@ -19,7 +19,8 @@ export function patchFile(before: SourceFile[], repair: Patched, revision: Revis
   const source = changed.map(({ path }) => originals.get(path)).join('');
   const endings = /\r\n/.test(source) ? (/(?<!\r)\n/.test(source) ? 'LF and CRLF' : 'CRLF') : 'LF';
   const note = [
-    addsPermission && "Each site's admin must approve the new permission. Sites keep the old code until then unless you use Rolling Releases. Check the permission before the new call.",
+    repair.recipe === 'C1' ? diff.split('\n', 1)[0] :
+      addsPermission && "Each site's admin must approve the new permission. Sites keep the old code until then unless you use Rolling Releases. Check the permission before the new call.",
     'This fixes ' + describeRevision(revision) + ' only.',
     repair.usesApproximate && 'The Jira count is approximate.',
     'Type check: not run by us. Your CI will run it.',

@@ -2,6 +2,7 @@
 import { OTHER_SPACE, REPOSITORY_PAGES, type BestInput, type CallFacts, type Level, type RepairOutcome, type RepositoryResult, type ScanReport, type ScanSource, type StepResult, type Verdict, type Which } from '@bib/contracts';
 import { SLOW_MS, ask, type Asked, type Backend, type More, type Origin, type Plant, type SavedFilters, type Space, type Target, type Timers, type Watch } from './calls.ts';
 import { FOLDER_LIMIT_BYTES, type Held } from './files.ts';
+import { confluenceNotice } from './diff.ts';
 import { formOf, type WorkForm } from './form.ts';
 import { atReplacement, daysLeft, entryNamed, entryOf, hasPassed, removalDay, type PageEntry } from './schedule.ts';
 import { KEY_REASON, missed } from './sendable.ts';
@@ -317,7 +318,8 @@ export function headline(report: ScanReport, entries: PageEntry[], now: number, 
   const passed = hasPassed(date, now);
   // A call that was switched off early is not past its date, and it does not wait for that date either.
   const all = report.calls.length + report.reportOnly.length + report.otherAtlassianCalls;
-  return found(days.length, all, gone && !passed ? null : date, passed);
+  const confluence = retiring.some(c => c.call.family === 'confluence') || report.reportOnly.some(c => c.path.startsWith('/wiki/'));
+  return found(days.length, all, gone && !passed ? null : date, passed, confluence ? 'Atlassian' : 'Jira');
 }
 
 const START: State = {
@@ -420,7 +422,7 @@ export function typedInputs(call: CallFacts, entries: PageEntry[]): ('id' | 'que
 export function offersCalls(state: State): boolean {
   if (state.scan?.pullRequest) return false;
   const call = callOf(state);
-  if (!call || call.alreadyMoved || call.refusalFacts.connectSignIn || call.call.method !== 'GET' || call.call.family === 'workflow-search') return false;
+  if (!call || call.alreadyMoved || call.refusalFacts.connectSignIn || call.call.method !== 'GET' || call.call.family === 'workflow-search' || call.call.family === 'confluence') return false;
   const { startAt, maxResults, fields, jql } = call.params;
   if (startAt.kind === 'fixed' || startAt.kind === 'from-caller' || maxResults.kind === 'from-caller' || fields.kind === 'built') return false;
   if (call.call.family === 'search' && jql.kind === 'none') return false;
@@ -855,6 +857,11 @@ export class Flow {
       this.set({ auto: false });
       return this.say(repair.message);
     }
+    const notice = confluenceNotice(repair);
+    if (notice !== null) {
+      this.set({ stage: 'change', auto: false, results: new Map(this.state.results).set(callId, 'NOT PROVEN') });
+      return this.say(notice);
+    }
     await this.findBoard();
   };
 
@@ -888,7 +895,7 @@ export class Flow {
   /** Compares the calls alone, for code that we can't run. `typed` holds what `typedInputs` asks for, in that order. */
   callsOnly = async (typed: string[] = []): Promise<void> => {
     const { scan, callId } = this.state;
-    if (!scan || scan.pullRequest || callId === null) return;
+    if (!scan || scan.pullRequest || callId === null || callOf(this.state)?.call.family === 'confluence') return;
     const again = (): Promise<void> => this.callsOnly(typed);
     if (typed.length > 0) this.set({ input: { args: typed, label: typed.join(', '), items: 0, pointsEstimate: 0 } });
     else {
@@ -910,7 +917,7 @@ export class Flow {
     const { scan, callId, input } = this.state;
     const { scope, play410, planted } = mode;
     // A played check makes up its own input, because no board is asked.
-    if (!scan || callId === null || (!input && !play410)) return;
+    if (!scan || callId === null || (!input && !play410) || callOf(this.state)?.call.family === 'confluence') return;
     const version = versionOf(this.state);
     if (version && ('refused' in version || play410 || scope === 'call' || planted)) return;
     this.mode = mode;

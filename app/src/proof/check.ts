@@ -11,7 +11,7 @@ import { costOf, HARD_LIMIT, PERSON_HOUR, SITE_HOUR, START_LIMIT, walkCost } fro
 import { callVersions, oneCallOf, sayCalls, type CallVersions } from './call-only.ts';
 import { MAX_TRIES, mayStart, worthAnotherTry } from './choose.ts';
 import { firstAsked, makeDescriber, NO_TARGET, type Describer } from './describe.ts';
-import type { ProofEngine } from './engine.ts';
+import { requireJiraProof, type ProofEngine } from './engine.ts';
 import { argsSha256, filesSha256, hashParts, newestName, sha256 } from './hash.ts';
 import { applyPatch } from './patch.ts';
 import { plant, PLANTED, type PlantId } from './planted.ts';
@@ -239,8 +239,9 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   const owner = ownerOf(salt, person);
   const scan = await openScan(live, salt, person, input.scanId);
   const { files, report, pull } = scan;
-  if (pull && (input.scope === 'call' || input.play410 || input.planted !== undefined)) throw noPatch();
   const found = entryOf(catalogue, report, input.callId);
+  requireJiraProof(found.facts);
+  if (pull && (input.scope === 'call' || input.play410 || input.planted !== undefined)) throw noPatch();
   const { known } = found;
   if (found.facts.alreadyMoved && (input.scope === 'call' || input.play410 || input.planted !== undefined)) {
     throw new Plain('Run the app code on your Jira for this check.');

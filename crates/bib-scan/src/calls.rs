@@ -266,7 +266,7 @@ fn belongs_to(caller: &str, path: &str) -> bool {
     }
 }
 
-fn matches_part(pattern: &str, part: &str) -> bool {
+fn matches_part(pattern: &str, part: &str, content_ids: bool) -> bool {
     if part == pattern {
         return true;
     }
@@ -287,6 +287,7 @@ fn matches_part(pattern: &str, part: &str) -> bool {
     }
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     match pattern {
+        "{id}" if content_ids => digits(part),
         "{epicId}" | "{boardId}" | "{sprintId}" => digits(part),
         "{epicIdOrKey}" => {
             digits(part)
@@ -301,11 +302,17 @@ fn matches_part(pattern: &str, part: &str) -> bool {
 }
 
 fn matches_path(pattern: &str, path: &str) -> bool {
+    // A literal like /content/search names a separate operation. Jira also
+    // uses {id}, so limit the numeric rule to Confluence content routes.
+    let content_ids = pattern.starts_with("/wiki/rest/api/content/")
+        || pattern.starts_with("/pages/")
+        || pattern.starts_with("/blogposts/");
     let mut parts = path.split('/');
-    pattern
-        .split('/')
-        .all(|seg| parts.next().is_some_and(|part| matches_part(seg, part)))
-        && parts.next().is_none()
+    pattern.split('/').all(|seg| {
+        parts
+            .next()
+            .is_some_and(|part| matches_part(seg, part, content_ids))
+    }) && parts.next().is_none()
 }
 
 fn which(entry: &Entry) -> Endpoint {
@@ -539,7 +546,8 @@ pub(crate) fn collect(
             }
             // A template for an unknown resource may select a retiring route.
             // A recognized replacement with a variable id is still readable.
-            let known = matches_path("/rest/api/3/issue/{id}", path)
+            let known = (product == "requestConfluence" && matches_path("/blogposts/{id}", path))
+                || matches_path("/rest/api/3/issue/{id}", path)
                 || matches_path("/rest/api/2/issue/{id}", path)
                 || (product == "requestJira"
                     && matches_path("/rest/agile/1.0/sprint/{sprintId}/properties/{key}", path))
@@ -567,7 +575,35 @@ pub(crate) fn collect(
         if moved {
             report.uses_moved = Some(true);
         }
-        let Some(family) = entry.family.filter(|_| {
+        // Keep unsupported Confluence reads in the report, with a reason.
+        let mut reason = None;
+        let mut confluence = None;
+        let family = if product == "requestConfluence"
+            && verb == "GET"
+            && recipes::confluence::supports(entry)
+        {
+            let result = if wrapped {
+                Err("We cannot follow this Confluence helper.".into())
+            } else {
+                recipes::confluence::plan(p, c, entry)
+            };
+            match result {
+                Ok(plan) => {
+                    confluence = Some(plan);
+                    Some(Family::Confluence)
+                }
+                Err(message) => {
+                    reason = Some(bib_core::types::ReportedCallReason {
+                        message,
+                        plan_for: entry.plan_for.clone(),
+                    });
+                    None
+                }
+            }
+        } else {
+            entry.family
+        };
+        let Some(family) = family.filter(|_| {
             (product != "fetch" || moved)
                 && entry.status != EntryStatus::Unknown
                 && matches!(verb.as_str(), "GET" | "POST")
@@ -579,11 +615,12 @@ pub(crate) fn collect(
                 method: verb,
                 path: entry.path.clone(),
                 entry_id: entry.id.clone(),
-                reason: None,
+                reason,
             });
             continue;
         };
         let caller = match product {
+            "requestConfluence" => Caller::RequestConfluence,
             _ if wrapped => Caller::Wrapper,
             _ if receiver.is_none_or(|r| name(p.resolve(r)) == "bridge") => {
                 Caller::BridgeRequestJira
@@ -604,7 +641,11 @@ pub(crate) fn collect(
                 family,
                 path: path.into(),
                 entry_id: entry.id.clone(),
-                which: which(entry),
+                which: if confluence.is_some() {
+                    Endpoint::Confluence
+                } else {
+                    which(entry)
+                },
             },
             caller,
             r#as: who,
@@ -653,7 +694,13 @@ pub(crate) fn collect(
                 connect_sign_in: connect,
             },
         };
-        let missing = needs::analyze(p, c, query, &mut facts, json);
+        let missing = if let Some(plan) = confluence {
+            facts.reads.field_paths = plan.fields;
+            facts.params.expand = plan.expand;
+            false
+        } else {
+            needs::analyze(p, c, query, &mut facts, json)
+        };
         if moved {
             if missing {
                 let replacement = entry.replacement.as_ref().expect("matched replacement");

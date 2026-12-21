@@ -26,11 +26,12 @@ export const catalogue = { builtAt: core.builtAt, entries: core.entries as Publi
 const routes = catalogue.entries.map((entry) => ({ entry, parts: entry.path.split('/') }))
   .sort((a, b) => a.entry.path.split('{').length - b.entry.path.split('{').length);
 
-function matchesPart(template: string, value = ''): boolean {
+function matchesPart(product: string, template: string, value = ''): boolean {
   if (value === template) return true;
   if (!template.startsWith('{')) return false;
   if (template.endsWith('.zip')) return /^.+-issues-.+\.zip$/.test(value);
   if (value === '${...}' || /^\d+$/.test(value)) return true;
+  if (product === 'confluence' && template === '{id}') return false;
   if (template === '{epicIdOrKey}') return /^[a-z][a-z0-9_]*-\d+$/i.test(value);
   if (/^\{(?:epicId|boardId|sprintId)\}$/.test(template)) return false;
   if (!value || /[{}$]/.test(value) || value === '.' || value === '..') return false;
@@ -47,7 +48,7 @@ export function lookup(method: string, path: string): PublicEntry | null {
   for (const { entry, parts } of routes) {
     if (entry.method !== verb || parts.length !== actual.length) continue;
     if (prefix && entry.product !== (prefix === '2.0' ? 'bitbucket' : 'confluence')) continue;
-    if (parts.every((part, i) => matchesPart(part, actual[i]))) return entry;
+    if (parts.every((part, i) => matchesPart(entry.product, part, actual[i]))) return entry;
   }
   return null;
 }
