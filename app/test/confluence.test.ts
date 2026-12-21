@@ -56,6 +56,7 @@ it.each([
   { path: byTitle, manifest: 'permissions:\n  scopes: [storage:app]\n', added: [space, page] },
   { path: byTitle, manifest: 'permissions:\n  scopes:\n    - storage:app\n', added: [space, page] },
   { path: byTitle, manifest: 'app:\r\n  id: example\r\n', added: [space, page] },
+  { path: byTitle, manifest: 'permissions:\n  scopes:\n  - storage:app\n  - "read:space:confluence"\n  external: {}\n', added: [page] },
   { path: byTitle, manifest: 'permissions:\n  scopes: [read:page:confluence]\n', added: [space] },
   { path: byTitle, manifest: "permissions:\n  scopes:\n    - 'read:space:confluence'\n", added: [page] },
 ])('adds only missing scopes for $path to $manifest', async ({ path, manifest, added }) => {
@@ -73,6 +74,27 @@ it.each([
   expect(patch.note).toMatch(/admins must approve the upgrade/i);
   expect(patch.diff).not.toContain('count call');
   expect((await proposeWork(env, input)).preview).toContain(notice);
+});
+
+it.each([
+  'permissions:\n  "scopes": [storage:app]\n',
+  "'permissions':\n  scopes: [storage:app]\n",
+  '{permissions: {scopes: [storage:app]}}\n',
+  'permissions: {scopes: [storage:app]}\n',
+  'permissions:\n  {scopes: [storage:app]}\n',
+  'permissions:\n  scopes : [storage:app]\n',
+  'permissions:\n  scopes: &saved [storage:app]\n',
+  'defaults: &defaults\n  scopes: [storage:app]\npermissions:\n  <<: *defaults\n',
+  'permissions:\n  scopes: [storage:app]\n  scopes: []\n',
+  'permissions:\n  scopes: [storage:app]\n    - read:space:confluence\n',
+  'permissions:\n  scopes: [storage:app,\u00a0read:space:confluence]\n',
+  'permissions:\n  scopes: []\npermissions:\n  scopes: []\n',
+  'permissions:\n  scopes: [storage:app]\n---\napp: {}\n',
+])('refuses an ambiguous manifest %s', manifest => {
+  const source = project(byTitle, manifest);
+  const callId = rust.scan(source).calls[0]!.id;
+  expect(rust.repair(source, callId, 'cheap').kind).toBe('refused');
+  expect(rust.offer(source, callId)).toEqual([]);
 });
 
 it('does not guess which of two manifests to change', () => {

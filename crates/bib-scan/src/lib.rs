@@ -68,7 +68,8 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     let scopes = sorted
         .iter()
         .find(|f| parse::is_manifest(f))
-        .map_or_else(Vec::new, |f| needs::scopes(f));
+        .and_then(|f| needs::scopes(&f.text))
+        .unwrap_or_default();
     let connect = sorted.iter().any(|file| {
         parse::is_manifest(file)
             && file.text.lines().any(|line| {

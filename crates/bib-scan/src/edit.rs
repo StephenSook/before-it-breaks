@@ -91,6 +91,17 @@ pub(crate) fn newline(text: &str) -> &'static str {
 }
 
 pub(crate) fn scope(text: &str, missing: &[&str]) -> Option<String> {
+    let mut expected = needs::scopes(text)?;
+    expected.extend(missing.iter().map(|s| s.to_string()));
+    let result = insert_scopes(text, missing)?;
+    let mut actual = needs::scopes(&result)?;
+    // Inline lists prepend, block lists append. Compare with multiplicity.
+    expected.sort_unstable();
+    actual.sort_unstable();
+    (actual == expected).then_some(result)
+}
+
+fn insert_scopes(text: &str, missing: &[&str]) -> Option<String> {
     let nl = newline(text);
     let block = |pad: &str| missing.join(&format!("{nl}{pad}- "));
     let note = if missing == ["read:jira-work"] {
