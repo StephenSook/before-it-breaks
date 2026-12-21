@@ -213,6 +213,71 @@ fn unknown_closure(source: &str) {
     assert!(entry.get("factory").is_none(), "{source}");
 }
 
+fn closure_with(statement: &str) -> String {
+    format!(
+        "export const list = id => async () => {{
+            const res = await api.asUser().requestJira(route`/rest/agile/1.0/board/${{id}}/issue`);
+            {statement}
+            return res;
+        }};"
+    )
+}
+
+#[test]
+fn closure_accepts_only_the_supported_globals() {
+    for statement in [
+        "if (!res.ok) throw new Error('Jira ' + res.status);",
+        "if (!res.ok) throw new TypeError();",
+        "if (!res.ok) throw new RangeError();",
+        "JSON.parse(JSON.stringify(res.status));",
+        "Boolean(Number(String(res.status)));",
+        "Array.isArray(Object.keys(res));",
+        "decodeURIComponent(encodeURIComponent(id));",
+        "await Promise.resolve(res);",
+    ] {
+        let entry = closure_entry(&closure_with(statement));
+        assert_eq!(
+            entry["factory"],
+            serde_json::json!(["input"]),
+            "{statement}"
+        );
+    }
+    for statement in [
+        "Math.random();",
+        "Date.now();",
+        "globalThis.enabled;",
+        "process.env;",
+        "fetch('/other');",
+        "setTimeout(() => {}, 0);",
+        "otherGlobal();",
+        "JSON.parse = () => null;",
+    ] {
+        unknown_closure(&closure_with(statement));
+    }
+    unknown_closure(&format!(
+        "const Error = class {{}}; {}",
+        closure_with("if (!res.ok) throw new Error();")
+    ));
+}
+
+#[test]
+fn closure_allows_console_only_as_a_call_statement() {
+    let entry = closure_entry(&closure_with(
+        "console.log(id); if (!res.ok) console.warn(res.status);",
+    ));
+    assert_eq!(entry["factory"], serde_json::json!(["input"]));
+    for statement in [
+        "const log = console.log;",
+        "const value = console.log(id);",
+        "if (console.log(id)) return [];",
+        "return console.log(id);",
+        "Promise.resolve(console.log);",
+        "console.log(Math.random());",
+    ] {
+        unknown_closure(&closure_with(statement));
+    }
+}
+
 #[test]
 fn closure_refuses_a_caller_offset() {
     for offset in ["startAt", "start", "offset"] {

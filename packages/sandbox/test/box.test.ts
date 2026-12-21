@@ -23,7 +23,7 @@ describe('running a function', () => {
   it('never runs a module function in place of a nested function with the same name', async () => {
     const code = 'export const run = () => 123; function list() { const run = () => 456; return run; }';
     const { run } = await box(code, { entry: { ...entry(), nonModule: true } });
-    expect(run).toMatchObject({ state: 'threw', errorName: 'NotInTheBox' });
+    expect(run).toMatchObject({ state: 'threw', errorName: 'NotInTheBox', errorMessage: 'We could not tell which function the app runs.' });
   });
 
   it('gives the function its arguments and gives its answer back as exact text', async () => {

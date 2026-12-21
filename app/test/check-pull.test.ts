@@ -78,7 +78,7 @@ it.each([
   ['branches on the label', 'kind, id', '', "if (kind !== 'board') return [];"],
 ])('stops a pull request that %s before a matching first page can earn SAME', async (_, params, query, guard) => {
   const { run, tools, calls, input, version } = await scan(factory('software', params, '', guard), factory('agile', params, query));
-  await expect(run().then(done => done.verdict.result)).rejects.toThrow(/inputs that only you know|NOT PROVEN/);
+  await expect(run().then(done => done.verdict.result)).rejects.toThrow(/which function the app runs|NOT PROVEN/);
   expect(version).toHaveProperty('refused');
   await expect(calls.bestInput(() => ANNA, input)).rejects.toThrow(/NOT PROVEN/);
   expect(tools.jira.log).toHaveLength(0);
@@ -123,6 +123,28 @@ it('calls the unnamed default export on both sides of a pull request', async () 
   }));
   const { run } = await scan(unnamed(example('correct')), unnamed(sample));
   expect((await run()).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+});
+
+function defaultExpression(files: SourceFile[], sibling = '') {
+  return files.map(file => file.path !== backbone.path ? file : {
+    ...file,
+    text: file.text.trimEnd().replace('export async function backlogBrief', 'export default (async function backlogBrief') + ');\n' + sibling,
+  });
+}
+
+const sameName = "async function backlogBrief() { throw new Error('Wrong binding'); }";
+
+it.each([
+  ['alone', ''],
+  ['beside a same-name module function', sameName],
+])('calls a named default expression by its export %s', async (_, sibling) => {
+  const { run } = await scan(defaultExpression(example('correct'), sibling), defaultExpression(sample, sibling));
+  expect((await run()).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+});
+
+it('does not pair a named default expression with a same-name module function', async () => {
+  const { version } = await scan(example('correct'), defaultExpression(sample, sameName));
+  expect(version).toMatchObject({ refused: expect.stringMatching(/same function/) });
 });
 
 it('picks a smaller board when the pull request needs too many pages', async () => {

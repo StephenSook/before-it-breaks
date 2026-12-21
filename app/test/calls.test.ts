@@ -17,6 +17,7 @@ const anna = () => ANNA;
 const ID = '00000000-0000-4000-8000-000000000000';
 const WRONG = 'The page sent something that we do not understand. Reload the page and try again.';
 const OURS = 'Something went wrong on our side. Nothing in Jira was changed. Try again.';
+const UNKNOWN_FUNCTION = 'We could not tell which function the app runs.';
 
 async function said(run: () => Promise<unknown>): Promise<string> {
   const error = await run().then(() => new Error('it answered'), (found: Error) => found);
@@ -128,8 +129,8 @@ export const list = (id, ${param}) => async () => api.asUser().requestJira(route
     const files = pagedFactory(param);
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
     const input = { scanId, callId: report.calls[0]!.id };
-    await expect(calls.bestInput(anna, input)).rejects.toThrow('inputs that only you know');
-    await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow('inputs that only you know');
+    await expect(calls.bestInput(anna, input)).rejects.toThrow(UNKNOWN_FUNCTION);
+    await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow(UNKNOWN_FUNCTION);
     expect(tools.jira.log).toEqual([]);
   });
 
@@ -148,6 +149,36 @@ export const list = (id, ${param}) => async () => api.asUser().requestJira(route
   });
 
   const factoryFiles = [{ path: 'issues.js', text: "import api, { route } from '@forge/api';\nexport const list = id => async () => api.asUser().requestJira(route`/rest/agile/1.0/board/${id}/issue`);" }];
+
+  it('runs a returned closure with a Jira error check and a console statement', async () => {
+    const tools = bench(rust, { items: 101 });
+    const files = sample.map(file => ({
+      ...file,
+      text: file.text.replace('export async function backlogBrief(boardId) {', 'export const backlogBrief = boardId => async () => {')
+        .replace('if (!answer.ok)', "console.log('Jira', answer.status);\n  if (!answer.ok)"),
+    }));
+    const proofId = await start(tools, { files, args: ['1'] });
+    expect((await carryOn(tools, proofId)).verdict).toMatchObject({ result: 'SAME', control: 'caught' });
+  }, 30_000);
+
+  it.each([
+    ['alone', ''],
+    ['beside a same-name module function', 'function list() { return []; }'],
+  ])('explains why a nested function cannot be picked or run %s', async (_, sibling) => {
+    const { tools, calls } = page();
+    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
+${sibling}
+class Other {
+  async list(boardId) {
+    return api.asUser().requestJira(route\`/rest/agile/1.0/board/\${boardId}/issue\`);
+  }
+}` }];
+    const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
+    const input = { scanId, callId: report.calls[0]!.id };
+    expect(await said(() => calls.bestInput(anna, input))).toBe(UNKNOWN_FUNCTION);
+    expect(await said(() => calls.startProof(anna, { ...input, args: ['1'], level: 'cheap', app: 'Pine' }))).toBe(UNKNOWN_FUNCTION);
+    expect(tools.jira.log).toEqual([]);
+  });
 
   it.each([undefined, 0])('refuses a saved factory scan with version %s before Jira', async version => {
     const { tools, calls } = page();
@@ -240,8 +271,8 @@ export const list = board => async () => {
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
     expect(report.calls[0]?.params.startAt.kind).toBe('none');
     const input = { scanId, callId: report.calls[0]!.id };
-    await expect(calls.bestInput(anna, input)).rejects.toThrow('inputs that only you know');
-    await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow('inputs that only you know');
+    await expect(calls.bestInput(anna, input)).rejects.toThrow(UNKNOWN_FUNCTION);
+    await expect(calls.startProof(anna, { ...input, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow(UNKNOWN_FUNCTION);
     expect(tools.jira.log).toEqual([]);
   });
 
