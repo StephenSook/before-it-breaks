@@ -29,7 +29,7 @@ When the sample reaches 20 open pull requests, the app can close its own request
 
 Type the address of a public GitHub or Bitbucket repository, or pick a folder. A folder goes to our app inside Atlassian and is deleted within 3 days. A file that may hold a key stays on your computer, unless you tick it.
 
-The app reports Confluence calls but does not repair them.
+The app can repair selected Confluence reads. We tested the repair patterns on [recorded answers from our test site](runs/confluence-2026-12-21.md). The app runs only in Jira, so the result on your Confluence site stays **NOT PROVEN**.
 
 ### Check a fix
 
