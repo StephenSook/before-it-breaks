@@ -7,7 +7,7 @@
   "gallery-05-same.png": "The real repair matches the old code and our own count, 67 = 67 = 67. Then it hides one item on purpose and catches it.",
   "gallery-06-receipt.png": "Every check ends in a signed receipt that anyone can verify on a phone or the public checker, with no account.",
   "gallery-07-jira.png": "After your yes, the fix becomes a Jira work item. A workflow rule holds Done until it has a SAME ANSWER receipt.",
-  "gallery-08-agents.png": "Rovo and any MCP client get the same answer as the page. Code decides it, and every write waits for a person.",
+  "gallery-08-agents.png": "Rovo and an MCP client get the same answer as the page. Code decides it, and every write waits for a person.",
   "gallery-09-loop.png": "The loop: find the call, repair it, ask your own Jira four ways, get one of three answers, hand a person the fix.",
   "gallery-10-architecture.png": "Inside Forge on Jira: a Rust finder, a sealed box that only reads, runs as you, a Rust verdict and a signed receipt.",
   "gallery-11-results.png": "Measured: 5 of 5 same answers on a 4,641 item board, 0 of 7 broken repairs passed, 23 of 23 untraced calls listed.",

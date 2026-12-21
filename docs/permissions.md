@@ -24,7 +24,7 @@ Every Jira read and write is made as the signed-in person. The app can never see
 
 Jira sends agent requests to `https://beforeitbreaks.vercel.app`.
 The agent checks the receipt there. It stores no work items and makes no changes in Jira.
-Once the agent is enabled, people can @mention the agent. They can no longer @mention the app's system user.
+Atlassian's documentation says people can @mention an enabled agent instead of the app's system user. On our sites the agent answered in Rovo chat, and Jira did not offer it for @mention or for assigning work.
 This change affects every app version in that environment.
 
 The [14 December checks](runs/README.md) read a real Jira backlog.
@@ -38,7 +38,7 @@ The live runs show the panel reading the link from Teamwork Graph. They do not r
 ## Teamwork Graph
 
 Jira puts the links of a work item into Teamwork Graph by itself. The app never writes to the graph.
-It only reads, as you, from the panel on a work item that it made for you, and waits at most four seconds for an answer.
+It only reads, as you, from the panel on a work item and from the Receipts list on the page, and waits at most four seconds for an answer.
 We read a receipt link back this way on a real Jira site on 15 December 2026.
 
 | Permission | What uses it |
