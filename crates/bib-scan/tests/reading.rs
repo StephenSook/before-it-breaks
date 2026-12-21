@@ -1,3 +1,5 @@
+#[path = "common/reading.rs"]
+mod reading;
 use bib_scan::{SourceFile, scan};
 
 fn read(path: &str, text: impl Into<String>) -> bib_scan::ScanReport {
@@ -63,26 +65,7 @@ fn long_shallow_functions_are_read() {
 
 #[test]
 fn skips_explain_which_limit_or_line_stopped_the_read() {
-    for (path, text, reason) in [
-        (
-            "data.txt",
-            "requestJira('/rest/api/3/search')".into(),
-            "JavaScript",
-        ),
-        ("big.ts", " ".repeat(204_801), "large"),
-        (
-            "deep.js",
-            format!("{}a{}", "(".repeat(200), ")".repeat(200)),
-            "deep",
-        ),
-        (
-            "objects.js",
-            format!("let a = 0{}", " + {}".repeat(600)),
-            "deep",
-        ),
-        ("bad.ts", "// good\nconst x = ;".into(), "line 2"),
-        ("invalid.js", "const a = 1;\nconst a = 2;".into(), "line 2"),
-    ] {
+    for (path, text, reason) in reading::cases() {
         let r = read(path, text);
         assert_eq!((r.files_found, r.files_read, r.skipped.len()), (1, 0, 1));
         assert!(

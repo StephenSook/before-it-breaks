@@ -393,10 +393,22 @@ pub struct ReportedCall {
     pub reason: Option<ReportedCallReason>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FileIssue {
+    #[serde(rename = "skipped")]
+    Skipped,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "cut-short")]
+    CutShort,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanReportSkipped {
     pub path: String,
     pub why: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<FileIssue>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -414,6 +426,8 @@ pub struct ScanReport {
     pub files_found: u64,
     #[serde(rename = "filesRead")]
     pub files_read: u64,
+    #[serde(rename = "readPaths", skip_serializing_if = "Option::is_none")]
+    pub read_paths: Option<Vec<String>>,
     pub skipped: Vec<ScanReportSkipped>,
     pub calls: Vec<CallFacts>,
     #[serde(rename = "reportOnly")]

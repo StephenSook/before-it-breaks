@@ -3,6 +3,8 @@ mod calls;
 mod diff;
 mod edit;
 mod entry;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod folder;
 mod needs;
 mod parse;
 mod recipes;
@@ -13,8 +15,8 @@ pub use to_js::to_js;
 pub use wire::run_json;
 
 pub use bib_core::types::{
-    CallFacts, Catalogue, Entry, EntryPoint, Level, RepairOutcome, ReportedCall, ScanReport,
-    SourceFile,
+    CallFacts, Catalogue, Entry, EntryPoint, FileIssue, Level, RepairOutcome, ReportedCall,
+    ScanReport, SourceFile,
 };
 use bib_core::types::{
     CallFactsAs as Identity, CallFactsCallMethod as Method, CallFactsCallWhich as Endpoint,
@@ -31,6 +33,22 @@ fn hash(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
+const FILE_BYTES: usize = 204_800;
+const SCAN_FILES: usize = 400;
+const SCAN_BYTES: usize = 1_048_576;
+
+fn limit(size: usize, index: usize, bytes: usize) -> Option<&'static str> {
+    if size > FILE_BYTES {
+        Some("File too large. We read up to 200 KB per file.")
+    } else if index >= SCAN_FILES {
+        Some("Too many files. We read up to 400.")
+    } else if bytes > SCAN_BYTES {
+        Some("Upload too large. We read up to 1 MB in all.")
+    } else {
+        None
+    }
+}
+
 pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     let mut sorted: Vec<_> = files.iter().collect();
     sorted.sort_by_key(|f| (&f.path, &f.text));
@@ -38,6 +56,7 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
         uses_moved: None,
         files_found: files.len() as u64,
         files_read: 0,
+        read_paths: None,
         skipped: vec![],
         calls: vec![],
         report_only: vec![],
@@ -59,15 +78,12 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
     });
     let mut links = calls::Links::default();
     let mut readable = Vec::new();
+    let mut read_paths = Vec::new();
     let mut bytes = 0;
     for (index, file) in sorted.into_iter().enumerate() {
         bytes += file.text.len();
-        let result = if file.text.len() > 204_800 {
-            Err("File too large. We read up to 200 KB per file.".into())
-        } else if index >= 400 {
-            Err("Too many files. We read up to 400.".into())
-        } else if bytes > 1_048_576 {
-            Err("Upload too large. We read up to 1 MB in all.".into())
+        let result = if let Some(why) = limit(file.text.len(), index, bytes) {
+            Err((FileIssue::CutShort, why.into()))
         } else if parse::is_manifest(file) {
             Ok(())
         } else {
@@ -86,13 +102,16 @@ pub fn scan(files: &[SourceFile], catalogue: &Catalogue) -> ScanReport {
             })
         };
         match result {
-            Ok(()) => report.files_read += 1,
-            Err(why) => report.skipped.push(ScanReportSkipped {
+            Ok(()) => read_paths.push(file.path.clone()),
+            Err((kind, why)) => report.skipped.push(ScanReportSkipped {
                 path: file.path.clone(),
+                kind: Some(kind),
                 why,
             }),
         }
     }
+    report.files_read = read_paths.len() as u64;
+    report.read_paths = Some(read_paths);
     for file in readable {
         parse::with_file(file, |p| {
             calls::collect(p, files, catalogue, &mut links, &mut report)

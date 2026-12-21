@@ -89,13 +89,18 @@ export interface ReportedCall {
   reason?: { message: string; planFor: string | null };
 }
 
+export type FileIssue = 'skipped' | 'failed' | 'cut-short';
+
 export interface ScanReport {
   /** At least one call to a replacement list, even if it uses the answer correctly. */
   usesMoved?: boolean;
   /** Always equal to `filesRead` plus the length of `skipped`. */
   filesFound: number;
   filesRead: number;
-  skipped: { path: string; why: string }[];
+  /** Successful reads, including files with no calls. Older saved scans have only the count. */
+  readPaths?: string[];
+  /** Includes files set aside before the engine ran. Older reasons have no kind. */
+  skipped: { path: string; why: string; kind?: FileIssue }[];
   calls: CallFacts[];
   /** Calls that stop and have no repair yet. Never left out, and never counted as fine. */
   reportOnly: ReportedCall[];

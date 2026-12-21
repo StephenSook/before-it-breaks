@@ -1,0 +1,12 @@
+{
+  "files": [
+    { "path": "src/quiet.ts", "text": "export const count: number = 3;\n" },
+    { "path": "src/client.js", "text": "requestJira(makePath(id));\nrequestJira(anotherPath(id));\n" },
+    { "path": "src/broken.js", "text": "// first line\nconst a = ;\n" },
+    { "path": "notes.txt", "text": "Plain text.\n" },
+    { "path": "node_modules/example/index.js", "text": "throw new Error('dependency');\n" },
+    { "path": ".config/quiet.ts", "text": "export default true;\n" }
+  ],
+  "large": { "path": "src/large.ts", "bytes": 204801 },
+  "link": { "path": "link.ts", "target": "src/quiet.ts" }
+}
