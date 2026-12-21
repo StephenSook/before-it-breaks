@@ -408,7 +408,7 @@ export const PRACTICE = {
   earlier: 'Sample, 16 December 2026',
   pick: 'Which space gets the 60 practice items?',
   /** Stands beside the button, before the press. */
-  notices: 'People in this space may get notices.',
+  notices: 'Jira may notify people in this space.',
   space: (board: string, items: number): string => `${board}: ${number(items)} ${plural(items, 'item', 'items')} now`,
   waiting: 'Waiting until Jira counts them all.',
   before: 'Before',

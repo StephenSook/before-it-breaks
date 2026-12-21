@@ -646,8 +646,9 @@
     },
     {
       "id": "G-29",
-      "check": "Two people can add and remove the practice items safely: only untouched items the app made are removed, touched ones are named and kept, nobody is notified, and practice runs stay out of counts of real use.",
+      "check": "Two people can add and remove practice items safely. The app removes only unchanged items it made and names the ones it keeps. Jira may notify people in this space. Practice runs must stay out of counts of real use.",
       "how": [
+        "app/src/jira/practice.ts",
         "app/test/practice.test.ts",
         "app/test/metrics.test.ts",
         "docs/numbers/practice.json",
@@ -658,17 +659,17 @@
       ],
       "status": "NOT YET",
       "evidence": [
-        "app/test/practice.test.ts:272 checks labels and no assignee. Lines 735 and 743 remove untouched items and name the changed items kept.",
-        "app/test/practice.test.ts:831 keeps two people's batches separate in a test. Lines 682 and 689 cover simultaneous presses.",
+        "app/src/jira/practice.ts:266 and :478-486 request no assignee when Jira offers that field. The app adds no watchers. Neither creation nor removal (lines 673-689) turns off Jira notices.",
+        "app/test/practice.test.ts:274-284 checks labels and the empty assignee. Lines 719 and 726 test simultaneous presses. Lines 772, 780 and 868 cover cleanup, changed items and separate batches for two people.",
         "docs/numbers/practice.json:2-12 and :51-54 record 60 items made and removed on 15 December.",
-        "docs/runs/2026-12-18.md:8-14 and :44-49 record one-press removal on both free sites.",
-        "app/test/practice.test.ts:285 and :378 cover the filtered board fix in #85. ui/test/screens.test.tsx:226 and :260 cover later removal and retry limits in #87.",
-        "ui/src/flow.ts:1528 starts the normal sample path after setup. app/src/proof/check.ts:232 and :753 count live checks without a separate practice flag.",
+        "docs/runs/2026-12-18.md:8-15 and :44-50 record one-press removal on both free sites.",
+        "app/test/practice.test.ts:287 and :380 cover filtered boards. ui/test/screens.test.tsx:336 and :370 cover later removal and retry limits.",
+        "ui/src/flow.ts:1614-1615 resumes the sample check after setup. app/src/proof/check.ts:232 and :763 count live checks without a separate practice flag.",
         "app/test/metrics.test.ts:55-74 excludes simulated and deliberately broken runs. The owner's finished-check counter includes live sample checks.",
         "On 20 December on the new site, Remove the practice items left 0 of 60. In a second run one item was edited first. The page said \"Removed 59. We left 1.\" and \"ST-61 Somebody changed it.\" Jira kept ST-61 with the edit."
       ],
       "missing": [
-        "Preview cleanup by run id and repeat with two people on the installed app. Check that nobody gets a notification.",
+        "Preview cleanup by run id and repeat with two people on the installed app. Record which notices, if any, Jira sends when items are added or removed.",
         "Show that any count of real use excludes practice runs."
       ]
     },

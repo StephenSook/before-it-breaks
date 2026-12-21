@@ -1,9 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { PRACTICE } from '../ui/src/words.ts';
 
 const read = name => readFileSync(new URL('../docs/' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const { gates, counts } = JSON.parse(read('gates.json'));
 const page = read('gates.md');
+
+test('G-29 repeats the warning shown before adding practice items', () => {
+  const gate = gates.find(({ id }) => id === 'G-29');
+  expect(gate.check).toContain(PRACTICE.notices);
+  expect(page).toContain(`## G-29\n\n**${gate.status}.** ${gate.check}`);
+});
 
 test('the totals in gates.md and gates.json count the same checks', () => {
   expect(gates.length).toBeGreaterThan(0);
