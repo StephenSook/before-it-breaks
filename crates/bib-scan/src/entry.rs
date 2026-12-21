@@ -82,6 +82,7 @@ fn input(p: &Parsed<'_>, param: &FormalParameter<'_>, single: bool) -> Input {
 pub(crate) struct Binding {
     name: String,
     default: bool,
+    factory: bool,
 }
 
 /// A corrected function need not contain a retiring call. Match only callable
@@ -101,7 +102,9 @@ fn module_binding(p: &Parsed<'_>, id: NodeId) -> Option<Binding> {
         AstKind::ArrowFunctionExpression(_) => None,
         _ => return None,
     };
-    let mut parents = nodes.ancestor_kinds(id);
+    let mut parents = nodes
+        .ancestor_kinds(id)
+        .skip_while(|parent| matches!(parent, AstKind::ParenthesizedExpression(_)));
     let mut parent = parents.next()?;
     let binding = if let AstKind::VariableDeclarator(var) = parent {
         if !matches!(parents.next(), Some(AstKind::VariableDeclaration(_))) {
@@ -121,9 +124,10 @@ fn module_binding(p: &Parsed<'_>, id: NodeId) -> Option<Binding> {
             | AstKind::ExportDeclaration(_)
             | AstKind::ExportDefaultDeclaration(_)
     )
-    .then_some(Binding {
+    .then(|| Binding {
         name: binding,
         default: matches!(parent, AstKind::ExportDefaultDeclaration(_)),
+        factory: factory::returned_function(p, id).is_some(),
     })
 }
 
@@ -149,7 +153,9 @@ pub(crate) fn find<'a>(
         r#fn: "(top level)".into(),
         exported: false,
         non_module: None,
+        enclosing_fn: None,
         factory: None,
+        factory_version: None,
         params: vec![],
     };
     let Some((mut id, mut name, mut params)) = functions.next() else {
@@ -159,10 +165,11 @@ pub(crate) fn find<'a>(
         if recursive {
             // A recursive worker takes a page offset. Run the function that supplies it.
             (id, name, params) = (outer, outer_name, outer_params);
-        } else if factory::returns(p, outer, id) {
+        } else if factory::returned_function(p, outer) == Some(id) {
             if let Some((input, args)) = factory::inputs(p, outer, id, call, path) {
                 (id, name) = (outer, outer_name);
                 entry.factory = Some(args);
+                entry.factory_version = Some(1);
                 entry.params.push(input);
             } else {
                 // Leave the local function out of reach. Neither set of inputs can be picked.
@@ -176,13 +183,24 @@ pub(crate) fn find<'a>(
             }
         }
     }
-    entry.non_module = module_binding(p, id).is_none().then_some(true);
-    let binding = match nodes.parent_kind(id) {
-        AstKind::VariableDeclarator(v) => v.id.get_identifier_name().map(|s| s.to_string()),
-        AstKind::MethodDefinition(m) => Some(p.src(m.key.span()).into()),
-        AstKind::ObjectProperty(o) => Some(p.src(o.key.span()).into()),
-        AstKind::ExportDefaultDeclaration(_) => Some("default".into()),
-        _ => None,
+    let binding = if let Some(module) = module_binding(p, id) {
+        Some(if module.default {
+            "default".into()
+        } else {
+            module.name
+        })
+    } else {
+        entry.non_module = Some(true);
+        entry.enclosing_fn = nodes
+            .ancestor_ids(id)
+            .find_map(|parent| module_binding(p, parent))
+            .map(|outer| outer.name);
+        match nodes.parent_kind(id) {
+            AstKind::VariableDeclarator(v) => v.id.get_identifier_name().map(|s| s.to_string()),
+            AstKind::MethodDefinition(m) => Some(p.src(m.key.span()).into()),
+            AstKind::ObjectProperty(o) => Some(p.src(o.key.span()).into()),
+            _ => None,
+        }
     };
     entry.r#fn = binding.or(name).unwrap_or_else(|| "(anonymous)".into());
     if entry.params.is_empty() {

@@ -19,6 +19,8 @@ export interface PullScan {
 
 export const noPatch = () => new Plain("Use the pull request's version for this check.");
 
+const factoryRefusal = 'Check a fix cannot compare a factory that returns a function. Scan the app directly to check this call.';
+
 export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, head }: Awaited<ReturnType<typeof loadPullRequest>>): PullScan {
   report.calls = report.calls.filter(call => !call.alreadyMoved);
   if (!report.calls.length && !report.reportOnly.length) throw new Plain('We found no retiring Jira call in the base of this pull request.');
@@ -44,10 +46,9 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
       versions[id] = { refused: 'This call sits in a method or a nested function. We can only check a top-level function.' };
       continue;
     }
-    // Only the base has a checked argument plan. The head could branch on a
-    // label or start reading a previously unused offset.
-    if (entry.factory?.some(arg => arg !== 'input')) {
-      versions[id] = { refused: 'We can only check this factory if it takes just the picked board or sprint.' };
+    // The head can add a parameter or a branch the base never needed.
+    if (entry.factory) {
+      versions[id] = { refused: factoryRefusal };
       continue;
     }
     // A named default can change exports. An unnamed one must stay the default.
@@ -58,11 +59,15 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
       versions[id] = { refused: 'We could not read the function or a helper in the pull request.' };
     } else if (!fn || functions.filter(binding => binding.name === fn).length !== 1) {
       versions[id] = { refused: 'We could not find the same function in the original file. Check for a rename or deletion.' };
+    } else if (functions.some(binding => binding.name === fn && binding.factory)) {
+      versions[id] = { refused: factoryRefusal };
     } else if (read.calls.some(other => {
       if (other.alreadyMoved || other.call.entryId !== call.entryId || other.file !== entry.file) return false;
       const target = read.entries[other.id];
-      if (!target || target.nonModule) return false;
-      const name = target.fn;
+      if (!target) return true;
+      // A nested helper can still take the old path for a different caller.
+      // Match its enclosing function, never an unrelated method of the same name.
+      const name = target.nonModule ? target.enclosingFn : target.fn;
       return name === fn || (name === 'default' && functions.some(binding => binding.default && binding.name === fn));
     })) {
       versions[id] = { refused: 'The pull request still uses the retiring call in this function.' };

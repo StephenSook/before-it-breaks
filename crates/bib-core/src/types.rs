@@ -364,8 +364,12 @@ pub struct EntryPoint {
     pub exported: bool,
     #[serde(rename = "nonModule", skip_serializing_if = "Option::is_none")]
     pub non_module: Option<bool>,
+    #[serde(rename = "enclosingFn", skip_serializing_if = "Option::is_none")]
+    pub enclosing_fn: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub factory: Option<Vec<EntryPointFactory>>,
+    #[serde(rename = "factoryVersion", skip_serializing_if = "Option::is_none")]
+    pub factory_version: Option<u64>,
     pub params: Vec<EntryPointParams>,
 }
 

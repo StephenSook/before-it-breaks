@@ -91,7 +91,9 @@ fn entry_points() {
 }
 
 fn closure_entry(source: &str) -> Value {
-    scanned_entry(&format!("import api, {{ route }} from '@forge/api';\n{source}"))
+    scanned_entry(&format!(
+        "import api, {{ route }} from '@forge/api';\n{source}"
+    ))
 }
 
 fn scanned_entry(source: &str) -> Value {

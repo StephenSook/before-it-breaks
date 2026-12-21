@@ -31,19 +31,19 @@ fn returned<'a>(outer: AstKind<'a>) -> Option<&'a Expression<'a>> {
     ret.argument.as_ref()
 }
 
-pub(super) fn returns(p: &Parsed<'_>, outer: NodeId, inner: NodeId) -> bool {
-    let nodes = p.sem.nodes();
-    let Some(expr) = returned(nodes.kind(outer)) else {
-        return false;
-    };
-    let target = p.resolve(expr);
-    if let Expression::Identifier(i) = target {
-        // A local function declaration, as opposed to a variable holding an arrow.
-        return matches!(p.decl(i), Some(AstKind::Function(f)) if f.node_id.get() == inner)
-            && p.symbol(i)
-                .is_some_and(|s| !p.sem.scoping().symbol_is_mutated(s));
+// Also used on a pull request head, which might contain no retiring calls.
+pub(super) fn returned_function(p: &Parsed<'_>, outer: NodeId) -> Option<NodeId> {
+    match p.resolve(returned(p.sem.nodes().kind(outer))?) {
+        Expression::ArrowFunctionExpression(a) => Some(a.node_id.get()),
+        Expression::FunctionExpression(f) => Some(f.node_id.get()),
+        Expression::Identifier(i) if !p.sem.scoping().symbol_is_mutated(p.symbol(i)?) => {
+            let AstKind::Function(f) = p.decl(i)? else {
+                return None;
+            };
+            Some(f.node_id.get())
+        }
+        _ => None,
     }
-    target.span() == nodes.kind(inner).span()
 }
 
 fn allowed_reference(p: &Parsed<'_>, factory: Span, id: &IdentifierReference<'_>) -> bool {
@@ -104,11 +104,13 @@ fn address<'a>(
     path: &str,
 ) -> Option<(Kind, SymbolId)> {
     let arg = call.arguments.first()?.as_expression()?;
-    let template = match p.resolve(arg) {
-        Expression::TaggedTemplateExpression(t) if t.tag.is_specific_id("route") => &t.quasi,
-        Expression::TemplateLiteral(t) => t.as_ref(),
-        _ => return None,
+    let Expression::TaggedTemplateExpression(tag) = p.resolve(arg) else {
+        return None;
     };
+    if !p.is_forge_route(&tag.tag) {
+        return None;
+    }
+    let template = &tag.quasi;
     let (before, rest) = path.split_once('{')?;
     let (key, after) = rest.split_once('}')?;
     let kind = match key {
@@ -139,7 +141,11 @@ pub(super) fn inputs<'a>(
     let binding = module_binding(p, outer)?;
     let scope = p.sem.scoping();
     let stable = |s| !scope.symbol_is_mutated(s) && scope.symbol_redeclarations(s).is_empty();
-    if !stable(scope.get_root_binding(binding.name.as_str().into())?) {
+    // An anonymous default is the exported value itself. There is no mutable
+    // local binding named "default" to look up.
+    if !(binding.default && binding.name == "default")
+        && !stable(scope.get_root_binding(binding.name.as_str().into())?)
+    {
         return None;
     }
     let nodes = p.sem.nodes();

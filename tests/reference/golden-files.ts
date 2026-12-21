@@ -154,7 +154,9 @@ export const shape = exactly<GoldenShape>({
     fn: text,
     exported: flag,
     nonModule: maybe(flag),
+    enclosingFn: maybe(text),
     factory: maybe(list(oneOf<NonNullable<EntryPoint['factory']>[number]>({ input: true, kind: true, startAt: true }))),
+    factoryVersion: maybe(count),
     params: list(
       exactly<EntryPoint['params'][number]>({
         name: text,

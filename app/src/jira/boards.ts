@@ -1,4 +1,5 @@
 import type { BestInput, CallFacts, Entry, EntryPoint } from '@bib/contracts';
+import { requireCurrentFactory } from '../proof/factory.ts';
 import { costOf, pageOf, START_LIMIT, type ReadPlan } from '../proof/budget.ts';
 import { errorOf, sizeWithStatus } from '../proof/size.ts';
 import { RESTRICTED, isRestricted } from './restricted.ts';
@@ -20,6 +21,7 @@ export const UNKNOWN_INPUT = 'We can not choose what to ask for this function. I
 /** A saved scan can outlive the finder that produced its argument list. */
 export function requireCallable(entry: EntryPoint, facts: CallFacts) {
   if (entry.nonModule || (entry.factory && facts.params.startAt.kind === 'from-caller')) throw new Plain(UNKNOWN_INPUT);
+  requireCurrentFactory(entry);
 }
 
 export type Picked = BestInput & {
