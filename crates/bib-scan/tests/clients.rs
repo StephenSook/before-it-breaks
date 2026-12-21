@@ -341,7 +341,7 @@ fetchPath(ctx, '/rest/api/3/search');"#,
     let r = scan(&files, &cat);
     assert_eq!(
         r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
-        [1, 2, 5, 7, 9]
+        [1, 2, 5, 7, 9, 3, 3]
     );
     assert_eq!(r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(), [3]);
     assert!(r.calls.is_empty());
@@ -447,7 +447,11 @@ axios.get(`/status?next=${path}`);"#,
         r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
         [3, 9, 11, 13]
     );
-    assert!(r.calls.is_empty() && r.report_only.is_empty());
+    assert!(r.calls.is_empty());
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [3, 3, 9, 9, 11, 11, 13, 13]
+    );
 }
 
 #[test]
@@ -463,5 +467,9 @@ ask(api, path);"#,
         r.unreadable.iter().map(|c| c.line).collect::<Vec<_>>(),
         [2, 3, 4]
     );
-    assert!(r.calls.is_empty() && r.report_only.is_empty());
+    assert!(r.calls.is_empty());
+    assert_eq!(
+        r.report_only.iter().map(|c| c.line).collect::<Vec<_>>(),
+        [2, 2, 3, 3, 4, 4]
+    );
 }

@@ -1,5 +1,6 @@
 //! Resolve only the address argument of an HTTP call. None of these
 //! approximations can reach the editor or produce a proof.
+pub(super) mod trace;
 use super::*;
 use bib_core::types::ReportedCallReason;
 

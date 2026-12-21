@@ -673,4 +673,7 @@ pub(crate) fn collect(
         report.entries.insert(facts.id.clone(), entry);
         report.calls.push(facts);
     }
+    // Leave the repair facts, write tracking and proof warnings exactly as read.
+    let extra = http::trace::reports(p, &bindings, cat, report);
+    report.report_only.extend(extra);
 }
