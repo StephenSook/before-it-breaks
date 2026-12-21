@@ -114,10 +114,12 @@ describe('what the page gets', () => {
     expect(swap.result).toBe('DIFFERENT');
   }, 30_000);
 
+  const pagedFactory = (param: string) => [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
+export const list = (id, ${param}) => async () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${id}/issue?startAt=\${startAt}\`);` }];
+
   it.each(['startAt', 'startAt = 0'])('refuses a factory with caller paging (%s) even if the picker is bypassed', async param => {
     const { tools, calls } = page();
-    const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
-export const list = (id, ${param}) => async () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${id}/issue?startAt=\${startAt}\`);` }];
+    const files = pagedFactory(param);
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
     const input = { scanId, callId: report.calls[0]!.id };
     await expect(calls.bestInput(anna, input)).rejects.toThrow('inputs that only you know');
@@ -125,9 +127,23 @@ export const list = (id, ${param}) => async () => api.asUser().requestJira(route
     expect(tools.jira.log).toEqual([]);
   });
 
+  it.each(['startAt', 'startAt = 0'])('does not supply zero for caller paging in a saved factory scan (%s)', async param => {
+    const { tools, calls } = page();
+    const files = pagedFactory(param);
+    const report = rust.scan(files);
+    const callId = report.calls[0]!.id;
+    // A scan saved by the previous finder can still be opened for 24 hours.
+    report.entries[callId] = { file: 'issues.js', fn: 'list', exported: true, params: [{ name: 'id', kind: 'board' }], factory: ['input', 'startAt'] };
+    const owner = ownerOf(await tools.store.salt(), ANNA);
+    const scanId = await tools.store.saveScan({ owner, files, report }, 'page');
+    await expect(calls.startProof(anna, { scanId, callId, args: ['7'], level: 'cheap', app: 'Pine' })).rejects.toThrow('inputs that only you know');
+    await expect(calls.bestInput(anna, { scanId, callId })).rejects.toThrow('inputs that only you know');
+    expect(tools.jira.log).toEqual([]);
+  });
+
   it.each([
     ['sprint', '42', ['sprint', '42', 0]],
-    ['board', '27', ['27', 0]],
+    ['board', '27', ['27']],
   ] as const)('runs the returned closure for the picked %s in all three versions', async (kind, id, args) => {
     const { tools, calls } = page(bench(rust, { boards: [{ id: 27, name: 'Pine', items: 101 }], items: 101 }));
     tools.jira.before = ({ path }) => {
@@ -135,10 +151,10 @@ export const list = (id, ${param}) => async () => api.asUser().requestJira(route
         return { status: 200, headers: {}, body: JSON.stringify({ values: [{ id: 42, name: 'June' }], isLast: true }) };
       }
     };
-    const read = `async () => api.asUser().requestJira(route\`/rest/agile/1.0/${kind}/\${id}/issue?startAt=\${startAt}\`)`;
+    const read = `async () => api.asUser().requestJira(route\`/rest/agile/1.0/${kind}/\${id}/issue\`)`;
     const factory = kind === 'sprint'
       ? `export const issues = (kind, id, startAt) => ${read};`
-      : `export function issues(id, startAt) { const load = ${read}; return load; }`;
+      : `export function issues(id) { const load = ${read}; return load; }`;
     const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';\n${factory}` }];
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
     const callId = report.calls[0]!.id;
@@ -154,7 +170,7 @@ export const list = (id, ${param}) => async () => api.asUser().requestJira(route
     for (const which of ['old', 'swap', 'new'] as const) {
       expect(steps[which]?.run).toMatchObject({ state: 'ok', argsSha256: argsSha256(args), usedOld: which === 'old', usedNew: which !== 'old' });
     }
-    expect(tools.jira.log).toContainEqual(expect.objectContaining({ path: `/rest/agile/1.0/${kind}/${id}/issue`, query: 'startAt=0' }));
+    expect(tools.jira.log).toContainEqual(expect.objectContaining({ path: `/rest/agile/1.0/${kind}/${id}/issue`, query: '' }));
     expect(swap.result).toBe('DIFFERENT');
     expect(verdict).toMatchObject({ result: 'SAME', scope: 'code', control: 'caught' });
   }, 30_000);
@@ -172,8 +188,11 @@ export const list = (id, ${param}) => async () => api.asUser().requestJira(route
   it('stops before Jira for a returned closure that depends on module state, even if the picker is bypassed', async () => {
     const { tools, calls } = page();
     const files = [{ path: 'issues.js', text: `import api, { route } from '@forge/api';
-let startAt = 0;
-export const list = board => () => api.asUser().requestJira(route\`/rest/agile/1.0/board/\${board}/issue?startAt=\${startAt}\`);` }];
+let enabled = true;
+export const list = board => async () => {
+  if (!enabled) return [];
+  return api.asUser().requestJira(route\`/rest/agile/1.0/board/\${board}/issue\`);
+};` }];
     const { scanId, report } = await calls.startScan(anna, { source: { kind: 'files', files } });
     expect(report.calls[0]?.params.startAt.kind).toBe('none');
     const input = { scanId, callId: report.calls[0]!.id };

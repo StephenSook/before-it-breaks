@@ -3,7 +3,7 @@ import type { Catalogue, Entry, EntryPoint, Level, Limits, Pins, PullRequest, Re
 import { askPatiently, pointsOf, type Booked } from '../jira/door.ts';
 import type { Recorded } from '@bib/sandbox';
 import { WHO_AM_I, wantsAccess, type AskJira } from '../jira/ask.ts';
-import { UNKNOWN_INPUT } from '../jira/boards.ts';
+import { requireCallable } from '../jira/boards.ts';
 import { Plain } from '../plain.ts';
 import { withoutPaths } from '../store/hide.ts';
 import { ANSWER_MS, READ_NAMES, runsOf, withoutTexts, type Kept, type Proof, type ReadName, type Reads, type Scan, type Store } from '../store/index.ts';
@@ -216,7 +216,6 @@ const askerOf = (tools: Tools, { origin, facts }: Pick<Proof, 'origin' | 'facts'
 
 /** Size the list with the picked value. Save and hash the arguments that the box will use. */
 function boxArgs(entry: EntryPoint, picked: unknown[]): unknown[] {
-  if (entry.nonModule) throw new Plain(UNKNOWN_INPUT);
   if (entry.factory) {
     const [id] = picked;
     const kind = entry.params[0]?.kind;
@@ -224,6 +223,7 @@ function boxArgs(entry: EntryPoint, picked: unknown[]): unknown[] {
       || (typeof id !== 'string' && !Number.isSafeInteger(id)) || !/^\d{1,19}$/.test(String(id))) {
       throw new Plain('Pick one board or sprint for this function.');
     }
+    // The finder only keeps a startAt slot if the parameter has no references.
     const values = { input: id, kind, startAt: 0 };
     return entry.factory.map(arg => values[arg]);
   }
@@ -247,6 +247,7 @@ export async function startProof(live: Tools, person: Person, input: StartInput)
   }
   const one = input.scope === 'call' ? oneCallOf(found.facts, known) : null;
   const { facts, entry } = one ?? found;
+  requireCallable(entry, facts);
   const { planted } = input;
   if (planted !== undefined && (input.play410 || one)) throw new Plain('Pick one test at a time.');
   const origin: Origin = input.play410 ? 'simulated' : 'live';
@@ -484,8 +485,8 @@ export async function runStep(tools: Tools, person: Person, { proofId, which, po
   const input: ReadInput = {
     ...filesFor(proof, versions, which),
     which: which === 'control' ? 'new' : which,
-    // Call the same local binding even if the pull request changed its exports.
-    entry: proof.pullRequest && VERSION[which] === 'new' ? { ...proof.entry, exported: false } : proof.entry,
+    // Follow the local binding across export changes. An unnamed default has no local name.
+    entry: proof.pullRequest && VERSION[which] === 'new' ? { ...proof.entry, exported: proof.entry.fn === 'default' } : proof.entry,
     args: proof.args,
     facts: proof.facts,
     pins: proof.pins,

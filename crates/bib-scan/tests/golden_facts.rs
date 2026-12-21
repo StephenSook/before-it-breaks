@@ -104,7 +104,7 @@ fn closure_entry(source: &str) -> Value {
 fn closure_picks_the_sprint_in_the_middle() {
     let entry = closure_entry(
         "export const sprintIssues = (kind, id, startAt) => async () =>
-            api.asUser().requestJira(route`/rest/agile/1.0/sprint/${id}/issue?startAt=${startAt}`);",
+            api.asUser().requestJira(route`/rest/agile/1.0/sprint/${id}/issue`);",
     );
     assert_eq!(
         entry["params"],
@@ -122,9 +122,9 @@ fn closure_picks_the_sprint_in_the_middle() {
 #[test]
 fn closure_returned_by_name_picks_the_board() {
     let entry = closure_entry(
-        "export function issues(boardId: string, startAt = 0) {
+        "export function issues(boardId: string) {
             const read = async () => api.asUser().requestJira(
-                route`/rest/agile/1.0/board/${boardId}/issue?startAt=${startAt}`);
+                route`/rest/agile/1.0/board/${boardId}/issue`);
             return read;
         }",
     );
@@ -135,7 +135,7 @@ fn closure_returned_by_name_picks_the_board() {
     assert_eq!(entry["fn"], "issues");
     assert_eq!(entry["exported"], true);
     assert!(entry.get("nonModule").is_none());
-    assert_eq!(entry["factory"], serde_json::json!(["input", "startAt"]));
+    assert_eq!(entry["factory"], serde_json::json!(["input"]));
 }
 
 fn unknown_closure(source: &str) {
@@ -210,9 +210,11 @@ fn closure_with_a_second_address_input_stays_unknown() {
 #[test]
 fn closure_reading_a_module_variable_stays_unknown() {
     unknown_closure(
-        "let startAt = 0;
-        export const issues = sprint => async () =>
-            api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprint}/issue?startAt=${startAt}`);",
+        "let enabled = true;
+        export const issues = sprint => async () => {
+            if (!enabled) return [];
+            return api.asUser().requestJira(route`/rest/agile/1.0/sprint/${sprint}/issue`);
+        };",
     );
     unknown_closure(
         "const label = 'June';

@@ -17,6 +17,11 @@ const AT_ONCE = 5;
 const MOST_BOARDS = 200;
 export const UNKNOWN_INPUT = 'We can not choose what to ask for this function. It needs inputs that only you know.';
 
+/** A saved scan can outlive the finder that produced its argument list. */
+export function requireCallable(entry: EntryPoint, facts: CallFacts) {
+  if (entry.nonModule || (entry.factory && facts.params.startAt.kind === 'from-caller')) throw new Plain(UNKNOWN_INPUT);
+}
+
 export type Picked = BestInput & {
   /** Boards that have no list like this one, or that this person can't open. Not an error. */
   passedOver: number;
@@ -87,7 +92,7 @@ async function oneBoard(tools: Tools, id: string, endsAt: number): Promise<Choic
 }
 
 export async function bestInput(tools: Tools, known: Entry, facts: CallFacts, entry: EntryPoint, repair: ReadPlan, boardId?: string): Promise<Picked> {
-  if (entry.nonModule) throw new Plain(UNKNOWN_INPUT);
+  requireCallable(entry, facts);
   const endsAt = tools.clock() + PICK_MS;
   const kinds = entry.params.map(({ kind }) => kind);
   // No input to select. The code supplies the whole query. Only the walk can tell us the size.

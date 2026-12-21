@@ -63,7 +63,8 @@ fn allowed_reference(p: &Parsed<'_>, factory: Span, id: &IdentifierReference<'_>
         );
     };
     if factory.contains_inclusive(scope.symbol_span(symbol)) {
-        return true;
+        // A second var declaration can replace a returned function without an assignment.
+        return scope.symbol_redeclarations(symbol).is_empty();
     }
     matches!(p.sem.nodes().parent_kind(scope.symbol_declaration(symbol)),
         AstKind::ImportDeclaration(d) if matches!(d.source.value.as_str(), Some("@forge/api" | "@forge/bridge")))
@@ -101,7 +102,7 @@ fn address<'a>(
     p: &Parsed<'a>,
     call: &'a CallExpression<'a>,
     path: &str,
-) -> Option<(Kind, SymbolId, Option<SymbolId>)> {
+) -> Option<(Kind, SymbolId)> {
     let arg = call.arguments.first()?.as_expression()?;
     let template = match p.resolve(arg) {
         Expression::TaggedTemplateExpression(t) if t.tag.is_specific_id("route") => &t.quasi,
@@ -115,23 +116,17 @@ fn address<'a>(
         "sprintId" => Kind::Sprint,
         _ => return None,
     };
+    // The ID must be the only substitution. Trying just page zero cannot
+    // distinguish a repair that ignores a caller's offset from one that honors it.
+    let [id] = template.expressions.as_slice() else {
+        return None;
+    };
     let parts = &template.quasis;
-    let tail = parts.get(1)?.value.raw.as_str();
-    let (suffix, query) = tail.split_once('?').unwrap_or((tail, ""));
+    let suffix = parts[1].value.raw.split('?').next()?;
     if parts[0].value.raw != before || suffix != after || after.contains('{') {
         return None;
     }
-    let symbol = |expr: &Expression<'_>| p.symbol(expr.get_identifier_reference()?);
-    match template.expressions.as_slice() {
-        [id] => Some((kind, symbol(id)?, None)),
-        [id, offset]
-            if query.split('&').next_back() == Some("startAt=")
-                && (parts[2].value.raw.is_empty() || parts[2].value.raw.starts_with('&')) =>
-        {
-            Some((kind, symbol(id)?, Some(symbol(offset)?)))
-        }
-        _ => None,
-    }
+    Some((kind, p.symbol(id.get_identifier_reference()?)?))
 }
 
 pub(super) fn inputs<'a>(
@@ -143,7 +138,8 @@ pub(super) fn inputs<'a>(
 ) -> Option<(Input, Vec<FactoryArg>)> {
     let binding = module_binding(p, outer)?;
     let scope = p.sem.scoping();
-    if scope.symbol_is_mutated(scope.get_root_binding(binding.name.as_str().into())?) {
+    let stable = |s| !scope.symbol_is_mutated(s) && scope.symbol_redeclarations(s).is_empty();
+    if !stable(scope.get_root_binding(binding.name.as_str().into())?) {
         return None;
     }
     let nodes = p.sem.nodes();
@@ -160,27 +156,18 @@ pub(super) fn inputs<'a>(
     if inner_params.parameters_count() != 0 || params.rest.is_some() {
         return None;
     }
-    let (kind, picked, offset) = address(p, call, path)?;
+    let (kind, picked) = address(p, call, path)?;
     let mut input = None;
     let mut args = Vec::new();
     for param in &params.items {
         let id = param.pattern.get_binding_identifier()?;
         let symbol = id.symbol_id.get()?;
-        if scope.symbol_is_mutated(symbol) {
+        if !stable(symbol) {
             return None;
         }
         let arg = match id.name.as_str() {
             "kind" if label_only(p, symbol, inner) => FactoryArg::Kind,
-            "startAt" => {
-                // The offset may be unused, or used exactly once as the whole query value.
-                if offset.is_some_and(|s| s != symbol)
-                    || scope.get_resolved_reference_ids(symbol).len()
-                        != usize::from(offset.is_some())
-                {
-                    return None;
-                }
-                FactoryArg::StartAt
-            }
+            "startAt" if scope.get_resolved_reference_ids(symbol).is_empty() => FactoryArg::StartAt,
             name if symbol == picked
                 && matches!(
                     (kind, name),
@@ -199,9 +186,7 @@ pub(super) fn inputs<'a>(
         };
         args.push(arg);
     }
-    if offset.is_some() && !args.contains(&FactoryArg::StartAt)
-        || !self_contained(p, nodes.kind(outer).span())
-    {
+    if !self_contained(p, nodes.kind(outer).span()) {
         return None;
     }
     Some((input?, args))

@@ -44,7 +44,13 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
       versions[id] = { refused: 'This call sits in a method or a nested function. We can only check a top-level function.' };
       continue;
     }
-    // The finder calls a default export "default". Only its declared name can survive a change of exports.
+    // Only the base has a checked argument plan. The head could branch on a
+    // label or start reading a previously unused offset.
+    if (entry.factory?.some(arg => arg !== 'input')) {
+      versions[id] = { refused: 'We can only check this factory if it takes just the picked board or sprint.' };
+      continue;
+    }
+    // A named default can change exports. An unnamed one must stay the default.
     const original = entry.fn === 'default' && base.files.find(source => source.path === entry.file);
     const fn = original ? bindings(original)?.find(binding => binding.default)?.name : entry.fn;
     const functions = bindings(file);
@@ -61,7 +67,7 @@ export function matchPull(engine: ProofEngine, report: ScanReport, { url, base, 
     })) {
       versions[id] = { refused: 'The pull request still uses the retiring call in this function.' };
     } else {
-      if (original) report.entries[id] = { ...entry, fn, exported: false };
+      if (original && fn !== 'default') report.entries[id] = { ...entry, fn, exported: false };
       // No recipe, so no exemption for unread code. Budget for reading every page and counting independently.
       // A cheaper approximate count is identified from the actual Jira calls before the hidden tests.
       versions[id] = { holdsTotal: true, usesApproximate: false };

@@ -109,6 +109,8 @@ fn module_binding(p: &Parsed<'_>, id: NodeId) -> Option<Binding> {
         }
         parent = parents.next()?;
         var.id.get_identifier_name()?.to_string()
+    } else if matches!(parent, AstKind::ExportDefaultDeclaration(_)) {
+        name.unwrap_or_else(|| "default".into())
     } else {
         name?
     };
