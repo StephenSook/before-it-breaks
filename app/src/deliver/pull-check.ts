@@ -2,7 +2,7 @@ import { CHECKER_URL } from '@bib/contracts';
 import { repository } from '../input/refs.ts';
 import { validPath } from '../input/paths.ts';
 import { Plain } from '../plain.ts';
-import { judge, openScan, outOfDate, pinsAfter, sealed } from '../proof/check.ts';
+import { judgeRepair, openScan, outOfDate, pinsAfter, sealed } from '../proof/check.ts';
 import { filesSha256, hashParts } from '../proof/hash.ts';
 import { noPatch } from '../proof/pull-request.ts';
 import { runsOf } from '../store/index.ts';
@@ -50,7 +50,7 @@ export async function checkedPatch(env: Delivery, salt: string, input: Selection
 
   const [kept, walk] = await Promise.all([store.openReads(proofId), store.openWalk(proofId)]);
   const reads = runsOf(kept);
-  const { verdict } = judge(engine, { ...proof, pins: pinsAfter(proof, kept) }, target, reads, (kept.new?.controls ?? []).map(c => c.run), walk);
+  const verdict = judgeRepair(engine, { ...pinsAfter(proof, kept), targetSha256: target }, proof.needs, reads, kept.new, walk);
   if (verdict.result !== 'SAME' || verdict.control !== 'caught' || verdict.scope !== 'code') throw changed();
   // The original receipt encodes a free-text label. Sign the same facts without that label for the public link.
   // It is sealed like the first one. A pull request is public, so only numbers that a stranger may see go in.

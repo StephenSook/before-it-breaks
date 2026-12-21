@@ -490,7 +490,7 @@ export async function runStep(tools: Tools, person: Person, { proofId, which, po
     const read = await readOnce(input);
     // Even identical code needs a hidden-item test on its own answers to prove SAME.
     const testSwap = which === 'swap' && proof.pins.swapExecutedSha256 === proof.pins.newExecutedSha256;
-    if (proof.pullRequest && (which === 'new' || testSwap || which === 'control')) {
+    if (testSwap || (proof.pullRequest && (which === 'new' || which === 'control'))) {
       input.pins = { ...input.pins, mustCatch: pullControls(read.run, proof.pins.mustCatch) };
     }
     const replay = which === 'control' ? await hideForShow(input, read, pick) : undefined;
@@ -630,8 +630,7 @@ export async function walkStep(tools: Tools, person: Person, { proofId }: { proo
 
 // --- the verdicts ------------------------------------------------------------------------------------------------------
 
-/** The address-only reads, judged as if they were the new code. */
-const asNew = (run: RunRecord | undefined, which: 'new' | 'new2'): RunRecord[] => (run ? [{ ...run, which }] : []);
+const controlsOf = (read?: Kept) => (read?.controls ?? []).map(({ run }) => run);
 
 /**
  * The pins for the verdict. Some addresses are made while the code runs, so nobody can read them before. When every read
@@ -646,13 +645,30 @@ export function pinsAfter({ pins, untilRun = 0, pullRequest }: Pick<Proof, 'pins
   return clear ? { ...checked, unread: checked.unread - untilRun } : checked;
 }
 
-export function judge(engine: ProofEngine, proof: Pick<Proof, 'pins' | 'needs' | 'swapPatchSha256'>, targetSha256: string, reads: Reads, controls: RunRecord[], walk: Parameters<ProofEngine['verdict']>[3], swapControls: RunRecord[] = []) {
-  const pins: Pins = { ...proof.pins, targetSha256 };
+/** The address-only column shares the original reads, but must clear its own addresses and catch its own count calls. */
+function swapPinsAfter({ pins, untilRun = 0, swapPatchSha256 }: Proof, { old, old2, old3, swap, swap2 }: Partial<Record<ReadName, Kept>>, targetSha256: string): Pins {
+  const clear = [old, old2, old3, swap, swap2].every(read => read?.clear === true);
+  return {
+    ...pins,
+    targetSha256,
+    newExecutedSha256: pins.swapExecutedSha256,
+    patchSha256: swapPatchSha256,
+    unread: clear ? pins.unread - untilRun : pins.unread,
+    mustCatch: swap ? pullControls(swap.run, pins.mustCatch, swap2?.run) : pins.mustCatch,
+  };
+}
+
+export function judgeRepair(engine: ProofEngine, pins: Pins, needs: Proof['needs'], reads: Reads, repair?: Kept, walk?: Walk): Verdict {
   const present = (...names: (keyof Reads)[]): RunRecord[] => names.flatMap((name) => reads[name] ?? []);
-  const verdict = engine.verdict(pins, proof.needs, [...present('old', 'new', 'old2', 'old3'), ...controls, ...present('new2')], walk);
-  const swapPins: Pins = { ...pins, newExecutedSha256: pins.swapExecutedSha256, patchSha256: proof.swapPatchSha256 };
-  const swap = engine.verdict(swapPins, proof.needs, [...present('old', 'old2', 'old3'), ...asNew(reads.swap, 'new'), ...swapControls, ...asNew(reads.swap2, 'new2')], walk);
-  return { verdict, swap };
+  return engine.verdict(pins, needs, [...present('old', 'new', 'old2', 'old3'), ...controlsOf(repair), ...present('new2')], walk);
+}
+
+function judgeSwap(engine: ProofEngine, pins: Pins, needs: Proof['needs'], reads: Reads, first?: Kept, walk?: Walk): Verdict {
+  const { old, old2, old3, swap, swap2 } = reads;
+  const originals = [old, old2, old3].flatMap(read => read ?? []);
+  // The engine allows a single repair read. Only submit the address-only pair when both reads exist.
+  const pair: RunRecord[] = swap && swap2 ? [{ ...swap, which: 'new' }, ...controlsOf(first), { ...swap2, which: 'new2' }] : [];
+  return engine.verdict(pins, needs, [...originals, ...pair], walk);
 }
 
 export interface Finished {
@@ -729,10 +745,13 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
       tools.log({ step: 'finish', proof: proofId.slice(0, 8), origin, moved: result.moved?.result ?? '' });
       return result;
     }
-    const controls = (read?: Kept) => (read?.controls ?? []).map(({ run }) => run);
+    const targetSha256 = asked?.targetSha256 ?? NO_TARGET;
+    const pins = { ...settled, targetSha256 };
+    const swapPins = swapPinsAfter(proof, kept, targetSha256);
     const judgeThese = (reads: Reads) => {
-      const result = judge(engine, { ...proof, pins: settled }, asked?.targetSha256 ?? NO_TARGET, reads, controls(kept.new), walk, controls(kept.swap));
-      return proof.pullRequest ? { ...result, verdict: pullVerdict(result.verdict, reads.new) } : result;
+      const verdict = judgeRepair(engine, pins, proof.needs, reads, kept.new, walk);
+      const swap = judgeSwap(engine, swapPins, proof.needs, reads, kept.swap, walk);
+      return { verdict: proof.pullRequest ? pullVerdict(verdict, reads.new) : verdict, swap };
     };
     const judged = judgeThese(runsOf(kept));
     // The played old call always answers 410, so this can not happen. If it ever does, nobody may see it as a result.
@@ -742,7 +761,6 @@ export async function finishProof(tools: Tools, person: Person, { proofId }: { p
     const shown = { old: kept.old?.shown ?? null, new: kept.new?.shown ?? null, counted: finishedCount(walk) };
     // The one place where a receipt is made: after the verdict, before anything is saved or given back.
     const held = proof.pins.holdsTotal && walk !== undefined && asked !== undefined && asked.totalAt !== null;
-    const pins = { ...settled, targetSha256: asked?.targetSha256 ?? NO_TARGET };
     const receipt = origin !== 'live' || planted !== undefined ? undefined : await receiptFor(tools, {
       ...sealed(salt, pins, Object.fromEntries(Object.entries(kept).map(([name, read]) => [name, withoutTexts(read).run]))),
       verdict: found.verdict,
