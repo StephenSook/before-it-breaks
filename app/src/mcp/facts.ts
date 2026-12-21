@@ -99,9 +99,9 @@ export function many(text: string, field: string) {
 }
 
 export const retiring = (call: Facts) => lookup(call.method, call.path);
-function replacement(call: Facts) {
+function originalsFor(call: Facts) {
   const address = call.path.split('/');
-  return catalogue.entries.find(({ replacement: next }) => {
+  return catalogue.entries.filter(({ replacement: next }) => {
     if (!next || next.method !== call.method) return false;
     const parts = next.path.split('/');
     return parts.length === address.length && parts.every((part, i) => {
@@ -132,7 +132,12 @@ export function inspect(calls: Facts[]) {
 
 export function advice(call: Facts, check: boolean) {
   const original = retiring(call);
-  const entry = original ?? (check ? replacement(call) : undefined);
+  const matches = check ? originalsFor(call) : [];
+  if (matches.length > 1) return {
+    known: true, complete: false, kept: [], originals: matches.map(entry => entry.id),
+    say: 'Several calls share this replacement. Use check-calls on the original call to see which fields it loses.',
+  };
+  const entry = original ?? matches[0];
   if (!entry) return { known: false, complete: false, closest: closest(call), say: 'facts_json.path. Use a listed call. Check the closest ids.' };
   const { replacement: next, family, countCall } = entry;
   const lost = call.reads.filter(r => entry.lost.some(l => l === r));
