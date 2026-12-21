@@ -641,7 +641,8 @@ export function pinsAfter({ pins, untilRun = 0, pullRequest }: Pick<Proof, 'pins
   // The copy with only the address changed may run for ever, and no verdict on the repair reads it.
   const reads = [...must.map((name) => kept[name]), ...(kept.new2 ? [kept.new2] : [])];
   const clear = reads.every((read) => read?.clear === true);
-  const checked = pullRequest && kept.new ? { ...pins, mustCatch: pullControls(kept.new.run, pins.mustCatch) } : pins;
+  // A count call in either repair read must be caught by a lower count, as for the address-only reads.
+  const checked = pullRequest && kept.new ? { ...pins, mustCatch: pullControls(kept.new.run, pins.mustCatch, kept.new2?.run) } : pins;
   return clear ? { ...checked, unread: checked.unread - untilRun } : checked;
 }
 

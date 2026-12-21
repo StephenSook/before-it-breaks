@@ -56,14 +56,16 @@ async function withExtraCall(extra: string, when: ReadName) {
   return { kept, done };
 }
 
-it.each(['swap', 'swap2', 'new'] as const)('requires a lower count only in the column where %s asked for one', async when => {
+it.each(['swap', 'swap2', 'new', 'new2'] as const)('requires a lower count only in the column where %s asked for one', async when => {
   const { kept, done } = await withExtraCall(`if (flag.path) await api.asUser().requestJira(${COUNT});`, when);
   for (const name of ['swap', 'swap2', 'new'] as const) expect(kept[name]!.run.usedCount).toBe(name === when);
   // A count of zero cannot be lowered. The item replay alone cannot prove this column.
   expect(kept[when]!.run.jiraTotal).toBe(0);
   const missed = { result: 'NOT PROVEN', reason: 'control-not-caught' };
-  expect(done.verdict).toMatchObject(when === 'new' ? missed : same);
-  expect(done.swap).toMatchObject(when === 'new' ? same : missed);
+  // A count call in the second repair read binds the repair as much as one in the first.
+  const repair = when === 'new' || when === 'new2';
+  expect(done.verdict).toMatchObject(repair ? missed : same);
+  expect(done.swap).toMatchObject(repair ? same : missed);
 });
 
 it.each(['swap', 'swap2', 'new', 'new2', 'old2'] as const)('keeps another retiring address in %s unread in each column that used it', async when => {
