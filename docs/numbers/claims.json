@@ -1262,6 +1262,38 @@
           "as": "count"
         }
       }
+    },
+    {
+      "file": "README.md",
+      "from": "packages/catalogue/data/core.json",
+      "text": "Atlassian stops {calls} Jira calls on {day}.",
+      "numbers": {
+        "calls": {
+          "key": "entries[planFor=2027-01-30]",
+          "take": "count",
+          "as": "count"
+        },
+        "day": {
+          "from": "docs/numbers/public-apps.json",
+          "key": "stops",
+          "as": "day"
+        }
+      }
+    },
+    {
+      "file": "README.md",
+      "from": "docs/numbers/public-apps.json",
+      "text": "| Public Jira apps that moved to a new call but still read a total that is not sent, or count one page as the whole | {missing} of {moved} |",
+      "numbers": {
+        "missing": {
+          "key": "appsWithMissingTotal",
+          "as": "count"
+        },
+        "moved": {
+          "key": "appsUsingNewCall",
+          "as": "count"
+        }
+      }
     }
   ],
   "notMeasured": [
@@ -1289,6 +1321,21 @@
       "file": "eval/README.md",
       "text": "labels.sha256",
       "why": "the name of a file"
+    },
+    {
+      "file": "README.md",
+      "text": "brought in 100 items",
+      "why": "from a public issue report on another project, read on the project's own pages; the project is not named"
+    },
+    {
+      "file": "README.md",
+      "text": "pull request 4",
+      "why": "the name of a pull request"
+    },
+    {
+      "file": "README.md",
+      "text": "pull request 5",
+      "why": "the name of a pull request"
     }
   ]
 }

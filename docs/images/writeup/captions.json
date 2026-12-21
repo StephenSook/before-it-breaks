@@ -1,0 +1,22 @@
+{
+  "cover-3x2.jpg": "Before It Breaks: your app can look fine and still tell your customers the wrong number.",
+  "gallery-01-title.png": "Before It Breaks finds the Jira calls Atlassian retires, writes the repair and checks the answer on your own Jira.",
+  "gallery-02-problem.png": "A one-line fix can lose data with no error. 8 Jira calls stop on 30 January 2027, and 17 of 926 public Jira apps use one.",
+  "gallery-03-find.png": "Find: each retiring Jira call in your code, with its file, line and the day it stops. Live on production.",
+  "gallery-04-different.png": "An address-only fix gets 50 rows and no total. Before It Breaks says DIFFERENT ANSWER: do not ship this change.",
+  "gallery-05-same.png": "The real repair matches the old code and our own count, 67 = 67 = 67. Then it hides one item on purpose and catches it.",
+  "gallery-06-receipt.png": "Every check ends in a signed receipt that anyone can verify on a phone or the public checker, with no account.",
+  "gallery-07-jira.png": "After your yes, the fix becomes a Jira work item. A workflow rule holds Done until it has a SAME ANSWER receipt.",
+  "gallery-08-agents.png": "Rovo and any MCP client get the same answer as the page. Code decides it, and every write waits for a person.",
+  "gallery-09-loop.png": "The loop: find the call, repair it, ask your own Jira four ways, get one of three answers, hand a person the fix.",
+  "gallery-10-architecture.png": "Inside Forge on Jira: a Rust finder, a sealed box that only reads, runs as you, a Rust verdict and a signed receipt.",
+  "gallery-11-results.png": "Measured: 5 of 5 same answers on a 4,641 item board, 0 of 7 broken repairs passed, 23 of 23 untraced calls listed.",
+  "gallery-12-real.png": "What is live, what is sample data and what is not proven yet, in one place.",
+  "inline-1-screens.png": "Find the call, see the address-only fix fail, see the repair match, and get the work item in Jira.",
+  "inline-2-loop.png": "From the call in your code to a fix a person owns, checked on your own Jira.",
+  "inline-3-moment.png": "Left: the address-only change loses the total. Right: the repair matches the old code and our own count.",
+  "inline-4-architecture.png": "Your code and Atlassian's dates go into the Forge app on Jira, and come out as a page, a work item, Rovo, MCP and a receipt.",
+  "inline-5-results.png": "Measured results, drawn by the build script from the evidence files in this repository.",
+  "inline-6-agents.png": "Rovo answers inside the work item, and an outside MCP client on the production app gets the same answer as the page.",
+  "youtube-thumbnail.jpg": "Before It Breaks: your app can look fine and still tell your customers the wrong number."
+}
