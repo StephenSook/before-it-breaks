@@ -1,5 +1,5 @@
 import { kvs, WhereConditions } from '@forge/kvs';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, expectTypeOf, it, vi } from 'vitest';
 import { getPatch, listSpaces, page as resolvePage, pendingWork, startScan } from '../src/deliver/page.ts';
 import { approveWork, proposeWork, rejectWork, reviewWork } from '../src/deliver/work-item.ts';
 import { checkShipped, closeWork, openWork } from '../src/deliver/close.ts';
@@ -72,6 +72,8 @@ it('shows only my waiting calls across requests, scopes and decisions', async ()
   const second = { requestId: one.requestId, index: 1 };
   const remaining = { requestId: two.requestId, index: 0, until: two.until, ...facts, line: 6 };
   const all = await pendingWork(page, {});
+  expectTypeOf(all).items.toHaveProperty('requestId');
+  expectTypeOf(all).items.not.toHaveProperty('pull');
   expect(all).toHaveLength(3);
   expect(all.filter(row => row.line === facts.line)).toHaveLength(1);
   expect(all).toContainEqual(remaining);

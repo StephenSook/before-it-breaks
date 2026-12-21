@@ -29,7 +29,7 @@ export async function waiting(env: Delivery) {
   const actor = ownerOf(await env.tools.store.salt(), env.person);
   const prefix = prefixOf(actor);
   const keys = await storedKeys(prefix);
-  const result: (Facts & { requestId: string; index: number; until: number; pull?: Selection })[] = [];
+  const result: (Facts & { requestId: string; index: number; until: number })[] = [];
   for (const key of keys) {
     if (!key.startsWith(prefix)) continue;
     const requestId = key.slice(prefix.length);
@@ -38,8 +38,7 @@ export async function waiting(env: Delivery) {
     if (!request || request.actor !== actor || request.pull) continue;
     const decisions = await Promise.all(request.calls.map((_, index) => env.kv.get('work:decision:' + requestId + ':' + index)));
     request.calls.forEach((facts, index) => {
-      if (!decisions[index]) result.push({ ...facts, requestId, index, until: request.until,
-        ...(request.pull ? { pull: request.pull } : {}) });
+      if (!decisions[index]) result.push({ ...facts, requestId, index, until: request.until });
     });
   }
   return result;
