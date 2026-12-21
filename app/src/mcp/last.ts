@@ -5,7 +5,7 @@ import { ownerOf } from '../proof/check.ts';
 import { sha256 } from '../proof/hash.ts';
 
 export type Home = Pick<Delivery, 'tools' | 'kv' | 'person'>;
-type Location = { callHash: string; entryId: string; file: string; line: number; date: string | null };
+type Location = { callHash: string; entryId: string; file: string; line: number; date: string | null; confluenceRead?: boolean };
 export type LastScan = { owner: string; scanId: string; calls: Location[]; partial: boolean };
 export type LastCheck = { proofId: string; at: number };
 
@@ -25,7 +25,10 @@ export async function rememberScan({ person, tools }: Home, { scanId, report }: 
   const retiring = report.calls.filter(c => !c.alreadyMoved && !atReplacement(c, entries.get(c.call.entryId)));
   const calls = [...retiring, ...report.reportOnly].map(c => {
     const entryId = 'call' in c ? c.call.entryId : c.entryId;
-    return { callHash: sha256(c.id), entryId, file: filename(c.file), line: c.line, date: entries.get(entryId)?.planFor ?? null };
+    // A report-only call can share its address with a supported repair.
+    const confluenceRead = 'call' in c && c.call.family === 'confluence';
+    return { callHash: sha256(c.id), entryId, file: filename(c.file), line: c.line,
+      date: entries.get(entryId)?.planFor ?? null, ...(confluenceRead && { confluenceRead }) };
   });
   const partial = report.unreadable.length > 0 || report.skipped.length > 0;
   await tools.store.saveOwn(owner, 'last-scan', { owner, scanId, calls, partial } satisfies LastScan);
