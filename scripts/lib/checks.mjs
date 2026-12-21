@@ -402,6 +402,86 @@ async function audit(ctx) {
   };
 }
 
+/**
+ * True when a licence expression is on the list: some branch joined by OR whose parts joined by AND are all allowed.
+ * "Apache-2.0/MIT" is the old way to write OR. A missing licence is never allowed.
+ */
+export function licenceAllowed(expression, allowed) {
+  const tokens = String(expression ?? '').replaceAll('/', ' OR ').match(/\(|\)|[^\s()]+/g) ?? [];
+  let at = 0;
+  const word = (text) => tokens[at]?.toUpperCase() === text;
+  // Brackets first, then AND, then OR, as in SPDX. Anything left over or out of place is not allowed.
+  const either = () => {
+    let ok = both();
+    while (word('OR')) { at += 1; ok = both() || ok; }
+    return ok;
+  };
+  const both = () => {
+    let ok = one();
+    while (word('AND')) { at += 1; ok = one() && ok; }
+    return ok;
+  };
+  const one = () => {
+    const token = tokens[at++];
+    if (token === '(') {
+      const ok = either();
+      return tokens[at++] === ')' && ok;
+    }
+    return token !== undefined && token !== ')' && !['AND', 'OR'].includes(token.toUpperCase()) && allowed.includes(token);
+  };
+  if (!tokens.length) return false;
+  const ok = either();
+  return at === tokens.length && ok;
+}
+
+/** The Rust crates that end up inside the engine we ship, read from Cargo's own resolve. Our own crates are left out. */
+async function shippedCrates(ctx) {
+  const report = ctx.file('cargo-metadata.json');
+  const result = await ctx.program('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', 'wasm32-unknown-unknown'], { out: report });
+  if (result.problem || result.exitCode !== 0 || !fs.existsSync(report)) throw new Error(`could not run: cargo metadata, ${exitProblem(result).join(', ') || 'no report'}`);
+  const { packages, resolve } = readJson(report);
+  const byId = new Map(packages.map((entry) => [entry.id, entry]));
+  const nodes = new Map(resolve.nodes.map((node) => [node.id, node]));
+  const start = packages.find((entry) => entry.name === 'bib-wasm' && !entry.source);
+  if (!start) throw new Error('cargo metadata has no bib-wasm package');
+  const seen = new Set();
+  const queue = [start.id];
+  while (queue.length) {
+    const id = queue.pop();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const dep of nodes.get(id)?.deps ?? []) {
+      if (dep.dep_kinds.some((kind) => kind.kind === null || kind.kind === 'normal')) queue.push(dep.pkg);
+    }
+  }
+  return [...seen].map((id) => byId.get(id)).filter((entry) => entry.source).map((entry) => ({ name: entry.name, licence: entry.license }));
+}
+
+/** Every package we ship must carry a licence on the list, or a written exception for exactly that licence. */
+async function licences(ctx) {
+  const { licenceAllow: allowed, licenceExceptions: exceptions } = ctx.config;
+  if (!Array.isArray(allowed) || !allowed.length || !Array.isArray(exceptions)) throw new Error('gate.config.json needs licenceAllow and licenceExceptions');
+  const whole = (entry) => entry.package && entry.licence && entry.reason && /^\d{4}-\d{2}-\d{2}$/.test(entry.date ?? '');
+  if (!exceptions.every(whole)) throw new Error('each licenceExceptions entry needs a package, a licence, a reason and a date');
+  if (!has(ctx, 'package-lock.json')) return absent('no package-lock.json yet');
+  const named = (rule, name) => (rule.endsWith('/*') ? name.startsWith(rule.slice(0, -1)) : rule === name);
+  const excepted = (name, licence) => exceptions.some((entry) => named(entry.package, name) && entry.licence === licence);
+  const shipped = [];
+  // Only what an install for use brings in: dev packages and our own linked workspaces stay out.
+  for (const [place, entry] of Object.entries(readJson(path.join(ctx.root, 'package-lock.json')).packages)) {
+    if (!place.includes('node_modules/') || entry.dev || entry.devOptional || entry.link) continue;
+    shipped.push({ name: place.split('node_modules/').pop(), licence: entry.license });
+  }
+  if (has(ctx, 'crates/bib-wasm/Cargo.toml')) shipped.push(...(await shippedCrates(ctx)));
+  const wrong = shipped.filter(({ name, licence }) => !licenceAllowed(licence, allowed) && !excepted(name, licence ?? ''));
+  ctx.note(shipped.map(({ name, licence }) => `${name}: ${licence ?? 'none'}`).join('\n'));
+  return {
+    count: shipped.length,
+    unit: 'packages',
+    problems: wrong.length ? [`${plural(wrong.length, 'package')} with a licence not on the list: ${some(wrong.map(({ name, licence }) => `${name} (${licence ?? 'none'})`))}`] : [],
+  };
+}
+
 /** Last on purpose: it also catches a file that the checks or a build changed. */
 async function cleanTree(ctx) {
   const changed = (await ctx.repo.changed()).map((entry) => entry.slice(3));
@@ -432,5 +512,6 @@ export const CHECKS = [
   { name: 'second-checker', run: secondChecker, heavy: true },
   { name: 'browser', run: browser, heavy: true },
   { name: 'npm-audit', run: audit, heavy: true },
+  { name: 'licences', run: licences, heavy: true },
   { name: 'clean-tree', run: cleanTree, exact: true },
 ];
