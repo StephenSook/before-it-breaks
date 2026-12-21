@@ -10,6 +10,10 @@
     { "source": "/a2a/json-rpc", "destination": "/api/agent" },
     { "source": "/atlassian/installed", "destination": "/api/installed" }
   ],
+  "redirects": [
+    { "source": "/get/android", "destination": "https://github.com/StephenSook/before-it-breaks/releases/tag/v3.13.0", "permanent": false },
+    { "source": "/get/ios", "destination": "https://apps.apple.com/app/id6849323468", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/(.*)",

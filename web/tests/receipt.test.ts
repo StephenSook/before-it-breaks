@@ -67,6 +67,14 @@ test('the built old call route reports only the monitor result, status and UTC t
   }
 });
 
+test('the printed phone app links stay fixed while their targets can change', () => {
+  const config = JSON.parse(readFileSync('web/dist/vercel.json', 'utf8'));
+  const links = Object.fromEntries((config.redirects ?? []).map((rule: { source: string }) => [rule.source, rule]));
+  expect(links['/get/android']).toEqual({ source: '/get/android', destination: 'https://github.com/StephenSook/before-it-breaks/releases/tag/v3.13.0', permanent: false });
+  expect(links['/get/ios']?.permanent).toBe(false);
+  expect(links['/get/ios']?.destination).toMatch(/^https:\/\/(github\.com\/StephenSook\/before-it-breaks|apps\.apple\.com\/app\/id6849323468|testflight\.apple\.com\/join\/\w+)/);
+});
+
 test('the card icon is the same mark Jira uses for the app', () => {
   expect(readFileSync('web/dist/icon.svg')).toEqual(readFileSync('app/icons/icon.svg'));
 });
