@@ -2,7 +2,7 @@
 
 **Your app can look fine and still tell your customers the wrong number.**
 
-[Install on your Jira][install] · [Try it in your browser](https://beforeitbreaks.vercel.app) · [Steps for judges](JUDGES.md) · No account needed for the web page
+[Watch the film](https://www.youtube.com/watch?v=fh0U7GPrH00) · [Install on your Jira][install] · [Try it in your browser](https://beforeitbreaks.vercel.app) · [Steps for judges](JUDGES.md) · No account needed for the web page
 
 ![In Jira: the repaired version gives the same answer, then the app hides one item and catches it](docs/images/caught-loop.gif)
 
