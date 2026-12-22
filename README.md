@@ -128,6 +128,7 @@ Everything below is for developers and for checking the claims above.
 - It reads JavaScript and TypeScript. It does not read code that builds an address while it runs. It lists those places.
 - A signed receipt records the result and time of one check. It cannot tell you whether the result still holds.
 - A row on the **Receipts** screen shows that the work item carries a receipt our app signed. The receipt names what it checked. It does not prove that the work item is about that check.
+- The Done rule reads a work item property our app writes. Jira lets people with edit rights write work item properties too, so the rule catches mistakes, not someone who sets that property on purpose. The signed receipt link on the item can still be checked.
 - Version 1 code receipts, call-only receipts and pull request receipts omit the Jira call addresses.
 - It never changes your code by itself and never merges. A person approves every work item and every pull request.
 
