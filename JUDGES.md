@@ -1,5 +1,7 @@
 # Before It Breaks in three minutes
 
+To watch it first: [the film](https://www.youtube.com/watch?v=fh0U7GPrH00) shows every step on a real Jira site.
+
 You need a Jira Cloud site where you are an admin. A free site works. For the Rovo agent, use a site with Rovo, such as Atlassian's free developer site.
 
 ## 1. Install (one minute)
